@@ -5,6 +5,7 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
+import type { CharacterDeletionPreviewDtoHiddenScope } from "./characterDeletionPreviewDtoHiddenScope";
 
 export interface CharacterDeletionPreviewDto {
   /**
@@ -17,6 +18,11 @@ export interface CharacterDeletionPreviewDto {
    * @maximum 9007199254740991
    */
   appearanceCount: number;
+  /**
+   * @minLength 1
+   * @maxLength 128
+   */
+  expectedImpact: string;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991
@@ -32,6 +38,12 @@ export interface CharacterDeletionPreviewDto {
    * @maximum 9007199254740991
    */
   groupCount: number;
+  hiddenScope: CharacterDeletionPreviewDtoHiddenScope;
+  /**
+   * @minimum -9007199254740991
+   * @maximum 9007199254740991
+   */
+  relationshipBookStateCount: number;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991
@@ -52,4 +64,9 @@ export interface CharacterDeletionPreviewDto {
    * @maximum 9007199254740991
    */
   theoryCount: number;
+  /**
+   * @minimum -9007199254740991
+   * @maximum 9007199254740991
+   */
+  unlinkedNoteCount: number;
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -18,7 +19,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), warning: vi.fn() }),
 }));
 
 const detail = messages.goals.detail;
@@ -150,5 +151,113 @@ describe("GoalDetailActions more-actions menu", () => {
 
     expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
     expect(within(menu).getByRole("menuitem", { name: detail.delete })).toBeInTheDocument();
+  });
+});
+
+describe("GoalDetailActions confirmation outcomes", () => {
+  function replyTo(method: "DELETE" | "POST", reply: () => Promise<Response>) {
+    fetchMock.mockImplementation((_input, init) =>
+      (init?.method ?? "GET").toUpperCase() === method
+        ? reply()
+        : Promise.reject(new Error("unexpected request")),
+    );
+  }
+
+  function errorResponse(status: number): Promise<Response> {
+    return Promise.resolve(
+      new Response(JSON.stringify({ message: "boom" }), {
+        headers: { "Content-Type": "application/json" },
+        status,
+      }),
+    );
+  }
+
+  async function openConfirmation(item: string, title: string) {
+    renderWithProviders(<GoalDetailActions goal={makeReadingGoalDetail()} />);
+    const menu = await openMoreActions();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: item }));
+    return screen.findByRole("alertdialog", { name: title });
+  }
+
+  it("locks the archive confirmation with its own pending label while archiving", async () => {
+    replyTo("POST", () => new Promise(() => undefined));
+    const confirmation = await openConfirmation(detail.archive, detail.archiveDialog.title);
+
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: detail.archiveDialog.confirm }),
+    );
+
+    expect(
+      await within(confirmation).findByRole("button", { name: detail.archiveDialog.pending }),
+    ).toBeDisabled();
+    expect(
+      within(confirmation).getByRole("button", { name: detail.archiveDialog.cancel }),
+    ).toBeDisabled();
+  });
+
+  it("locks the delete confirmation against Cancel and Escape while deleting", async () => {
+    replyTo("DELETE", () => new Promise(() => undefined));
+    const confirmation = await openConfirmation(detail.delete, detail.deleteDialog.title);
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: detail.deleteDialog.confirm }),
+    );
+    expect(
+      await within(confirmation).findByRole("button", { name: messages.common.pending.deleting }),
+    ).toBeDisabled();
+    expect(
+      within(confirmation).getByRole("button", { name: detail.deleteDialog.cancel }),
+    ).toBeDisabled();
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(
+      screen.getByRole("alertdialog", { name: detail.deleteDialog.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the delete confirmation open with an inline error when the server rejects it", async () => {
+    replyTo("DELETE", () => errorResponse(409));
+    const confirmation = await openConfirmation(detail.delete, detail.deleteDialog.title);
+
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: detail.deleteDialog.confirm }),
+    );
+
+    expect(await within(confirmation).findByRole("alert")).toHaveTextContent(
+      messages.goals.toast.error,
+    );
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(
+      within(confirmation).getByRole("button", { name: detail.deleteDialog.confirm }),
+    ).toBeEnabled();
+  });
+
+  it("keeps the archive confirmation open with an inline error when the server rejects it", async () => {
+    replyTo("POST", () => errorResponse(409));
+    const confirmation = await openConfirmation(detail.archive, detail.archiveDialog.title);
+
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: detail.archiveDialog.confirm }),
+    );
+
+    expect(await within(confirmation).findByRole("alert")).toHaveTextContent(
+      messages.goals.toast.error,
+    );
+  });
+
+  it("closes and admits an unknown outcome when the delete fails on the server", async () => {
+    replyTo("DELETE", () => errorResponse(500));
+    const confirmation = await openConfirmation(detail.delete, detail.deleteDialog.title);
+
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: detail.deleteDialog.confirm }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(toast.warning).toHaveBeenCalledWith(
+      messages.common.outcome.unknownTitle,
+      expect.anything(),
+    );
+    expect(replaceMock).not.toHaveBeenCalled();
   });
 });

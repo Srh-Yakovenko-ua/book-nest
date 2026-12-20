@@ -1,7 +1,10 @@
 import type { BulkActionResult, BulkOwnershipTarget, Nullable, ReadingStatus } from "@app/shared";
 
+import type { BookDeleteConsent, BulkDeleteOutcome } from "./book-delete";
 import type { ListDraft } from "./book-organization-fields";
 import type { ReadingIntent } from "./book-reading-action";
+import type { QueueSetting } from "./queue-priority";
+import type { QueueRemovalTarget } from "./use-remove-from-queue-with-undo";
 
 export type BookActionTarget = BulkTarget | SingleTarget;
 
@@ -27,9 +30,9 @@ export type LibraryActions = {
     bookIds: readonly string[];
     readingStatus: ReadingStatus;
   }) => Promise<BulkActionResult>;
-  onDelete: (bookIds: readonly string[]) => Promise<BulkActionResult>;
+  onDelete: (consent: BookDeleteConsent) => Promise<BulkDeleteOutcome>;
   onEdit: (bookId: string) => void;
-  onRemoveFromQueue: (bookId: string) => Promise<boolean>;
+  onRemoveFromQueue: (target: QueueRemovalTarget) => Promise<boolean>;
   onSetFavorite: (input: {
     bookIds: readonly string[];
     isFavorite: boolean;
@@ -40,8 +43,9 @@ export type LibraryActions = {
 export type PendingBookAction =
   | { intent: "editStatus"; target: BookActionTarget; type: "reading" }
   | { intent: ReadingIntent; target: SingleTarget; type: "reading" }
+  | { settingsLoss: readonly QueueSetting[]; target: SingleTarget; type: "queueRemoval" }
   | { target: BookActionTarget; type: TargetedBookActionType }
-  | { target: SingleTarget; type: "queue" | "queueRemoval" };
+  | { target: SingleTarget; type: "queue" };
 
 export type SingleTarget = {
   bookId: string;

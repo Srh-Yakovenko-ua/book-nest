@@ -260,7 +260,16 @@ beforeEach(() => {
       return json({ ...BOOK, notesCount: 0, quotesCount: 1 });
     }
     if (method === "DELETE" && url.pathname.startsWith("/api/books/book-1/quotes/")) {
-      return Promise.resolve(new Response(null, { status: 204 }));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            deletedAt: "2026-12-19T10:00:00.000Z",
+            purgeAt: "2027-01-18T10:00:00.000Z",
+            quoteId: "quote-1",
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+      );
     }
     return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
   });

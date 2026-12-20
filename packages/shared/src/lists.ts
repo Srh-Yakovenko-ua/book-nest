@@ -260,12 +260,98 @@ export const RemoveBooksFromListInputSchema = z.object({
 
 export type RemoveBooksFromListInput = z.infer<typeof RemoveBooksFromListInputSchema>;
 
+export const RemovedListMembershipSchema = z.object({
+  bookId: z.string(),
+  position: z.number().int().positive(),
+  returnToken: z.string(),
+});
+
+export type RemovedListMembership = z.infer<typeof RemovedListMembershipSchema>;
+
+export const ListMembershipUnchangedReasonSchema = z.enum(["already_absent", "unavailable"]);
+
+export type ListMembershipUnchangedReason = z.infer<typeof ListMembershipUnchangedReasonSchema>;
+
+export const UnchangedListMembershipSchema = z.object({
+  bookId: z.string(),
+  reason: ListMembershipUnchangedReasonSchema,
+});
+
+export type UnchangedListMembership = z.infer<typeof UnchangedListMembershipSchema>;
+
 export const RemoveBooksFromListResultSchema = z.object({
   bookCount: z.number().int().nonnegative(),
   removed: z.number().int().nonnegative(),
+  removedItems: z.array(RemovedListMembershipSchema),
+  unchanged: z.array(UnchangedListMembershipSchema),
 });
 
 export type RemoveBooksFromListResult = z.infer<typeof RemoveBooksFromListResultSchema>;
+
+export const LIST_RETURN_INPUT_LIMITS = {
+  itemsMax: LIST_INPUT_LIMITS.bulkBookIdsMax,
+  returnTokenMax: 128,
+} as const;
+
+export const ReturnBookToListItemSchema = z.object({
+  bookId: z.uuid(),
+  returnToken: z.string().min(1).max(LIST_RETURN_INPUT_LIMITS.returnTokenMax),
+});
+
+export type ReturnBookToListItem = z.infer<typeof ReturnBookToListItemSchema>;
+
+export const ReturnBooksToListInputSchema = z
+  .object({
+    items: z.array(ReturnBookToListItemSchema).min(1).max(LIST_RETURN_INPUT_LIMITS.itemsMax),
+  })
+  .superRefine((value, context) => {
+    const seenBookIds = new Set<string>();
+    for (const [index, item] of value.items.entries()) {
+      if (seenBookIds.has(item.bookId)) {
+        context.addIssue({
+          code: "custom",
+          message: "A book can be returned only once per request",
+          path: ["items", index, "bookId"],
+        });
+      }
+      seenBookIds.add(item.bookId);
+    }
+  });
+
+export type ReturnBooksToListInput = z.infer<typeof ReturnBooksToListInputSchema>;
+
+export const ListReturnRejectionReasonSchema = z.enum([
+  "capacity",
+  "consumed",
+  "expired",
+  "stale",
+  "unavailable",
+]);
+
+export type ListReturnRejectionReason = z.infer<typeof ListReturnRejectionReasonSchema>;
+
+export const ReturnedListMembershipSchema = z.object({
+  bookId: z.string(),
+  position: z.number().int().positive(),
+});
+
+export type ReturnedListMembership = z.infer<typeof ReturnedListMembershipSchema>;
+
+export const RejectedListReturnSchema = z.object({
+  bookId: z.string(),
+  reason: ListReturnRejectionReasonSchema,
+});
+
+export type RejectedListReturn = z.infer<typeof RejectedListReturnSchema>;
+
+export const ReturnBooksToListResultSchema = z.object({
+  alreadyPresent: z.array(z.object({ bookId: z.string() })),
+  bookCount: z.number().int().nonnegative(),
+  rejected: z.array(RejectedListReturnSchema),
+  returned: z.array(ReturnedListMembershipSchema),
+});
+
+export type ReturnBooksToListResult = z.infer<typeof ReturnBooksToListResultSchema>;
 
 export const ListBookRestorePositionSchema = z.object({
   bookId: z.uuid(),
@@ -360,6 +446,11 @@ export const SetBookListsInputSchema = z.object({
 });
 
 export type SetBookListsInput = z.infer<typeof SetBookListsInputSchema>;
+
+export const LIST_ERROR_CODES = {
+  deleteActiveGoal: "list_delete_active_goal",
+  deleteGoalStatusUnavailable: "list_delete_goal_status_unavailable",
+} as const;
 
 export const ListDeletionResultSchema = TrashDeletionResultSchema.extend({
   listId: z.string(),

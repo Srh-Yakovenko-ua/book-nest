@@ -1838,6 +1838,15 @@ export const SeriesControllerRestoreParams = zod.object({
   id: zod.string(),
 });
 
+export const SeriesControllerRestoreQueryParams = zod.object({
+  expectedDeletedAt: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      "The deletedAt stamp of the deletion being undone; when sent, only that deletion is restored",
+    ),
+});
+
 export const seriesControllerRestoreResponseAgeCategoriesDefault = [];
 export const seriesControllerRestoreResponseCommonGenresDefault = [];
 export const seriesControllerRestoreResponseDominantPublisherBookCountMin = -9007199254740991;

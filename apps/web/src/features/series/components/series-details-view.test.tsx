@@ -6,6 +6,9 @@ import type { ReactNode } from "react";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Toaster } from "@/components/ui/sonner";
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
@@ -29,10 +32,22 @@ vi.mock("@/i18n/navigation", () => ({
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: RequestInfo | URL) => {
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input).includes("/api/genres")) {
         return Promise.resolve(
           new Response("[]", { headers: { "Content-Type": "application/json" } }),
+        );
+      }
+      if (init?.method === "DELETE") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              deletedAt: "2026-12-19T10:00:00.000Z",
+              purgeAt: "2027-01-18T10:00:00.000Z",
+              seriesId: "series-1",
+            }),
+            { headers: { "Content-Type": "application/json" } },
+          ),
         );
       }
       return Promise.resolve(
@@ -43,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearRecoveryFeedback();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -79,7 +95,7 @@ async function openDeleteDialog() {
   await userEvent.click(
     await screen.findByRole("menuitem", { name: seriesActions.details.delete }),
   );
-  return screen.findByRole("alertdialog", { name: "Видалити серію «Хроніки Дюни»?" });
+  return screen.findByRole("alertdialog", { name: seriesActions.deleteDialog.title });
 }
 
 function renderView(details: SeriesDetailsViewModel) {
@@ -172,12 +188,10 @@ describe("SeriesDetailsView actions", () => {
 
     expect(
       within(dialog).getByText(
-        "Серію буде видалено з активної колекції. Відновлення через інтерфейс зараз недоступне.",
+        "Серію «Хроніки Дюни» буде переміщено до кошика, звідки її можна відновити.",
       ),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("3 книги залишаться у бібліотеці як окремі, без серії."),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("3 книги залишаться у бібліотеці.")).toBeInTheDocument();
   });
 
   it("replaces the route with the series catalog after the series is deleted", async () => {
@@ -193,12 +207,41 @@ describe("SeriesDetailsView actions", () => {
     expect(seriesCatalogArrival.consumeHeadingFocus()).toBe(true);
   });
 
+  it("confirms the deletion in a toast whose Restore targets the exact deletion", async () => {
+    registerAuthBridge({
+      getAccessToken: () => null,
+      getUserId: () => "reader-a",
+      onRefreshFailed: () => undefined,
+      refresh: () => Promise.resolve("token"),
+    });
+    renderWithProviders(<Toaster />);
+    renderView(makeSeriesDetailsView({ name: "Хроніки Дюни" }));
+    const dialog = await openDeleteDialog();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: seriesActions.deleteDialog.confirm }),
+    );
+
+    expect(await screen.findByText(messages.series.deleteFeedback.deleted)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Відновити серію «Хроніки Дюни»" }));
+
+    await waitFor(() =>
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.map(([input]) => new URL(String(input), "http://localhost"))
+          .find((url) => url.pathname === "/api/series/series-1/restore")
+          ?.searchParams.get("expectedDeletedAt"),
+      ).toBe("2026-12-19T10:00:00.000Z"),
+    );
+  });
+
   it("returns focus to the hero menu when the delete is cancelled", async () => {
     renderView(makeSeriesDetailsView({ name: "Хроніки Дюни" }));
 
     const dialog = await openDeleteDialog();
     await userEvent.click(
-      within(dialog).getByRole("button", { name: seriesActions.deleteDialog.cancel }),
+      within(dialog).getByRole("button", { name: messages.common.confirmation.cancel }),
     );
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());

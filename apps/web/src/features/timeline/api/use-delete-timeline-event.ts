@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { classifyMutationError } from "@/lib/api-errors";
 import { matchesAnyKeyPrefix, retireQueries } from "@/lib/query-keys";
 import { timelineEventsControllerDeleteEvent } from "@/shared/api/generated/endpoints/timeline-events/timeline-events";
 
 import {
   invalidateTimelineAggregateQueries,
+  invalidateTimelineLineQueries,
   invalidateTimelineLocations,
   timelineKeys,
 } from "./timeline-keys";
@@ -20,6 +22,11 @@ export function useDeleteTimelineEvent() {
   return useMutation({
     mutationFn: async ({ eventId }: DeleteTimelineEventVariables): Promise<void> => {
       await timelineEventsControllerDeleteEvent(eventId);
+    },
+    onError: (error, { bookId }) => {
+      if (classifyMutationError(error).kind !== "unknown") return;
+      void invalidateTimelineLineQueries(queryClient, { bookId });
+      void invalidateTimelineLocations(queryClient, { bookId });
     },
     onSuccess: (_data, { bookId, eventId }) => {
       const deletedEventViews = matchesAnyKeyPrefix(timelineKeys.event(eventId));

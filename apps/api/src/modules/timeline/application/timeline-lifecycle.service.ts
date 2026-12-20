@@ -3,9 +3,10 @@ import type { PaginatedTrashedTimelines, TrashedTimelinesQuery } from "@app/shar
 import { TIMELINE_ERROR_CODES } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
-import { ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
+import { ConflictError, type HttpError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { isUniqueConstraintError } from "../../../core/prisma-errors.js";
+import { parseRestoreGeneration, toRestoreMissError } from "../../../core/trash-restore.js";
 import { toTrashedTimelineView } from "../domain/trashed-timeline.mapper.js";
 import { TimelineRepository } from "../infrastructure/timeline.repository.js";
 import { TimelinePurgeScheduler } from "./timeline-purge.scheduler.js";
@@ -55,26 +56,63 @@ export class TimelineLifecycleService {
     });
   }
 
-  async restore({ timelineId, userId }: { timelineId: string; userId: string }): Promise<void> {
-    const restored = await this.restoreRow({ timelineId, userId });
+  async restore({
+    expectedDeletedAt,
+    timelineId,
+    userId,
+  }: {
+    expectedDeletedAt?: string;
+    timelineId: string;
+    userId: string;
+  }): Promise<void> {
+    const generation = parseRestoreGeneration(expectedDeletedAt);
+    const restored = await this.restoreRow({ generation, timelineId, userId });
     if (restored === 0) {
-      throw new NotFoundError(TIMELINE_NOT_FOUND_MESSAGE, {
-        code: TIMELINE_ERROR_CODES.timelineNotFound,
-      });
+      throw await this.restoreMissError({ generation, timelineId, userId });
     }
 
     await this.purgeScheduler.cancel(timelineId);
   }
 
-  private async restoreRow({
+  private async restoreMissError({
+    generation,
     timelineId,
     userId,
   }: {
+    generation: Date | undefined;
+    timelineId: string;
+    userId: string;
+  }): Promise<HttpError> {
+    if (generation === undefined) {
+      return new NotFoundError(TIMELINE_NOT_FOUND_MESSAGE, {
+        code: TIMELINE_ERROR_CODES.timelineNotFound,
+      });
+    }
+    const row = await this.timelineRepository.findDeletionState({ timelineId, userId });
+    return toRestoreMissError({
+      expectedDeletedAt: generation,
+      state:
+        row === null
+          ? null
+          : { deletedAt: row.deletedAt, isParentActive: row.book.deletedAt === null },
+    });
+  }
+
+  private async restoreRow({
+    generation,
+    timelineId,
+    userId,
+  }: {
+    generation: Date | undefined;
     timelineId: string;
     userId: string;
   }): Promise<number> {
     try {
-      return await this.timelineRepository.restore({ timelineId, userId });
+      return await this.timelineRepository.restore({
+        expectedDeletedAt: generation,
+        timelineId,
+        userId,
+      });
     } catch (error) {
       if (isUniqueConstraintError(error)) {
         throw new ConflictError(TIMELINE_NAME_TAKEN_MESSAGE, {

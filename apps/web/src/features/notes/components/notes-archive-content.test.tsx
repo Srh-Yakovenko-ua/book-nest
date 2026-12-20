@@ -489,11 +489,22 @@ describe("NotesArchiveContent focus after a deletion", () => {
 
   beforeEach(() => {
     fetchMock.mockReset();
-    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
-      init?.method === "DELETE"
-        ? Promise.resolve(new Response(null, { status: 204 }))
-        : Promise.reject(new Error(`unexpected fetch: ${String(input)}`)),
-    );
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const deletedNoteId = /\/api\/notes\/([^/?]+)$/.exec(String(input))?.[1];
+      if (init?.method !== "DELETE" || deletedNoteId === undefined) {
+        return Promise.reject(new Error(`unexpected fetch: ${String(input)}`));
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            deletedAt: "2026-12-19T10:00:00.000Z",
+            noteId: deletedNoteId,
+            purgeAt: "2027-01-18T10:00:00.000Z",
+          }),
+          { headers: { "Content-Type": "application/json" }, status: 200 },
+        ),
+      );
+    });
     vi.stubGlobal("fetch", fetchMock);
   });
 

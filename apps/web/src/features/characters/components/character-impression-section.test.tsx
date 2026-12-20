@@ -19,7 +19,7 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn() }));
 
 vi.mock("sonner", () => ({ toast: toastMock }));
 
@@ -111,7 +111,7 @@ function sentPatches(): SentPatch[] {
 
 function showSection(appearance: BookCharacterView) {
   const reveal = makeReveal();
-  renderWithProviders(
+  const { queryClient } = renderWithProviders(
     <CharacterImpressionSection
       appearance={appearance}
       character={scene.character}
@@ -119,7 +119,7 @@ function showSection(appearance: BookCharacterView) {
       reveal={reveal}
     />,
   );
-  return { reveal };
+  return { queryClient, reveal };
 }
 
 beforeEach(() => {
@@ -270,14 +270,40 @@ describe("CharacterImpressionSection deletion", () => {
     expect(reveal.onReveal).not.toHaveBeenCalled();
   });
 
-  it("keeps the impression and reports the failure when deleting fails", async () => {
-    answerPatches(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
-    const { reveal } = showSection(appearances.filled(false));
+  it("keeps the dialog open and explains a rejected delete inside it", async () => {
+    answerPatches(() => Promise.resolve(jsonResponse({ message: "conflict" }, 409)));
+    const { queryClient, reveal } = showSection(appearances.filled(false));
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     const confirm = await askToDelete();
 
     await userEvent.click(within(confirm).getByRole("button", { name: copy.delete.confirm }));
 
-    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(copy.toast.deleteError));
+    expect(await within(confirm).findByRole("alert")).toHaveTextContent(copy.toast.deleteError);
+    expect(screen.getByRole("alertdialog", { name: copy.delete.title })).toBeInTheDocument();
+    expect(screen.getByText(scene.savedText)).toBeInTheDocument();
+    expect(reveal.conceal).not.toHaveBeenCalled();
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(toastMock.warning).not.toHaveBeenCalled();
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it("closes, admits an unknown outcome and refreshes the character when the server fails", async () => {
+    answerPatches(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
+    const { queryClient, reveal } = showSection(appearances.filled(false));
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const confirm = await askToDelete();
+
+    await userEvent.click(within(confirm).getByRole("button", { name: copy.delete.confirm }));
+
+    await waitFor(() =>
+      expect(toastMock.warning).toHaveBeenCalledWith(
+        messages.common.outcome.unknownTitle,
+        expect.objectContaining({ description: messages.common.outcome.unknownDescription }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(invalidate).toHaveBeenCalled();
+    expect(screen.queryByText(copy.toast.deleteError)).not.toBeInTheDocument();
     expect(screen.getByText(scene.savedText)).toBeInTheDocument();
     expect(reveal.conceal).not.toHaveBeenCalled();
     expect(toastMock.success).not.toHaveBeenCalled();

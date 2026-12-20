@@ -1,14 +1,61 @@
 import "@testing-library/jest-dom/vitest";
+
+import type { ReactNode } from "react";
+
+import { CHARACTER_ERROR_CODES } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+import { Toaster } from "@/components/ui/sonner";
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
-import { makeDeletionPreview } from "../model/characters.fixtures";
+import {
+  makeCharacterDetails,
+  makeDeletionPreview,
+  makeDeletionResult,
+} from "../model/characters.fixtures";
 import { DeleteCharacterDialog } from "./delete-character-dialog";
 
+const CHARACTER_ID = "11111111-1111-4111-8111-111111111111";
+const DELETED_AT = "2026-07-23T10:00:00.000Z";
 const copy = messages.characters.delete;
+const toastCopy = messages.characters.toast;
+const pendingCopy = messages.common.pending;
+const confirmationCopy = messages.common.confirmation;
 const fetchMock = vi.fn();
+
+function deleteCalls() {
+  return fetchMock.mock.calls.filter(([input, init]) => isDeleteRequest(input, init));
+}
+
+function dialogProps(props: Partial<Parameters<typeof DeleteCharacterDialog>[0]> = {}) {
+  return {
+    characterId: CHARACTER_ID,
+    characterName: "Цирі",
+    onDeleted: vi.fn(),
+    onOpenChange: vi.fn(),
+    open: true,
+    ...props,
+  };
+}
+
+function isDeleteRequest(input: RequestInfo | URL, init?: RequestInit) {
+  return (
+    init?.method === "DELETE" && requestUrl(input).pathname === `/api/characters/${CHARACTER_ID}`
+  );
+}
+
+function isPreviewRequest(input: unknown) {
+  return requestUrl(input).pathname === `/api/characters/${CHARACTER_ID}/deletion-preview`;
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -17,21 +64,44 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function previewCalls() {
+  return fetchMock.mock.calls.filter(([input]) => isPreviewRequest(input));
+}
+
 function renderDialog(props: Partial<Parameters<typeof DeleteCharacterDialog>[0]> = {}) {
   return renderWithProviders(
-    <DeleteCharacterDialog
-      characterId="char-1"
-      characterName="Цирі"
-      isDeleting={false}
-      onConfirm={vi.fn()}
-      onOpenChange={vi.fn()}
-      open
-      {...props}
-    />,
+    <>
+      <DeleteCharacterDialog {...dialogProps(props)} />
+      <Toaster />
+    </>,
   );
 }
 
+function replyToDelete(responses: (() => Response)[], preview = makeDeletionPreview()) {
+  const queue = [...responses];
+  fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+    if (isDeleteRequest(input, init)) {
+      const next = queue.shift();
+      return next === undefined
+        ? Promise.reject(new Error("unexpected DELETE"))
+        : Promise.resolve(next());
+    }
+    if (isPreviewRequest(input)) return Promise.resolve(jsonResponse(preview));
+    return Promise.reject(new Error(`unexpected ${String(input)}`));
+  });
+}
+
+function requestUrl(input: unknown): URL {
+  return new URL(String(input), "http://localhost");
+}
+
 beforeEach(() => {
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getUserId: () => "reader-a",
+    onRefreshFailed: () => undefined,
+    refresh: () => Promise.resolve("token"),
+  });
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
     const url = String(input);
@@ -44,9 +114,17 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearRecoveryFeedback();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+function holdDeleteRequest() {
+  fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+    if (isDeleteRequest(input, init)) return new Promise(() => undefined);
+    return Promise.resolve(jsonResponse(makeDeletionPreview({ appearanceCount: 3 })));
+  });
+}
 
 describe("DeleteCharacterDialog", () => {
   it("shows the impact preview once the counts load", async () => {
@@ -55,36 +133,49 @@ describe("DeleteCharacterDialog", () => {
     expect(await screen.findByText("Появи в книгах: 3")).toBeInTheDocument();
   });
 
-  it("confirms the permanent deletion", async () => {
-    const onConfirm = vi.fn();
-    renderDialog({ onConfirm });
+  it("deletes with the previewed impact and reports the deletion", async () => {
+    const onDeleted = vi.fn();
+    replyToDelete(
+      [() => jsonResponse(makeDeletionResult({ characterId: CHARACTER_ID }))],
+      makeDeletionPreview({ appearanceCount: 3, expectedImpact: "impact-a" }),
+    );
+    renderDialog({ onDeleted });
+    await screen.findByText("Появи в книгах: 3");
 
-    await userEvent.click(await screen.findByRole("button", { name: copy.confirm }));
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
 
-    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    const params = requestUrl(deleteCalls()[0]?.[0]).searchParams;
+    expect(params.get("confirm")).toBe("true");
+    expect(params.get("expectedImpact")).toBe("impact-a");
   });
 
-  it("names the character in the title", async () => {
+  it("names the action in the title and the character in the description", async () => {
     renderDialog();
 
-    expect(
-      await screen.findByRole("alertdialog", { name: "Видалити персонажа “Цирі” повністю?" }),
-    ).toBeInTheDocument();
+    const dialog = await screen.findByRole("alertdialog", { name: copy.confirmTitle });
+
+    expect(within(dialog).getByText(/«Цирі»/)).toBeInTheDocument();
   });
 
   it("shows the pending label on a disabled confirm while deleting", async () => {
-    renderDialog({ isDeleting: true });
+    holdDeleteRequest();
+    renderDialog();
+    await screen.findByText("Появи в книгах: 3");
 
-    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
 
-    expect(within(dialog).getByRole("button", { name: copy.deleting })).toBeDisabled();
-    expect(within(dialog).getByRole("button", { name: copy.cancel })).toBeDisabled();
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByRole("button", { name: pendingCopy.deleting })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: confirmationCopy.cancel })).toBeDisabled();
   });
 
   it("ignores Escape while deleting", async () => {
     const onOpenChange = vi.fn();
-    renderDialog({ isDeleting: true, onOpenChange });
-    await screen.findByRole("alertdialog");
+    holdDeleteRequest();
+    renderDialog({ onOpenChange });
+    await screen.findByText("Появи в книгах: 3");
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
 
     await userEvent.keyboard("{Escape}");
 
@@ -158,14 +249,213 @@ describe("DeleteCharacterDialog impact truthfulness", () => {
     expect(await screen.findByText("Пов’язаних даних немає.")).toBeInTheDocument();
   });
 
-  it("keeps the confirmation usable when the preview cannot be loaded", async () => {
+  it("keeps the confirmation locked with a retry when the preview cannot be loaded", async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
 
     renderDialog();
 
     expect(
-      await screen.findByText("Не вдалося порахувати, що саме буде видалено."),
+      await screen.findByRole("button", { name: confirmationCopy.retryPreview }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: copy.confirm })).toBeEnabled();
+    expect(screen.getByRole("button", { name: copy.confirmAction })).toBeDisabled();
+  });
+
+  it("names relationship details kept per book among the unavailable data", async () => {
+    replyToDelete([], makeDeletionPreview({ relationshipBookStateCount: 4 }));
+
+    renderDialog();
+
+    expect(await screen.findByText("Подробиці стосунків у книгах: 4")).toBeInTheDocument();
+  });
+
+  it("says how many notes stay and lose only their link to the character", async () => {
+    replyToDelete([], makeDeletionPreview({ unlinkedNoteCount: 2 }));
+
+    renderDialog();
+
+    expect(
+      await screen.findByText("2 нотатки залишаться, зникнуть лише їхні зв’язки з персонажем."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not mention notes when none is linked to the character", async () => {
+    replyToDelete([], makeDeletionPreview({ appearanceCount: 3, unlinkedNoteCount: 0 }));
+
+    renderDialog();
+
+    await screen.findByText("Появи в книгах: 3");
+    expect(screen.queryByText(/нотат/)).not.toBeInTheDocument();
+  });
+
+  it("always warns about uncounted hidden records without giving a number", async () => {
+    replyToDelete(
+      [],
+      makeDeletionPreview({ aliasCount: 0, appearanceCount: 0, roleCount: 0, tagCount: 0 }),
+    );
+
+    renderDialog();
+
+    expect(await screen.findByText(copy.hiddenScope)).toBeInTheDocument();
+  });
+});
+
+describe("DeleteCharacterDialog preview lifecycle", () => {
+  it("asks for a fresh preview every time the dialog opens", async () => {
+    replyToDelete([]);
+    const view = renderDialog();
+    await screen.findByText("Появи в книгах: 3");
+
+    view.rerender(
+      <>
+        <DeleteCharacterDialog {...dialogProps({ open: false })} />
+        <Toaster />
+      </>,
+    );
+    view.rerender(
+      <>
+        <DeleteCharacterDialog {...dialogProps({ open: true })} />
+        <Toaster />
+      </>,
+    );
+
+    await vi.waitFor(() => expect(previewCalls()).toHaveLength(2));
+  });
+
+  it("keeps the confirmation disabled while the preview is loading", async () => {
+    fetchMock.mockImplementation(() => new Promise(() => undefined));
+
+    renderDialog();
+
+    expect(await screen.findByText(confirmationCopy.previewLoading)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.confirmAction })).toBeDisabled();
+  });
+
+  it("enables the confirmation once a retried preview loads", async () => {
+    fetchMock
+      .mockImplementationOnce(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)))
+      .mockImplementation(() =>
+        Promise.resolve(jsonResponse(makeDeletionPreview({ appearanceCount: 3 }))),
+      );
+    renderDialog();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: confirmationCopy.retryPreview }),
+    );
+
+    expect(await screen.findByText("Появи в книгах: 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.confirmAction })).toBeEnabled();
+    expect(previewCalls()).toHaveLength(2);
+  });
+});
+
+describe("DeleteCharacterDialog submit outcomes", () => {
+  function impactChanged() {
+    return jsonResponse(
+      {
+        code: CHARACTER_ERROR_CODES.impactChanged,
+        details: {
+          preview: makeDeletionPreview({ appearanceCount: 5, expectedImpact: "impact-b" }),
+        },
+        message: "impact changed",
+      },
+      409,
+    );
+  }
+
+  it("replaces the counts with the changed impact and warns inline without retrying", async () => {
+    replyToDelete(
+      [impactChanged],
+      makeDeletionPreview({ appearanceCount: 3, expectedImpact: "impact-a" }),
+    );
+    renderDialog();
+    await screen.findByText("Появи в книгах: 3");
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+
+    expect(await screen.findByText("Появи в книгах: 5")).toBeInTheDocument();
+    expect(screen.queryByText("Появи в книгах: 3")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(copy.impactChanged);
+    expect(deleteCalls()).toHaveLength(1);
+  });
+
+  it("consents to the changed impact on the next confirmation", async () => {
+    const onDeleted = vi.fn();
+    replyToDelete(
+      [impactChanged, () => jsonResponse(makeDeletionResult({ characterId: CHARACTER_ID }))],
+      makeDeletionPreview({ appearanceCount: 3, expectedImpact: "impact-a" }),
+    );
+    renderDialog({ onDeleted });
+    await screen.findByText("Появи в книгах: 3");
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+    await screen.findByText("Появи в книгах: 5");
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+
+    await vi.waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(requestUrl(deleteCalls()[1]?.[0]).searchParams.get("expectedImpact")).toBe("impact-b");
+  });
+
+  it("keeps the dialog open with an inline error when the server rejects the delete", async () => {
+    const onOpenChange = vi.fn();
+    replyToDelete([
+      () => jsonResponse({ code: CHARACTER_ERROR_CODES.notFound, message: "gone" }, 404),
+    ]);
+    renderDialog({ onOpenChange });
+    await screen.findByText("Появи в книгах: 3");
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(toastCopy.deleteError);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: copy.confirmAction })).toBeEnabled();
+  });
+
+  it("closes and admits an unknown outcome when the server fails", async () => {
+    const onOpenChange = vi.fn();
+    const onDeleted = vi.fn();
+    replyToDelete([() => jsonResponse({ message: "boom" }, 500)]);
+    renderDialog({ onDeleted, onOpenChange });
+    await screen.findByText("Появи в книгах: 3");
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+
+    expect(await screen.findByText(messages.common.outcome.unknownTitle)).toBeInTheDocument();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it("offers a restore in the success toast that targets the exact deletion", async () => {
+    const onOpenChange = vi.fn();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (isDeleteRequest(input, init)) {
+        return Promise.resolve(
+          jsonResponse(makeDeletionResult({ characterId: CHARACTER_ID, deletedAt: DELETED_AT })),
+        );
+      }
+      if (requestUrl(input).pathname === `/api/characters/${CHARACTER_ID}/restore`) {
+        return Promise.resolve(jsonResponse(makeCharacterDetails({ id: CHARACTER_ID })));
+      }
+      return Promise.resolve(jsonResponse(makeDeletionPreview({ appearanceCount: 3 })));
+    });
+    const view = renderDialog({ onOpenChange });
+    await screen.findByText("Появи в книгах: 3");
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    view.rerender(
+      <>
+        <DeleteCharacterDialog {...dialogProps({ onOpenChange, open: false })} />
+        <Toaster />
+      </>,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Відновити персонажа «Цирі»" }),
+    );
+
+    expect(await screen.findByText(toastCopy.restored)).toBeInTheDocument();
+    const restoreCall = fetchMock.mock.calls.find(
+      ([input, init]) => init?.method === "POST" && requestUrl(input).pathname.endsWith("/restore"),
+    );
+    expect(requestUrl(restoreCall?.[0]).searchParams.get("expectedDeletedAt")).toBe(DELETED_AT);
   });
 });

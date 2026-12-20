@@ -4,6 +4,7 @@ const LISTS_ROOT = "/api/lists";
 const LISTS_INDEX = [LISTS_ROOT, "list"] as const;
 
 export const listKeys = {
+  deletionPreview: (id: string) => [LISTS_ROOT, "deletion-preview", id] as const,
   detail: (id: string) => [LISTS_ROOT, "detail", id] as const,
   facets: (id: string) => [LISTS_ROOT, "facets", id] as const,
   index: LISTS_INDEX,

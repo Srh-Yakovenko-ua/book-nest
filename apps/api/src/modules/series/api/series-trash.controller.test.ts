@@ -2,7 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 
 import { getQueueToken } from "@nestjs/bullmq";
 import { HttpStatus } from "@nestjs/common";
-import { subDays } from "date-fns";
+import { addDays, subDays } from "date-fns";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -17,6 +17,7 @@ import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { BooksModule } from "../../books/books.module.js";
 import { SERIES_PURGE_QUEUE_NAME } from "../domain/series-purge.js";
+import { SeriesRepository } from "../infrastructure/series.repository.js";
 import { SeriesModule } from "../series.module.js";
 
 const addCalls: { data: unknown; opts: unknown }[] = [];
@@ -289,5 +290,60 @@ describe("restoring a series whose name was taken meanwhile", () => {
     const res = await authed("post", `/api/series/${seriesId}/restore`, accessToken);
 
     expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_name_conflict");
+  });
+
+  it("returns the same name conflict code for a stamped restore", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { seriesId } = await createSeriesWithBook(accessToken, "Contested");
+    const deleted = await authed("delete", `/api/series/${seriesId}`, accessToken);
+    expect(deleted.status).toBe(HttpStatus.OK);
+    await authed("post", "/api/series", accessToken)
+      .send({ authors: [], genres: [], name: "Contested", status: "unknown" })
+      .expect(HttpStatus.CREATED);
+
+    const res = await authed("post", `/api/series/${seriesId}/restore`, accessToken).query({
+      expectedDeletedAt: deleted.body.deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_name_conflict");
+  });
+});
+
+describe("series purge racing a restore", () => {
+  it("keeps the books attached when the restore lands before the purge", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { bookId, seriesId } = await createSeriesWithBook(accessToken, "Restored first");
+    await authed("delete", `/api/series/${seriesId}`, accessToken).expect(HttpStatus.OK);
+    await authed("post", `/api/series/${seriesId}/restore`, accessToken).expect(HttpStatus.CREATED);
+
+    const purged = await app.get(SeriesRepository).hardDeleteIfTrashed({
+      now: addDays(new Date(), TRASH_RETENTION.days + 1),
+      seriesId,
+      userId,
+    });
+
+    expect(purged).toBe(0);
+    const book = await authed("get", `/api/books/${bookId}`, accessToken);
+    expect(book.body.series).toMatchObject({ id: seriesId });
+    expect(book.body.partNumber).toBe(1);
+  });
+
+  it("refuses the restore and leaves the books detached when the purge lands first", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { bookId, seriesId } = await createSeriesWithBook(accessToken, "Purged first");
+    await authed("delete", `/api/series/${seriesId}`, accessToken).expect(HttpStatus.OK);
+    await backdateDeletion(seriesId, TRASH_RETENTION.days + 1);
+    await lifecycleService.purge({ seriesId, userId });
+
+    const res = await authed("post", `/api/series/${seriesId}/restore`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    const book = await prisma.book.findUniqueOrThrow({
+      select: { partNumber: true, seriesId: true },
+      where: { id: bookId },
+    });
+    expect(book).toEqual({ partNumber: null, seriesId: null });
   });
 });

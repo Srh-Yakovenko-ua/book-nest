@@ -1,21 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
-import { UiIcon } from "@/components/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
+import { DestructiveConfirmation } from "@/components/destructive-confirmation";
+import { classifyMutationError } from "@/lib/api-errors";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import { useDeleteRelationship } from "../api/use-delete-relationship";
 import { useRelationshipEditable } from "../api/use-relationship-editable";
@@ -38,81 +31,88 @@ export function DeleteRelationshipDialog({
 }: DeleteRelationshipDialogProps) {
   const t = useTranslations("relationships.deleteDialog");
   const tToast = useTranslations("relationships.toast");
+  const tCommon = useTranslations("common");
   const deleteRelationship = useDeleteRelationship();
   const editable = useRelationshipEditable({
     enabled: open && deleteRelationship.isIdle,
     relationshipId,
   });
-  const isDeleting = deleteRelationship.isPending;
-  const submitInFlightRef = useRef(false);
+  const [rejected, setRejected] = useState(false);
   const relationship = editable.data;
 
-  function finish() {
+  function currentPhase(): ConfirmationPhase {
+    if (deleteRelationship.isPending) return { kind: "pending" };
+    if (rejected) return { kind: "error", message: tToast("deleteError") };
+    return { kind: "ready" };
+  }
+
+  function changeOpen(next: boolean) {
+    if (next) return;
+    setRejected(false);
+    onClose();
+  }
+
+  function finishDeleted() {
     onDeleted?.();
     onClose();
   }
 
-  function confirmDelete() {
-    if (submitInFlightRef.current) return;
-    submitInFlightRef.current = true;
-    deleteRelationship.mutate(relationshipId, {
-      onError: (error) => {
-        if (!isRelationshipGone(error)) {
-          submitInFlightRef.current = false;
-          toast.error(tToast("deleteError"));
-          return;
-        }
-        toast.warning(tToast("deletedElsewhere"));
-        finish();
-      },
-      onSuccess: () => {
-        toast.success(tToast("deleted"));
-        finish();
-      },
+  function settleFailure(error: unknown) {
+    if (isRelationshipGone(error)) {
+      toast.warning(tToast("deletedElsewhere"));
+      finishDeleted();
+      return;
+    }
+    if (classifyMutationError(error).kind === "rejected") {
+      setRejected(true);
+      return;
+    }
+    changeOpen(false);
+    showUnknownOutcome({
+      description: tCommon("outcome.unknownDescription"),
+      title: tCommon("outcome.unknownTitle"),
     });
   }
 
+  async function confirmDelete() {
+    setRejected(false);
+    try {
+      await deleteRelationship.mutateAsync(relationshipId);
+    } catch (error) {
+      settleFailure(error);
+      return;
+    }
+    toast.success(tToast("deleted"));
+    finishDeleted();
+  }
+
   return (
-    <AlertDialog
-      onOpenChange={(next) => {
-        if (!next && !isDeleting) onClose();
-      }}
+    <DestructiveConfirmation
+      confirmLabel={t("confirmAction")}
+      description={
+        relationship === undefined
+          ? t("descriptionUnknown")
+          : t("description", {
+              source: relationship.sourceCharacterName,
+              target: relationship.targetCharacterName,
+            })
+      }
+      onCloseAutoFocus={onCloseAutoFocus}
+      onConfirm={confirmDelete}
+      onOpenChange={changeOpen}
       open={open}
+      pendingLabel={t("deleting")}
+      phase={currentPhase()}
+      title={t("confirmTitle")}
     >
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
-        <AlertDialogHeader>
-          <AlertDialogMedia>
-            <UiIcon name="alert-triangle" size={24} />
-          </AlertDialogMedia>
-          <AlertDialogTitle>{t("title")}</AlertDialogTitle>
-          <AlertDialogDescription className="flex flex-col gap-2 wrap-anywhere">
-            <span>
-              {relationship === undefined
-                ? t("descriptionUnknown")
-                : t("description", {
-                    source: relationship.sourceCharacterName,
-                    target: relationship.targetCharacterName,
-                  })}
-            </span>
-            {relationship === undefined ? null : (
-              <span>{t("bookStates", { count: relationship.bookStates.length })}</span>
-            )}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting}>{t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={isDeleting}
-            onClick={(event) => {
-              event.preventDefault();
-              confirmDelete();
-            }}
-            variant="destructive"
-          >
-            {isDeleting ? t("deleting") : t("confirm")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      <div className="flex flex-col gap-2 text-sm">
+        {relationship === undefined ? null : (
+          <p className="text-foreground">
+            {t("bookStates", { count: relationship.bookStates.length })}
+          </p>
+        )}
+        <p className="font-medium text-foreground">{t("irreversible")}</p>
+      </div>
+    </DestructiveConfirmation>
   );
 }

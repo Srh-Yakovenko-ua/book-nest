@@ -949,9 +949,19 @@ function mockQuotes(items: QuoteView[], options: QuotesMockOptions = {}) {
 
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: RequestInfo | URL) => {
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       requestedUrls.push(url);
+      const deletedQuoteId = /^\/api\/books\/[^/]+\/quotes\/([^/]+)$/.exec(pathnameOf(url))?.[1];
+      if (init?.method === "DELETE" && deletedQuoteId !== undefined) {
+        return Promise.resolve(
+          jsonResponse({
+            deletedAt: "2026-12-19T10:00:00.000Z",
+            purgeAt: "2027-01-18T10:00:00.000Z",
+            quoteId: deletedQuoteId,
+          }),
+        );
+      }
       if (url.includes("/api/quotes/summary")) {
         return summaryHeldUntil().then(() =>
           jsonResponse(summaryStatus === 200 ? summary : {}, summaryStatus),

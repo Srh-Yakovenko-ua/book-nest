@@ -31,6 +31,7 @@ export * from "./delivery-view.js";
 export * from "./genres.js";
 export * from "./home.js";
 export { BOOK_RATING, isoDay } from "./internal.js";
+export * from "./list-deletion.js";
 export * from "./lists.js";
 export * from "./loan-contacts.js";
 export * from "./loans.js";

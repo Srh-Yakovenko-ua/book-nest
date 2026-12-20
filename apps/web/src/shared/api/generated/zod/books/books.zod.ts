@@ -5011,6 +5011,15 @@ export const BooksControllerRestoreParams = zod.object({
   id: zod.string(),
 });
 
+export const BooksControllerRestoreQueryParams = zod.object({
+  expectedDeletedAt: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      "The deletedAt stamp of the deletion being undone; when sent, only that deletion is restored",
+    ),
+});
+
 export const booksControllerRestoreResponseLoanInfoRemindBeforeDaysMin = -9007199254740991;
 export const booksControllerRestoreResponseLoanInfoRemindBeforeDaysMax = 9007199254740991;
 
@@ -13172,6 +13181,9 @@ export const bookStoreLinkControllerAddLinkBodyPriceMax = 99999999.99;
 
 export const bookStoreLinkControllerAddLinkBodyUrlMax = 300;
 
+export const bookStoreLinkControllerAddLinkBodyExpectedGenerationMin = 0;
+export const bookStoreLinkControllerAddLinkBodyExpectedGenerationMax = 9007199254740991;
+
 export const BookStoreLinkControllerAddLinkBody = zod.object({
   currency: zod
     .union([zod.literal("UAH"), zod.literal("EUR"), zod.literal("USD"), zod.literal(null)])
@@ -13183,6 +13195,11 @@ export const BookStoreLinkControllerAddLinkBody = zod.object({
     .nullish(),
   storeName: zod.string(),
   url: zod.string().max(bookStoreLinkControllerAddLinkBodyUrlMax),
+  expectedGeneration: zod
+    .int()
+    .min(bookStoreLinkControllerAddLinkBodyExpectedGenerationMin)
+    .max(bookStoreLinkControllerAddLinkBodyExpectedGenerationMax)
+    .optional(),
 });
 
 export const BookStoreLinkControllerAddLinkResponse = zod.object({
@@ -13196,6 +13213,7 @@ export const BookStoreLinkControllerAddLinkResponse = zod.object({
   storeName: zod.string(),
   updatedAt: zod.string(),
   url: zod.string(),
+  outcome: zod.enum(["created", "already_present"]),
 });
 
 /**
@@ -13245,7 +13263,25 @@ export const BookStoreLinkControllerDeleteLinkParams = zod.object({
   linkId: zod.string(),
 });
 
-export const BookStoreLinkControllerDeleteLinkResponse = zod.void();
+export const bookStoreLinkControllerDeleteLinkResponseGenerationMin = 0;
+export const bookStoreLinkControllerDeleteLinkResponseGenerationMax = 9007199254740991;
+
+export const BookStoreLinkControllerDeleteLinkResponse = zod.object({
+  bookId: zod.string(),
+  generation: zod
+    .int()
+    .min(bookStoreLinkControllerDeleteLinkResponseGenerationMin)
+    .max(bookStoreLinkControllerDeleteLinkResponseGenerationMax),
+  linkId: zod.string(),
+  payload: zod.object({
+    currency: zod
+      .union([zod.literal("UAH"), zod.literal("EUR"), zod.literal("USD"), zod.literal(null)])
+      .nullable(),
+    price: zod.number().nullable(),
+    storeName: zod.string(),
+    url: zod.string(),
+  }),
+});
 
 /**
  * @summary Set the favorite flag on the selected books
@@ -13503,7 +13539,55 @@ export const BulkBooksControllerReadingQueueResponse = zod.object({
 });
 
 /**
- * @summary Delete the selected books
+ * @summary Preview which of the selected books can be moved to the trash
+ */
+export const bulkBooksControllerDeletePreviewBodyBookIdsItemRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const bulkBooksControllerDeletePreviewBodyBookIdsMax = 100;
+
+export const BulkBooksControllerDeletePreviewBody = zod.object({
+  bookIds: zod
+    .array(zod.uuid().regex(bulkBooksControllerDeletePreviewBodyBookIdsItemRegExp))
+    .min(1)
+    .max(bulkBooksControllerDeletePreviewBodyBookIdsMax),
+});
+
+export const bulkBooksControllerDeletePreviewResponseItemsItemOneBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const bulkBooksControllerDeletePreviewResponseItemsItemTwoBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
+export const bulkBooksControllerDeletePreviewResponseItemsItemThreeBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
+export const BulkBooksControllerDeletePreviewResponse = zod.object({
+  items: zod.array(
+    zod.union([
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerDeletePreviewResponseItemsItemOneBookIdRegExp),
+        status: zod.enum(["eligible"]),
+      }),
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerDeletePreviewResponseItemsItemTwoBookIdRegExp),
+        reasons: zod.array(zod.enum(["active_loan", "active_delivery"])).min(1),
+        status: zod.enum(["blocked"]),
+      }),
+      zod.object({
+        bookId: zod
+          .uuid()
+          .regex(bulkBooksControllerDeletePreviewResponseItemsItemThreeBookIdRegExp),
+        status: zod.enum(["unavailable"]),
+      }),
+    ]),
+  ),
+});
+
+/**
+ * @summary Move the selected books to the trash
  */
 export const bulkBooksControllerDeleteBodyBookIdsItemRegExp = new RegExp(
   "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -13520,11 +13604,58 @@ export const BulkBooksControllerDeleteBody = zod.object({
 export const bulkBooksControllerDeleteResponseAffectedMin = 0;
 export const bulkBooksControllerDeleteResponseAffectedMax = 9007199254740991;
 
+export const bulkBooksControllerDeleteResponseItemsItemOneBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const bulkBooksControllerDeleteResponseItemsItemOneDeletedAtRegExp = new RegExp(
+  "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+);
+export const bulkBooksControllerDeleteResponseItemsItemOnePurgeAtRegExp = new RegExp(
+  "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+);
+export const bulkBooksControllerDeleteResponseItemsItemTwoBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
+export const bulkBooksControllerDeleteResponseItemsItemThreeBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const bulkBooksControllerDeleteResponseItemsItemFourBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
 export const BulkBooksControllerDeleteResponse = zod.object({
   affected: zod
     .int()
     .min(bulkBooksControllerDeleteResponseAffectedMin)
     .max(bulkBooksControllerDeleteResponseAffectedMax),
+  items: zod.array(
+    zod.union([
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerDeleteResponseItemsItemOneBookIdRegExp),
+        deletedAt: zod.iso
+          .datetime({ offset: true })
+          .regex(bulkBooksControllerDeleteResponseItemsItemOneDeletedAtRegExp),
+        purgeAt: zod.iso
+          .datetime({ offset: true })
+          .regex(bulkBooksControllerDeleteResponseItemsItemOnePurgeAtRegExp),
+        status: zod.enum(["deleted"]),
+      }),
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerDeleteResponseItemsItemTwoBookIdRegExp),
+        reasons: zod.array(zod.enum(["active_loan", "active_delivery"])).min(1),
+        status: zod.enum(["blocked"]),
+      }),
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerDeleteResponseItemsItemThreeBookIdRegExp),
+        status: zod.enum(["already_trashed"]),
+      }),
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerDeleteResponseItemsItemFourBookIdRegExp),
+        status: zod.enum(["unavailable"]),
+      }),
+    ]),
+  ),
 });
 
 /**

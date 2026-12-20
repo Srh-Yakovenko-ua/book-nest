@@ -1,10 +1,9 @@
 "use client";
 
-import type { BookView } from "@app/shared";
+import type { BookView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
-import { toast } from "sonner";
+import { useEffect, useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
@@ -18,7 +17,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Link, useRouter } from "@/i18n/navigation";
 
-import { useDeleteBook } from "../api/use-book-actions";
+import type { DeletedBookReceipt } from "../model/book-delete";
+
 import { canAddToQueue, canRemoveFromQueue } from "../model/book-reading-action";
 import { libraryArrival } from "../model/library-arrival";
 import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
@@ -37,37 +37,39 @@ type BookDetailsActionsMenuProps = {
 export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMenuProps) {
   const t = useTranslations("books.details.actions");
   const tDetails = useTranslations("books.details");
-  const tConfirm = useTranslations("books.deleteConfirm");
   const router = useRouter();
 
-  const deleteBook = useDeleteBook();
   const removeFromQueue = useRemoveFromQueueWithUndo();
   const queue = { queued: book.isInReadingQueue, status: book.readingStatus };
-  const isBusy = removeFromQueue.isPending || deleteBook.isPending;
+  const isBusy = removeFromQueue.isPending;
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const shownBookIdRef = useRef<Nullable<string>>(null);
+  const leavingRef = useRef(false);
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [addQueueOpen, setAddQueueOpen] = useState(false);
 
+  useEffect(() => {
+    shownBookIdRef.current = book.id;
+    return () => {
+      shownBookIdRef.current = null;
+    };
+  }, [book.id]);
+
   function returnFocusToMenuTrigger(event: Event) {
     event.preventDefault();
     const trigger = menuTriggerRef.current;
-    if (deleteBook.isSuccess || trigger === null || !trigger.isConnected) return;
+    if (leavingRef.current || trigger === null || !trigger.isConnected) return;
     trigger.focus({ preventScroll: true });
   }
 
-  function onConfirmDelete() {
-    deleteBook.mutate(book.id, {
-      onError: () => toast.error(t("toast.error")),
-      onSuccess: () => {
-        toast.success(t("toast.deleted"));
-        setDeleteOpen(false);
-        libraryArrival.requestHeadingFocus();
-        router.replace("/my-library");
-      },
-    });
+  function leaveDeletedBook({ bookId }: DeletedBookReceipt) {
+    if (shownBookIdRef.current !== bookId) return;
+    leavingRef.current = true;
+    libraryArrival.requestHeadingFocus();
+    router.replace("/my-library");
   }
 
   return (
@@ -155,18 +157,11 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
         open={listOpen}
       />
       <DeleteBookDialog
-        cancelLabel={tConfirm("cancel")}
-        confirmLabel={tConfirm("confirm")}
-        deletingLabel={tConfirm("deleting")}
-        description={tConfirm("description", { title: book.title })}
-        isDeleting={deleteBook.isPending}
+        book={{ id: book.id, inReadingQueue: book.isInReadingQueue, title: book.title }}
         onCloseAutoFocus={returnFocusToMenuTrigger}
-        onConfirm={onConfirmDelete}
-        onOpenChange={(open) => {
-          if (!open && !deleteBook.isPending) setDeleteOpen(false);
-        }}
+        onDeleted={leaveDeletedBook}
+        onOpenChange={setDeleteOpen}
         open={deleteOpen}
-        title={tConfirm("title")}
       />
     </>
   );

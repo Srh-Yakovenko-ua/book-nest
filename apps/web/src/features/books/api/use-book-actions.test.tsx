@@ -147,7 +147,13 @@ async function openBookThenDeleteIt() {
     }
     if (init?.method === "DELETE") {
       isDeleted = true;
-      return Promise.resolve(new Response(null, { status: 204 }));
+      return Promise.resolve(
+        jsonResponse({
+          bookId: BOOK_ID,
+          deletedAt: "2026-12-19T10:00:00.000Z",
+          purgeAt: "2027-01-18T10:00:00.000Z",
+        }),
+      );
     }
     if (isDeleted) {
       return Promise.resolve(

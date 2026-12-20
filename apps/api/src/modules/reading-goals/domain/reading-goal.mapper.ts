@@ -5,6 +5,7 @@ import type { ReadingGoalCalculation } from "./reading-goal-metrics.js";
 import type { ReadingGoalProgress } from "./reading-goal-progress.js";
 
 import { toIsoDate, toNullableIsoDate, toNullableIsoDateTime } from "../../../core/iso-date.js";
+import { resolveReadingGoalSourceListState } from "./reading-goal-source-list.js";
 
 export function toReadingGoalListItem({
   calculation,
@@ -38,6 +39,7 @@ export function toReadingGoalView({
     name: goal.name,
     remainingCount: progress.remainingCount,
     result: progress.result,
+    sourceListState: resolveReadingGoalSourceListState(goal),
     status: progress.status,
     targetCount: goal.targetCount,
   };

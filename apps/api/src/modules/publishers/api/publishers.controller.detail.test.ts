@@ -169,6 +169,68 @@ describe("GET /api/publishers/:id/library-detail zero-book publishers", () => {
   });
 });
 
+describe("GET /api/publishers/:id/library-detail linked book counts", () => {
+  it("reports the caller's active and trashed books linked to a custom publisher", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const publisher = await seedPublisher({
+      name: "My Press",
+      normalizedName: "my press",
+      prisma,
+      userId,
+    });
+    await seedBook({ prisma, publisherId: publisher.id, userId });
+    await seedBook({ prisma, publisherId: publisher.id, userId });
+    const trashed = await seedBook({ prisma, publisherId: publisher.id, userId });
+    await prisma.book.update({ data: TRASH_RETENTION.stamp(), where: { id: trashed.id } });
+
+    const res = await getDetail(accessToken, publisher.id);
+
+    expect(res.status).toBe(200);
+    expect(res.body.linkedBookCounts).toEqual({ activeBookCount: 2, trashedBookCount: 1 });
+  });
+
+  it("leaves another user's books out of the linked book counts", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+    const publisher = await seedPublisher({
+      name: "My Press",
+      normalizedName: "my press",
+      prisma,
+      userId: owner.userId,
+    });
+    await seedBook({ prisma, publisherId: publisher.id, userId: owner.userId });
+    await seedBook({ prisma, publisherId: publisher.id, userId: stranger.userId });
+    const strangerTrashed = await seedBook({
+      prisma,
+      publisherId: publisher.id,
+      userId: stranger.userId,
+    });
+    await prisma.book.update({
+      data: TRASH_RETENTION.stamp(),
+      where: { id: strangerTrashed.id },
+    });
+
+    const res = await getDetail(owner.accessToken, publisher.id);
+
+    expect(res.body.linkedBookCounts).toEqual({ activeBookCount: 1, trashedBookCount: 0 });
+  });
+
+  it("omits linked book counts for a global publisher", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const publisher = await seedPenguin();
+    await seedBook({ prisma, publisherId: publisher.id, userId });
+
+    const res = await getDetail(accessToken, publisher.id);
+
+    expect(res.status).toBe(200);
+    expect(res.body.stats).toMatchObject({ booksCount: 1 });
+    expect(res.body).not.toHaveProperty("linkedBookCounts");
+  });
+});
+
 describe("GET /api/publishers/:id/library-detail wishlist without price", () => {
   it("counts want-to-buy books without a priced store link and ignores the expected price", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();

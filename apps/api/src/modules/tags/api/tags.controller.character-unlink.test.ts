@@ -70,6 +70,10 @@ describe("character tags after unlinking a character from a book", () => {
 
     expect(unlink.status).toBe(204);
     expect(catalog.body.items[0]).toMatchObject({ charactersCount: 1, name: "chosen one" });
-    expect(preview.body).toEqual({ bookLinksCount: 0, characterLinksCount: 1 });
+    expect(preview.body).toEqual({
+      bookLinksCount: 0,
+      characterLinksCount: 1,
+      expectedImpact: expect.any(String),
+    });
   });
 });

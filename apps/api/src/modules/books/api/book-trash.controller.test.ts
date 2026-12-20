@@ -1,5 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 
+import { BulkBookDeleteResultSchema } from "@app/shared";
 import { HttpStatus } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -7,10 +8,18 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { toNullableIsoDateTime } from "../../../core/iso-date.js";
 import { TRASH_RETENTION } from "../../../core/trash-retention.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
 import { truncateAllTables } from "../../../test/truncate.js";
+import { defaultUserToday } from "../../../test/user-today.js";
 import { AuthModule } from "../../auth/auth.module.js";
+import {
+  createOrder,
+  itemOf,
+  ORDER_ROUTES,
+  postJson,
+} from "../../delivery/api/book-order.fixtures.js";
 import { BooksModule } from "../books.module.js";
 
 const MISSING_ID = "99999999-9999-4999-8999-999999999999";
@@ -150,6 +159,128 @@ describe("DELETE /api/books/:id", () => {
   });
 });
 
+const LOAN_DATE = defaultUserToday();
+
+function orderBook(token: string, bookId: string): ReturnType<typeof createOrder> {
+  return createOrder({
+    accessToken: token,
+    app,
+    input: { isFree: true, items: [{ bookId }], storeName: "Yakaboo" },
+  });
+}
+
+function startLoan(token: string, bookId: string, direction: "borrowed" | "lent"): request.Test {
+  return authed("post", `/api/books/${bookId}/loan`, token).send({
+    direction,
+    loanDate: LOAN_DATE,
+    personName: "Olha",
+  });
+}
+
+describe("DELETE /api/books/:id with live obligations", () => {
+  it("returns 409 book_delete_blocked for a lent book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    await startLoan(accessToken, bookId, "lent").expect(HttpStatus.OK);
+
+    const res = await authed("delete", `/api/books/${bookId}`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("book_delete_blocked");
+    expect(res.body.details).toEqual({ reasons: ["active_loan"] });
+  });
+
+  it("returns 409 book_delete_blocked for a borrowed book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { ownershipStatus: "none" });
+    await startLoan(accessToken, bookId, "borrowed").expect(HttpStatus.OK);
+
+    const res = await authed("delete", `/api/books/${bookId}`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("book_delete_blocked");
+    expect(res.body.details).toEqual({ reasons: ["active_loan"] });
+  });
+
+  it("returns 409 book_delete_blocked for a book with an active delivery", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { ownershipStatus: "none" });
+    await orderBook(accessToken, bookId);
+
+    const res = await authed("delete", `/api/books/${bookId}`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("book_delete_blocked");
+    expect(res.body.details).toEqual({ reasons: ["active_delivery"] });
+  });
+
+  it("keeps a blocked book in the library", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    await startLoan(accessToken, bookId, "lent").expect(HttpStatus.OK);
+
+    await authed("delete", `/api/books/${bookId}`, accessToken).expect(HttpStatus.CONFLICT);
+
+    const details = await authed("get", `/api/books/${bookId}`, accessToken);
+    expect(details.status).toBe(HttpStatus.OK);
+  });
+
+  it("allows the delete once the lent book is returned", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    await startLoan(accessToken, bookId, "lent").expect(HttpStatus.OK);
+    await authed("post", `/api/books/${bookId}/loan/return`, accessToken).expect(HttpStatus.OK);
+
+    const res = await authed("delete", `/api/books/${bookId}`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+  });
+
+  it("allows the delete once the ordered book is received", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { ownershipStatus: "none" });
+    await orderBook(accessToken, bookId);
+    await postJson({
+      accessToken,
+      app,
+      body: { bookIds: [bookId] },
+      path: ORDER_ROUTES.receiveBooks,
+    }).expect(HttpStatus.OK);
+
+    const res = await authed("delete", `/api/books/${bookId}`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+  });
+
+  it("allows the delete once the ordered book is cancelled", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { ownershipStatus: "none" });
+    const order = await orderBook(accessToken, bookId);
+    await postJson({
+      accessToken,
+      app,
+      path: ORDER_ROUTES.cancelItem(itemOf({ bookId, view: order }).id),
+    }).expect(HttpStatus.OK);
+
+    const res = await authed("delete", `/api/books/${bookId}`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+  });
+
+  it("keeps the single delete body to bookId, deletedAt and purgeAt", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+
+    const res = await authed("delete", `/api/books/${bookId}`, accessToken);
+
+    expect(res.body).toEqual({
+      bookId,
+      deletedAt: expect.any(String),
+      purgeAt: expect.any(String),
+    });
+  });
+});
+
 describe("GET /api/books/trash", () => {
   it("lists trashed books newest first with their purge date", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
@@ -261,13 +392,25 @@ describe("POST /api/books/bulk/delete", () => {
     });
 
     expect(res.status).toBe(HttpStatus.OK);
-    expect(res.body).toEqual({ affected: 2 });
+    const result = BulkBookDeleteResultSchema.parse(res.body);
+    expect(result.affected).toBe(2);
 
     const trash = await authed("get", "/api/books/trash", accessToken);
     expect(trash.body.totalCount).toBe(2);
 
-    const rows = await prisma.book.findMany({ select: { id: true } });
-    expect(rows).toHaveLength(2);
+    const rows = await prisma.book.findMany({
+      orderBy: { title: "asc" },
+      select: { deletedAt: true, id: true, purgeAt: true },
+    });
+    expect(rows.map((row) => row.id)).toEqual([firstId, secondId]);
+    expect(result.items).toEqual(
+      rows.map((row) => ({
+        bookId: row.id,
+        deletedAt: toNullableIsoDateTime(row.deletedAt),
+        purgeAt: toNullableIsoDateTime(row.purgeAt),
+        status: "deleted",
+      })),
+    );
   });
 });
 
@@ -298,6 +441,7 @@ describe("restoring into a slot that was taken while the row sat in the trash", 
     const res = await authed("post", `/api/books/${firstId}/restore`, accessToken);
 
     expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("book_series_part_number_taken");
 
     const stillTrashed = await authed("get", "/api/books/trash", accessToken);
     expect(stillTrashed.body.totalCount).toBe(1);
@@ -331,5 +475,78 @@ describe("restoring into a slot that was taken while the row sat in the trash", 
 
     expect(res.status).toBe(HttpStatus.CREATED);
     expect(res.body).toMatchObject({ id: firstId, partNumber: 1 });
+  });
+});
+
+async function trashBook(token: string, bookId: string): Promise<string> {
+  const res = await authed("delete", `/api/books/${bookId}`, token);
+  expect(res.status).toBe(HttpStatus.OK);
+  return res.body.deletedAt;
+}
+
+describe("POST /api/books/:id/restore with expectedDeletedAt", () => {
+  it("returns 409 already active when the book was restored in the meantime", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const deletedAt = await trashBook(accessToken, bookId);
+    await authed("post", `/api/books/${bookId}/restore`, accessToken).expect(HttpStatus.CREATED);
+
+    const res = await authed("post", `/api/books/${bookId}/restore`, accessToken).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_already_active");
+  });
+
+  it("returns 409 stale and keeps the book trashed when it was deleted again later", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const firstDeletedAt = await trashBook(accessToken, bookId);
+    await authed("post", `/api/books/${bookId}/restore`, accessToken).expect(HttpStatus.CREATED);
+    const secondDeletedAt = await trashBook(accessToken, bookId);
+    expect(secondDeletedAt).not.toBe(firstDeletedAt);
+
+    const res = await authed("post", `/api/books/${bookId}/restore`, accessToken).query({
+      expectedDeletedAt: firstDeletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_stale");
+    const trash = await authed("get", "/api/books/trash", accessToken);
+    expect(trash.body.totalCount).toBe(1);
+  });
+
+  it("brings the book back outside the reading queue", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const deletedAt = await trashBook(accessToken, bookId);
+    const stale = await prisma.book.update({
+      data: { queuePosition: 3, queuePriority: "high", queuePriorityReason: "book_club" },
+      select: { queueGeneration: true },
+      where: { id: bookId },
+    });
+
+    const res = await authed("post", `/api/books/${bookId}/restore`, accessToken).query({
+      expectedDeletedAt: deletedAt,
+    });
+
+    expect(res.status).toBe(HttpStatus.CREATED);
+    expect(res.body.isInReadingQueue).toBe(false);
+    const row = await prisma.book.findUniqueOrThrow({
+      select: {
+        queueGeneration: true,
+        queuePosition: true,
+        queuePriority: true,
+        queuePriorityReason: true,
+      },
+      where: { id: bookId },
+    });
+    expect(row).toEqual({
+      queueGeneration: stale.queueGeneration + 1,
+      queuePosition: null,
+      queuePriority: null,
+      queuePriorityReason: null,
+    });
   });
 });

@@ -1,4 +1,4 @@
-import type { BookStoreLinkView } from "@app/shared";
+import type { BookStoreLinkView, DeletedBookStoreLinkView } from "@app/shared";
 
 import { CurrencySchema } from "@app/shared";
 
@@ -14,5 +14,26 @@ export function toBookStoreLinkView(link: BookStoreLinkModel): BookStoreLinkView
     storeName: link.storeName,
     updatedAt: link.updatedAt.toISOString(),
     url: link.url,
+  };
+}
+
+export function toDeletedBookStoreLinkView({
+  generation,
+  link,
+}: {
+  generation: number;
+  link: BookStoreLinkModel;
+}): DeletedBookStoreLinkView {
+  const view = toBookStoreLinkView(link);
+  return {
+    bookId: view.bookId,
+    generation,
+    linkId: view.id,
+    payload: {
+      currency: view.currency,
+      price: view.price,
+      storeName: view.storeName,
+      url: view.url,
+    },
   };
 }

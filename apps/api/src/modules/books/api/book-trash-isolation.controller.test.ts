@@ -9,6 +9,7 @@ import type { AuthTestContext } from "../../../test/auth-test-context.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
 import { truncateAllTables } from "../../../test/truncate.js";
+import { defaultUserToday } from "../../../test/user-today.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { DeliveryModule } from "../../delivery/delivery.module.js";
 import { GenresModule } from "../../genres/genres.module.js";
@@ -205,5 +206,81 @@ describe("a trashed book disappears from every derived surface", () => {
     const summary = await authed("get", "/api/quotes/summary", accessToken);
     expect(summary.body.totalCount).toBe(0);
     expect(summary.body.topBook).toBeNull();
+  });
+});
+
+const UNKNOWN_BOOK_ID = "99999999-9999-4999-8999-999999999999";
+
+async function registerStrangerWithLentBook(): Promise<string> {
+  const stranger = await context.registerVerifyAndLogin({
+    email: "stranger@example.com",
+    nickname: "stranger",
+  });
+  const bookId = await createBook(stranger.accessToken);
+  await authed("post", `/api/books/${bookId}/loan`, stranger.accessToken)
+    .send({ direction: "lent", loanDate: defaultUserToday(), personName: "Olha" })
+    .expect(HttpStatus.OK);
+  return bookId;
+}
+
+describe("deleting a book that belongs to another reader", () => {
+  it("previews the foreign book exactly like an unknown id, without its loan", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const foreignId = await registerStrangerWithLentBook();
+
+    const res = await authed("post", "/api/books/bulk/delete-preview", accessToken).send({
+      bookIds: [foreignId, UNKNOWN_BOOK_ID],
+    });
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body).toEqual({
+      items: [
+        { bookId: foreignId, status: "unavailable" },
+        { bookId: UNKNOWN_BOOK_ID, status: "unavailable" },
+      ],
+    });
+  });
+
+  it("reports the foreign book as unavailable in a bulk delete and leaves it with its owner", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const foreignId = await registerStrangerWithLentBook();
+
+    const res = await authed("post", "/api/books/bulk/delete", accessToken).send({
+      bookIds: [foreignId, UNKNOWN_BOOK_ID],
+    });
+
+    expect(res.body).toEqual({
+      affected: 0,
+      items: [
+        { bookId: foreignId, status: "unavailable" },
+        { bookId: UNKNOWN_BOOK_ID, status: "unavailable" },
+      ],
+    });
+    const row = await app.get(PrismaService).book.findUniqueOrThrow({
+      select: { deletedAt: true },
+      where: { id: foreignId },
+    });
+    expect(row.deletedAt).toBeNull();
+  });
+
+  it("answers a single delete of the foreign book exactly like an unknown id", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const foreignId = await registerStrangerWithLentBook();
+
+    const foreign = await authed("delete", `/api/books/${foreignId}`, accessToken);
+    const unknown = await authed("delete", `/api/books/${UNKNOWN_BOOK_ID}`, accessToken);
+
+    expect(foreign.status).toBe(HttpStatus.NOT_FOUND);
+    expect(unknown.status).toBe(HttpStatus.NOT_FOUND);
+    expect({
+      code: foreign.body.code,
+      details: foreign.body.details,
+      message: foreign.body.message,
+    }).toEqual({
+      code: unknown.body.code,
+      details: unknown.body.details,
+      message: unknown.body.message,
+    });
+    expect(foreign.body.details).toBeUndefined();
   });
 });

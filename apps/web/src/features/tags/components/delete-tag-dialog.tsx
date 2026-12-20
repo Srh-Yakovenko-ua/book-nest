@@ -2,23 +2,17 @@
 
 import type { Nullable, TagCatalogListItem, TagDeletionPreviewView } from "@app/shared";
 
+import { TAG_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 import { toast } from "sonner";
 
-import { UiIcon } from "@/components/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
+import { DestructiveConfirmation } from "@/components/destructive-confirmation";
+import { classifyMutationError } from "@/lib/api-errors";
+import { assertNever } from "@/lib/assert-never";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import { useDeleteTag } from "../api/use-delete-tag";
 import { useTagDeletionPreview } from "../api/use-tag-deletion-preview";
@@ -30,161 +24,115 @@ type DeleteTagDialogProps = {
   tag: Nullable<TagCatalogListItem>;
 };
 
+type SubmitState = { kind: "failed" } | { kind: "idle" } | { kind: "impactChanged" };
+
+const IDLE: SubmitState = { kind: "idle" };
+
 export function DeleteTagDialog({
   onCloseAutoFocus,
   onDeleted,
   onOpenChange,
   tag,
 }: DeleteTagDialogProps) {
+  const t = useTranslations("tags.deleteDialog");
+  const tCommon = useTranslations("common");
+  const tagId = tag?.id ?? "";
+  const preview = useTagDeletionPreview({ enabled: tag !== null, tagId });
   const deleteTag = useDeleteTag();
+  const [submitState, setSubmitState] = useState<SubmitState>(IDLE);
+  const previewLoading = preview.isFetching || preview.isPending;
+
+  function currentPhase(): ConfirmationPhase {
+    if (deleteTag.isPending) return { kind: "pending" };
+    if (previewLoading) return { kind: "preview-loading" };
+    if (preview.isError) {
+      return { kind: "preview-error", onRetryPreview: () => void preview.refetch() };
+    }
+    switch (submitState.kind) {
+      case "failed":
+        return { kind: "error", message: t("failed") };
+      case "idle":
+        return { kind: "ready" };
+      case "impactChanged":
+        return { kind: "error", message: t("impactChanged") };
+      default:
+        return assertNever(submitState);
+    }
+  }
+
+  function changeOpen(next: boolean) {
+    if (!next) setSubmitState(IDLE);
+    onOpenChange(next);
+  }
+
+  function settleFailure(error: unknown) {
+    const failure = classifyMutationError(error);
+    if (failure.kind === "unknown") {
+      changeOpen(false);
+      showUnknownOutcome({
+        description: tCommon("outcome.unknownDescription"),
+        title: tCommon("outcome.unknownTitle"),
+      });
+      return;
+    }
+    if (failure.error.code === TAG_ERROR_CODES.impactChanged) {
+      setSubmitState({ kind: "impactChanged" });
+      return;
+    }
+    setSubmitState({ kind: "failed" });
+  }
+
+  async function confirmDelete() {
+    const consented = preview.data;
+    if (consented === undefined || tag === null) return;
+    setSubmitState(IDLE);
+    const deleted = await deleteTag
+      .mutateAsync({ expectedImpact: consented.expectedImpact, tagId: tag.id })
+      .then(() => true)
+      .catch((error: unknown) => {
+        settleFailure(error);
+        return false;
+      });
+    if (!deleted) return;
+    toast.success(t("success"));
+    onDeleted();
+    changeOpen(false);
+  }
 
   return (
-    <AlertDialog
-      onOpenChange={(next) => {
-        if (deleteTag.isPending) return;
-        if (!next) deleteTag.reset();
-        onOpenChange(next);
-      }}
+    <DestructiveConfirmation
+      confirmLabel={t("confirm")}
+      description={t("scope", { name: tag?.name ?? "" })}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onConfirm={confirmDelete}
+      onOpenChange={changeOpen}
       open={tag !== null}
+      pendingLabel={tCommon("pending.deleting")}
+      phase={currentPhase()}
+      size="impact"
+      title={t("confirmTitle")}
     >
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
-        {tag === null ? null : (
-          <DeleteTagContent
-            deleteTag={deleteTag}
-            key={tag.id}
-            onDeleted={() => {
-              onDeleted();
-              onOpenChange(false);
-            }}
-            tagId={tag.id}
-            tagName={tag.name}
-          />
-        )}
-      </AlertDialogContent>
-    </AlertDialog>
+      {previewLoading || preview.data === undefined ? null : (
+        <TagDeletionImpact preview={preview.data} />
+      )}
+    </DestructiveConfirmation>
   );
 }
 
-function DeleteTagContent({
-  deleteTag,
-  onDeleted,
-  tagId,
-  tagName,
-}: {
-  deleteTag: ReturnType<typeof useDeleteTag>;
-  onDeleted: () => void;
-  tagId: string;
-  tagName: string;
-}) {
+function TagDeletionImpact({ preview }: { preview: TagDeletionPreviewView }) {
   const t = useTranslations("tags.deleteDialog");
-  const preview = useTagDeletionPreview(tagId);
-  const canConfirm = preview.isSuccess && !preview.isFetching && !deleteTag.isPending;
-
-  function confirm() {
-    if (!canConfirm) return;
-    deleteTag.mutate(tagId, {
-      onSuccess: () => {
-        toast.success(t("success"));
-        onDeleted();
-      },
-    });
-  }
-
-  return (
-    <>
-      <AlertDialogHeader>
-        <AlertDialogMedia>
-          <UiIcon name="alert-triangle" size={24} />
-        </AlertDialogMedia>
-        <AlertDialogTitle>{t("title", { name: tagName })}</AlertDialogTitle>
-        <AlertDialogDescription>{t("description")}</AlertDialogDescription>
-      </AlertDialogHeader>
-
-      <DeletionImpact
-        isError={preview.isError}
-        isRetrying={preview.isFetching}
-        onRetry={() => void preview.refetch()}
-        preview={preview.data}
-      />
-
-      {deleteTag.isError ? (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {t("failed")}
-        </p>
-      ) : null}
-
-      <AlertDialogFooter>
-        <AlertDialogCancel disabled={deleteTag.isPending}>{t("cancel")}</AlertDialogCancel>
-        <AlertDialogAction
-          disabled={!canConfirm}
-          onClick={(event) => {
-            event.preventDefault();
-            confirm();
-          }}
-          variant="destructive"
-        >
-          {deleteTag.isPending ? t("deleting") : t("confirm")}
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </>
-  );
-}
-
-function DeletionImpact({
-  isError,
-  isRetrying,
-  onRetry,
-  preview,
-}: {
-  isError: boolean;
-  isRetrying: boolean;
-  onRetry: () => void;
-  preview: TagDeletionPreviewView | undefined;
-}) {
-  const t = useTranslations("tags.deleteDialog");
-
-  if (isError) {
-    return (
-      <div
-        className="flex flex-col items-start gap-2 rounded-md bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-        role="alert"
-      >
-        <p>{t("previewError")}</p>
-        <Button
-          disabled={isRetrying}
-          loading={isRetrying}
-          onClick={onRetry}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          <UiIcon name="refresh" size={14} />
-          {t("previewRetry")}
-        </Button>
-      </div>
-    );
-  }
-
-  if (preview === undefined) {
-    return (
-      <div aria-busy className="flex flex-col gap-2" role="status">
-        <span className="sr-only">{t("previewLoading")}</span>
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-4 w-1/2" />
-      </div>
-    );
-  }
-
   const hasLinks = preview.bookLinksCount > 0 || preview.characterLinksCount > 0;
 
   return (
-    <ul className="flex flex-col gap-1.5 rounded-md bg-secondary px-3 py-2.5 text-sm text-muted-foreground">
+    <ul className="flex flex-col gap-1.5 rounded-lg bg-secondary/50 px-3 py-2.5 text-sm text-muted-foreground">
       {hasLinks ? null : <li>{t("noLinks")}</li>}
       {preview.bookLinksCount > 0 ? (
-        <li>{t("bookLinks", { count: preview.bookLinksCount })}</li>
+        <li className="text-foreground">{t("bookLinks", { count: preview.bookLinksCount })}</li>
       ) : null}
       {preview.characterLinksCount > 0 ? (
-        <li>{t("characterLinks", { count: preview.characterLinksCount })}</li>
+        <li className="text-foreground">
+          {t("characterLinks", { count: preview.characterLinksCount })}
+        </li>
       ) : null}
       <li>{t("booksRemain")}</li>
       <li>{t("charactersRemain")}</li>

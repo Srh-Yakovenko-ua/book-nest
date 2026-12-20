@@ -10,6 +10,7 @@ import type { NoteRefreshTiming } from "./note-mutation-effects";
 import {
   cachedBookNoteCharacterIds,
   refreshAfterNoteMutation,
+  refreshNotesWhenOutcomeUnknown,
   writeUpdatedNote,
 } from "./note-mutation-effects";
 
@@ -26,6 +27,7 @@ export function useUpdateNote({ refresh = "awaited" }: { refresh?: NoteRefreshTi
       const response = await noteControllerEditNote(noteId, input);
       return NoteViewSchema.parse(response);
     },
+    onError: (error) => refreshNotesWhenOutcomeUnknown({ error, queryClient }),
     onMutate: ({ noteId }) => ({
       previousCharacterIds: cachedBookNoteCharacterIds(queryClient, { noteId }),
     }),

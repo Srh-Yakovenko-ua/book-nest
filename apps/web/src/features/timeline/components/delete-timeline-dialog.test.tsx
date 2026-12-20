@@ -1,15 +1,27 @@
 import "@testing-library/jest-dom/vitest";
-import { toast } from "sonner";
+
+import type { ReactNode } from "react";
+
+import { TIMELINE_ERROR_CODES } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+vi.mock("@/i18n/navigation", () => ({
+  Link: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+import { Toaster } from "@/components/ui/sonner";
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeTimelineView } from "../model/timeline.fixtures";
 import { DeleteTimelineDialog } from "./delete-timeline-dialog";
 
-vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
-}));
+const copy = messages.timeline.manage.deleteLine;
+const DELETED_AT = "2026-07-23T10:00:00.000Z";
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
@@ -39,6 +51,18 @@ const FIRST_ALTERNATIVE = makeTimelineView({
   position: 0,
 });
 
+function acknowledgement(): HTMLElement {
+  return screen.getByRole("checkbox", { name: copy.acknowledgeDelete });
+}
+
+async function chooseDeleteWithEvents() {
+  await userEvent.click(await screen.findByRole("radio", { name: copy.strategyDelete }));
+}
+
+function confirmButton(name: string = copy.confirmDelete): HTMLElement {
+  return screen.getByRole("button", { name });
+}
+
 function deferredResponse() {
   let resolve: (response: Response) => void = () => undefined;
   const promise = new Promise<Response>((settle) => {
@@ -47,10 +71,35 @@ function deferredResponse() {
   return { promise, resolve };
 }
 
-function deleteCall() {
-  return fetchMock.mock.calls.find(
-    ([, init]) => (init?.method ?? "GET").toUpperCase() === "DELETE",
-  );
+function deleteCalls() {
+  return fetchMock.mock.calls.filter(([, init]) => isDelete(init));
+}
+
+function deleteParams(index = 0): URLSearchParams {
+  return new URL(String(deleteCalls()[index]?.[0]), "http://localhost").searchParams;
+}
+
+function deletionReceipt(): Response {
+  return jsonResponse({
+    deletedAt: DELETED_AT,
+    purgeAt: "2026-07-30T10:00:00.000Z",
+    timelineId: "line-3",
+  });
+}
+
+function dialogProps(props: Partial<Parameters<typeof DeleteTimelineDialog>[0]> = {}) {
+  return {
+    bookId: "book-1",
+    onClose: vi.fn(),
+    onDeleted: vi.fn(),
+    timeline: TARGET,
+    timelines: [FIRST_ALTERNATIVE, DEFAULT_LINE, TARGET],
+    ...props,
+  };
+}
+
+function isDelete(init?: RequestInit) {
+  return (init?.method ?? "GET").toUpperCase() === "DELETE";
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -61,112 +110,306 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function mountDialog(props: Partial<Parameters<typeof DeleteTimelineDialog>[0]> = {}) {
-  const resolved = {
-    bookId: "book-1",
-    onClose: vi.fn(),
-    onDeleted: vi.fn(),
-    timeline: TARGET,
-    timelines: [FIRST_ALTERNATIVE, DEFAULT_LINE, TARGET],
-    ...props,
-  };
-  renderWithProviders(<DeleteTimelineDialog {...resolved} />);
-  return resolved;
+  const resolved = dialogProps(props);
+  const view = renderWithProviders(
+    <>
+      <DeleteTimelineDialog {...resolved} />
+      <Toaster />
+    </>,
+  );
+  function closeDialog() {
+    view.rerender(
+      <>
+        {null}
+        <Toaster />
+      </>,
+    );
+  }
+  return { ...resolved, closeDialog };
+}
+
+function replyToDelete(responses: (() => Response)[]) {
+  const queue = [...responses];
+  fetchMock.mockImplementation((input, init) => {
+    if (isDelete(init)) {
+      const next = queue.shift();
+      return next === undefined
+        ? Promise.reject(new Error("unexpected DELETE"))
+        : Promise.resolve(next());
+    }
+    if (new URL(String(input), "http://localhost").pathname === "/api/timelines/line-3/restore") {
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    return Promise.resolve(jsonResponse({ items: [] }));
+  });
 }
 
 beforeEach(() => {
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getUserId: () => "reader-a",
+    onRefreshFailed: () => undefined,
+    refresh: () => Promise.resolve("token"),
+  });
   fetchMock.mockReset();
-  fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
+  replyToDelete([deletionReceipt]);
   vi.stubGlobal("fetch", fetchMock);
 });
 
 afterEach(() => {
+  clearRecoveryFeedback();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
-describe("DeleteTimelineDialog", () => {
-  it("confirms an empty line without strategies", async () => {
-    const props = mountDialog({ timeline: makeTimelineView({ ...TARGET, eventsCount: 0 }) });
+describe("DeleteTimelineDialog on the default line", () => {
+  it("explains that the default line cannot be deleted and offers only Close", async () => {
+    const props = mountDialog({ timeline: DEFAULT_LINE });
 
-    expect(
-      await screen.findByText("Цю лінію буде видалено. Скасувати цю дію неможливо."),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: /Перемістити події/ })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole("alertdialog", { name: copy.blockedTitle });
 
-    await userEvent.click(screen.getByRole("button", { name: "Видалити" }));
+    expect(within(dialog).getAllByRole("button")).toHaveLength(1);
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.close }));
+    expect(props.onClose).toHaveBeenCalled();
+    expect(deleteCalls()).toHaveLength(0);
+  });
+});
+
+describe("DeleteTimelineDialog on an empty line", () => {
+  it("deletes without a strategy, consenting to zero events", async () => {
+    const props = mountDialog({ timeline: { ...TARGET, eventsCount: 0 } });
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+
+    await userEvent.click(confirmButton());
 
     await waitFor(() => expect(props.onDeleted).toHaveBeenCalledWith("line-3"));
-    expect(String(deleteCall()?.[0])).not.toContain("strategy");
+    expect(deleteParams().get("expectedEventCount")).toBe("0");
+    expect(deleteParams().has("strategy")).toBe(false);
   });
 
-  it("preselects Move onto the actual default line", async () => {
+  it("confirms the deletion with a restore that targets the exact deletion", async () => {
+    const props = mountDialog({ timeline: { ...TARGET, eventsCount: 0 } });
+    await userEvent.click(confirmButton());
+    await waitFor(() => expect(props.onDeleted).toHaveBeenCalled());
+    props.closeDialog();
+
+    expect(await screen.findByText(messages.timeline.toast.lineDeleted)).toBeInTheDocument();
+    const restore = screen.getByRole("button", { name: "Відновити лінію «Флешбеки»" });
+    expect(restore).toHaveTextContent(copy.feedback.restore);
+    await userEvent.click(restore);
+
+    expect(await screen.findByText(copy.feedback.restored)).toBeInTheDocument();
+    const restoreCall = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    const restoreUrl = new URL(String(restoreCall?.[0]), "http://localhost");
+    expect(restoreUrl.pathname).toBe("/api/timelines/line-3/restore");
+    expect(restoreUrl.searchParams.get("expectedDeletedAt")).toBe(DELETED_AT);
+  });
+});
+
+describe("DeleteTimelineDialog on a line with events", () => {
+  it("preselects no choice and keeps the confirmation disabled", async () => {
     mountDialog();
 
-    expect(await screen.findByRole("radio", { name: /Перемістити події/ })).toBeChecked();
-    expect(screen.getByRole("combobox")).toHaveTextContent("Основна лінія");
-
-    await userEvent.click(screen.getByRole("button", { name: "Видалити" }));
-
-    await waitFor(() => expect(deleteCall()).toBeDefined());
-    expect(String(deleteCall()?.[0])).toContain("strategy=move");
-    expect(String(deleteCall()?.[0])).toContain("targetTimelineId=line-2");
+    expect(await screen.findAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+    expect(confirmButton()).toBeDisabled();
   });
 
-  it("falls back to the first alternative by position when the default is the deleted line", async () => {
-    mountDialog({
-      timeline: { ...DEFAULT_LINE, eventsCount: 4 },
-      timelines: [FIRST_ALTERNATIVE, DEFAULT_LINE, TARGET],
-    });
+  it("requires the acknowledgement before deleting the events with the line", async () => {
+    const props = mountDialog();
+    await chooseDeleteWithEvents();
+    expect(confirmButton()).toBeDisabled();
 
-    expect(await screen.findByRole("combobox")).toHaveTextContent("Пролог");
+    await userEvent.click(acknowledgement());
+    await userEvent.click(confirmButton());
+
+    await waitFor(() => expect(props.onDeleted).toHaveBeenCalledWith("line-3"));
+    expect(deleteParams().get("strategy")).toBe("delete");
+    expect(deleteParams().get("expectedEventCount")).toBe("4");
   });
 
-  it("preselects Delete when there is no other line", async () => {
+  it("selects an option when its title or description text is clicked", async () => {
+    mountDialog();
+
+    await userEvent.click(await screen.findByText(copy.strategyMoveDescription));
+    expect(screen.getByRole("radio", { name: copy.strategyMove })).toBeChecked();
+
+    await userEvent.click(screen.getByText(copy.strategyDelete));
+    expect(screen.getByRole("radio", { name: copy.strategyDelete })).toBeChecked();
+  });
+
+  it("forgets the acknowledgement when the reader switches choices", async () => {
+    mountDialog();
+    await chooseDeleteWithEvents();
+    await userEvent.click(acknowledgement());
+
+    await userEvent.click(screen.getByRole("radio", { name: copy.strategyMove }));
+    await chooseDeleteWithEvents();
+
+    expect(acknowledgement()).not.toBeChecked();
+    expect(confirmButton()).toBeDisabled();
+  });
+
+  it("offers only the other lines as the move target", async () => {
+    mountDialog();
+    await userEvent.click(await screen.findByRole("radio", { name: copy.strategyMove }));
+
+    await userEvent.click(screen.getByRole("combobox", { name: copy.targetLabel }));
+
+    expect(await screen.findByRole("option", { name: "Пролог" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Основна лінія" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Флешбеки" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+  });
+
+  it("offers no move when the book has no other line", async () => {
     mountDialog({ timelines: [TARGET] });
 
-    expect(await screen.findByRole("radio", { name: /Видалити разом із подіями/ })).toBeChecked();
-    expect(screen.queryByRole("radio", { name: /Перемістити події/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Видалити" })).toBeDisabled();
+    expect(await screen.findByRole("radio", { name: copy.strategyDelete })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: copy.strategyMove })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("radio")).toHaveLength(1);
   });
 
-  it("requires the destructive confirmation checkbox before deleting with events", async () => {
-    mountDialog();
+  it("deletes the events with the only line once acknowledged", async () => {
+    const props = mountDialog({ timelines: [TARGET] });
+    await chooseDeleteWithEvents();
 
-    await userEvent.click(await screen.findByRole("radio", { name: /Видалити разом із подіями/ }));
-    expect(screen.getByRole("button", { name: "Видалити" })).toBeDisabled();
+    await userEvent.click(acknowledgement());
+    await userEvent.click(confirmButton());
 
-    await userEvent.click(
-      screen.getByRole("checkbox", { name: "Розумію, події буде видалено назавжди" }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Видалити" }));
-
-    await waitFor(() => expect(deleteCall()).toBeDefined());
-    expect(String(deleteCall()?.[0])).toContain("strategy=delete");
+    await waitFor(() => expect(props.onDeleted).toHaveBeenCalledWith("line-3"));
+    expect(deleteParams().get("strategy")).toBe("delete");
+    expect(deleteParams().has("targetTimelineId")).toBe(false);
   });
 
-  it("keeps the selected strategy and target on an API error", async () => {
-    fetchMock.mockImplementation((_input, init) =>
-      Promise.resolve(
-        (init?.method ?? "GET").toUpperCase() === "DELETE"
-          ? jsonResponse({ message: "boom" }, 500)
-          : new Response(null, { status: 204 }),
-      ),
-    );
-
+  it("moves the events to the chosen line before deleting it", async () => {
     const props = mountDialog();
+    await userEvent.click(await screen.findByRole("radio", { name: copy.strategyMove }));
+    await userEvent.click(screen.getByRole("combobox", { name: copy.targetLabel }));
+    await userEvent.click(await screen.findByRole("option", { name: "Пролог" }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Видалити" }));
+    await userEvent.click(confirmButton(copy.confirmMove));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Не вдалося змінити лінію"));
-    expect(screen.getByRole("radio", { name: /Перемістити події/ })).toBeChecked();
-    expect(screen.getByRole("combobox")).toHaveTextContent("Основна лінія");
+    await waitFor(() => expect(props.onDeleted).toHaveBeenCalledWith("line-3"));
+    expect(deleteParams().get("strategy")).toBe("move");
+    expect(deleteParams().get("targetTimelineId")).toBe("line-1");
+    expect(deleteParams().get("expectedEventCount")).toBe("4");
+  });
+
+  it("confirms a move with a restore of the line that targets the exact deletion", async () => {
+    const props = mountDialog();
+    await userEvent.click(await screen.findByRole("radio", { name: copy.strategyMove }));
+    await userEvent.click(confirmButton(copy.confirmMove));
+    await waitFor(() => expect(props.onDeleted).toHaveBeenCalled());
+    props.closeDialog();
+
+    expect(await screen.findByText(copy.feedback.movedDeleted)).toBeInTheDocument();
+    const restore = screen.getByRole("button", { name: "Відновити лінію «Флешбеки»" });
+    expect(restore).toHaveTextContent(copy.feedback.restoreLine);
+    await userEvent.click(restore);
+
+    expect(await screen.findByText(copy.feedback.restored)).toBeInTheDocument();
+    const restoreCall = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(
+      new URL(String(restoreCall?.[0]), "http://localhost").searchParams.get("expectedDeletedAt"),
+    ).toBe(DELETED_AT);
+  });
+});
+
+describe("DeleteTimelineDialog failures", () => {
+  function impactChanged() {
+    return jsonResponse(
+      { code: TIMELINE_ERROR_CODES.impactChanged, details: { eventCount: 7 }, message: "changed" },
+      409,
+    );
+  }
+
+  it("shows the changed event count, resets the choice and warns inline", async () => {
+    replyToDelete([impactChanged]);
+    mountDialog();
+    await chooseDeleteWithEvents();
+    await userEvent.click(acknowledgement());
+
+    await userEvent.click(confirmButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(copy.impactChanged);
+    expect(screen.getByText("Лінія «Флешбеки» містить 7 подій.")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+    expect(confirmButton()).toBeDisabled();
+    expect(deleteCalls()).toHaveLength(1);
+  });
+
+  it("consents to the changed event count on the next request", async () => {
+    replyToDelete([impactChanged, deletionReceipt]);
+    const props = mountDialog();
+    await chooseDeleteWithEvents();
+    await userEvent.click(acknowledgement());
+    await userEvent.click(confirmButton());
+    await screen.findByRole("alert");
+
+    await chooseDeleteWithEvents();
+    await userEvent.click(acknowledgement());
+    await userEvent.click(confirmButton());
+
+    await waitFor(() => expect(props.onDeleted).toHaveBeenCalledWith("line-3"));
+    expect(deleteParams(1).get("expectedEventCount")).toBe("7");
+  });
+
+  it("clears a rejected move target and explains why", async () => {
+    replyToDelete([
+      () =>
+        jsonResponse(
+          { code: TIMELINE_ERROR_CODES.invalidTargetTimeline, message: "invalid target" },
+          422,
+        ),
+    ]);
+    mountDialog();
+    await userEvent.click(await screen.findByRole("radio", { name: copy.strategyMove }));
+
+    await userEvent.click(confirmButton(copy.confirmMove));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(copy.invalidTarget);
+    expect(screen.getByRole("combobox", { name: copy.targetLabel })).toHaveTextContent(
+      copy.targetPlaceholder,
+    );
+    expect(confirmButton(copy.confirmMove)).toBeDisabled();
+  });
+
+  it("keeps the choice and explains a rejected delete inline", async () => {
+    replyToDelete([() => jsonResponse({ code: "timeline_not_found", message: "gone" }, 404)]);
+    const props = mountDialog();
+    await userEvent.click(await screen.findByRole("radio", { name: copy.strategyMove }));
+
+    await userEvent.click(confirmButton(copy.confirmMove));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(copy.error);
+    expect(screen.getByRole("radio", { name: copy.strategyMove })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: copy.targetLabel })).toHaveTextContent(
+      "Основна лінія",
+    );
+    expect(props.onDeleted).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes and admits an unknown outcome when the server fails", async () => {
+    replyToDelete([() => jsonResponse({ message: "boom" }, 500)]);
+    const props = mountDialog({ timeline: { ...TARGET, eventsCount: 0 } });
+
+    await userEvent.click(confirmButton());
+
+    expect(await screen.findByText(messages.common.outcome.unknownTitle)).toBeInTheDocument();
+    expect(props.onClose).toHaveBeenCalled();
     expect(props.onDeleted).not.toHaveBeenCalled();
   });
+});
 
+describe("DeleteTimelineDialog closing", () => {
   it("returns to the parent on cancel", async () => {
     const props = mountDialog();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Скасувати" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.confirmation.cancel }),
+    );
 
     expect(props.onClose).toHaveBeenCalled();
     expect(props.onDeleted).not.toHaveBeenCalled();
@@ -175,24 +418,23 @@ describe("DeleteTimelineDialog", () => {
   it("stays open on Escape while deleting and reports the deletion once it lands", async () => {
     const deleting = deferredResponse();
     fetchMock.mockImplementation((_input, init) =>
-      (init?.method ?? "GET").toUpperCase() === "DELETE"
-        ? deleting.promise
-        : Promise.resolve(new Response(null, { status: 204 })),
+      isDelete(init) ? deleting.promise : Promise.resolve(jsonResponse({ items: [] })),
     );
-    const props = mountDialog();
+    const props = mountDialog({ timeline: { ...TARGET, eventsCount: 0 } });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Видалити" }));
-    expect(await screen.findByRole("button", { name: "Видалення…" })).toBeDisabled();
+    await userEvent.click(confirmButton());
+    expect(
+      await screen.findByRole("button", { name: messages.common.pending.deleting }),
+    ).toBeDisabled();
 
     await userEvent.keyboard("{Escape}");
 
-    expect(screen.getByRole("dialog", { name: "Видалити часову лінію?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: copy.title })).toBeInTheDocument();
     expect(props.onClose).not.toHaveBeenCalled();
 
-    deleting.resolve(new Response(null, { status: 204 }));
+    deleting.resolve(deletionReceipt());
 
     await waitFor(() => expect(props.onDeleted).toHaveBeenCalledWith("line-3"));
-    expect(toast.success).toHaveBeenCalledWith("Лінію видалено");
     expect(props.onClose).not.toHaveBeenCalled();
   });
 });

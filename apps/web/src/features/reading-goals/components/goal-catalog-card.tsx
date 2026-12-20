@@ -10,10 +10,14 @@ import { TruncatedText } from "@/components/truncated-text";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Link } from "@/i18n/navigation";
+import { assertNever } from "@/lib/assert-never";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import type { GoalListSource } from "../model/goal-source-list";
+
 import { goalDisplayPercent } from "../model/goal-display-percent";
+import { GOAL_SOURCE_TRASH_HREF, goalSourceList } from "../model/goal-source-list";
 import { GOAL_SIGNAL_TONE, GOAL_STATUS_BADGE } from "../model/goal-status";
 import { useGoalDetailHref } from "../model/use-goal-catalog-links";
 import { useGoalTitle } from "../model/use-goal-title";
@@ -23,9 +27,11 @@ type GoalCatalogItemProps = {
 };
 
 const GOAL_CARD = {
+  sourceLink:
+    "relative z-10 flex min-w-0 rounded-sm text-muted-foreground no-underline outline-none hover:text-primary hover:underline focus-visible:text-primary focus-visible:ring-3 focus-visible:ring-ring/50",
   surface:
     "relative flex min-w-0 rounded-xl border border-border bg-card text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 ease-out focus-within:border-accent-border focus-within:shadow-hover hover:border-accent-border hover:shadow-hover motion-reduce:transition-none",
-} as const satisfies { surface: string };
+} as const satisfies Record<string, string>;
 
 export function GoalCatalogCard({ goal }: GoalCatalogItemProps) {
   const titleId = useId();
@@ -44,7 +50,7 @@ export function GoalCatalogCard({ goal }: GoalCatalogItemProps) {
           id={titleId}
           linkClassName="group-hover/goal-card:text-primary"
         />
-        <GoalSourceList list={goal.list} />
+        <GoalSourceList goal={goal} />
       </div>
       <GoalProgress goal={goal} />
       <GoalSignals goal={goal} />
@@ -73,7 +79,7 @@ export function GoalCatalogRow({ goal }: GoalCatalogItemProps) {
           id={titleId}
           linkClassName="group-hover/goal-row:text-primary"
         />
-        <GoalSourceList list={goal.list} />
+        <GoalSourceList goal={goal} />
       </div>
       <div className="flex min-w-0 flex-col gap-2 md:w-60 md:shrink-0">
         <GoalProgress goal={goal} />
@@ -151,27 +157,58 @@ function GoalSignals({ goal }: GoalCatalogItemProps) {
   );
 }
 
-function GoalSourceList({ list }: { list: ReadingGoalListItem["list"] }) {
-  const t = useTranslations("goals.catalog.card");
+function GoalSourceList({ goal }: GoalCatalogItemProps) {
+  const source = goalSourceList(goal);
+  if (source.kind === "none") return null;
 
   return (
     <p className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
       <UiIcon aria-hidden className="shrink-0 text-icon" name="list" size={14} />
-      {list === null ? (
-        <span className="italic">{t("listDeleted")}</span>
-      ) : (
-        <>
-          <span className="sr-only">{t("sourceList")}</span>
-          <Link
-            className="relative z-10 flex min-w-0 rounded-sm text-muted-foreground no-underline outline-none hover:text-primary hover:underline focus-visible:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
-            href={`/lists/${list.id}`}
-          >
-            <TruncatedText text={list.name} />
-          </Link>
-        </>
-      )}
+      <GoalSourceListContent source={source} />
     </p>
   );
+}
+
+function GoalSourceListContent({ source }: { source: Exclude<GoalListSource, { kind: "none" }> }) {
+  const t = useTranslations("goals.catalog.card");
+
+  switch (source.kind) {
+    case "active":
+      return (
+        <>
+          <span className="sr-only">{t("sourceList")}</span>
+          <Link className={GOAL_CARD.sourceLink} href={`/lists/${source.id}`}>
+            <TruncatedText text={source.name} />
+          </Link>
+        </>
+      );
+    case "missing":
+      return <span className="italic">{t("sourceMissing")}</span>;
+    case "named":
+      return (
+        <>
+          <span className="sr-only">{t("sourceList")}</span>
+          <TruncatedText text={source.name} />
+        </>
+      );
+    case "trashed":
+      return (
+        <>
+          {source.name === undefined ? null : (
+            <>
+              <span className="sr-only">{t("sourceList")}</span>
+              <TruncatedText text={source.name} />
+              <span aria-hidden>·</span>
+            </>
+          )}
+          <Link className={GOAL_CARD.sourceLink} href={GOAL_SOURCE_TRASH_HREF}>
+            {t("sourceInTrash")}
+          </Link>
+        </>
+      );
+    default:
+      return assertNever(source);
+  }
 }
 
 function GoalTimeline({ className, goal }: GoalCatalogItemProps & { className?: string }) {

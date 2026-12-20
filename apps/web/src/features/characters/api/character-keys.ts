@@ -81,4 +81,6 @@ export const characterKeys = {
   suggestions: (bookId: string, params: BookCharacterSuggestionsControllerListParams) =>
     [...characterKeys.suggestionsScope(bookId), params] as const,
   suggestionsScope: (bookId: string) => [CHARACTERS_ROOT, "suggestions", bookId] as const,
+  unlinkPreview: ({ bookId, characterId }: CharacterFactsScope) =>
+    [CHARACTERS_ROOT, "unlink-preview", bookId, characterId] as const,
 };

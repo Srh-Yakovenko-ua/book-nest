@@ -3,6 +3,7 @@ import type { CharacterRelationshipDetailsQuery, Nullable, ReadingPosition } fro
 import { CHARACTER_RELATIONSHIP_ERROR_CODES, readingPositionFromQuery } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
+import type { Prisma } from "../../../generated/prisma/client.js";
 import type {
   ReaderBook,
   RelationshipReaderContext,
@@ -147,17 +148,14 @@ export class RelationshipReaderScopeResolver {
     }
   }
 
-  async resolveGlobal({
-    bookIds,
-    userId,
-  }: {
-    bookIds: string[];
-    userId: string;
-  }): Promise<RelationshipReaderContext> {
-    const candidates = await this.charactersRepository.listOwnedReaderBooks({
-      bookIds: [...new Set(bookIds)],
-      userId,
-    });
+  async resolveGlobal(
+    { bookIds, userId }: { bookIds: string[]; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<RelationshipReaderContext> {
+    const candidates = await this.charactersRepository.listOwnedReaderBooks(
+      { bookIds: [...new Set(bookIds)], userId },
+      client,
+    );
     const seriesIds = [
       ...new Set(
         candidates
@@ -165,10 +163,10 @@ export class RelationshipReaderScopeResolver {
           .filter((seriesId): seriesId is string => seriesId !== null),
       ),
     ];
-    const seriesMembers = await this.charactersRepository.listSeriesBooksReadingContextBySeries({
-      seriesIds,
-      userId,
-    });
+    const seriesMembers = await this.charactersRepository.listSeriesBooksReadingContextBySeries(
+      { seriesIds, userId },
+      client,
+    );
     const allowedSeriesBookIds = collectDefaultAllowedSeriesBookIds(seriesMembers);
     const books = new Map<string, ReaderBook>();
     for (const row of candidates) {

@@ -7,10 +7,13 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useRouter } from "@/i18n/navigation";
+import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 import { ApiError } from "@/lib/http-client";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import type { LibraryActions } from "../model/book-card-actions";
+import type { BookDeleteConsent, BulkDeleteOutcome } from "../model/book-delete";
 
 import {
   useBulkAddTags,
@@ -23,7 +26,10 @@ import {
   useToggleFavorite,
 } from "../api/use-book-actions";
 import { bulkActionOutcome } from "../model/book-card-actions";
+import { bulkDeleteReport } from "../model/book-delete";
+import { useLibrarySelectionStore } from "../model/selection-store";
 import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
+import { useDeletedBooksFeedback } from "./use-deleted-books-feedback";
 
 type BulkFeedback = {
   partial: (counts: { affected: number; total: number }) => string;
@@ -41,6 +47,7 @@ export function useLibraryActions({
 }: LibraryActionsOptions = {}): LibraryActions {
   const t = useTranslations("books.library");
   const tResult = useTranslations("books.library.bulkResult");
+  const tCommon = useTranslations("common");
   const router = useRouter();
 
   const toggleFavorite = useToggleFavorite();
@@ -52,6 +59,7 @@ export function useLibraryActions({
   const addToQueue = useBulkAddToReadingQueue();
   const removeFromQueue = useRemoveFromQueueWithUndo();
   const deleteBooks = useBulkDeleteBooks();
+  const { announceBooksDeleted } = useDeletedBooksFeedback();
   const heldBookIds = useRef(new Set<string>());
   const [pendingBookIds, setPendingBookIds] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -111,6 +119,27 @@ export function useLibraryActions({
     }
   }
 
+  async function deleteConsented(consent: BookDeleteConsent): Promise<BulkDeleteOutcome> {
+    const release = holdBooks(consent.eligibleIds);
+    if (release === null) return "rejected";
+    try {
+      const result = await deleteBooks.mutateAsync(consent.eligibleIds);
+      const report = bulkDeleteReport({ consent, result });
+      useLibrarySelectionStore.getState().deselect(report.settledIds);
+      announceBooksDeleted(report);
+      return "settled";
+    } catch (error) {
+      if (classifyMutationError(error).kind === "rejected") return "rejected";
+      showUnknownOutcome({
+        description: tCommon("outcome.unknownDescription"),
+        title: tCommon("outcome.unknownTitle"),
+      });
+      return "unknown";
+    } finally {
+      release();
+    }
+  }
+
   return {
     isBookPending: (bookId) => pendingBookIds.has(bookId),
     onAddTags: (input) =>
@@ -143,20 +172,12 @@ export function useLibraryActions({
         feedback: changedFeedback((count) => tResult("readingStatusChanged", { count })),
         run: () => changeReadingStatus.mutateAsync(input),
       }),
-    onDelete: (bookIds) =>
-      runBulk({
-        bookIds,
-        feedback: {
-          partial: (counts) => tResult("partialDeleted", counts),
-          success: (count) => t("toast.deleted", { count }),
-        },
-        run: () => deleteBooks.mutateAsync(bookIds),
-      }),
+    onDelete: deleteConsented,
     onEdit: (bookId) => router.push(`/books/${bookId}/edit`),
-    onRemoveFromQueue: async (id) => {
-      const release = holdBooks([id]);
+    onRemoveFromQueue: async (target) => {
+      const release = holdBooks([target.bookId]);
       if (release === null) return false;
-      return removeFromQueue.remove(id).finally(release);
+      return removeFromQueue.remove(target).finally(release);
     },
     onSetFavorite: (input) =>
       runBulk({

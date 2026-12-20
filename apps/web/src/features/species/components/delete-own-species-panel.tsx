@@ -11,6 +11,7 @@ import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 
 import type { SpeciesFailure } from "../model/species-failure";
@@ -19,8 +20,9 @@ import { useDeleteSpecies } from "../api/use-delete-species";
 import { useSpeciesDeletionPreview } from "../api/use-species-deletion-preview";
 import { toSpeciesFailure } from "../model/species-failure";
 import { ClampedSpeciesName } from "./clamped-species-name";
-import { OwnSpeciesUsage } from "./own-species-usage";
 import { SpeciesFailureMessage } from "./species-failure-message";
+
+const SPECIES_TRASH_HREF = { all: "/trash", characters: "/trash?type=character" } as const;
 
 type DeleteOutcome =
   | { kind: "blocked"; refusedByServer: boolean; usage: Nullable<SpeciesUsage> }
@@ -47,6 +49,7 @@ export function DeleteOwnSpeciesPanel({
 }: DeleteOwnSpeciesPanelProps) {
   const t = useTranslations("species.manage.deletePanel");
   const tToast = useTranslations("species.manage.toast");
+  const tCommon = useTranslations("common");
   const preview = useSpeciesDeletionPreview(species.id);
   const deleteSpecies = useDeleteSpecies();
   const outcomeRef = useRef<HTMLDivElement>(null);
@@ -94,7 +97,15 @@ export function DeleteOwnSpeciesPanel({
         <Button disabled={busy} onClick={onBack} type="button" variant="secondary">
           {outcome.kind === "confirm" ? t("cancel") : t("back")}
         </Button>
-        {outcome.kind === "blocked" ? (
+        {outcome.kind === "blocked" && hasRetainedUsage(outcome.usage) ? (
+          <Button asChild variant={hasActiveUsage(outcome.usage) ? "outline" : "default"}>
+            <Link href={trashHref(outcome.usage)} rel="noopener noreferrer" target="_blank">
+              {t("openTrash")}
+              <span className="sr-only">{tCommon("opensInNewTab")}</span>
+            </Link>
+          </Button>
+        ) : null}
+        {outcome.kind === "blocked" && hasActiveUsage(outcome.usage) ? (
           <Button onClick={onMergeInstead} type="button">
             {t("mergeInstead")}
           </Button>
@@ -113,6 +124,13 @@ export function DeleteOwnSpeciesPanel({
       </DialogFooter>
     </div>
   );
+}
+
+function activeUsage(usage: SpeciesUsage) {
+  return {
+    bookOverrides: Math.max(usage.bookOverrides - usage.trashedBookOverrides, 0),
+    characters: Math.max(usage.characters - usage.trashedCharacters, 0),
+  };
 }
 
 function deleteOutcome(
@@ -147,16 +165,17 @@ function DeleteOutcomeMessage({
           role={outcome.refusedByServer ? "alert" : undefined}
         >
           <p className="flex items-start gap-2 font-medium text-foreground">
-            <UiIcon className="mt-0.5 shrink-0 text-warning" name="alert-triangle" size={16} />
-            {t("inUse")}
+            <UiIcon className="mt-0.5 shrink-0 text-warning" name="alert-circle" size={16} />
+            {t("blockedTitle")}
           </p>
           <ClampedSpeciesName className="font-medium text-foreground" name={name} />
-          {outcome.usage === null ? null : (
-            <p className="text-foreground">
-              <OwnSpeciesUsage usage={outcome.usage} />
-            </p>
-          )}
-          <p className="text-muted-foreground">{t("nextAction")}</p>
+          {outcome.usage === null ? null : <SpeciesUsageCounts usage={outcome.usage} />}
+          {hasActiveUsage(outcome.usage) ? (
+            <p className="text-muted-foreground">{t("nextAction")}</p>
+          ) : null}
+          {hasRetainedUsage(outcome.usage) ? (
+            <p className="text-muted-foreground">{t("retainedNote")}</p>
+          ) : null}
         </section>
       );
     case "checkFailed":
@@ -181,4 +200,39 @@ function DeleteOutcomeMessage({
     default:
       return assertNever(outcome);
   }
+}
+
+function hasActiveUsage(usage: Nullable<SpeciesUsage>): boolean {
+  if (usage === null) return true;
+  const active = activeUsage(usage);
+  return active.characters > 0 || active.bookOverrides > 0;
+}
+
+function hasRetainedUsage(usage: Nullable<SpeciesUsage>): boolean {
+  return usage !== null && usage.trashed > 0;
+}
+
+function SpeciesUsageCounts({ usage }: { usage: SpeciesUsage }) {
+  const t = useTranslations("species.manage.deletePanel");
+  const active = activeUsage(usage);
+  const rows = [
+    { count: active.characters, label: t("activeCharacters") },
+    { count: active.bookOverrides, label: t("activeBookOverrides") },
+    { count: usage.trashed, label: t("trashedUsage") },
+  ];
+
+  return (
+    <dl className="flex flex-col divide-y divide-warning/20 text-foreground">
+      {rows.map((row) => (
+        <div className="flex items-center justify-between gap-3 py-1.5" key={row.label}>
+          <dt className="min-w-0 wrap-break-word">{row.label}</dt>
+          <dd className="font-medium tabular-nums">{row.count}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function trashHref(usage: Nullable<SpeciesUsage>): string {
+  return usage?.trashedBookOverrides === 0 ? SPECIES_TRASH_HREF.characters : SPECIES_TRASH_HREF.all;
 }

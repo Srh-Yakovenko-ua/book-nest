@@ -263,6 +263,7 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
 
       <BookActionDialogs
         actions={actions}
+        knownBooks={new Map(books.map((book) => [book.id, book] as const))}
         knownOwnership={new Map(books.map((book) => [book.id, book.ownershipStatus] as const))}
         onClearSelection={clearSelection}
         onClose={() => setPending(null)}

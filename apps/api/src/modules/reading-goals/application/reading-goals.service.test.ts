@@ -41,7 +41,7 @@ const YESTERDAY = addDaysToIsoDate(TODAY, -1);
 
 function buildAssembler() {
   const repository = { findOwnedById: vi.fn().mockResolvedValue(null) };
-  const listsService = { countActiveBooks: vi.fn().mockResolvedValue(0) };
+  const listsService = { countActiveBooks: vi.fn().mockResolvedValue(4) };
   const viewBuilder = {
     build: vi.fn().mockResolvedValue(view("active")),
     buildListItemFrom: vi.fn().mockReturnValue(view("active")),
@@ -65,7 +65,7 @@ function buildAssembler() {
     readerOnToday(),
   );
 
-  return { assembler, repository };
+  return { assembler, listsService, repository };
 }
 
 function buildService(overrides: { listBookCount?: number; snapshotBookCount?: number } = {}) {
@@ -73,12 +73,13 @@ function buildService(overrides: { listBookCount?: number; snapshotBookCount?: n
   const candidates = listCandidates(overrides.snapshotBookCount ?? listBookCount);
 
   const repository = {
-    acquireCreateLock: vi.fn().mockResolvedValue(undefined),
+    acquireSourceListLock: vi.fn().mockResolvedValue(undefined),
     archive: vi.fn().mockResolvedValue(1),
     create: vi.fn().mockResolvedValue(goal()),
     deleteOwned: vi.fn().mockResolvedValue(1),
     findActiveByListId: vi.fn().mockResolvedValue(null),
     findActiveListBooks: vi.fn().mockResolvedValue(candidates),
+    findOwnedActiveSourceListId: vi.fn().mockResolvedValue(LIST_ID),
     findOwnedById: vi.fn().mockResolvedValue(goal()),
     update: vi.fn().mockResolvedValue(goal()),
   };
@@ -144,9 +145,10 @@ function goal(overrides: Partial<ReadingGoalWithList> = {}): ReadingGoalWithList
     createdAt: new Date("2026-08-01T10:00:00.000Z"),
     deadline: new Date("2026-09-01T00:00:00.000Z"),
     id: GOAL_ID,
-    list: { id: LIST_ID, name: "Autumn reads" },
+    list: { deletedAt: null, id: LIST_ID, name: "Autumn reads" },
     listId: LIST_ID,
     name: "Five books",
+    sourceListPurgedAt: null,
     targetCount: 5,
     updatedAt: new Date("2026-08-01T10:00:00.000Z"),
     userId: USER_ID,
@@ -162,6 +164,14 @@ function listCandidates(count: number): ReadingGoalListCandidate[] {
   }));
 }
 
+function purgedSourceGoal(): ReadingGoalWithList {
+  return goal({
+    list: null,
+    listId: null,
+    sourceListPurgedAt: new Date("2026-08-20T10:00:00.000Z"),
+  });
+}
+
 function readerOnToday(): UserSettingsContextService {
   return fakeOf<UserSettingsContextService>({
     calendar: vi.fn().mockResolvedValue({ timeZone: TIME_ZONE, today: parseIsoDate(TODAY) }),
@@ -175,6 +185,12 @@ async function rejectionOf(operation: () => Promise<unknown>): Promise<unknown> 
     return error;
   }
   throw new Error("expected the operation to reject");
+}
+
+function trashedSourceGoal(): ReadingGoalWithList {
+  return goal({
+    list: { deletedAt: new Date("2026-08-10T10:00:00.000Z"), id: LIST_ID, name: "Autumn reads" },
+  });
 }
 
 function uniqueViolation(constraint: string): Prisma.PrismaClientKnownRequestError {
@@ -302,7 +318,7 @@ describe("ReadingGoalsService.create", () => {
       { listId: LIST_ID, userId: USER_ID },
       TX,
     );
-    const lockOrder = repository.acquireCreateLock.mock.invocationCallOrder.at(0) ?? 0;
+    const lockOrder = repository.acquireSourceListLock.mock.invocationCallOrder.at(0) ?? 0;
     const candidatesOrder = repository.findActiveListBooks.mock.invocationCallOrder.at(0) ?? 0;
     expect(lockOrder).toBeLessThan(candidatesOrder);
   });
@@ -390,7 +406,7 @@ describe("ReadingGoalsService.create", () => {
 
     await service.create({ input: createInput, listId: LIST_ID, userId: USER_ID });
 
-    const lockOrder = repository.acquireCreateLock.mock.invocationCallOrder.at(0) ?? 0;
+    const lockOrder = repository.acquireSourceListLock.mock.invocationCallOrder.at(0) ?? 0;
     const readOrder = repository.findActiveByListId.mock.invocationCallOrder.at(0) ?? 0;
     expect(lockOrder).toBeGreaterThan(0);
     expect(lockOrder).toBeLessThan(readOrder);
@@ -424,6 +440,45 @@ describe("ReadingGoalsService.create", () => {
     await expect(
       service.create({ input: createInput, listId: LIST_ID, userId: USER_ID }),
     ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("rejects with not found when the list was trashed after the ownership check", async () => {
+    const { repository, service } = buildService();
+    repository.findOwnedActiveSourceListId.mockResolvedValue(null);
+
+    await expect(
+      service.create({ input: createInput, listId: LIST_ID, userId: USER_ID }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("creates no goal row when the list is no longer active under the lock", async () => {
+    const { repository, service } = buildService();
+    repository.findOwnedActiveSourceListId.mockResolvedValue(null);
+
+    await rejectionOf(() =>
+      service.create({ input: createInput, listId: LIST_ID, userId: USER_ID }),
+    );
+
+    expect(repository.findActiveListBooks).not.toHaveBeenCalled();
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it("re-reads the list as active only after taking the source list lock", async () => {
+    const { repository, service } = buildService();
+
+    await service.create({ input: createInput, listId: LIST_ID, userId: USER_ID });
+
+    expect(repository.acquireSourceListLock).toHaveBeenCalledWith({ listId: LIST_ID }, TX);
+    expect(repository.findOwnedActiveSourceListId).toHaveBeenCalledWith(
+      { listId: LIST_ID, userId: USER_ID },
+      TX,
+    );
+    const lockOrder = repository.acquireSourceListLock.mock.invocationCallOrder.at(0) ?? 0;
+    const activeOrder = repository.findOwnedActiveSourceListId.mock.invocationCallOrder.at(0) ?? 0;
+    const candidatesOrder = repository.findActiveListBooks.mock.invocationCallOrder.at(0) ?? 0;
+    expect(lockOrder).toBeGreaterThan(0);
+    expect(lockOrder).toBeLessThan(activeOrder);
+    expect(activeOrder).toBeLessThan(candidatesOrder);
   });
 });
 
@@ -563,6 +618,109 @@ describe("ReadingGoalsService.update", () => {
 
     expect(error).toBeInstanceOf(NotFoundError);
   });
+
+  it("refuses a goal that was archived between the first read and the locked re-read", async () => {
+    const { repository, service } = buildService();
+    repository.findOwnedById
+      .mockResolvedValueOnce(goal())
+      .mockResolvedValueOnce(goal({ archivedAt: new Date("2026-08-05T10:00:00.000Z") }));
+
+    const error = await rejectionOf(() =>
+      service.update({ goalId: GOAL_ID, input: { name: "Renamed" }, userId: USER_ID }),
+    );
+
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it("locks the source list before re-reading the goal", async () => {
+    const { repository, service } = buildService();
+
+    await service.update({ goalId: GOAL_ID, input: { name: "Renamed" }, userId: USER_ID });
+
+    expect(repository.acquireSourceListLock).toHaveBeenCalledWith({ listId: LIST_ID }, TX);
+  });
+
+  it("rejects a deadline change that reactivates an expired goal of a trashed list", async () => {
+    const { repository, service, viewBuilder } = buildService();
+    repository.findOwnedById.mockResolvedValue(trashedSourceGoal());
+    viewBuilder.build.mockResolvedValueOnce(view("expired")).mockResolvedValueOnce(view("active"));
+
+    const error = await rejectionOf(() =>
+      service.update({ goalId: GOAL_ID, input: { deadline: TOMORROW }, userId: USER_ID }),
+    );
+
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error).toMatchObject({
+      code: "reading_goal_source_list_inactive",
+      details: { goalId: GOAL_ID },
+    });
+  });
+
+  it("rejects a target change that reactivates a completed goal of a purged list", async () => {
+    const { repository, service, viewBuilder } = buildService();
+    repository.findOwnedById.mockResolvedValue(purgedSourceGoal());
+    viewBuilder.build
+      .mockResolvedValueOnce(view("completed"))
+      .mockResolvedValueOnce(view("active"));
+
+    const error = await rejectionOf(() =>
+      service.update({ goalId: GOAL_ID, input: { targetCount: 7 }, userId: USER_ID }),
+    );
+
+    expect(error).toMatchObject({ code: "reading_goal_source_list_inactive" });
+  });
+
+  it("does not consult the status guard for a name-only change on a trashed list", async () => {
+    const { repository, service, viewBuilder } = buildService();
+    repository.findOwnedById.mockResolvedValue(trashedSourceGoal());
+    viewBuilder.build.mockResolvedValueOnce(view("expired")).mockResolvedValueOnce(view("active"));
+
+    await expect(
+      service.update({ goalId: GOAL_ID, input: { name: "Renamed" }, userId: USER_ID }),
+    ).resolves.toMatchObject({ status: "expired" });
+  });
+
+  it("allows a deadline change on a trashed list when the goal was already active", async () => {
+    const { repository, service, viewBuilder } = buildService();
+    repository.findOwnedById.mockResolvedValue(trashedSourceGoal());
+    viewBuilder.build.mockResolvedValue(view("active"));
+
+    await expect(
+      service.update({ goalId: GOAL_ID, input: { deadline: TOMORROW }, userId: USER_ID }),
+    ).resolves.toMatchObject({ status: "active" });
+  });
+
+  it("allows a deadline change on a trashed list that leaves an expired goal expired", async () => {
+    const { repository, service, viewBuilder } = buildService();
+    repository.findOwnedById.mockResolvedValue(trashedSourceGoal());
+    viewBuilder.build.mockResolvedValue(view("expired"));
+
+    await expect(
+      service.update({ goalId: GOAL_ID, input: { deadline: TOMORROW }, userId: USER_ID }),
+    ).resolves.toMatchObject({ status: "expired" });
+  });
+
+  it("lets a legacy goal without a list or purge stamp reactivate through a deadline change", async () => {
+    const { repository, service, viewBuilder } = buildService();
+    repository.findOwnedById.mockResolvedValue(
+      goal({ list: null, listId: null, sourceListPurgedAt: null }),
+    );
+    viewBuilder.build.mockResolvedValueOnce(view("expired")).mockResolvedValueOnce(view("active"));
+
+    await expect(
+      service.update({ goalId: GOAL_ID, input: { deadline: TOMORROW }, userId: USER_ID }),
+    ).resolves.toMatchObject({ status: "expired" });
+  });
+
+  it("takes no source list lock for a goal whose list was purged", async () => {
+    const { repository, service } = buildService();
+    repository.findOwnedById.mockResolvedValue(purgedSourceGoal());
+
+    await service.update({ goalId: GOAL_ID, input: { name: "Renamed" }, userId: USER_ID });
+
+    expect(repository.acquireSourceListLock).not.toHaveBeenCalled();
+  });
 });
 
 describe("ReadingGoalsService.archive", () => {
@@ -658,5 +816,44 @@ describe("ReadingGoalDetailAssembler.findDetail", () => {
     );
 
     expect(error).toBeInstanceOf(NotFoundError);
+  });
+
+  it("counts the books of an active source list", async () => {
+    const { assembler, repository } = buildAssembler();
+    repository.findOwnedById.mockResolvedValue(goal());
+
+    const detail = await assembler.findDetail({ goalId: GOAL_ID, userId: USER_ID });
+
+    expect(detail.listBookCount).toBe(4);
+  });
+
+  it("reports no list book count for a goal whose list is in the trash", async () => {
+    const { assembler, listsService, repository } = buildAssembler();
+    repository.findOwnedById.mockResolvedValue(trashedSourceGoal());
+
+    const detail = await assembler.findDetail({ goalId: GOAL_ID, userId: USER_ID });
+
+    expect(detail.listBookCount).toBeNull();
+    expect(listsService.countActiveBooks).not.toHaveBeenCalled();
+  });
+
+  it("reports no list book count for a goal whose list was purged", async () => {
+    const { assembler, repository } = buildAssembler();
+    repository.findOwnedById.mockResolvedValue(purgedSourceGoal());
+
+    const detail = await assembler.findDetail({ goalId: GOAL_ID, userId: USER_ID });
+
+    expect(detail.listBookCount).toBeNull();
+  });
+
+  it("reports no list book count for a legacy goal without a list", async () => {
+    const { assembler, repository } = buildAssembler();
+    repository.findOwnedById.mockResolvedValue(
+      goal({ list: null, listId: null, sourceListPurgedAt: null }),
+    );
+
+    const detail = await assembler.findDetail({ goalId: GOAL_ID, userId: USER_ID });
+
+    expect(detail.listBookCount).toBeNull();
   });
 });

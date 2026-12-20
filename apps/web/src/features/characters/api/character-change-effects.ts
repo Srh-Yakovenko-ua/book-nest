@@ -5,19 +5,20 @@ import type { QueryKeyMatcher } from "@/lib/query-keys";
 import { bookKeys, matchesAnyBookChapters } from "@/features/books/api/book-keys";
 import { matchesNotesKey } from "@/features/notes/api/notes-keys";
 import { matchesTagAggregateKey } from "@/features/tags/api/tags-keys";
+import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { matchesAnyKeyPrefix } from "@/lib/query-keys";
+import { matchesAnyKeyPrefix, matchesApiRoot } from "@/lib/query-keys";
 
 import { invalidateCharacterIdentityViews } from "./character-identity-sync";
 
-type CharacterKeyFamily = "bookChapters" | "notes" | "tagAggregates";
+type CharacterKeyFamily = "bookChapters" | "notes" | "tagAggregates" | "trash";
 
 const CHARACTER_CHANGE_EFFECTS = {
   createdInBook: ["notes", "tagAggregates"],
   renamed: ["notes"],
   renamedInBook: ["bookChapters", "notes", "tagAggregates"],
-  restored: ["bookChapters", "notes", "tagAggregates"],
-  softDeleted: ["bookChapters", "notes", "tagAggregates"],
+  restored: ["bookChapters", "notes", "tagAggregates", "trash"],
+  softDeleted: ["bookChapters", "notes", "tagAggregates", "trash"],
   unlinkedFromBook: ["bookChapters", "notes"],
   updated: [],
   updatedInBook: ["bookChapters", "tagAggregates"],
@@ -36,6 +37,7 @@ function characterKeyFamilies(input: CharacterChangeInput) {
     bookChapters: matchesChangedChapters(input),
     notes: matchesNotesKey,
     tagAggregates: matchesTagAggregateKey,
+    trash: matchesApiRoot("/api/trash"),
   } as const satisfies Record<CharacterKeyFamily, QueryKeyMatcher>;
 }
 
@@ -49,6 +51,14 @@ function charactersChanged(queryClient: QueryClient, input: CharacterChangeInput
   return queryClient.invalidateQueries({
     predicate: (query) => matchers.some((matches) => matches(query)),
   });
+}
+
+function charactersChangedWhenOutcomeUnknown(
+  queryClient: QueryClient,
+  { error, input }: { error: unknown; input: CharacterChangeInput },
+): Promise<void> {
+  if (classifyMutationError(error).kind !== "unknown") return Promise.resolve();
+  return charactersChanged(queryClient, input);
 }
 
 function matchesChangedChapters(input: CharacterChangeInput): QueryKeyMatcher {
@@ -68,4 +78,4 @@ function matchesChangedChapters(input: CharacterChangeInput): QueryKeyMatcher {
   }
 }
 
-export const characterChangeEffects = { charactersChanged };
+export const characterChangeEffects = { charactersChanged, charactersChangedWhenOutcomeUnknown };

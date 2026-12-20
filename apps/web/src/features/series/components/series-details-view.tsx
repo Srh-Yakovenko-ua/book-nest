@@ -7,8 +7,8 @@ import { useTranslations } from "next-intl";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
 import type { PageTabsItem } from "@/components/page-tabs";
 
 import {
@@ -19,11 +19,14 @@ import {
 } from "@/components/page-tabs";
 import { SeriesNotesBlock } from "@/features/notes";
 import { useRouter } from "@/i18n/navigation";
+import { classifyMutationError } from "@/lib/api-errors";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import { useDeleteSeries } from "../api/use-delete-series";
 import { seriesCatalogArrival } from "../model/series-catalog-arrival";
 import { nextAddablePartNumber, suggestedPartNumber } from "../model/series-details-derive";
+import { useSeriesDeletionFeedback } from "../model/use-series-deletion-feedback";
 import { AddBookToSeriesDialog } from "./add-book-to-series-dialog";
 import { DeleteSeriesDialog } from "./delete-series-dialog";
 import { EditSeriesDialog } from "./edit-series-dialog";
@@ -50,6 +53,7 @@ const tabParser = parseAsStringLiteral(DETAIL_TABS).withDefault("books");
 export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps) {
   const t = useTranslations("series.details");
   const tToast = useTranslations("series.toast");
+  const tCommon = useTranslations("common");
   const router = useRouter();
 
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -62,6 +66,8 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
   const [addPartNumber, setAddPartNumber] = useState<null | number>(null);
 
   const deleteSeries = useDeleteSeries(details.id);
+  const deletionFeedback = useSeriesDeletionFeedback();
+  const [deleteRejected, setDeleteRejected] = useState(false);
 
   const bookIdsKey = details.books.map((book) => book.id).join("\n");
 
@@ -120,16 +126,31 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
     trigger.focus({ preventScroll: true });
   }
 
-  function onConfirmDelete() {
-    deleteSeries.mutate(undefined, {
-      onError: () => toast.error(tToast("error")),
-      onSuccess: () => {
-        toast.success(tToast("deleted"));
-        setDeleteOpen(false);
-        seriesCatalogArrival.requestHeadingFocus();
-        router.replace("/series");
-      },
-    });
+  function deletePhase(): ConfirmationPhase {
+    if (deleteSeries.isPending) return { kind: "pending" };
+    if (deleteRejected) return { kind: "error", message: tToast("error") };
+    return { kind: "ready" };
+  }
+
+  async function confirmDelete() {
+    setDeleteRejected(false);
+    try {
+      const receipt = await deleteSeries.mutateAsync();
+      deletionFeedback.announceSeriesDeleted({ name: details.name, receipt });
+      setDeleteOpen(false);
+      seriesCatalogArrival.requestHeadingFocus();
+      router.replace("/series");
+    } catch (error) {
+      if (classifyMutationError(error).kind === "rejected") {
+        setDeleteRejected(true);
+        return;
+      }
+      showUnknownOutcome({
+        description: tCommon("outcome.unknownDescription"),
+        title: tCommon("outcome.unknownTitle"),
+      });
+      setDeleteOpen(false);
+    }
   }
 
   return (
@@ -214,13 +235,15 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
       />
       <DeleteSeriesDialog
         booksCount={details.booksInSeries}
-        isDeleting={deleteSeries.isPending}
         onCloseAutoFocus={returnFocusToMenuTrigger}
-        onConfirm={onConfirmDelete}
+        onConfirm={confirmDelete}
         onOpenChange={(open) => {
-          if (!open && !deleteSeries.isPending) setDeleteOpen(false);
+          if (open || deleteSeries.isPending) return;
+          setDeleteRejected(false);
+          setDeleteOpen(false);
         }}
         open={deleteOpen}
+        phase={deletePhase()}
         seriesName={details.name}
       />
       <AddBookToSeriesDialog

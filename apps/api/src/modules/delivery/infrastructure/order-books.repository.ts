@@ -3,6 +3,7 @@ import type { OwnershipStatus } from "@app/shared";
 import { OwnershipStatusSchema } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
+import { lockActiveOwnedBooks } from "../../../core/database/active-book-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma } from "../../../generated/prisma/client.js";
@@ -78,5 +79,12 @@ export class OrderBooksRepository {
       select: { id: true, ownershipStatus: true },
       where: { ...SOFT_DELETE_SCOPE.active, id: { in: bookIds }, userId },
     });
+  }
+
+  lockActive(
+    { bookIds, userId }: OwnedBooksRef,
+    client: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    return lockActiveOwnedBooks({ bookIds, userId }, client);
   }
 }

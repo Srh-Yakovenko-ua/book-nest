@@ -97,11 +97,19 @@ export const LibraryPublisherDetailStatsSchema = LibraryPublisherStatsSchema.ext
 
 export type LibraryPublisherDetailStats = z.infer<typeof LibraryPublisherDetailStatsSchema>;
 
+export const PublisherLinkedBookCountsSchema = z.object({
+  activeBookCount: z.number().int().nonnegative(),
+  trashedBookCount: z.number().int().nonnegative(),
+});
+
+export type PublisherLinkedBookCounts = z.infer<typeof PublisherLinkedBookCountsSchema>;
+
 export const LibraryPublisherDetailSchema = z.object({
   countryCode: z.string().nullable(),
   foundedYear: z.number().int().nullable(),
   id: z.string(),
   isCustom: z.boolean(),
+  linkedBookCounts: PublisherLinkedBookCountsSchema.optional(),
   name: z.string(),
   stats: LibraryPublisherDetailStatsSchema,
   websiteUrl: z.string().nullable(),

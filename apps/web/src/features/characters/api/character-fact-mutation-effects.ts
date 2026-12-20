@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { classifyMutationError, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 
 import { type CharacterFactsScope, characterKeys } from "./character-keys";
 
@@ -36,4 +36,17 @@ export async function refreshCharacterFactsWhenGone({
     refreshCharacterFacts(queryClient, { characterId: scope.characterId }),
     queryClient.invalidateQueries({ queryKey: characterKeys.detailsScope(scope.characterId) }),
   ]);
+}
+
+export function refreshCharacterFactsWhenOutcomeUnknown({
+  characterId,
+  error,
+  queryClient,
+}: {
+  characterId: string;
+  error: unknown;
+  queryClient: QueryClient;
+}): void {
+  if (classifyMutationError(error).kind !== "unknown") return;
+  void refreshCharacterFacts(queryClient, { characterId });
 }

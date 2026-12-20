@@ -28,6 +28,8 @@ import type { ListBookReorder } from "../model/list-reorder";
 
 type ListBookDialog = "closed" | "lists" | "queue" | "reading";
 
+export const LIST_BOOK_ACTIONS_SELECTOR = "[data-list-book-actions]";
+
 type ListBookMenuProps = {
   book: ListBookView;
   disabled: boolean;
@@ -48,6 +50,7 @@ export function ListBookMenu({
   const t = useTranslations("lists.details.book");
   const tIntents = useTranslations("books.details.reading.intents");
   const [dialog, setDialog] = useState<ListBookDialog>("closed");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const readingIntent = primaryReadingIntent(book.readingStatus);
   const readingPresentation = READING_INTENT_PRESENTATION[readingIntent];
@@ -55,12 +58,13 @@ export function ListBookMenu({
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={(next) => setMenuOpen(next && !disabled)} open={menuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
+            aria-disabled={disabled || undefined}
             aria-label={t("actions", { title: book.title })}
-            className="size-8 rounded-lg border-[1.5px] border-border bg-card text-muted-foreground transition-all duration-[180ms] ease-out hover:border-brand hover:bg-accent hover:text-brand dark:hover:bg-accent"
-            disabled={disabled}
+            className="size-8 rounded-lg border-[1.5px] border-border bg-card text-muted-foreground transition-all duration-[180ms] ease-out hover:border-brand hover:bg-accent hover:text-brand aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:hover:bg-accent"
+            data-list-book-actions=""
             size="icon-sm"
             variant="ghost"
           >

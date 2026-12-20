@@ -1,6 +1,10 @@
 import type { EntityNotesView, NoteDeletionResult, NoteView } from "@app/shared";
 
-import { CreateNoteInputSchema, UpdateNoteInputSchema } from "@app/shared";
+import {
+  CreateNoteInputSchema,
+  RestoreTrashItemQuerySchema,
+  UpdateNoteInputSchema,
+} from "@app/shared";
 import {
   Body,
   Controller,
@@ -11,6 +15,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from "@nestjs/common";
 import {
   ApiBadRequestResponse,
@@ -29,8 +34,10 @@ import type { AuthenticatedUser } from "../../auth/index.js";
 
 import { HTTP_STATUS } from "../../../core/http-status.js";
 import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
+import { ZodQueryPipe } from "../../../core/pipes/zod-query.pipe.js";
 import { MUTATION_THROTTLE } from "../../../core/throttle.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
+import { ApiTrashRestore, RestoreTrashItemQueryDto } from "../../trash/index.js";
 import { NoteLifecycleService } from "../application/note-lifecycle.service.js";
 import { NotesService } from "../application/notes.service.js";
 import { CreateNoteInputDto } from "./input-dto/create-note.input-dto.js";
@@ -152,13 +159,19 @@ export class NoteController {
   @ApiNotFoundResponse({ description: "Note not found in the trash" })
   @ApiOperation({ summary: "Restore a note from the trash" })
   @ApiParam({ description: "Note id", name: "noteId" })
+  @ApiTrashRestore()
   @HttpCode(HTTP_STATUS.NO_CONTENT)
   @Post("api/notes/:noteId/restore")
   @Throttle(MUTATION_THROTTLE)
   restoreNote(
     @CurrentUser() user: AuthenticatedUser,
     @Param("noteId", ParseUUIDPipe) noteId: string,
+    @Query(new ZodQueryPipe(RestoreTrashItemQuerySchema)) query: RestoreTrashItemQueryDto,
   ): Promise<void> {
-    return this.lifecycleService.restore({ noteId, userId: user.id });
+    return this.lifecycleService.restore({
+      expectedDeletedAt: query.expectedDeletedAt,
+      noteId,
+      userId: user.id,
+    });
   }
 }

@@ -7,6 +7,7 @@ import type { CharacterFactsScope } from "./character-keys";
 import {
   refreshCharacterFacts,
   refreshCharacterFactsWhenGone,
+  refreshCharacterFactsWhenOutcomeUnknown,
 } from "./character-fact-mutation-effects";
 
 type DeleteCharacterFactVariables = CharacterFactsScope & {
@@ -24,8 +25,10 @@ export function useDeleteCharacterFact() {
     }: DeleteCharacterFactVariables): Promise<void> => {
       await characterFactsControllerRemove(bookId, characterId, factId);
     },
-    onError: (error, { bookId, characterId }) =>
-      refreshCharacterFactsWhenGone({ error, queryClient, scope: { bookId, characterId } }),
+    onError: (error, { bookId, characterId }) => {
+      refreshCharacterFactsWhenOutcomeUnknown({ characterId, error, queryClient });
+      return refreshCharacterFactsWhenGone({ error, queryClient, scope: { bookId, characterId } });
+    },
     onSuccess: (_result, { characterId }) => refreshCharacterFacts(queryClient, { characterId }),
   });
 }

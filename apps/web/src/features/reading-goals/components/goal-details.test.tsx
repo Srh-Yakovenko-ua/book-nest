@@ -147,6 +147,8 @@ describe("GoalDetails", () => {
   });
 
   it("goes back to all goals while the source list stays linked in the metadata", async () => {
+    respondWith({ sourceListState: "active" });
+
     renderDetails();
 
     expect(await screen.findByRole("link", { name: "Усі цілі" })).toHaveAttribute("href", "/goals");
@@ -649,7 +651,7 @@ describe("GoalDetails", () => {
   });
 
   it("titles an unnamed goal by its target and keeps the deadline and list apart", async () => {
-    respondWith({ name: null, targetCount: 8 });
+    respondWith({ name: null, sourceListState: "active", targetCount: 8 });
 
     renderDetails();
 

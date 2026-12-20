@@ -73,12 +73,6 @@ const translatePairTitle = createTranslator({
   namespace: "relationships.pairTitles",
 });
 
-const translateRemoveDialog = createTranslator({
-  locale: "uk",
-  messages,
-  namespace: "relationships.removeBookStateDialog",
-});
-
 const BOOK = RELATIONSHIP_FIXTURE.book;
 const RELATIONSHIP_ID = RELATIONSHIP_FIXTURE.relationshipId;
 
@@ -805,10 +799,9 @@ describe("RelationshipEditorDialog edit: book details", () => {
     await userEvent.click(canonicalSwitch());
 
     await userEvent.click(screen.getByRole("button", { name: editor.book.remove }));
-    const prompt = await screen.findByRole("alertdialog", {
-      name: translateRemoveDialog("title", { book: BOOK.title }),
-    });
-    await userEvent.click(within(prompt).getByRole("button", { name: removeDialog.confirm }));
+    const prompt = await screen.findByRole("alertdialog", { name: removeDialog.confirmTitle });
+    expect(prompt).toHaveTextContent(`«${BOOK.title}»`);
+    await userEvent.click(within(prompt).getByRole("button", { name: removeDialog.confirmAction }));
 
     await waitFor(() => expect(sectionTrigger(editor.state.section)).toHaveFocus());
     expect(screen.queryByRole("button", { name: editor.book.remove })).not.toBeInTheDocument();

@@ -54,6 +54,7 @@ function bookRow(overrides: Partial<BookWithRelations> = {}): BookWithRelations 
     ] as BookWithRelations["authors"],
     coverMediaId: null,
     partNumber: null,
+    queueGeneration: 0,
     queuePosition: null,
     queuePriority: null,
     queuePriorityReason: null,
@@ -61,6 +62,7 @@ function bookRow(overrides: Partial<BookWithRelations> = {}): BookWithRelations 
     queuePriorityTargetDate: null,
     series: null,
     seriesId: null,
+    storeLinksGeneration: 0,
     ...overrides,
   } as BookWithRelations;
 }
@@ -862,6 +864,24 @@ describe("BookRelationsResolver.resolveForUpdate", () => {
 
     expect(resolved.fields.queuePosition).toBeNull();
     expect(resolved.fields.queuePriority).toBeNull();
+  });
+
+  it("leaves the queue position untouched when addToReadingQueue is false for an unqueued book", async () => {
+    const { resolver } = buildResolver();
+
+    const resolved = await resolver.resolveForUpdate(
+      {
+        bookId: BOOK_ID,
+        current: bookRow({ queuePosition: null, queuePriority: null }),
+        input: { addToReadingQueue: false } as UpdateBookInput,
+        resolvedAuthors: undefined,
+        userId: USER_ID,
+      },
+      TX,
+    );
+
+    expect(resolved.fields.queuePosition).toBeUndefined();
+    expect(resolved.queueRemoval).toBeNull();
   });
 
   it("updates only the priority of an already-queued book and keeps its position", async () => {

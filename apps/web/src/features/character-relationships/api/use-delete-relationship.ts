@@ -9,6 +9,7 @@ import { characterRelationshipsControllerRemove } from "@/shared/api/generated/e
 import {
   refreshRelationships,
   refreshRelationshipsWhenGone,
+  refreshRelationshipsWhenOutcomeUnknown,
 } from "./relationship-mutation-effects";
 
 export function useDeleteRelationship() {
@@ -19,7 +20,10 @@ export function useDeleteRelationship() {
       CharacterRelationshipDeletionResultViewSchema.parse(
         await characterRelationshipsControllerRemove(relationshipId),
       ),
-    onError: (error) => refreshRelationshipsWhenGone({ error, queryClient }),
+    onError: (error) => {
+      refreshRelationshipsWhenOutcomeUnknown({ error, queryClient });
+      return refreshRelationshipsWhenGone({ error, queryClient });
+    },
     onSuccess: () => refreshRelationships(queryClient),
   });
 }

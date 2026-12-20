@@ -86,6 +86,7 @@ export const ReadingGoalsControllerCreateResponse = zod.object({
   result: zod
     .union([zod.literal("completed"), zod.literal("expired"), zod.literal(null)])
     .nullable(),
+  sourceListState: zod.enum(["active", "trashed", "missing", "unavailable"]).optional(),
   status: zod.enum(["active", "completed", "expired", "archived"]),
   targetCount: zod
     .int()
@@ -161,6 +162,7 @@ export const ReadingGoalsControllerFindByListResponse = zod.object({
   result: zod
     .union([zod.literal("completed"), zod.literal("expired"), zod.literal(null)])
     .nullable(),
+  sourceListState: zod.enum(["active", "trashed", "missing", "unavailable"]).optional(),
   status: zod.enum(["active", "completed", "expired", "archived"]),
   targetCount: zod
     .int()
@@ -335,6 +337,7 @@ export const ReadingGoalsControllerListResponse = zod.object({
       result: zod
         .union([zod.literal("completed"), zod.literal("expired"), zod.literal(null)])
         .nullable(),
+      sourceListState: zod.enum(["active", "trashed", "missing", "unavailable"]).optional(),
       status: zod.enum(["active", "completed", "expired", "archived"]),
       targetCount: zod
         .int()
@@ -699,6 +702,7 @@ export const ReadingGoalsControllerFindOneResponse = zod.object({
   result: zod
     .union([zod.literal("completed"), zod.literal("expired"), zod.literal(null)])
     .nullable(),
+  sourceListState: zod.enum(["active", "trashed", "missing", "unavailable"]).optional(),
   status: zod.enum(["active", "completed", "expired", "archived"]),
   targetCount: zod
     .int()
@@ -899,7 +903,8 @@ export const ReadingGoalsControllerFindOneResponse = zod.object({
   listBookCount: zod
     .int()
     .min(readingGoalsControllerFindOneResponseListBookCountMin)
-    .max(readingGoalsControllerFindOneResponseListBookCountMax),
+    .max(readingGoalsControllerFindOneResponseListBookCountMax)
+    .nullable(),
   remainingBooks: zod.array(
     zod.object({
       authors: zod.array(
@@ -1056,6 +1061,7 @@ export const ReadingGoalsControllerUpdateResponse = zod.object({
   result: zod
     .union([zod.literal("completed"), zod.literal("expired"), zod.literal(null)])
     .nullable(),
+  sourceListState: zod.enum(["active", "trashed", "missing", "unavailable"]).optional(),
   status: zod.enum(["active", "completed", "expired", "archived"]),
   targetCount: zod
     .int()
@@ -1324,6 +1330,7 @@ export const ReadingGoalsControllerArchiveResponse = zod.object({
   result: zod
     .union([zod.literal("completed"), zod.literal("expired"), zod.literal(null)])
     .nullable(),
+  sourceListState: zod.enum(["active", "trashed", "missing", "unavailable"]).optional(),
   status: zod.enum(["active", "completed", "expired", "archived"]),
   targetCount: zod
     .int()

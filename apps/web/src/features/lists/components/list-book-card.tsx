@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { BookCard } from "@/components/ui/book-card";
 import { StatusBadge, statusBadgeVariants } from "@/components/ui/status-badge";
 import { toLibraryBook } from "@/features/books/model/library-book";
+import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
@@ -30,18 +31,20 @@ export function ListBookCard({
   listId,
   onMove,
   onRemove,
+  onRemovedWhileFocused,
   onToggleFavorite,
   reorder,
   selection,
   showPosition,
 }: ListBookItemProps) {
   const t = useTranslations("lists.details.book");
+  const cardRef = useRefocusWhenRemoved<HTMLDivElement>(onRemovedWhileFocused);
   const tReorder = useTranslations("lists.details.reorder");
   const libraryBook = toLibraryBook(book, labels);
   const authors = libraryBook.authors.length === 0 ? [t("unknownAuthor")] : libraryBook.authors;
 
   return (
-    <div className="group/list-book relative grid">
+    <div className="group/list-book relative grid" ref={cardRef}>
       <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5 empty:hidden">
         {selection === undefined ? null : (
           <ListBookSelectionCheckbox selection={selection} title={book.title} />

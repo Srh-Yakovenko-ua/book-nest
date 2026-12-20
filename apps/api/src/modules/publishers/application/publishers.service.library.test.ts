@@ -29,6 +29,7 @@ type RepositoryMock = {
   countBooks: ReturnType<typeof vi.fn>;
   countLibrary: ReturnType<typeof vi.fn>;
   countLibraryQuickFilters: ReturnType<typeof vi.fn>;
+  countOwnedLinkedBooks: ReturnType<typeof vi.fn>;
   deleteWithNames: ReturnType<typeof vi.fn>;
   findById: ReturnType<typeof vi.fn>;
   findNameMatches: ReturnType<typeof vi.fn>;
@@ -60,6 +61,7 @@ function buildService(overrides: ServiceOverrides = {}): {
     countBooks: vi.fn().mockResolvedValue(overrides.countBooks ?? 0),
     countLibrary: vi.fn().mockResolvedValue(overrides.countLibrary ?? 0),
     countLibraryQuickFilters: vi.fn().mockResolvedValue(QUICK_COUNTS),
+    countOwnedLinkedBooks: vi.fn().mockResolvedValue({ activeBookCount: 0, trashedBookCount: 0 }),
     deleteWithNames: vi.fn().mockResolvedValue(undefined),
     findById: vi.fn().mockResolvedValue(overrides.findById ?? null),
     findNameMatches: vi.fn().mockResolvedValue(overrides.findNameMatches ?? []),

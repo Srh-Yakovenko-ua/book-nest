@@ -4,14 +4,21 @@ import type {
   OwnershipStatus,
   ReadingStatus,
 } from "@app/shared";
-import type { InfiniteData, QueryKey } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 
-import { BulkActionResultSchema } from "@app/shared";
+import {
+  BookDeletionResultSchema,
+  BookViewSchema,
+  BulkActionResultSchema,
+  BulkBookDeleteResultSchema,
+} from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { resetRelationshipReaderViews } from "@/features/character-relationships/api/relationship-mutation-effects";
+import { classifyMutationError } from "@/lib/api-errors";
 import {
   booksControllerDelete,
+  booksControllerRestore,
   booksControllerUpdate,
   bulkBooksControllerDelete,
   bulkBooksControllerFavorite,
@@ -22,11 +29,15 @@ import {
   bulkBooksControllerTags,
 } from "@/shared/api/generated/endpoints/books/books";
 
+import type { DeletedBookReceipt, RestoreOutcome } from "../model/book-delete";
 import type { ListDraft } from "../model/book-organization-fields";
 import type { LibraryBooksPage } from "./use-books";
 
+import { restoreFailureOf } from "../model/book-delete";
 import { bookChangeEffects } from "./book-change-effects";
 import { bookKeys, matchesBookDetail } from "./book-keys";
+
+const RESTORE_BATCH_SIZE = 4;
 
 type FavoriteChange = { id: string; isFavorite: boolean };
 
@@ -92,14 +103,16 @@ export function useBulkDeleteBooks() {
 
   return useMutation({
     mutationFn: async (bookIds: readonly string[]) =>
-      BulkActionResultSchema.parse(await bulkBooksControllerDelete({ bookIds: [...bookIds] })),
-    onSettled: (result, _error, bookIds) => {
-      if (!mayHaveChanged(result)) return;
-      if (result !== undefined && result.affected >= new Set(bookIds).size) {
-        void bookChangeEffects.booksRemoved(queryClient, bookIds);
+      BulkBookDeleteResultSchema.parse(await bulkBooksControllerDelete({ bookIds: [...bookIds] })),
+    onSettled: (result, error) => {
+      if (result === undefined) {
+        reconcileUnknownRemoval({ error, queryClient });
         return;
       }
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["removed"] });
+      const removedIds = result.items.flatMap((item) =>
+        item.status === "deleted" || item.status === "already_trashed" ? [item.bookId] : [],
+      );
+      if (removedIds.length > 0) void bookChangeEffects.booksRemoved(queryClient, removedIds);
     },
   });
 }
@@ -163,9 +176,26 @@ export function useDeleteBook() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => booksControllerDelete(id),
-    onSuccess: (_result, id) => {
-      void bookChangeEffects.booksRemoved(queryClient, [id]);
+    mutationFn: async (id: string) =>
+      BookDeletionResultSchema.parse(await booksControllerDelete(id)),
+    onSettled: (result, error) => {
+      if (result === undefined) {
+        reconcileUnknownRemoval({ error, queryClient });
+        return;
+      }
+      void bookChangeEffects.booksRemoved(queryClient, [result.bookId]);
+    },
+  });
+}
+
+export function useRestoreBooks() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (receipts: readonly DeletedBookReceipt[]) =>
+      settleInBatches({ items: receipts, run: restoreBook, size: RESTORE_BATCH_SIZE }),
+    onSettled: () => {
+      void bookChangeEffects.booksChanged(queryClient, { changes: ["restored"] });
     },
   });
 }
@@ -216,6 +246,42 @@ export function useToggleFavorite() {
 
 function mayHaveChanged(result: BulkActionResult | undefined): boolean {
   return result === undefined || result.affected > 0;
+}
+
+function reconcileUnknownRemoval({
+  error,
+  queryClient,
+}: {
+  error: unknown;
+  queryClient: QueryClient;
+}) {
+  if (classifyMutationError(error).kind === "rejected") return;
+  void bookChangeEffects.booksChanged(queryClient, { changes: ["removed"] });
+}
+
+async function restoreBook({ bookId, deletedAt }: DeletedBookReceipt): Promise<RestoreOutcome> {
+  try {
+    BookViewSchema.parse(await booksControllerRestore(bookId, { expectedDeletedAt: deletedAt }));
+    return "restored";
+  } catch (error) {
+    return restoreFailureOf(error);
+  }
+}
+
+async function settleInBatches<T, R>({
+  items,
+  run,
+  size,
+}: {
+  items: readonly T[];
+  run: (item: T) => Promise<R>;
+  size: number;
+}): Promise<R[]> {
+  const settled: R[] = [];
+  for (let start = 0; start < items.length; start += size) {
+    settled.push(...(await Promise.all(items.slice(start, start + size).map(run))));
+  }
+  return settled;
 }
 
 function withBookFavorite(

@@ -387,6 +387,19 @@ export class PublishersRepository {
     return z.tuple([LibraryQuickCountsRowSchema]).parse(rows)[0];
   }
 
+  async countOwnedLinkedBooks(
+    { publisherId, userId }: { publisherId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<{ activeBookCount: number; trashedBookCount: number }> {
+    const activeBookCount = await client.book.count({
+      where: { ...SOFT_DELETE_SCOPE.active, publisherId, userId },
+    });
+    const trashedBookCount = await client.book.count({
+      where: { ...SOFT_DELETE_SCOPE.trashed, publisherId, userId },
+    });
+    return { activeBookCount, trashedBookCount };
+  }
+
   countVisible(userId: string, query: string | undefined): Promise<number> {
     return this.prisma.publisher.count({ where: buildVisibleWhere(userId, query) });
   }

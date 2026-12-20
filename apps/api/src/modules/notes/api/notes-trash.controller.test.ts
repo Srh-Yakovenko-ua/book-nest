@@ -218,3 +218,115 @@ describe("note trash tenant isolation", () => {
     });
   });
 });
+
+const MISSING_NOTE_ID = "99999999-9999-4999-8999-999999999999";
+
+function restoreStamped(token: string, noteId: string, expectedDeletedAt: string): request.Test {
+  return authed("post", `/api/notes/${noteId}/restore`, token).query({ expectedDeletedAt });
+}
+
+async function trashNote(token: string, noteId: string): Promise<string> {
+  const res = await authed("delete", `/api/notes/${noteId}`, token);
+  expect(res.status).toBe(HttpStatus.OK);
+  return res.body.deletedAt;
+}
+
+describe("POST /api/notes/:noteId/restore with expectedDeletedAt", () => {
+  it("restores the note deleted at exactly that time", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { noteId } = await createBookWithNote(accessToken, "Stamped");
+    const deletedAt = await trashNote(accessToken, noteId);
+
+    const res = await restoreStamped(accessToken, noteId, deletedAt);
+
+    expect(res.status).toBe(HttpStatus.NO_CONTENT);
+    const archive = await authed("get", "/api/notes/books", accessToken);
+    expect(archive.body.totalCount).toBe(1);
+  });
+
+  it("answers a missing and a foreign note with the same 404 unavailable", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const { noteId } = await createBookWithNote(owner.accessToken, "Private");
+    const deletedAt = await trashNote(owner.accessToken, noteId);
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+
+    const foreign = await restoreStamped(stranger.accessToken, noteId, deletedAt);
+    const missing = await restoreStamped(stranger.accessToken, MISSING_NOTE_ID, deletedAt);
+
+    expect(foreign.status).toBe(HttpStatus.NOT_FOUND);
+    expect(foreign.body.code).toBe("trash_restore_unavailable");
+    expect(missing.status).toBe(HttpStatus.NOT_FOUND);
+    expect({ code: missing.body.code, message: missing.body.message }).toEqual({
+      code: foreign.body.code,
+      message: foreign.body.message,
+    });
+  });
+
+  it("returns 404 unavailable once the note has been purged", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const { noteId } = await createBookWithNote(accessToken, "Gone");
+    const deletedAt = await trashNote(accessToken, noteId);
+    await backdateDeletion(noteId, TRASH_RETENTION.days + 1);
+    await lifecycleService.purge({ noteId, userId });
+
+    const res = await restoreStamped(accessToken, noteId, deletedAt);
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.body.code).toBe("trash_restore_unavailable");
+  });
+
+  it("returns 409 already active when the note was restored in the meantime", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { noteId } = await createBookWithNote(accessToken, "Twice");
+    const deletedAt = await trashNote(accessToken, noteId);
+    await authed("post", `/api/notes/${noteId}/restore`, accessToken).expect(HttpStatus.NO_CONTENT);
+
+    const res = await restoreStamped(accessToken, noteId, deletedAt);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_already_active");
+  });
+
+  it("returns 409 stale and keeps the note trashed when it was deleted again later", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { noteId } = await createBookWithNote(accessToken, "Again");
+    const firstDeletedAt = await trashNote(accessToken, noteId);
+    await authed("post", `/api/notes/${noteId}/restore`, accessToken).expect(HttpStatus.NO_CONTENT);
+    const secondDeletedAt = await trashNote(accessToken, noteId);
+    expect(secondDeletedAt).not.toBe(firstDeletedAt);
+
+    const res = await restoreStamped(accessToken, noteId, firstDeletedAt);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_stale");
+    const trash = await authed("get", "/api/notes/trash", accessToken);
+    expect(trash.body.totalCount).toBe(1);
+  });
+
+  it("returns 409 parent inactive when the note's book is in the trash", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, noteId } = await createBookWithNote(accessToken, "Orphaned");
+    const deletedAt = await trashNote(accessToken, noteId);
+    await authed("delete", `/api/books/${bookId}`, accessToken).expect(HttpStatus.OK);
+
+    const res = await restoreStamped(accessToken, noteId, deletedAt);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("trash_restore_parent_inactive");
+  });
+
+  it("rejects a malformed stamp with 400", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { noteId } = await createBookWithNote(accessToken, "Malformed");
+    await trashNote(accessToken, noteId);
+
+    const res = await restoreStamped(accessToken, noteId, "yesterday");
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    const trash = await authed("get", "/api/notes/trash", accessToken);
+    expect(trash.body.totalCount).toBe(1);
+  });
+});

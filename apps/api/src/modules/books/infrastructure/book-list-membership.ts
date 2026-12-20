@@ -3,13 +3,13 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 export async function appendBookToList(
   client: Prisma.TransactionClient,
   { bookId, listId }: { bookId: string; listId: string },
-): Promise<void> {
+): Promise<boolean> {
   const existing = await client.bookListItem.findUnique({
     select: { listId: true },
     where: { listId_bookId: { bookId, listId } },
   });
   if (existing !== null) {
-    return;
+    return false;
   }
 
   const aggregate = await client.bookListItem.aggregate({
@@ -21,4 +21,5 @@ export async function appendBookToList(
   await client.bookListItem.create({
     data: { bookId, listId, position: nextPosition },
   });
+  return true;
 }

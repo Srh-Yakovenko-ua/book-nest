@@ -10,6 +10,8 @@ export const READING_GOAL_MESSAGE = {
   countedBackfillConcurrentChange: "Reading goal activity changed during the ordinal backfill",
   deadlineNotInFuture: "Deadline must be later than today",
   notFound: "Reading goal not found",
+  sourceListInactive: "The list of this goal is no longer active",
+  sourceListNotFound: "List not found",
   targetAboveListSize: "Target cannot exceed the number of books in the list",
 } as const;
 

@@ -48,6 +48,7 @@ async function clearClosedQueuePlacements(
 ): Promise<number> {
   const { count } = await client.book.updateMany({
     data: {
+      queueGeneration: { increment: 1 },
       queuePosition: null,
       queuePriority: null,
       queuePriorityReason: null,

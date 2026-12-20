@@ -25,9 +25,10 @@ type StoreLinkRepositoryMock = {
   acquireBookStoreLinkLock: ReturnType<typeof vi.fn>;
   countByBook: ReturnType<typeof vi.fn>;
   create: ReturnType<typeof vi.fn>;
-  deleteById: ReturnType<typeof vi.fn>;
+  deleteInBook: ReturnType<typeof vi.fn>;
   findByBookAndUrl: ReturnType<typeof vi.fn>;
   findOwnedById: ReturnType<typeof vi.fn>;
+  findStoreLinksGeneration: ReturnType<typeof vi.fn>;
   listByBook: ReturnType<typeof vi.fn>;
   update: ReturnType<typeof vi.fn>;
 };
@@ -52,9 +53,10 @@ function setup(overrides: Partial<StoreLinkRepositoryMock> = {}) {
     acquireBookStoreLinkLock: vi.fn().mockResolvedValue(undefined),
     countByBook: vi.fn().mockResolvedValue(0),
     create: vi.fn().mockResolvedValue(makeLink()),
-    deleteById: vi.fn().mockResolvedValue(1),
+    deleteInBook: vi.fn().mockResolvedValue({ generation: 4, link: makeLink() }),
     findByBookAndUrl: vi.fn().mockResolvedValue(null),
     findOwnedById: vi.fn().mockResolvedValue(makeLink()),
+    findStoreLinksGeneration: vi.fn().mockResolvedValue(3),
     listByBook: vi.fn().mockResolvedValue([]),
     update: vi.fn().mockResolvedValue(makeLink()),
     ...overrides,
@@ -99,6 +101,7 @@ describe("BookStoreLinkService.addLink", () => {
       createdAt: CREATED_AT.toISOString(),
       currency: "UAH",
       id: LINK_ID,
+      outcome: "created",
       price: 199.5,
       storeName: "Yakaboo",
       updatedAt: CREATED_AT.toISOString(),
@@ -219,31 +222,154 @@ describe("BookStoreLinkService.editLink", () => {
 });
 
 describe("BookStoreLinkService.deleteLink", () => {
-  it("removes the link when it is owned", async () => {
-    const { repository, service } = setup();
+  it("returns the removed link payload with the bumped store links generation", async () => {
+    const { service } = setup();
 
     await expect(
       service.deleteLink({ bookId: BOOK_ID, linkId: LINK_ID, userId: USER_ID }),
-    ).resolves.toBeUndefined();
-    expect(repository.deleteById).toHaveBeenCalledWith(
-      expect.objectContaining({ id: LINK_ID, userId: USER_ID }),
-    );
+    ).resolves.toEqual({
+      bookId: BOOK_ID,
+      generation: 4,
+      linkId: LINK_ID,
+      payload: {
+        currency: "UAH",
+        price: 199.5,
+        storeName: "Yakaboo",
+        url: "https://yakaboo.ua/book",
+      },
+    });
   });
 
-  it("throws LINK_NOT_FOUND when the delete affects no rows", async () => {
-    const { service } = setup({ deleteById: vi.fn().mockResolvedValue(0) });
+  it("deletes the link scoped to the book and user inside the transaction", async () => {
+    const { repository, service } = setup();
+
+    await service.deleteLink({ bookId: BOOK_ID, linkId: LINK_ID, userId: USER_ID });
+
+    expect(repository.deleteInBook).toHaveBeenCalledWith({
+      bookId: BOOK_ID,
+      client: TX,
+      id: LINK_ID,
+      userId: USER_ID,
+    });
+  });
+
+  it("throws LINK_NOT_FOUND when no link with that id exists in the book", async () => {
+    const { service } = setup({ deleteInBook: vi.fn().mockResolvedValue(null) });
 
     await expect(
       service.deleteLink({ bookId: BOOK_ID, linkId: LINK_ID, userId: USER_ID }),
     ).rejects.toMatchObject({ code: "LINK_NOT_FOUND" });
   });
 
-  it("throws LINK_NOT_FOUND when the link is not owned", async () => {
-    const { service } = setup({ findOwnedById: vi.fn().mockResolvedValue(null) });
+  it("takes the store links lock before deleting", async () => {
+    const { repository, service } = setup();
+
+    await service.deleteLink({ bookId: BOOK_ID, linkId: LINK_ID, userId: USER_ID });
+
+    expect(repository.acquireBookStoreLinkLock).toHaveBeenCalledWith({
+      bookId: BOOK_ID,
+      client: TX,
+    });
+    expect(repository.acquireBookStoreLinkLock.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.deleteInBook.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+});
+
+describe("BookStoreLinkService.addLink guarded return", () => {
+  const guardedInput = { ...CREATE_INPUT, expectedGeneration: 3 };
+
+  it("returns the equivalent existing link as already_present without writing", async () => {
+    const { repository, service } = setup({
+      findByBookAndUrl: vi.fn().mockResolvedValue(makeLink({ id: "existing" })),
+    });
+
+    const result = await service.addLink({
+      bookId: BOOK_ID,
+      input: guardedInput,
+      userId: USER_ID,
+    });
+
+    expect(result).toMatchObject({ id: "existing", outcome: "already_present" });
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it("returns already_present even when the generation moved on", async () => {
+    const { service } = setup({
+      findByBookAndUrl: vi.fn().mockResolvedValue(makeLink({ id: "existing" })),
+      findStoreLinksGeneration: vi.fn().mockResolvedValue(9),
+    });
+
+    const result = await service.addLink({
+      bookId: BOOK_ID,
+      input: guardedInput,
+      userId: USER_ID,
+    });
+
+    expect(result.outcome).toBe("already_present");
+  });
+
+  it("creates the link with outcome created when the generation still matches", async () => {
+    const { repository, service } = setup();
+
+    const result = await service.addLink({
+      bookId: BOOK_ID,
+      input: guardedInput,
+      userId: USER_ID,
+    });
+
+    expect(result.outcome).toBe("created");
+    expect(repository.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws STORE_LINK_RETURN_STALE without writing when the generation differs", async () => {
+    const { repository, service } = setup({
+      findStoreLinksGeneration: vi.fn().mockResolvedValue(5),
+    });
 
     await expect(
-      service.deleteLink({ bookId: BOOK_ID, linkId: LINK_ID, userId: USER_ID }),
-    ).rejects.toBeInstanceOf(NotFoundError);
+      service.addLink({ bookId: BOOK_ID, input: guardedInput, userId: USER_ID }),
+    ).rejects.toMatchObject({ code: "STORE_LINK_RETURN_STALE" });
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it("throws DUPLICATE_URL when the same URL exists with a different price and the generation matches", async () => {
+    const { repository, service } = setup({
+      findByBookAndUrl: vi
+        .fn()
+        .mockResolvedValue(
+          makeLink({ id: "existing", price: new PrismaNamespace.Decimal("250.00") }),
+        ),
+    });
+
+    await expect(
+      service.addLink({ bookId: BOOK_ID, input: guardedInput, userId: USER_ID }),
+    ).rejects.toMatchObject({ code: "DUPLICATE_URL" });
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it("throws MAX_LINKS_REACHED when the generation matches but the cap is reached", async () => {
+    const { service } = setup({ countByBook: vi.fn().mockResolvedValue(20) });
+
+    await expect(
+      service.addLink({ bookId: BOOK_ID, input: guardedInput, userId: USER_ID }),
+    ).rejects.toMatchObject({ code: "MAX_LINKS_REACHED" });
+  });
+
+  it("throws BOOK_NOT_FOUND when the book disappeared before the generation check", async () => {
+    const { service } = setup({ findStoreLinksGeneration: vi.fn().mockResolvedValue(null) });
+
+    await expect(
+      service.addLink({ bookId: BOOK_ID, input: guardedInput, userId: USER_ID }),
+    ).rejects.toMatchObject({ code: "BOOK_NOT_FOUND" });
+  });
+
+  it("does not read the generation for an unguarded add", async () => {
+    const { repository, service } = setup();
+
+    await service.addLink({ bookId: BOOK_ID, input: CREATE_INPUT, userId: USER_ID });
+
+    expect(repository.findStoreLinksGeneration).not.toHaveBeenCalled();
   });
 });
 

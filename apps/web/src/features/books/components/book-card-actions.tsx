@@ -77,11 +77,12 @@ export function BookCardActions({ actions, book, compact, onOpenDialog }: BookCa
   }
 
   function removeFromQueue() {
-    if (book.hasQueueSettings === true) {
-      openDialog({ target, type: "queueRemoval" });
+    const settingsLoss = book.queueSettingsLoss ?? [];
+    if (settingsLoss.length > 0) {
+      openDialog({ settingsLoss, target, type: "queueRemoval" });
       return;
     }
-    void actions.onRemoveFromQueue(book.id);
+    void actions.onRemoveFromQueue({ bookId: book.id, settingsLoss });
   }
 
   return (

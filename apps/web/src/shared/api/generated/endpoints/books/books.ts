@@ -19,7 +19,9 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AddedBookStoreLinkViewDto,
   BookChaptersViewDto,
+  BookDeletePreviewDto,
   BookDeletionResultDto,
   BookDetailsViewDto,
   BookFacetsViewDto,
@@ -36,8 +38,10 @@ import type {
   BooksControllerOverviewParams,
   BooksControllerPurchaseStoresParams,
   BooksControllerQuickCountsParams,
+  BooksControllerRestoreParams,
   BooksControllerWishlistParams,
   BulkActionResultDto,
+  BulkBookDeleteResultDto,
   BulkBookIdsDto,
   BulkFavoriteInputDto,
   BulkListsInputDto,
@@ -56,6 +60,7 @@ import type {
   CreateLoansBatchResultDto,
   DedicationsQuickCountsViewDto,
   DedicationsSummaryViewDto,
+  DeletedBookStoreLinkViewDto,
   DeliveryViewDto,
   ExtendLoanInputDto,
   FavoritesSummaryViewDto,
@@ -2441,8 +2446,20 @@ export function useBooksControllerDelete<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getBooksControllerRestoreUrl = (id: string) => {
-  return `/api/books/${id}/restore`;
+export const getBooksControllerRestoreUrl = (id: string, params?: BooksControllerRestoreParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/books/${id}/restore?${stringifiedParams}`
+    : `/api/books/${id}/restore`;
 };
 
 /**
@@ -2450,16 +2467,20 @@ export const getBooksControllerRestoreUrl = (id: string) => {
  */
 export const booksControllerRestore = async (
   id: string,
+  params?: BooksControllerRestoreParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<BookViewDto> => {
-  return customInstance<BookViewDto>(getBooksControllerRestoreUrl(id), {
+  return customInstance<BookViewDto>(getBooksControllerRestoreUrl(id, params), {
     ...options,
     method: "POST",
   });
 };
 
-export const getBooksControllerRestoreQueryKey = (id: string) => {
-  return ["POST", `/api/books/${id}/restore`] as const;
+export const getBooksControllerRestoreQueryKey = (
+  id: string,
+  params?: BooksControllerRestoreParams,
+) => {
+  return ["POST", `/api/books/${id}/restore`, ...(params ? [params] : [])] as const;
 };
 
 export const getBooksControllerRestoreQueryOptions = <
@@ -2467,6 +2488,7 @@ export const getBooksControllerRestoreQueryOptions = <
   TError = void,
 >(
   id: string,
+  params?: BooksControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof booksControllerRestore>>, TError, TData>
@@ -2476,10 +2498,10 @@ export const getBooksControllerRestoreQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getBooksControllerRestoreQueryKey(id);
+  const queryKey = queryOptions?.queryKey ?? getBooksControllerRestoreQueryKey(id, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof booksControllerRestore>>> = ({ signal }) =>
-    booksControllerRestore(id, { signal, ...requestOptions });
+    booksControllerRestore(id, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -2501,6 +2523,7 @@ export function useBooksControllerRestore<
   TError = void,
 >(
   id: string,
+  params: undefined | BooksControllerRestoreParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof booksControllerRestore>>, TError, TData>
@@ -2522,6 +2545,7 @@ export function useBooksControllerRestore<
   TError = void,
 >(
   id: string,
+  params?: BooksControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof booksControllerRestore>>, TError, TData>
@@ -2543,6 +2567,7 @@ export function useBooksControllerRestore<
   TError = void,
 >(
   id: string,
+  params?: BooksControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof booksControllerRestore>>, TError, TData>
@@ -2560,6 +2585,7 @@ export function useBooksControllerRestore<
   TError = void,
 >(
   id: string,
+  params?: BooksControllerRestoreParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof booksControllerRestore>>, TError, TData>
@@ -2568,7 +2594,7 @@ export function useBooksControllerRestore<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBooksControllerRestoreQueryOptions(id, options);
+  const queryOptions = getBooksControllerRestoreQueryOptions(id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -5893,8 +5919,8 @@ export const bookStoreLinkControllerAddLink = async (
   id: string,
   createBookStoreLinkInputDto: CreateBookStoreLinkInputDto,
   options?: Parameters<typeof customInstance>[1],
-): Promise<BookStoreLinkViewDto> => {
-  return customInstance<BookStoreLinkViewDto>(getBookStoreLinkControllerAddLinkUrl(id), {
+): Promise<AddedBookStoreLinkViewDto> => {
+  return customInstance<AddedBookStoreLinkViewDto>(getBookStoreLinkControllerAddLinkUrl(id), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -6218,11 +6244,14 @@ export const bookStoreLinkControllerDeleteLink = async (
   id: string,
   linkId: string,
   options?: Parameters<typeof customInstance>[1],
-): Promise<void> => {
-  return customInstance<void>(getBookStoreLinkControllerDeleteLinkUrl(id, linkId), {
-    ...options,
-    method: "DELETE",
-  });
+): Promise<DeletedBookStoreLinkViewDto> => {
+  return customInstance<DeletedBookStoreLinkViewDto>(
+    getBookStoreLinkControllerDeleteLinkUrl(id, linkId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
 };
 
 export const getBookStoreLinkControllerDeleteLinkQueryKey = (id: string, linkId: string) => {
@@ -7330,18 +7359,155 @@ export function useBulkBooksControllerReadingQueue<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getBulkBooksControllerDeletePreviewUrl = () => {
+  return `/api/books/bulk/delete-preview`;
+};
+
+/**
+ * @summary Preview which of the selected books can be moved to the trash
+ */
+export const bulkBooksControllerDeletePreview = async (
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BookDeletePreviewDto> => {
+  return customInstance<BookDeletePreviewDto>(getBulkBooksControllerDeletePreviewUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkBookIdsDto),
+  });
+};
+
+export const getBulkBooksControllerDeletePreviewQueryKey = (bulkBookIdsDto?: BulkBookIdsDto) => {
+  return ["POST", `/api/books/bulk/delete-preview`, bulkBookIdsDto] as const;
+};
+
+export const getBulkBooksControllerDeletePreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getBulkBooksControllerDeletePreviewQueryKey(bulkBookIdsDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>> = ({
+    signal,
+  }) => bulkBooksControllerDeletePreview(bulkBookIdsDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerDeletePreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>
+>;
+export type BulkBooksControllerDeletePreviewQueryError = void;
+
+export function useBulkBooksControllerDeletePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerDeletePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerDeletePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Preview which of the selected books can be moved to the trash
+ */
+
+export function useBulkBooksControllerDeletePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerDeletePreviewQueryOptions(bulkBookIdsDto, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getBulkBooksControllerDeleteUrl = () => {
   return `/api/books/bulk/delete`;
 };
 
 /**
- * @summary Delete the selected books
+ * @summary Move the selected books to the trash
  */
 export const bulkBooksControllerDelete = async (
   bulkBookIdsDto: BulkBookIdsDto,
   options?: Parameters<typeof customInstance>[1],
-): Promise<BulkActionResultDto> => {
-  return customInstance<BulkActionResultDto>(getBulkBooksControllerDeleteUrl(), {
+): Promise<BulkBookDeleteResultDto> => {
+  return customInstance<BulkBookDeleteResultDto>(getBulkBooksControllerDeleteUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -7441,7 +7607,7 @@ export function useBulkBooksControllerDelete<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * @summary Delete the selected books
+ * @summary Move the selected books to the trash
  */
 
 export function useBulkBooksControllerDelete<

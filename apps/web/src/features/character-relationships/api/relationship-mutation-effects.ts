@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { characterKeys } from "@/features/characters/api/character-keys";
+import { classifyMutationError } from "@/lib/api-errors";
 
 import { isRelationshipGone } from "../model/relationship-save-error";
 import { relationshipKeys } from "./relationship-keys";
@@ -34,6 +35,17 @@ export async function refreshRelationshipsWhenGone({
 }): Promise<void> {
   if (!isRelationshipGone(error)) return;
   await refreshRelationships(queryClient);
+}
+
+export function refreshRelationshipsWhenOutcomeUnknown({
+  error,
+  queryClient,
+}: {
+  error: unknown;
+  queryClient: QueryClient;
+}): void {
+  if (classifyMutationError(error).kind !== "unknown") return;
+  void refreshRelationships(queryClient);
 }
 
 export async function resetRelationshipReaderViews(queryClient: QueryClient): Promise<void> {

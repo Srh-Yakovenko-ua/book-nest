@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 
 import { assertNever } from "@/lib/assert-never";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 
 import { useAuthStore } from "../model/auth-store";
 
@@ -27,10 +28,12 @@ export function useClearPreviousUserState() {
         case "unchanged":
           return;
         case "signed-out":
+          clearRecoveryFeedback();
           toast.dismiss();
           queryClient.clear();
           return;
         case "switched":
+          clearRecoveryFeedback();
           toast.dismiss();
           queryClient.getMutationCache().clear();
           void queryClient.resetQueries();

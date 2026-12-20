@@ -253,7 +253,9 @@ model Book {
   queuePriorityReasonCustomText String?                          @map("queue_priority_reason_custom_text")
   queuePriorityTargetDate       DateTime?                        @map("queue_priority_target_date") @db.Date
   queuePosition                 Int?                             @map("queue_position")
-  coverMediaId                  String?                          @map("cover_media_id") @db.Uuid
+  queueGeneration               Int                              @default(0) @map("queue_generation")
+  storeLinksGeneration          Int                              @default(0) @map("store_links_generation")
+  coverMediaId                 String?                          @map("cover_media_id") @db.Uuid
   deletedAt                     DateTime?                        @map("deleted_at") @db.Timestamptz
   purgeAt                       DateTime?                        @map("purge_at") @db.Timestamptz
   createdAt                     DateTime                         @default(now()) @map("created_at") @db.Timestamptz
@@ -265,6 +267,7 @@ model Book {
   coverMedia                    MediaAsset?                      @relation(fields: [coverMediaId], references: [id], onDelete: NoAction)
   tags                          BookTag[]
   lists                         BookListItem[]
+  listReturnMarkers             ListMembershipReturnMarker[]
   readingProgress               BookReadingProgress?
   readingEvents                 BookReadingProgressEvent[]
   readingCycles                 BookReadingCycle[]
@@ -680,6 +683,7 @@ model BookList {
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   items          BookListItem[]
+  returnMarkers  ListMembershipReturnMarker[]
   readingGoals   ReadingGoal[]
 
   @@index([userId, deletedAt])
@@ -688,17 +692,18 @@ model BookList {
 }
 
 model ReadingGoal {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @map("user_id") @db.Uuid
-  listId      String?   @map("list_id") @db.Uuid
-  name        String?
-  targetCount Int       @map("target_count")
-  deadline    DateTime  @db.Date
-  archivedAt  DateTime? @map("archived_at") @db.Timestamptz
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  list        BookList? @relation(fields: [listId], references: [id], onDelete: Cascade)
+  id                 String    @id @default(uuid()) @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  listId             String?   @map("list_id") @db.Uuid
+  name               String?
+  targetCount        Int       @map("target_count")
+  deadline           DateTime  @db.Date
+  archivedAt         DateTime? @map("archived_at") @db.Timestamptz
+  sourceListPurgedAt DateTime? @map("source_list_purged_at") @db.Timestamptz
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  list               BookList? @relation(fields: [listId], references: [id], onDelete: SetNull)
 
   books      ReadingGoalBook[]
   activities ReadingGoalActivity[]
@@ -760,6 +765,22 @@ model BookListItem {
   @@id([listId, bookId])
   @@index([bookId])
   @@map("book_list_items")
+}
+
+model ListMembershipReturnMarker {
+  id        String   @id @default(uuid()) @db.Uuid
+  listId    String   @map("list_id") @db.Uuid
+  bookId    String   @map("book_id") @db.Uuid
+  tokenHash String   @map("token_hash")
+  position  Int      @map("position")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  list      BookList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, bookId])
+  @@index([expiresAt])
+  @@map("list_membership_return_markers")
 }
 
 model UserProfileSettings {

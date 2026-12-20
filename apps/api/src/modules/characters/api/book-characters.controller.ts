@@ -1,5 +1,6 @@
 import type {
   BookCharacterRosterItem,
+  BookCharacterUnlinkPreview,
   CharacterDetailsView,
   CreateCharacterInBook,
   Paginator,
@@ -52,6 +53,7 @@ import { BookCharacterDetailsQueryDto } from "./input-dto/book-character-details
 import { BookCharactersQueryDto } from "./input-dto/book-characters-query.input-dto.js";
 import { CreateCharacterInBookInputDto } from "./input-dto/create-character-in-book.input-dto.js";
 import { UpdateBookCharacterInputDto } from "./input-dto/update-book-character.input-dto.js";
+import { BookCharacterUnlinkPreviewDto } from "./view-dto/book-character-unlink-preview.view-dto.js";
 import { CharacterDetailsViewDto } from "./view-dto/character-details.view-dto.js";
 import { PaginatedBookCharacterRosterDto } from "./view-dto/paginated-book-character-roster.view-dto.js";
 
@@ -163,6 +165,24 @@ export class BookCharactersController {
       input: body,
       userId: user.id,
     });
+  }
+
+  @ApiNotFoundResponse({ description: "Book or character not found" })
+  @ApiOkResponse({
+    description:
+      "Reader-safe counts of what unlinking removes from this book (facts, roles, book aliases, note links) and the relationship book states it keeps, spoiler-marked and not yet reached items are removed too but never counted",
+    type: BookCharacterUnlinkPreviewDto,
+  })
+  @ApiOperation({ summary: "Preview the impact of unlinking a character from a book" })
+  @ApiParam({ description: "Book id", name: "bookId" })
+  @ApiParam({ description: "Character id", name: "characterId" })
+  @Get(":characterId/unlink-preview")
+  unlinkPreview(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("bookId", ParseUUIDPipe) bookId: string,
+    @Param("characterId", ParseUUIDPipe) characterId: string,
+  ): Promise<BookCharacterUnlinkPreview> {
+    return this.bookCharactersService.unlinkPreview({ bookId, characterId, userId: user.id });
   }
 
   @ApiNoContentResponse({ description: "The character was unlinked from the book" })

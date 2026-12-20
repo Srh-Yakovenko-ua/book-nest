@@ -5,7 +5,6 @@ import type { ReactNode, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { RefetchErrorState } from "@/components/refetch-error-banner";
@@ -30,7 +29,6 @@ import type { NoResultsReset } from "../model/use-no-results-reset-action";
 
 import { useBookCharacterSummary } from "../api/use-book-character-summary";
 import { useBookCharactersInfinite } from "../api/use-book-characters-infinite";
-import { useUnlinkCharacter } from "../api/use-unlink-character";
 import { getCharacterDetailsPath } from "../model/character-routes";
 import {
   CHARACTERS_ROSTER_FILTERS,
@@ -94,14 +92,12 @@ export function BookCharactersTab({
   const bookId = book.id;
   const tCharacters = useTranslations("characters");
   const tToolbar = useTranslations("characters.toolbar");
-  const tToast = useTranslations("characters.toast");
   const t = useTranslations("characters.states");
 
   const bookContext = toCharacterBookContext(book);
   const roster = useCharactersRosterQuery(bookContext);
   const characters = useBookCharactersInfinite(bookId, roster.listParams);
   const summary = useBookCharacterSummary(bookId, bookContext);
-  const unlinkCharacter = useUnlinkCharacter();
   const router = useRouter();
 
   const [unlinkTarget, setUnlinkTarget] = useState<Nullable<UnlinkTarget>>(null);
@@ -110,7 +106,6 @@ export function BookCharactersTab({
   const headingId = useId();
   const rosterStartRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const unlinkInFlightRef = useRef(false);
   const rosterCriteriaKey = JSON.stringify(roster.listParams);
   const previousCriteriaKey = useRef(rosterCriteriaKey);
   const previousIsEmptyBook = useRef<Nullable<boolean>>(null);
@@ -227,23 +222,9 @@ export function BookCharactersTab({
     target.focus();
   }
 
-  function confirmUnlink() {
-    if (unlinkTarget === null || unlinkInFlightRef.current) return;
-    unlinkInFlightRef.current = true;
-    unlinkCharacter.mutate(
-      { bookId, characterId: unlinkTarget.characterId },
-      {
-        onError: () => toast.error(tToast("unlinkError")),
-        onSettled: () => {
-          unlinkInFlightRef.current = false;
-        },
-        onSuccess: () => {
-          toast.success(tToast("unlinked"));
-          unlinkTriggerRef.current = null;
-          closeUnlink();
-        },
-      },
-    );
+  function finishUnlink() {
+    unlinkTriggerRef.current = null;
+    closeUnlink();
   }
 
   return (
@@ -303,13 +284,12 @@ export function BookCharactersTab({
 
       {unlinkTarget === null ? null : (
         <UnlinkCharacterDialog
-          isUnlinking={unlinkCharacter.isPending}
           names={{ book: book.title, character: unlinkTarget.name }}
           onCloseAutoFocus={returnFocusAfterUnlink}
-          onConfirm={confirmUnlink}
           onOpenChange={(open) => {
             if (!open) closeUnlink();
           }}
+          onUnlinked={finishUnlink}
           open={unlinkTarget.open}
           scope={{ bookId, characterId: unlinkTarget.characterId }}
         />

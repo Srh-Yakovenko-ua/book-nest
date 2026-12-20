@@ -298,7 +298,10 @@ export class PublishersController {
   ): Promise<LibraryPublisherDetail> {
     return this.publishersService.updateCustom({ input: body, publisherId, userId: user.id });
   }
-  @ApiConflictResponse({ description: "The publisher still has linked books" })
+  @ApiConflictResponse({
+    description:
+      "The publisher still has linked books, active or in the trash; details carry activeBookCount and trashedBookCount",
+  })
   @ApiForbiddenResponse({ description: "Global publishers cannot be deleted" })
   @ApiNoContentResponse({ description: "The custom publisher was deleted" })
   @ApiNotFoundResponse({ description: "Publisher not found" })

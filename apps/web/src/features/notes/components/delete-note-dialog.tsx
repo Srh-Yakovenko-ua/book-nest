@@ -2,60 +2,39 @@
 
 import { useTranslations } from "next-intl";
 
-import { UiIcon } from "@/components/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
+import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 
 type DeleteNoteDialogProps = {
-  isDeleting: boolean;
   onCloseAutoFocus: (event: Event) => void;
-  onConfirm: () => void;
+  onConfirm: () => Promise<void>;
   onOpenChange: (open: boolean) => void;
   open: boolean;
+  phase: ConfirmationPhase;
 };
 
 export function DeleteNoteDialog({
-  isDeleting,
   onCloseAutoFocus,
   onConfirm,
   onOpenChange,
   open,
+  phase,
 }: DeleteNoteDialogProps) {
   const t = useTranslations("notes.deleteDialog");
+  const tCommon = useTranslations("common");
 
   return (
-    <AlertDialog onOpenChange={onOpenChange} open={open}>
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
-        <AlertDialogHeader>
-          <AlertDialogMedia>
-            <UiIcon name="alert-triangle" size={24} />
-          </AlertDialogMedia>
-          <AlertDialogTitle>{t("title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("description")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting}>{t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={isDeleting}
-            onClick={(event) => {
-              event.preventDefault();
-              onConfirm();
-            }}
-            variant="destructive"
-          >
-            {isDeleting ? t("deleting") : t("confirm")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <DestructiveConfirmation
+      confirmLabel={t("confirm")}
+      description={t("description")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onConfirm={onConfirm}
+      onOpenChange={onOpenChange}
+      open={open}
+      pendingLabel={tCommon("pending.deleting")}
+      phase={phase}
+      title={t("title")}
+    />
   );
 }

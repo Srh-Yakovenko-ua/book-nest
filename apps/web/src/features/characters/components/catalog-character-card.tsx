@@ -25,7 +25,6 @@ import type { CharactersCatalogState } from "../model/characters-catalog-query";
 
 import { useToggleCatalogCharacterFavorite } from "../api/use-toggle-catalog-character-favorite";
 import { getCharacterDetailsPath, getCharacterEditPath } from "../model/character-routes";
-import { useDeleteCharacterWithUndo } from "../model/use-delete-character-with-undo";
 import { CatalogCharacterBooks } from "./catalog-character-books";
 import { DeleteCharacterDialog } from "./delete-character-dialog";
 
@@ -45,7 +44,6 @@ export function CatalogCharacterCard({ character, view }: CatalogCharacterCardPr
   const tToast = useTranslations("characters.toast");
   const speciesLabel = useSpeciesLabel();
   const toggleFavorite = useToggleCatalogCharacterFavorite();
-  const deleteCharacter = useDeleteCharacterWithUndo();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -78,11 +76,9 @@ export function CatalogCharacterCard({ character, view }: CatalogCharacterCardPr
     event.preventDefault();
   }
 
-  function confirmDelete() {
-    deleteCharacter.deleteWithUndo(character.id, () => {
-      focusAfterDeleteRef.current = neighborCardLink(cardRef.current);
-      setDeleteOpen(false);
-    });
+  function settleDeleted() {
+    focusAfterDeleteRef.current = neighborCardLink(cardRef.current);
+    setDeleteOpen(false);
   }
 
   function restoreFocusAfterDialog(event: Event) {
@@ -167,9 +163,8 @@ export function CatalogCharacterCard({ character, view }: CatalogCharacterCardPr
       <DeleteCharacterDialog
         characterId={character.id}
         characterName={character.name}
-        isDeleting={deleteCharacter.isPending}
         onCloseAutoFocus={restoreFocusAfterDialog}
-        onConfirm={confirmDelete}
+        onDeleted={settleDeleted}
         onOpenChange={setDeleteOpen}
         open={deleteOpen}
       />

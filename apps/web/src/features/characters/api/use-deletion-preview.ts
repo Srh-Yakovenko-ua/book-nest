@@ -7,11 +7,20 @@ import { charactersControllerDeletionPreview } from "@/shared/api/generated/endp
 
 import { characterKeys } from "./character-keys";
 
-export function useDeletionPreview(characterId: string, enabled: boolean) {
+export function useDeletionPreview({
+  characterId,
+  enabled,
+}: {
+  characterId: string;
+  enabled: boolean;
+}) {
   return useQuery({
     enabled,
+    gcTime: 0,
     queryFn: async (): Promise<CharacterDeletionPreview> =>
       CharacterDeletionPreviewSchema.parse(await charactersControllerDeletionPreview(characterId)),
     queryKey: characterKeys.deletionPreview(characterId),
+    refetchOnMount: "always",
+    staleTime: 0,
   });
 }

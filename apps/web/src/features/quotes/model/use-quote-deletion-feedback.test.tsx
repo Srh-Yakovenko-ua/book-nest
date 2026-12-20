@@ -1,0 +1,106 @@
+import "@testing-library/jest-dom/vitest";
+
+import type { ReactNode } from "react";
+
+import { TRASH_RESTORE_ERROR_CODES } from "@app/shared";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { renderHook } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { Toaster } from "@/components/ui/sonner";
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
+import messages from "@/messages/uk.json";
+import { createTestQueryClient, renderWithProviders, screen, userEvent } from "@/test-utils";
+
+import { useQuoteDeletionFeedback } from "./use-quote-deletion-feedback";
+
+const copy = messages.quotes.delete;
+const RECEIPT = {
+  deletedAt: "2026-12-19T10:00:00.000Z",
+  purgeAt: "2027-01-18T10:00:00.000Z",
+  quoteId: "quote-1",
+};
+const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+
+async function announceAndRestore() {
+  const { result } = setup();
+  act(() => result.current.announceQuoteDeleted({ bookId: "book-1", receipt: RECEIPT }));
+  await userEvent.click(await screen.findByRole("button", { name: copy.restoreQuote }));
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    headers: { "Content-Type": "application/json" },
+    status,
+  });
+}
+
+function setup() {
+  const client = createTestQueryClient();
+  function wrapper({ children }: { children: ReactNode }) {
+    return (
+      <NextIntlClientProvider locale="uk" messages={messages}>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </NextIntlClientProvider>
+    );
+  }
+  renderWithProviders(<Toaster />);
+  return renderHook(() => useQuoteDeletionFeedback(), { wrapper });
+}
+
+beforeEach(() => {
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getUserId: () => "reader-a",
+    onRefreshFailed: () => undefined,
+    refresh: () => Promise.resolve("token"),
+  });
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(() => Promise.resolve(new Response(null, { status: 204 })));
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  clearRecoveryFeedback();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe("useQuoteDeletionFeedback", () => {
+  it("confirms the deletion with a title only and a restore action", async () => {
+    const { result } = setup();
+
+    act(() => result.current.announceQuoteDeleted({ bookId: "book-1", receipt: RECEIPT }));
+
+    expect(await screen.findByText(copy.success)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.restoreQuote })).toHaveTextContent(copy.restore);
+    expect(screen.queryByText(copy.inTrash)).not.toBeInTheDocument();
+  });
+
+  it("restores exactly the deletion it announced", async () => {
+    await announceAndRestore();
+
+    expect(await screen.findByText(copy.restored)).toBeInTheDocument();
+    const [input, init] = fetchMock.mock.calls[0] ?? [];
+    const url = new URL(String(input), "http://localhost");
+    expect(init?.method).toBe("POST");
+    expect(url.pathname).toBe("/api/books/book-1/quotes/quote-1/restore");
+    expect(url.searchParams.get("expectedDeletedAt")).toBe(RECEIPT.deletedAt);
+  });
+
+  it("asks to restore the book first when it is still in the trash", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse({ code: TRASH_RESTORE_ERROR_CODES.parentInactive, message: "parent" }, 409),
+      ),
+    );
+
+    await announceAndRestore();
+
+    expect(await screen.findByText(copy.restoreFailed)).toBeInTheDocument();
+    expect(screen.getByText(copy.parentInactive)).toBeInTheDocument();
+  });
+});

@@ -34,6 +34,7 @@ type MembershipRepositoryMock = {
   findActiveMemberships: ReturnType<typeof vi.fn>;
   findMembership: ReturnType<typeof vi.fn>;
   findNeighbor: ReturnType<typeof vi.fn>;
+  findOwnedActiveListId: ReturnType<typeof vi.fn>;
   setPosition: ReturnType<typeof vi.fn>;
   touchList: ReturnType<typeof vi.fn>;
 };
@@ -49,6 +50,7 @@ function buildService(): {
     findActiveMemberships: vi.fn().mockResolvedValue([]),
     findMembership: vi.fn().mockResolvedValue(null),
     findNeighbor: vi.fn().mockResolvedValue(null),
+    findOwnedActiveListId: vi.fn().mockResolvedValue(LIST_ID),
     setPosition: vi.fn().mockResolvedValue(undefined),
     touchList: vi.fn().mockResolvedValue(undefined),
   };
@@ -340,6 +342,7 @@ describe("ListMembershipService.addBooks TOCTOU guard", () => {
       acquireListLock: vi.fn().mockResolvedValue(undefined),
       append: vi.fn().mockRejectedValue(foreignKeyError()),
       countItems: vi.fn().mockResolvedValue(0),
+      findOwnedActiveListId: vi.fn().mockResolvedValue(LIST_ID),
       findOwnedBookIds: vi.fn().mockResolvedValue([FIRST_BOOK_ID]),
       touchList,
     } as unknown as ListMembershipRepository;
@@ -357,5 +360,23 @@ describe("ListMembershipService.addBooks TOCTOU guard", () => {
       service.addBooks({ input: { bookIds: [FIRST_BOOK_ID] }, listId: LIST_ID, userId: USER_ID }),
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(touchList).not.toHaveBeenCalled();
+  });
+});
+
+describe("ListMembershipService on a list trashed after the ownership check", () => {
+  it("reports the list as not found once the locked re-read finds it inactive", async () => {
+    const { repository, service } = buildService();
+    repository.findOwnedActiveListId.mockResolvedValue(null);
+    repository.findMembership.mockResolvedValue({ bookId: SECOND_BOOK_ID, position: 2 });
+
+    await expect(
+      service.moveBook({
+        bookId: SECOND_BOOK_ID,
+        input: { direction: "up", kind: "step" },
+        listId: LIST_ID,
+        userId: USER_ID,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(repository.setPosition).not.toHaveBeenCalled();
   });
 });

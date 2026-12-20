@@ -175,6 +175,21 @@ export class QuotesRepository {
     return counts;
   }
 
+  findDeletionState({
+    bookId,
+    quoteId,
+    userId,
+  }: {
+    bookId: string;
+    quoteId: string;
+    userId: string;
+  }): Promise<Nullable<{ book: { deletedAt: Nullable<Date> }; deletedAt: Nullable<Date> }>> {
+    return this.prisma.quote.findFirst({
+      select: { book: { select: { deletedAt: true } }, deletedAt: true },
+      where: { bookId, id: quoteId, userId },
+    });
+  }
+
   findForPurge({
     quoteId,
     userId,
@@ -290,17 +305,19 @@ export class QuotesRepository {
 
   async restore({
     bookId,
+    expectedDeletedAt,
     quoteId,
     userId,
   }: {
     bookId: string;
+    expectedDeletedAt?: Date;
     quoteId: string;
     userId: string;
   }): Promise<number> {
     const restored = await this.prisma.quote.updateMany({
       data: SOFT_DELETE_SCOPE.restored,
       where: {
-        ...SOFT_DELETE_SCOPE.trashed,
+        ...SOFT_DELETE_SCOPE.trashedGeneration(expectedDeletedAt),
         book: SOFT_DELETE_SCOPE.active,
         bookId,
         id: quoteId,

@@ -18,6 +18,12 @@ const detailsInclude = {
   targetCharacter: { select: { name: true } },
 } satisfies Prisma.CharacterRelationshipInclude;
 
+const impactRelationshipSelect = {
+  bookStates: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.CharacterRelationshipSelect;
+
 const readerParticipantSelect = {
   avatarMedia: true,
   gender: true,
@@ -53,6 +59,10 @@ export type CreateRelationshipData = {
   type: string;
   userId: string;
 };
+
+export type ImpactRelationshipRow = Prisma.CharacterRelationshipGetPayload<{
+  select: typeof impactRelationshipSelect;
+}>;
 
 export type ReaderRelationshipDetailsRow = Prisma.CharacterRelationshipGetPayload<{
   include: typeof readerDetailsInclude;
@@ -180,6 +190,20 @@ export class CharacterRelationshipsRepository {
           { sourceCharacterId: secondCharacterId, targetCharacterId: firstCharacterId },
         ],
         type: { in: types },
+        userId,
+      },
+    });
+  }
+
+  findImpactRelationships(
+    { characterId, userId }: { characterId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<ImpactRelationshipRow[]> {
+    return client.characterRelationship.findMany({
+      select: impactRelationshipSelect,
+      where: {
+        ...ACTIVE_PARTICIPANTS_SCOPE,
+        OR: [{ sourceCharacterId: characterId }, { targetCharacterId: characterId }],
         userId,
       },
     });

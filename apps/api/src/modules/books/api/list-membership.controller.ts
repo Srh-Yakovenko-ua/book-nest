@@ -2,12 +2,14 @@ import type {
   AddBooksToListResult,
   MoveListBookInput,
   RemoveBooksFromListResult,
+  ReturnBooksToListResult,
 } from "@app/shared";
 
 import {
   AddBooksToListInputSchema,
   MoveListBookInputSchema,
   RemoveBooksFromListInputSchema,
+  ReturnBooksToListInputSchema,
 } from "@app/shared";
 import {
   Body,
@@ -29,18 +31,22 @@ import {
   ApiParam,
   ApiTags,
 } from "@nestjs/swagger";
+import { Throttle } from "@nestjs/throttler";
 
 import type { AuthenticatedUser } from "../../auth/index.js";
 
 import { HTTP_STATUS } from "../../../core/http-status.js";
 import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
+import { MUTATION_THROTTLE } from "../../../core/throttle.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
 import { ListMembershipService } from "../application/list-membership.service.js";
 import { AddBooksToListInputDto } from "./input-dto/add-books-to-list.input-dto.js";
 import { MoveListBookInputDto } from "./input-dto/move-list-book.input-dto.js";
 import { RemoveBooksFromListInputDto } from "./input-dto/remove-books-from-list.input-dto.js";
+import { ReturnBooksToListInputDto } from "./input-dto/return-books-to-list.input-dto.js";
 import { AddBooksToListResultDto } from "./view-dto/add-books-to-list-result.view-dto.js";
 import { RemoveBooksFromListResultDto } from "./view-dto/remove-books-from-list-result.view-dto.js";
+import { ReturnBooksToListResultDto } from "./view-dto/return-books-to-list-result.view-dto.js";
 
 @ApiTags("lists")
 @Controller("api/lists")
@@ -71,7 +77,8 @@ export class ListMembershipController {
   @ApiBody({ type: RemoveBooksFromListInputDto })
   @ApiNotFoundResponse({ description: "List not found" })
   @ApiOkResponse({
-    description: "How many memberships were removed and the new total count",
+    description:
+      "The removed memberships with their former positions and return tokens, the requested books left unchanged, and the new total count",
     type: RemoveBooksFromListResultDto,
   })
   @ApiOperation({ summary: "Remove several books from a custom list and re-sequence positions" })
@@ -84,6 +91,29 @@ export class ListMembershipController {
     @Body(new ZodBodyPipe(RemoveBooksFromListInputSchema)) body: RemoveBooksFromListInputDto,
   ): Promise<RemoveBooksFromListResult> {
     return this.listMembershipService.removeBooks({ input: body, listId, userId: user.id });
+  }
+
+  @ApiBadRequestResponse({ description: "Validation failed" })
+  @ApiBody({ type: ReturnBooksToListInputDto })
+  @ApiNotFoundResponse({ description: "List not found" })
+  @ApiOkResponse({
+    description:
+      "Per book outcome: returned at its server-derived position, already present, or rejected with a reason",
+    type: ReturnBooksToListResultDto,
+  })
+  @ApiOperation({
+    summary: "Return books removed from a custom list to their former positions",
+  })
+  @ApiParam({ name: "listId", required: true })
+  @HttpCode(HTTP_STATUS.OK)
+  @Post(":listId/books/return")
+  @Throttle(MUTATION_THROTTLE)
+  returnBooks(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("listId", ParseUUIDPipe) listId: string,
+    @Body(new ZodBodyPipe(ReturnBooksToListInputSchema)) body: ReturnBooksToListInputDto,
+  ): Promise<ReturnBooksToListResult> {
+    return this.listMembershipService.returnBooks({ input: body, listId, userId: user.id });
   }
 
   @ApiNoContentResponse({ description: "The book was removed from the list" })

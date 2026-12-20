@@ -180,6 +180,18 @@ export default tseslint.config(
               },
               from: { captured: { moduleName: "publishers" }, type: ["module"] },
             },
+            {
+              allow: {
+                to: [
+                  {
+                    captured: { moduleName: "reading-goals" },
+                    internalPath: "eligibility.ts",
+                    type: ["module"],
+                  },
+                ],
+              },
+              from: { captured: { moduleName: "lists" }, type: ["module"] },
+            },
           ],
         },
       ],

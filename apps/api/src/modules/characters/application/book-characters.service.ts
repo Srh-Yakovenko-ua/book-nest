@@ -4,6 +4,7 @@ import type {
   BookCharactersQuery,
   BookCharacterSummaryQuery,
   BookCharacterSummaryView,
+  BookCharacterUnlinkPreview,
   CharacterDetailsView,
   CharacterSuggestionsQuery,
   CharacterSuggestionsView,
@@ -46,6 +47,7 @@ import {
 import { CharactersRepository } from "../infrastructure/characters.repository.js";
 import { CharacterAccessAsserter } from "./character-access.asserter.js";
 import { CharacterDetailsAssembler } from "./character-details.assembler.js";
+import { CharacterImpactAssessor } from "./character-impact.assessor.js";
 import { CharacterViewMapper } from "./character-view.mapper.js";
 
 @Injectable()
@@ -56,6 +58,7 @@ export class BookCharactersService {
     private readonly viewMapper: CharacterViewMapper,
     private readonly detailsAssembler: CharacterDetailsAssembler,
     private readonly accessAsserter: CharacterAccessAsserter,
+    private readonly impactAssessor: CharacterImpactAssessor,
   ) {}
 
   async bookCharacterSuggestions({
@@ -261,6 +264,19 @@ export class BookCharactersService {
       );
       await this.charactersRepository.replaceAliases({ aliases: [], bookId, characterId }, tx);
     });
+  }
+
+  async unlinkPreview({
+    bookId,
+    characterId,
+    userId,
+  }: {
+    bookId: string;
+    characterId: string;
+    userId: string;
+  }): Promise<BookCharacterUnlinkPreview> {
+    await this.accessAsserter.assertBookOwned({ bookId, userId });
+    return this.impactAssessor.assessUnlink({ bookId, characterId, userId });
   }
 
   async updateBook({

@@ -9,6 +9,7 @@ import { TooltipHint } from "@/components/tooltip-hint";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toLibraryBook } from "@/features/books/model/library-book";
+import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
@@ -29,12 +30,14 @@ export function ListBookRow({
   listId,
   onMove,
   onRemove,
+  onRemovedWhileFocused,
   onToggleFavorite,
   reorder,
   selection,
   showPosition,
 }: ListBookItemProps) {
   const t = useTranslations("lists.details.book");
+  const rowRef = useRefocusWhenRemoved<HTMLElement>(onRemovedWhileFocused);
   const libraryBook = toLibraryBook(book, labels);
   const authors = libraryBook.authors.join(", ");
   const authorsText = authors === "" ? t("unknownAuthor") : authors;
@@ -50,6 +53,7 @@ export function ListBookRow({
         isPending && "opacity-60",
       )}
       data-slot="list-book-row"
+      ref={rowRef}
       {...drag?.containerProps}
     >
       {selection === undefined ? null : (

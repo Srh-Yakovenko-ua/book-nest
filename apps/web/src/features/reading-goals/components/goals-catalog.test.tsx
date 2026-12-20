@@ -456,6 +456,7 @@ describe("GoalsCatalog states", () => {
             name: "Літні класики",
             pace: null,
             result: null,
+            sourceListState: "missing",
             status: "archived",
           }),
         ]),
@@ -466,12 +467,16 @@ describe("GoalsCatalog states", () => {
     await screen.findByRole("link", { name: "Літні класики" });
     expect(screen.getByText("Заархівована")).toBeInTheDocument();
     expect(screen.getByText("Без результату")).toBeInTheDocument();
-    expect(screen.getByText("Список видалено")).toBeInTheDocument();
+    expect(screen.getByText("Вихідний список видалено")).toBeInTheDocument();
   });
 
   it("titles an unnamed goal by its target and shows the deadline and list apart", async () => {
     respondToCatalog = () =>
-      jsonResponse(catalogPage([makeReadingGoalListItem({ name: null, targetCount: 8 })]));
+      jsonResponse(
+        catalogPage([
+          makeReadingGoalListItem({ name: null, sourceListState: "active", targetCount: 8 }),
+        ]),
+      );
 
     renderCatalog();
 
@@ -824,4 +829,69 @@ describe("GoalsCatalog narrow-screen sort", () => {
     const sheet = await screen.findByRole("dialog", { name: collectionCopy.sort.sheetTitle });
     expect(within(sheet).getByRole("radio", { name: catalogCopy.sort.created_desc })).toBeChecked();
   });
+});
+
+describe("GoalsCatalog source list", () => {
+  const SOURCE = { id: "list-1", name: "Книги на осінь" };
+
+  function serveGoalWithSource(sourceListState: ReadingGoalListItem["sourceListState"]) {
+    respondToCatalog = () =>
+      jsonResponse(
+        catalogPage([
+          makeReadingGoalListItem({ list: SOURCE, name: "Літні класики", sourceListState }),
+        ]),
+      );
+  }
+
+  it("links an active source list to the list page", async () => {
+    serveGoalWithSource("active");
+
+    renderCatalog();
+
+    await screen.findByRole("link", { name: "Літні класики" });
+    expect(screen.getByRole("link", { name: SOURCE.name })).toHaveAttribute(
+      "href",
+      "/lists/list-1",
+    );
+  });
+
+  it("sends a trashed source list to the lists in the trash", async () => {
+    serveGoalWithSource("trashed");
+
+    renderCatalog();
+
+    await screen.findByRole("link", { name: "Літні класики" });
+    expect(screen.getByRole("link", { name: "Вихідний список у кошику" })).toHaveAttribute(
+      "href",
+      "/trash?type=book_list",
+    );
+    expect(screen.queryByRole("link", { name: SOURCE.name })).not.toBeInTheDocument();
+  });
+
+  it("says the source list was deleted and links nowhere when it is missing", async () => {
+    serveGoalWithSource("missing");
+
+    renderCatalog();
+
+    await screen.findByRole("link", { name: "Літні класики" });
+    expect(screen.getByText("Вихідний список видалено")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: SOURCE.name })).not.toBeInTheDocument();
+    expect(screen.queryByText(SOURCE.name)).not.toBeInTheDocument();
+  });
+
+  it.each(["unavailable", undefined] as const)(
+    "names the source list without a link when its state is %s",
+    async (sourceListState) => {
+      serveGoalWithSource(sourceListState);
+
+      renderCatalog();
+
+      await screen.findByRole("link", { name: "Літні класики" });
+      expect(screen.getByText(SOURCE.name)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: SOURCE.name })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: "Вихідний список у кошику" }),
+      ).not.toBeInTheDocument();
+    },
+  );
 });

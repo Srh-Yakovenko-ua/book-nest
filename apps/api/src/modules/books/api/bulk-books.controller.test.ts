@@ -4,15 +4,18 @@ import type { INestApplication } from "@nestjs/common";
 import { QUEUE_VOLUME_BULK_MAX } from "@app/shared";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
 import { truncateAllTables } from "../../../test/truncate.js";
+import { defaultUserToday } from "../../../test/user-today.js";
 import { AuthModule } from "../../auth/auth.module.js";
+import { createOrder } from "../../delivery/api/book-order.fixtures.js";
 import { StoragePort } from "../../media/domain/storage.port.js";
+import { BookPurgeScheduler } from "../application/book-purge.scheduler.js";
 import { BooksModule } from "../books.module.js";
 
 const MISSING_UUID = "00000000-0000-4000-8000-000000000000";
@@ -1434,7 +1437,23 @@ describe("POST /api/books/bulk/delete", () => {
 
     const res = await post(accessToken, "delete", { bookIds: [first.id, second.id] });
 
-    expect(res.body).toEqual({ affected: 2 });
+    expect(res.body).toEqual({
+      affected: 2,
+      items: [
+        {
+          bookId: first.id,
+          deletedAt: expect.any(String),
+          purgeAt: expect.any(String),
+          status: "deleted",
+        },
+        {
+          bookId: second.id,
+          deletedAt: expect.any(String),
+          purgeAt: expect.any(String),
+          status: "deleted",
+        },
+      ],
+    });
     const active = await prisma.book.count({ where: { deletedAt: null, userId } });
     expect(active).toBe(0);
     const trashed = await prisma.book.count({ where: { deletedAt: { not: null }, userId } });
@@ -1499,9 +1518,361 @@ describe("POST /api/books/bulk/delete", () => {
       bookIds: [ownerBook.id, strangerBook.id],
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toEqual({
+      affected: 1,
+      items: [
+        {
+          bookId: ownerBook.id,
+          deletedAt: expect.any(String),
+          purgeAt: expect.any(String),
+          status: "deleted",
+        },
+        { bookId: strangerBook.id, status: "unavailable" },
+      ],
+    });
     const strangerRow = await prisma.book.findUnique({ where: { id: strangerBook.id } });
     expect(strangerRow).not.toBeNull();
+  });
+});
+
+const DELETE_FIXTURE = {
+  earlierTrash: {
+    deletedAt: new Date("2026-03-01T00:00:00.000Z"),
+    purgeAt: new Date("2026-03-31T00:00:00.000Z"),
+  },
+  loanDate: defaultUserToday(),
+} as const;
+
+type BlockedBooks = { borrowed: string; lent: string; ordered: string };
+
+async function seedBlockedBooks(input: {
+  accessToken: string;
+  authorId: string;
+  userId: string;
+}): Promise<BlockedBooks> {
+  const lent = await seedBook({
+    authorId: input.authorId,
+    ownershipStatus: "owned",
+    title: "Lent",
+    userId: input.userId,
+  });
+  const borrowed = await seedBook({
+    authorId: input.authorId,
+    title: "Borrowed",
+    userId: input.userId,
+  });
+  const ordered = await seedBook({
+    authorId: input.authorId,
+    title: "Ordered",
+    userId: input.userId,
+  });
+  await startLoan({ accessToken: input.accessToken, bookId: lent.id, direction: "lent" });
+  await startLoan({ accessToken: input.accessToken, bookId: borrowed.id, direction: "borrowed" });
+  await createOrder({
+    accessToken: input.accessToken,
+    app,
+    input: { isFree: true, items: [{ bookId: ordered.id }], storeName: "Yakaboo" },
+  });
+  return { borrowed: borrowed.id, lent: lent.id, ordered: ordered.id };
+}
+
+async function seedTrashedBook(input: { authorId: string; userId: string }): Promise<string> {
+  const book = await seedBook({ authorId: input.authorId, title: "Trashed", userId: input.userId });
+  await prisma.book.update({ data: DELETE_FIXTURE.earlierTrash, where: { id: book.id } });
+  return book.id;
+}
+
+async function startLoan(input: {
+  accessToken: string;
+  bookId: string;
+  direction: "borrowed" | "lent";
+}): Promise<void> {
+  const res = await request(app.getHttpServer())
+    .post(`/api/books/${input.bookId}/loan`)
+    .set("Authorization", `Bearer ${input.accessToken}`)
+    .send({ direction: input.direction, loanDate: DELETE_FIXTURE.loanDate, personName: "Olha" });
+  expect(res.status).toBe(200);
+}
+
+describe("POST /api/books/bulk/delete-preview", () => {
+  it("returns 401 without an access token", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/api/books/bulk/delete-preview")
+      .send({ bookIds: [MISSING_UUID] });
+
+    expect(res.status).toBe(401);
+  });
+
+  it("classifies five eligible, three blocked and two unavailable books in request order without duplicates", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+    const author = await seedAuthor({ name: "Frank Herbert", userId: owner.userId });
+    const strangerAuthor = await seedAuthor({ name: "Isaac Asimov", userId: stranger.userId });
+    const [first, second, third, fourth, fifth] = await seedBooks({
+      authorId: author.id,
+      count: 5,
+      userId: owner.userId,
+    });
+    const blocked = await seedBlockedBooks({
+      accessToken: owner.accessToken,
+      authorId: author.id,
+      userId: owner.userId,
+    });
+    const foreign = await seedBook({
+      authorId: strangerAuthor.id,
+      title: "Theirs",
+      userId: stranger.userId,
+    });
+
+    const res = await post(owner.accessToken, "delete-preview", {
+      bookIds: [
+        first,
+        blocked.lent,
+        foreign.id,
+        second,
+        first,
+        blocked.borrowed,
+        third,
+        MISSING_UUID,
+        blocked.ordered,
+        fourth,
+        blocked.lent,
+        fifth,
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      items: [
+        { bookId: first, status: "eligible" },
+        { bookId: blocked.lent, reasons: ["active_loan"], status: "blocked" },
+        { bookId: foreign.id, status: "unavailable" },
+        { bookId: second, status: "eligible" },
+        { bookId: blocked.borrowed, reasons: ["active_loan"], status: "blocked" },
+        { bookId: third, status: "eligible" },
+        { bookId: MISSING_UUID, status: "unavailable" },
+        { bookId: blocked.ordered, reasons: ["active_delivery"], status: "blocked" },
+        { bookId: fourth, status: "eligible" },
+        { bookId: fifth, status: "eligible" },
+      ],
+    });
+  });
+
+  it("reports an owned book that is already in the trash as unavailable", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const trashedId = await seedTrashedBook({ authorId: author.id, userId });
+
+    const res = await post(accessToken, "delete-preview", { bookIds: [trashedId] });
+
+    expect(res.body).toEqual({ items: [{ bookId: trashedId, status: "unavailable" }] });
+  });
+
+  it("moves nothing to the trash", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const book = await seedBook({ authorId: author.id, userId });
+
+    await post(accessToken, "delete-preview", { bookIds: [book.id] }).expect(200);
+
+    const row = await prisma.book.findUniqueOrThrow({
+      select: { deletedAt: true },
+      where: { id: book.id },
+    });
+    expect(row.deletedAt).toBeNull();
+  });
+
+  it("returns 400 for an empty selection", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+
+    const res = await post(accessToken, "delete-preview", { bookIds: [] });
+
+    expect(res.status).toBe(400);
+    expect(res.body.errorsMessages).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: "bookIds" })]),
+    );
+  });
+});
+
+describe("POST /api/books/bulk/delete per-item outcomes", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    { bookIds: [], name: "an empty selection" },
+    { bookIds: Array.from({ length: 101 }, () => randomUUID()), name: "more than 100 ids" },
+    { bookIds: ["not-a-uuid"], name: "an id that is not a uuid" },
+  ])("returns 400 for $name", async ({ bookIds }) => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+
+    const res = await post(accessToken, "delete", { bookIds });
+
+    expect(res.status).toBe(400);
+    expect(res.body.errorsMessages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: expect.stringMatching(/^bookIds/) }),
+      ]),
+    );
+  });
+
+  it("reports each requested book once, in request order, and counts only the deleted ones", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const free = await seedBook({ authorId: author.id, title: "Free", userId });
+    const otherFree = await seedBook({ authorId: author.id, title: "Other free", userId });
+    const blocked = await seedBlockedBooks({ accessToken, authorId: author.id, userId });
+    const trashedId = await seedTrashedBook({ authorId: author.id, userId });
+
+    const res = await post(accessToken, "delete", {
+      bookIds: [
+        free.id,
+        blocked.lent,
+        trashedId,
+        blocked.ordered,
+        otherFree.id,
+        MISSING_UUID,
+        free.id,
+        blocked.borrowed,
+      ],
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      affected: 2,
+      items: [
+        {
+          bookId: free.id,
+          deletedAt: expect.any(String),
+          purgeAt: expect.any(String),
+          status: "deleted",
+        },
+        { bookId: blocked.lent, reasons: ["active_loan"], status: "blocked" },
+        { bookId: trashedId, status: "already_trashed" },
+        { bookId: blocked.ordered, reasons: ["active_delivery"], status: "blocked" },
+        {
+          bookId: otherFree.id,
+          deletedAt: expect.any(String),
+          purgeAt: expect.any(String),
+          status: "deleted",
+        },
+        { bookId: MISSING_UUID, status: "unavailable" },
+        { bookId: blocked.borrowed, reasons: ["active_loan"], status: "blocked" },
+      ],
+    });
+  });
+
+  it("returns the trash stamps the database recorded for each deleted book", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const book = await seedBook({ authorId: author.id, userId });
+
+    const res = await post(accessToken, "delete", { bookIds: [book.id] });
+
+    const row = await prisma.book.findUniqueOrThrow({
+      select: { deletedAt: true, purgeAt: true },
+      where: { id: book.id },
+    });
+    expect(res.body.items).toEqual([
+      {
+        bookId: book.id,
+        deletedAt: row.deletedAt?.toISOString(),
+        purgeAt: row.purgeAt?.toISOString(),
+        status: "deleted",
+      },
+    ]);
+  });
+
+  it("leaves the blocked books active in the library", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const blocked = await seedBlockedBooks({ accessToken, authorId: author.id, userId });
+
+    await post(accessToken, "delete", {
+      bookIds: [blocked.lent, blocked.borrowed, blocked.ordered],
+    }).expect(200);
+
+    const trashedCount = await prisma.book.count({ where: { deletedAt: { not: null }, userId } });
+    expect(trashedCount).toBe(0);
+  });
+
+  it("keeps the original trash stamps of a book that was already in the trash", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const trashedId = await seedTrashedBook({ authorId: author.id, userId });
+
+    await post(accessToken, "delete", { bookIds: [trashedId] }).expect(200);
+
+    const row = await prisma.book.findUniqueOrThrow({
+      select: { deletedAt: true, purgeAt: true },
+      where: { id: trashedId },
+    });
+    expect(row).toEqual(DELETE_FIXTURE.earlierTrash);
+  });
+
+  it("closes the reading queue gap left by the deleted books", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const queued = await Promise.all(
+      ["Q1", "Q2", "Q3", "Q4"].map((title, index) =>
+        seedBook({
+          authorId: author.id,
+          queuePosition: index + 1,
+          queuePriority: "normal",
+          title,
+          userId,
+        }),
+      ),
+    );
+    const [, second, , fourth] = queued;
+
+    await post(accessToken, "delete", { bookIds: [second?.id, fourth?.id] }).expect(200);
+
+    const books = await prisma.book.findMany({
+      orderBy: { title: "asc" },
+      select: { queuePosition: true, title: true },
+      where: { userId },
+    });
+    expect(books).toEqual([
+      { queuePosition: 1, title: "Q1" },
+      { queuePosition: null, title: "Q2" },
+      { queuePosition: 2, title: "Q3" },
+      { queuePosition: null, title: "Q4" },
+    ]);
+  });
+
+  it("schedules a purge job only for the books that were deleted", async () => {
+    const scheduleMany = vi
+      .spyOn(app.get(BookPurgeScheduler), "scheduleMany")
+      .mockResolvedValue(undefined);
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const free = await seedBook({ authorId: author.id, title: "Free", userId });
+    const blocked = await seedBlockedBooks({ accessToken, authorId: author.id, userId });
+    const trashedId = await seedTrashedBook({ authorId: author.id, userId });
+
+    await post(accessToken, "delete", {
+      bookIds: [blocked.lent, free.id, trashedId, MISSING_UUID, blocked.ordered],
+    }).expect(200);
+
+    expect(scheduleMany).toHaveBeenCalledTimes(1);
+    expect(scheduleMany).toHaveBeenCalledWith({ bookIds: [free.id], userId });
+  });
+
+  it("schedules no purge job when every requested book is blocked", async () => {
+    const scheduleMany = vi
+      .spyOn(app.get(BookPurgeScheduler), "scheduleMany")
+      .mockResolvedValue(undefined);
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const blocked = await seedBlockedBooks({ accessToken, authorId: author.id, userId });
+
+    await post(accessToken, "delete", { bookIds: [blocked.lent, blocked.ordered] }).expect(200);
+
+    expect(scheduleMany).not.toHaveBeenCalled();
   });
 });
 
@@ -1717,5 +2088,28 @@ describe("PATCH /api/books/bulk/pages-count", () => {
     expect(res.body.errorsMessages).toEqual(
       expect.arrayContaining([expect.objectContaining({ field: "items" })]),
     );
+  });
+});
+
+describe("POST /api/books/bulk/lists after an undoable removal", () => {
+  it("clears the return marker of a book it adds back to the list", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const list = await seedList({ name: "Undo shelf", userId });
+    const book = await seedBook({ authorId: author.id, title: "Dune", userId });
+    await prisma.bookListItem.create({ data: { bookId: book.id, listId: list.id, position: 1 } });
+    await request(app.getHttpServer())
+      .post(`/api/lists/${list.id}/books/remove`)
+      .set("Authorization", `Bearer ${accessToken}`)
+      .send({ bookIds: [book.id] })
+      .expect(200);
+    const markersBefore = await prisma.listMembershipReturnMarker.count({
+      where: { listId: list.id },
+    });
+
+    await post(accessToken, "lists", { bookIds: [book.id], listIds: [list.id] }).expect(200);
+
+    expect(markersBefore).toBe(1);
+    expect(await prisma.listMembershipReturnMarker.count({ where: { listId: list.id } })).toBe(0);
   });
 });

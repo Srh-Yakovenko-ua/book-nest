@@ -25,6 +25,7 @@ import {
   makeCharacterDetails,
   makeCharacterSummary,
   makeCharacterSummaryPage,
+  makeUnlinkPreview,
 } from "../model/characters.fixtures";
 import { BookCharactersTab } from "./book-characters-tab";
 
@@ -70,13 +71,21 @@ const viewport = mockIntersectionObserver();
 
 let respondToRoster: (url: string) => Promise<Response> | Response;
 let respondToFavorite: () => Promise<Response> | Response;
-let respondToUnlink: () => Response;
+let respondToUnlink: () => Promise<Response> | Response;
 let holdRoster = false;
 
 function cardFor(name: string): HTMLElement {
   const card = screen.getByRole("heading", { name }).closest("li");
   if (card === null) throw new Error(`no card for ${name}`);
   return card;
+}
+
+function deferredResponse() {
+  let release: (response: Response) => void = () => undefined;
+  const promise = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
 }
 
 function favoriteGate(): FavoriteGate {
@@ -172,6 +181,9 @@ beforeEach(() => {
     }
     if (method === "PATCH" && url.includes("/api/characters/")) {
       return Promise.resolve(respondToFavorite());
+    }
+    if (method === "GET" && url.endsWith("/unlink-preview")) {
+      return Promise.resolve(jsonResponse(makeUnlinkPreview()));
     }
     if (method === "DELETE" && url.includes("/api/books/book-1/characters/")) {
       return Promise.resolve(respondToUnlink());
@@ -648,7 +660,9 @@ describe("BookCharactersTab invalidation", () => {
       within(cardFor("Ґеральт")).getByRole("button", { name: "Дії з персонажем" }),
     );
     await userEvent.click(await screen.findByRole("menuitem", { name: bookActions.unlink }));
-    await userEvent.click(await screen.findByRole("button", { name: unlinkCopy.confirm }));
+    const confirm = await screen.findByRole("button", { name: unlinkCopy.confirmAction });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
 
     await waitFor(() => expect(unlinkRequestCount()).toBe(1));
     await waitFor(() => expect(rosterRequestUrls().length).toBeGreaterThan(loadedRequests));
@@ -659,6 +673,8 @@ describe("BookCharactersTab invalidation", () => {
   });
 
   it("sends one unlink when the confirmation is clicked twice", async () => {
+    const pendingUnlink = deferredResponse();
+    respondToUnlink = () => pendingUnlink.promise;
     renderTab();
     await screen.findByRole("heading", { name: "Ґеральт" });
 
@@ -666,9 +682,10 @@ describe("BookCharactersTab invalidation", () => {
       within(cardFor("Ґеральт")).getByRole("button", { name: "Дії з персонажем" }),
     );
     await userEvent.click(await screen.findByRole("menuitem", { name: bookActions.unlink }));
-    const confirm = await screen.findByRole("button", { name: unlinkCopy.confirm });
+    const confirm = await screen.findByRole("button", { name: unlinkCopy.confirmAction });
     await waitFor(() => expect(confirm).toBeEnabled());
     await userEvent.dblClick(confirm);
+    pendingUnlink.release(new Response(null, { status: 204 }));
 
     await waitFor(() => expect(unlinkRequestCount()).toBe(1));
     const deletedUrl = fetchMock.mock.calls.find(
@@ -684,7 +701,8 @@ describe("BookCharactersTab unlink focus", () => {
     const menuTrigger = within(cardFor(name)).getByRole("button", { name: "Дії з персонажем" });
     await userEvent.click(menuTrigger);
     await userEvent.click(await screen.findByRole("menuitem", { name: bookActions.unlink }));
-    await screen.findByRole("alertdialog", { name: /^Відв’язати “Ґеральт” від книги/ });
+    const confirmation = await screen.findByRole("alertdialog", { name: unlinkCopy.confirmTitle });
+    expect(within(confirmation).getByText(new RegExp(`«${name}»`))).toBeInTheDocument();
     return menuTrigger;
   }
 
@@ -700,8 +718,10 @@ describe("BookCharactersTab unlink focus", () => {
   it("moves focus to the add button once the character is unlinked", async () => {
     renderTab();
     await requestUnlinkOf("Ґеральт");
+    const confirm = screen.getByRole("button", { name: unlinkCopy.confirmAction });
+    await waitFor(() => expect(confirm).toBeEnabled());
 
-    await userEvent.click(await screen.findByRole("button", { name: unlinkCopy.confirm }));
+    await userEvent.click(confirm);
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Додати персонажа" })).toHaveFocus(),

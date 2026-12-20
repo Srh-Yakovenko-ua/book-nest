@@ -22,7 +22,6 @@ import type {
   LockedOwnershipSnapshot,
   QueueCandidate,
 } from "../infrastructure/bulk-books.repository.js";
-import type { BookPurgeScheduler } from "./book-purge.scheduler.js";
 
 import { BadRequestError } from "../../../core/exceptions/errors.js";
 import { Prisma } from "../../../generated/prisma/client.js";
@@ -60,7 +59,6 @@ type BulkRepository = {
   findQueueCandidates: ReturnType<typeof vi.fn>;
   lockOwnershipSnapshots: ReturnType<typeof vi.fn>;
   setFavorite: ReturnType<typeof vi.fn>;
-  softDelete: ReturnType<typeof vi.fn>;
 };
 
 function bookWithProgress(
@@ -96,14 +94,12 @@ function buildService(
     ownershipSnapshots?: LockedOwnershipSnapshot[];
     queueCandidates?: QueueCandidate[];
     setFavorite?: number;
-    softDeletedIds?: string[];
     tagIds?: string[];
   } = {},
 ): {
   booksRepository: BooksRepositoryMock;
   bulkBooksRepository: BulkRepository;
   listsService: { resolveListsForBook: ReturnType<typeof vi.fn> };
-  purgeScheduler: { scheduleMany: ReturnType<typeof vi.fn> };
   readingGoalSyncService: ReadingGoalSyncService;
   readingLifecycleCoordinator: { apply: Mock };
   service: BulkBooksService;
@@ -117,7 +113,6 @@ function buildService(
     findQueueCandidates: vi.fn().mockResolvedValue(overrides.queueCandidates ?? []),
     lockOwnershipSnapshots: vi.fn().mockResolvedValue(overrides.ownershipSnapshots ?? []),
     setFavorite: vi.fn().mockResolvedValue(overrides.setFavorite ?? 0),
-    softDelete: vi.fn().mockResolvedValue(overrides.softDeletedIds ?? []),
   };
   const booksRepository: BooksRepositoryMock = {
     acquireBookLock: vi.fn<BooksRepository["acquireBookLock"]>().mockResolvedValue(undefined),
@@ -138,9 +133,6 @@ function buildService(
   const listsService = {
     resolveListsForBook: vi.fn().mockResolvedValue(overrides.listIds ?? []),
   };
-  const purgeScheduler = {
-    scheduleMany: vi.fn().mockResolvedValue(undefined),
-  };
   const transactionRunner = {
     run: vi.fn(<T>(work: (client: Prisma.TransactionClient) => Promise<T>): Promise<T> => work(TX)),
   };
@@ -154,7 +146,6 @@ function buildService(
     bulkBooksRepository as unknown as BulkBooksRepository,
     tagsService as unknown as TagsService,
     listsService as unknown as ListsService,
-    purgeScheduler as unknown as BookPurgeScheduler,
     transactionRunner as unknown as TransactionRunner,
     readingGoalSyncService,
     fakeOf<BooksRepository>(booksRepository),
@@ -166,7 +157,6 @@ function buildService(
     booksRepository,
     bulkBooksRepository,
     listsService,
-    purgeScheduler,
     readingGoalSyncService,
     readingLifecycleCoordinator,
     service,
@@ -704,51 +694,4 @@ describe("BulkBooksService.setOwnershipStatus", () => {
       expect(booksRepository.applyOwnershipChange).not.toHaveBeenCalled();
     },
   );
-});
-
-describe("BulkBooksService.delete", () => {
-  it("counts the books the repository actually moved to the trash", async () => {
-    const { bulkBooksRepository, purgeScheduler, service } = buildService({
-      softDeletedIds: [BOOK_A, BOOK_B],
-    });
-
-    const result = await service.delete({
-      input: { bookIds: [BOOK_A, BOOK_B] },
-      userId: USER_ID,
-    });
-
-    expect(bulkBooksRepository.softDelete).toHaveBeenCalledWith(
-      {
-        bookIds: [BOOK_A, BOOK_B],
-        stamp: { deletedAt: expect.any(Date), purgeAt: expect.any(Date) },
-        userId: USER_ID,
-      },
-      TX,
-    );
-    expect(purgeScheduler.scheduleMany).toHaveBeenCalledWith({
-      bookIds: [BOOK_A, BOOK_B],
-      userId: USER_ID,
-    });
-    expect(result).toEqual({ affected: 2 });
-  });
-
-  it("uncounts the trashed books from their reading goals in the same transaction", async () => {
-    const { readingGoalSyncService, service } = buildService({ softDeletedIds: [BOOK_A] });
-
-    await service.delete({ input: { bookIds: [BOOK_A, BOOK_B] }, userId: USER_ID });
-
-    expect(readingGoalSyncService.syncBooks).toHaveBeenCalledWith({
-      bookIds: [BOOK_A],
-      client: TX,
-      userId: USER_ID,
-    });
-  });
-
-  it("reports zero affected when no owned book matched", async () => {
-    const { service } = buildService({ softDeletedIds: [] });
-
-    const result = await service.delete({ input: { bookIds: [BOOK_A] }, userId: USER_ID });
-
-    expect(result).toEqual({ affected: 0 });
-  });
 });

@@ -6,8 +6,11 @@ import type { ReactNode } from "react";
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { act } from "react";
+import { Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
@@ -932,9 +935,42 @@ describe("BooksLibrary selection bar dialogs", () => {
   function mockSelectionApi() {
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/books/bulk/delete-preview" && init?.method === "POST") {
+        const { bookIds } = JSON.parse(String(init.body)) as { bookIds: string[] };
+        return Promise.resolve(
+          jsonResponse({ items: bookIds.map((bookId) => ({ bookId, status: "eligible" })) }),
+        );
+      }
+      if (url.pathname === `/api/books/${pickedBook.id}` && init?.method === "DELETE") {
+        listedBooks = [keptBook];
+        return Promise.resolve(
+          jsonResponse({
+            bookId: pickedBook.id,
+            deletedAt: "2026-12-19T10:00:00.000Z",
+            purgeAt: "2027-01-18T10:00:00.000Z",
+          }),
+        );
+      }
       if (url.pathname === "/api/books/bulk/delete" && init?.method === "POST") {
         listedBooks = [keptBook];
-        return Promise.resolve(jsonResponse({ affected: 1 }));
+        return Promise.resolve(
+          jsonResponse({
+            affected: 1,
+            items: [
+              {
+                bookId: pickedBook.id,
+                deletedAt: "2026-12-19T10:00:00.000Z",
+                purgeAt: "2027-01-18T10:00:00.000Z",
+                status: "deleted",
+              },
+              { bookId: keptBook.id, reasons: ["active_loan"], status: "blocked" },
+            ],
+          }),
+        );
+      }
+      if (url.pathname.endsWith("/restore") && init?.method === "POST") {
+        listedBooks = [pickedBook, keptBook];
+        return Promise.resolve(jsonResponse(pickedBook));
       }
       if (url.pathname === "/api/books/bulk/reading-queue" && init?.method === "POST") {
         return respondToBulkQueue();
@@ -1031,9 +1067,11 @@ describe("BooksLibrary selection bar dialogs", () => {
 
     await user.click(within(bar).getByRole("button", { name: bulk.delete }));
     const confirmation = await screen.findByRole("alertdialog");
-    await user.click(
-      within(confirmation).getByRole("button", { name: messages.books.deleteConfirm.confirm }),
-    );
+    const confirm = within(confirmation).getByRole("button", {
+      name: messages.books.deleteConfirm.confirm,
+    });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await user.click(confirm);
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(screen.queryByRole("region", { name: bulk.regionLabel })).not.toBeInTheDocument();
@@ -1156,5 +1194,61 @@ describe("BooksLibrary selection bar dialogs", () => {
 
     expect(screen.getByRole("dialog", { name: queueAddTitle })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { hidden: true, name: pickedCheckboxName })).toBeChecked();
+  });
+
+  describe("with a signed-in owner", () => {
+    beforeEach(() => {
+      registerAuthBridge({
+        getAccessToken: () => null,
+        getUserId: () => "99999999-9999-4999-8999-999999999999",
+        onRefreshFailed: () => undefined,
+        refresh: () => Promise.reject(new Error("no refresh")),
+      });
+    });
+
+    afterEach(() => {
+      clearRecoveryFeedback();
+      registerAuthBridge({
+        getAccessToken: () => null,
+        getUserId: () => null,
+        onRefreshFailed: () => undefined,
+        refresh: () => Promise.reject(new Error("no refresh")),
+      });
+    });
+
+    function restoreRequests() {
+      return fetchMock.mock.calls
+        .map(([input, init]: unknown[]) => ({
+          method:
+            typeof init === "object" && init !== null && "method" in init ? init.method : undefined,
+          url: new URL(String(input), "http://localhost"),
+        }))
+        .filter(({ method, url }) => method === "POST" && url.pathname.endsWith("/restore"))
+        .map(({ url }) => ({
+          expectedDeletedAt: url.searchParams.get("expectedDeletedAt"),
+          path: url.pathname,
+        }));
+    }
+
+    it("restores only the book the bulk delete deleted, with its deletion time", async () => {
+      renderWithProviders(<Toaster />);
+      const { bar, user } = await selectBooks([pickedBook.title, keptBook.title]);
+
+      await user.click(within(bar).getByRole("button", { name: bulk.delete }));
+      const confirmation = await screen.findByRole("alertdialog");
+      const confirm = within(confirmation).getByRole("button", { name: "Видалити 2 книги" });
+      await waitFor(() => expect(confirm).toBeEnabled());
+      await user.click(confirm);
+      await user.click(await screen.findByRole("button", { name: "Відновити 1 книгу" }));
+
+      await waitFor(() =>
+        expect(restoreRequests()).toEqual([
+          {
+            expectedDeletedAt: "2026-12-19T10:00:00.000Z",
+            path: `/api/books/${pickedBook.id}/restore`,
+          },
+        ]),
+      );
+    });
   });
 });

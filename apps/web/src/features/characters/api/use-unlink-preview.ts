@@ -1,0 +1,28 @@
+import type { BookCharacterUnlinkPreview } from "@app/shared";
+
+import { BookCharacterUnlinkPreviewSchema } from "@app/shared";
+import { useQuery } from "@tanstack/react-query";
+
+import { bookCharactersControllerUnlinkPreview } from "@/shared/api/generated/endpoints/characters/characters";
+
+import type { CharacterFactsScope } from "./character-keys";
+
+import { characterKeys } from "./character-keys";
+
+export function useUnlinkPreview({
+  bookId,
+  characterId,
+  enabled,
+}: CharacterFactsScope & { enabled: boolean }) {
+  return useQuery({
+    enabled,
+    gcTime: 0,
+    queryFn: async (): Promise<BookCharacterUnlinkPreview> =>
+      BookCharacterUnlinkPreviewSchema.parse(
+        await bookCharactersControllerUnlinkPreview(bookId, characterId),
+      ),
+    queryKey: characterKeys.unlinkPreview({ bookId, characterId }),
+    refetchOnMount: "always",
+    staleTime: 0,
+  });
+}

@@ -5,6 +5,7 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
+import type { LibraryPublisherDetailDtoLinkedBookCounts } from "./libraryPublisherDetailDtoLinkedBookCounts";
 import type { LibraryPublisherDetailDtoStats } from "./libraryPublisherDetailDtoStats";
 
 export interface LibraryPublisherDetailDto {
@@ -18,6 +19,7 @@ export interface LibraryPublisherDetailDto {
   foundedYear: number | null;
   id: string;
   isCustom: boolean;
+  linkedBookCounts?: LibraryPublisherDetailDtoLinkedBookCounts;
   name: string;
   stats: LibraryPublisherDetailDtoStats;
   /** @nullable */

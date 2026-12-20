@@ -56,7 +56,11 @@ describe("book mutations and the Genres page", () => {
   });
 
   it("refreshes Genre analytics and recent usage after deleting a book", async () => {
-    replyWith({});
+    replyWith({
+      bookId: BOOK_ID,
+      deletedAt: "2026-12-19T10:00:00.000Z",
+      purgeAt: "2027-01-18T10:00:00.000Z",
+    });
     const client = seededClient();
     const { result } = renderHook(() => useDeleteBook(), { wrapper: queryClientWrapper(client) });
 

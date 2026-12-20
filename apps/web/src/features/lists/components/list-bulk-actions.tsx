@@ -12,11 +12,10 @@ import { BookListDialog } from "@/features/books/components/book-list-dialog";
 import {
   useBulkAddListBooksToLists,
   useBulkAddListBooksToQueue,
-  useBulkRemoveBooksFromList,
   useBulkSetListBooksFavorite,
 } from "../api/use-list-bulk";
-import { useAddBooksToList } from "../api/use-list-membership";
 import { useListSelectionStore } from "../model/list-selection-store";
+import { useListBookRemoval } from "../model/use-list-book-removal";
 import { ListBulkBar } from "./list-bulk-bar";
 
 const BULK_SELECTION_MAX = Math.min(BOOK_BULK_LIMITS.bookIdsMax, LIST_INPUT_LIMITS.bulkBookIdsMax);
@@ -28,24 +27,23 @@ type ListBulkActionsProps = {
 
 export function ListBulkActions({ books, listId }: ListBulkActionsProps) {
   const t = useTranslations("lists.details.toast");
-  const tRemove = useTranslations("lists.details.remove");
   const tSelection = useTranslations("lists.details.selection");
   const clearSelection = useListSelectionStore((state) => state.clear);
+  const deselect = useListSelectionStore((state) => state.deselect);
   const exitSelection = useListSelectionStore((state) => state.exitSelection);
   const selectAll = useListSelectionStore((state) => state.selectAll);
   const selectedIds = useListSelectionStore((state) => state.selectedIds);
   const [listDialogOpen, setListDialogOpen] = useState(false);
 
-  const addBooks = useAddBooksToList(listId);
   const addToLists = useBulkAddListBooksToLists(listId);
   const addToQueue = useBulkAddListBooksToQueue(listId);
-  const removeBooks = useBulkRemoveBooksFromList(listId);
+  const removal = useListBookRemoval(listId);
   const setFavorite = useBulkSetListBooksFavorite(listId);
 
   const loadedIds = books.map((book) => book.id);
   const selectedBookIds = loadedIds.filter((id) => selectedIds.has(id));
   const isPending =
-    addToLists.isPending || addToQueue.isPending || removeBooks.isPending || setFavorite.isPending;
+    addToLists.isPending || addToQueue.isPending || removal.isPending || setFavorite.isPending;
 
   if (selectedBookIds.length === 0) return null;
 
@@ -80,27 +78,10 @@ export function ListBulkActions({ books, listId }: ListBulkActionsProps) {
     );
   }
 
-  function handleRemove() {
-    const removedPositions = books
-      .filter((book) => selectedIds.has(book.id))
-      .map((book) => ({ bookId: book.id, position: book.position }));
-    const removedIds = removedPositions.map(({ bookId }) => bookId);
-    removeBooks.mutate(removedIds, {
-      onError: reportError,
-      onSuccess: (result) => {
-        toast(tSelection("removed", { count: result.removed }), {
-          action: {
-            label: tRemove("undo"),
-            onClick: () => {
-              addBooks
-                .mutateAsync({ bookIds: removedIds, positions: removedPositions })
-                .catch(reportError);
-            },
-          },
-        });
-        exitSelection();
-      },
-    });
+  async function handleRemove() {
+    const requestedIds = [...selectedBookIds];
+    const settlement = await removal.remove({ bookIds: requestedIds });
+    if (settlement.kind === "settled") deselect(settlement.resolvedIds);
   }
 
   return (
@@ -113,7 +94,7 @@ export function ListBulkActions({ books, listId }: ListBulkActionsProps) {
         onAddToQueue={handleAddToQueue}
         onClear={clearSelection}
         onRemoveFavorite={() => handleFavorite(false)}
-        onRemoveFromList={handleRemove}
+        onRemoveFromList={() => void handleRemove()}
         onSelectAll={() => selectAll(loadedIds.slice(0, BULK_SELECTION_MAX))}
         selectedCount={selectedBookIds.length}
         selectionLimit={BULK_SELECTION_MAX}

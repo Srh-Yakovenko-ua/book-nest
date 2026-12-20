@@ -20,7 +20,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), warning: vi.fn() }),
 }));
 
 const QUOTE_TEXT = "Страх — убивця розуму.";
@@ -80,7 +80,16 @@ beforeEach(() => {
       return Promise.resolve(jsonResponse(makeQuote(body)));
     }
     if (url.includes("/api/books/book-1/quotes/quote-1") && method === "DELETE") {
-      return Promise.resolve(new Response(null, { status: 204 }));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            deletedAt: "2026-12-19T10:00:00.000Z",
+            purgeAt: "2027-01-18T10:00:00.000Z",
+            quoteId: "quote-1",
+          }),
+          { headers: { "Content-Type": "application/json" } },
+        ),
+      );
     }
     if (url === "/api/books/book-1" && method === "GET") {
       return Promise.resolve(jsonResponse(makeBookDetailsView({ id: "book-1", pagesCount: 300 })));
@@ -312,7 +321,17 @@ describe("QuoteArchiveCard actions menu", () => {
     fetchMock.mockImplementation(
       () =>
         new Promise<Response>((resolve) => {
-          release = () => resolve(new Response(null, { status: 204 }));
+          release = () =>
+            resolve(
+              new Response(
+                JSON.stringify({
+                  deletedAt: "2026-12-19T10:00:00.000Z",
+                  purgeAt: "2027-01-18T10:00:00.000Z",
+                  quoteId: "quote-1",
+                }),
+                { headers: { "Content-Type": "application/json" } },
+              ),
+            );
         }),
     );
     return () => release();
@@ -436,13 +455,13 @@ describe("QuoteArchiveCard actions menu", () => {
     expect(quoteCall("DELETE")).toBeUndefined();
   });
 
-  it("says the quote leaves the active collection and cannot be restored from the interface", async () => {
+  it("says the quote moves to the trash, where it can be restored", async () => {
     renderCard();
 
     const confirmation = await openDeleteConfirmation();
 
     expect(confirmation).toHaveAccessibleDescription(deleteDialog.description);
-    expect(confirmation).not.toHaveTextContent(/кошик|неможливо скасувати/i);
+    expect(confirmation).not.toHaveTextContent(/неможливо скасувати/i);
   });
 
   it("deletes the quote once the confirmation is accepted", async () => {
@@ -454,7 +473,53 @@ describe("QuoteArchiveCard actions menu", () => {
     );
 
     await waitFor(() => expect(quoteCall("DELETE")).toBeDefined());
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Цитату видалено"));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(
+        "Цитату видалено",
+        expect.objectContaining({ description: undefined }),
+      ),
+    );
+  });
+
+  it("keeps the confirmation open with an inline error when the server rejects the delete", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ message: "nope" }), {
+          headers: { "Content-Type": "application/json" },
+          status: 404,
+        }),
+      ),
+    );
+    renderCard();
+    const confirmation = await openDeleteConfirmation();
+
+    await userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
+
+    expect(await within(confirmation).findByRole("alert")).toHaveTextContent(deleteDialog.error);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("closes and admits an unknown outcome when the delete fails on the server", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ message: "boom" }), {
+          headers: { "Content-Type": "application/json" },
+          status: 500,
+        }),
+      ),
+    );
+    renderCard();
+    const confirmation = await openDeleteConfirmation();
+
+    await userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(toast.warning).toHaveBeenCalledWith(
+      messages.common.outcome.unknownTitle,
+      expect.anything(),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("keeps the confirmation open on Escape while the deletion is pending", async () => {
@@ -464,13 +529,13 @@ describe("QuoteArchiveCard actions menu", () => {
     const confirm = within(confirmation).getByRole("button", { name: deleteDialog.confirm });
 
     await userEvent.click(confirm);
-    await waitFor(() => expect(confirm).toHaveTextContent(deleteDialog.pending));
+    await waitFor(() => expect(confirm).toHaveTextContent(messages.common.pending.deleting));
     await userEvent.keyboard("{Escape}");
 
     expect(confirmation).toBeInTheDocument();
     release();
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(toast.success).toHaveBeenCalledWith(deleteDialog.success);
+    expect(toast.success).toHaveBeenCalledWith(deleteDialog.success, expect.anything());
   });
 
   it("sends a single DELETE when the confirmation is pressed twice", async () => {
@@ -483,7 +548,9 @@ describe("QuoteArchiveCard actions menu", () => {
       .dblClick(within(confirmation).getByRole("button", { name: deleteDialog.confirm }));
 
     release();
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(deleteDialog.success));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(deleteDialog.success, expect.anything()),
+    );
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(1);
   });
 
@@ -491,7 +558,9 @@ describe("QuoteArchiveCard actions menu", () => {
     renderCard();
     const confirmation = await openDeleteConfirmation();
 
-    await userEvent.click(within(confirmation).getByRole("button", { name: deleteDialog.cancel }));
+    await userEvent.click(
+      within(confirmation).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: quoteActions.menuLabel })).toHaveFocus(),

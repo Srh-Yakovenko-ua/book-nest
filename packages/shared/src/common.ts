@@ -46,6 +46,15 @@ export const PAGE_NUMBER_MAX = 21474836;
 
 export const READING_POSITION_INT_MAX = 2147483647;
 
+export const DELETION_IMPACT = {
+  expectedImpactMaxLength: 128,
+  hiddenScope: "included_uncounted",
+} as const;
+
+export const ExpectedImpactSchema = z.string().min(1).max(DELETION_IMPACT.expectedImpactMaxLength);
+
+export const ImpactHiddenScopeSchema = z.literal(DELETION_IMPACT.hiddenScope);
+
 const readingPositionUnit = () =>
   z.coerce.number().int().min(0).max(READING_POSITION_INT_MAX).optional();
 

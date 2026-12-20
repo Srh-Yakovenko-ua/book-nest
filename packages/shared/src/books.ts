@@ -856,6 +856,66 @@ export const BulkActionResultSchema = z.object({
 
 export type BulkActionResult = z.infer<typeof BulkActionResultSchema>;
 
+export const BookDeleteBlockReasonSchema = z.enum(["active_loan", "active_delivery"]);
+
+export type BookDeleteBlockReason = z.infer<typeof BookDeleteBlockReasonSchema>;
+
+const BookDeleteBlockReasonsSchema = z.array(BookDeleteBlockReasonSchema).min(1);
+
+export const BOOK_DELETE_ERROR_CODES = {
+  blocked: "book_delete_blocked",
+} as const;
+
+export type BookDeleteErrorCode = ValueOf<typeof BOOK_DELETE_ERROR_CODES>;
+
+export const BookDeleteBlockedDetailsSchema = z.object({
+  reasons: BookDeleteBlockReasonsSchema,
+});
+
+export type BookDeleteBlockedDetails = z.infer<typeof BookDeleteBlockedDetailsSchema>;
+
+export const BookDeleteEligibilitySchema = z.discriminatedUnion("status", [
+  z.object({ bookId: z.uuid(), status: z.literal("eligible") }),
+  z.object({
+    bookId: z.uuid(),
+    reasons: BookDeleteBlockReasonsSchema,
+    status: z.literal("blocked"),
+  }),
+  z.object({ bookId: z.uuid(), status: z.literal("unavailable") }),
+]);
+
+export type BookDeleteEligibility = z.infer<typeof BookDeleteEligibilitySchema>;
+
+export const BookDeletePreviewSchema = z.object({
+  items: z.array(BookDeleteEligibilitySchema),
+});
+
+export type BookDeletePreview = z.infer<typeof BookDeletePreviewSchema>;
+
+export const BookDeleteItemResultSchema = z.discriminatedUnion("status", [
+  z.object({
+    bookId: z.uuid(),
+    deletedAt: z.iso.datetime(),
+    purgeAt: z.iso.datetime(),
+    status: z.literal("deleted"),
+  }),
+  z.object({
+    bookId: z.uuid(),
+    reasons: BookDeleteBlockReasonsSchema,
+    status: z.literal("blocked"),
+  }),
+  z.object({ bookId: z.uuid(), status: z.literal("already_trashed") }),
+  z.object({ bookId: z.uuid(), status: z.literal("unavailable") }),
+]);
+
+export type BookDeleteItemResult = z.infer<typeof BookDeleteItemResultSchema>;
+
+export const BulkBookDeleteResultSchema = BulkActionResultSchema.extend({
+  items: z.array(BookDeleteItemResultSchema),
+});
+
+export type BulkBookDeleteResult = z.infer<typeof BulkBookDeleteResultSchema>;
+
 export const QUEUE_VOLUME_BULK_MAX = 200;
 
 export const UpdatePagesCountItemSchema = z.discriminatedUnion("kind", [

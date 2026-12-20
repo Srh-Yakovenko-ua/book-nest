@@ -16,6 +16,8 @@ import { act } from "react";
 import { Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { registerAuthBridge } from "@/lib/auth-bridge";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
@@ -848,12 +850,26 @@ describe("ReadingQueueView search debounce", () => {
 });
 
 describe("ReadingQueueView removal", () => {
-  const plainItem = queueItemWith(1, { id: "book-1", title: "Звичайна" });
+  const REMOVAL_BOOK_ID = "cccccccc-cccc-4ccc-8ccc-000000000001";
+  const plainItem = queueItemWith(1, { id: REMOVAL_BOOK_ID, title: "Звичайна" });
   const prioritizedItem = queueItemWith(1, {
-    id: "book-1",
+    id: REMOVAL_BOOK_ID,
     queuePriority: "high",
     queuePriorityReason: "book_club",
     title: "Пріоритетна",
+  });
+
+  beforeEach(() => {
+    registerAuthBridge({
+      getAccessToken: () => null,
+      getUserId: () => "dddddddd-dddd-4ddd-8ddd-000000000001",
+      onRefreshFailed: () => undefined,
+      refresh: () => Promise.reject(new Error("no refresh")),
+    });
+  });
+
+  afterEach(() => {
+    clearRecoveryFeedback();
   });
 
   function stubMutableQueue(initial: ReadingQueueItemView[]) {
@@ -872,8 +888,15 @@ describe("ReadingQueueView removal", () => {
         return Promise.resolve(jsonResponse(issuesView()));
       }
       if (url.includes("/api/reading-queue") && method === "DELETE") {
+        const removedAt = items.findIndex((item) => url.includes(item.book.id));
+        const removedId = items[removedAt]?.book.id;
         items = items.filter((item) => !url.includes(item.book.id));
-        return Promise.resolve(jsonResponse(queueView(items)));
+        return Promise.resolve(
+          jsonResponse({
+            ...queueView(items),
+            removed: { bookId: removedId, guardVersion: 1, previousPosition: removedAt + 1 },
+          }),
+        );
       }
       if (url.includes("/api/reading-queue") && method === "POST") {
         items = initial;
@@ -970,7 +993,7 @@ describe("ReadingQueueView removal", () => {
 
     await waitFor(() => expect(callsWith(fetchSpy, "POST")).toHaveLength(1));
     const [, init] = callsWith(fetchSpy, "POST")[0] ?? [];
-    expect(JSON.parse(String(init?.body))).toMatchObject({ bookId: "book-1" });
+    expect(JSON.parse(String(init?.body))).toMatchObject({ bookId: REMOVAL_BOOK_ID });
     expect(await screen.findByRole("link", { name: "Звичайна" })).toBeInTheDocument();
   });
 });

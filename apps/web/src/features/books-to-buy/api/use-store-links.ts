@@ -1,13 +1,21 @@
 import type {
+  AddedBookStoreLinkView,
   BookStoreLinkView,
-  CreateBookStoreLinkInput,
+  CreateBookStoreLinkRequest,
+  DeletedBookStoreLinkView,
   UpdateBookStoreLinkInput,
 } from "@app/shared";
 
-import { BookStoreLinkViewSchema } from "@app/shared";
+import {
+  AddedBookStoreLinkViewSchema,
+  BookStoreLinkViewSchema,
+  DeletedBookStoreLinkViewSchema,
+  STORE_LINK_ERROR_CODES,
+} from "@app/shared";
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
+import { classifyMutationError, isApiErrorCode } from "@/lib/api-errors";
 import {
   bookStoreLinkControllerAddLink,
   bookStoreLinkControllerDeleteLink,
@@ -29,11 +37,15 @@ export function useAddStoreLink() {
   return useMutation({
     mutationFn: async (input: {
       bookId: string;
-      payload: CreateBookStoreLinkInput;
-    }): Promise<BookStoreLinkView> =>
-      BookStoreLinkViewSchema.parse(
+      payload: CreateBookStoreLinkRequest;
+    }): Promise<AddedBookStoreLinkView> =>
+      AddedBookStoreLinkViewSchema.parse(
         await bookStoreLinkControllerAddLink(input.bookId, input.payload),
       ),
+    onError: (error, input) => {
+      if (!isUncertainStoreLinkWrite(error)) return;
+      void storeLinkChangeEffects.storeLinksChanged(queryClient, { bookId: input.bookId });
+    },
     onSuccess: (_link, input) => {
       void storeLinkChangeEffects.storeLinksChanged(queryClient, { bookId: input.bookId });
     },
@@ -44,10 +56,15 @@ export function useDeleteStoreLink() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: DeleteStoreLinkVariables): Promise<void> => {
-      await bookStoreLinkControllerDeleteLink(input.bookId, input.linkId);
-    },
+    mutationFn: async (input: DeleteStoreLinkVariables): Promise<DeletedBookStoreLinkView> =>
+      DeletedBookStoreLinkViewSchema.parse(
+        await bookStoreLinkControllerDeleteLink(input.bookId, input.linkId),
+      ),
     mutationKey: DELETE_STORE_LINK.mutationKey,
+    onError: (error, input) => {
+      if (!isUncertainStoreLinkWrite(error)) return;
+      void storeLinkChangeEffects.storeLinksChanged(queryClient, { bookId: input.bookId });
+    },
     onSuccess: (_result, input) =>
       storeLinkChangeEffects.storeLinksChanged(queryClient, { bookId: input.bookId }),
   });
@@ -78,4 +95,11 @@ export function usePendingStoreLinkDeleteIds(): string[] {
       DELETE_STORE_LINK.variablesSchema.safeParse(mutation.state.variables).data?.linkId,
   });
   return pendingIds.filter((id) => id !== undefined);
+}
+
+function isUncertainStoreLinkWrite(error: Error): boolean {
+  return (
+    classifyMutationError(error).kind === "unknown" ||
+    isApiErrorCode(error, STORE_LINK_ERROR_CODES.RETURN_STALE)
+  );
 }

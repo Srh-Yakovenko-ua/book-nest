@@ -49,7 +49,7 @@ const PATHS = {
   relationship: `/api/character-relationships/${RELATIONSHIP_ID}`,
 } as const;
 
-const REMOVE_BOOK_STATE_TITLE = copy.removeBookStateDialog.title.replace("{book}", BOOK.title);
+const REMOVE_BOOK_STATE_TITLE = copy.removeBookStateDialog.confirmTitle;
 
 const MENU_LABEL = copy.card.actions.menu
   .replace("{source}", RELATIONSHIP_FIXTURE.geralt.name)
@@ -181,8 +181,10 @@ describe("useRelationshipAuthoring with the relationship list", () => {
     renderWithProviders(<RelationshipsPanel />);
 
     await openCardAction(copy.card.actions.delete);
-    const dialog = await screen.findByRole("alertdialog", { name: copy.deleteDialog.title });
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.deleteDialog.confirm }));
+    const dialog = await screen.findByRole("alertdialog", { name: copy.deleteDialog.confirmTitle });
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: copy.deleteDialog.confirmAction }),
+    );
 
     expect(
       await screen.findByRole("heading", { name: copy.list.empty.book.title }),
@@ -200,7 +202,7 @@ describe("useRelationshipAuthoring with the relationship list", () => {
     });
     expect(listRequests()).toBe(1);
     await userEvent.click(
-      within(confirmation).getByRole("button", { name: copy.removeBookStateDialog.confirm }),
+      within(confirmation).getByRole("button", { name: copy.removeBookStateDialog.confirmAction }),
     );
 
     await waitFor(() => expect(listRequests()).toBe(2));
@@ -262,7 +264,7 @@ describe("useRelationshipAuthoring book details removal from the card menu", () 
     await openCardAction(copy.card.actions.removeBookDetails);
     const dialog = await screen.findByRole("alertdialog", { name: REMOVE_BOOK_STATE_TITLE });
     await userEvent.dblClick(
-      within(dialog).getByRole("button", { name: copy.removeBookStateDialog.confirm }),
+      within(dialog).getByRole("button", { name: copy.removeBookStateDialog.confirmAction }),
     );
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -277,9 +279,11 @@ describe("useRelationshipAuthoring delete options", () => {
     renderWithProviders(<DeleteActionPanel onCloseAutoFocus={onCloseAutoFocus} />);
 
     await userEvent.click(screen.getByRole("button", { name: copy.card.actions.delete }));
-    const dialog = await screen.findByRole("alertdialog", { name: copy.deleteDialog.title });
+    const dialog = await screen.findByRole("alertdialog", { name: copy.deleteDialog.confirmTitle });
     expect(onCloseAutoFocus).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.deleteDialog.cancel }));
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
 
     await waitFor(() => expect(onCloseAutoFocus).toHaveBeenCalledOnce());
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();

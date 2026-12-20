@@ -18,6 +18,7 @@ import {
   CharactersListQuerySchema,
   CreateCharacterSchema,
   DeleteCharacterQuerySchema,
+  RestoreTrashItemQuerySchema,
   UpdateCharacterSchema,
 } from "@app/shared";
 import {
@@ -35,6 +36,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -52,6 +54,7 @@ import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
 import { ZodQueryPipe } from "../../../core/pipes/zod-query.pipe.js";
 import { MUTATION_THROTTLE, READ_THROTTLE } from "../../../core/throttle.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
+import { ApiTrashRestore, RestoreTrashItemQueryDto } from "../../trash/index.js";
 import { CharacterFacetsService } from "../application/character-facets.service.js";
 import { CharacterLifecycleService } from "../application/character-lifecycle.service.js";
 import { CharactersService } from "../application/characters.service.js";
@@ -214,7 +217,8 @@ export class CharactersController {
 
   @ApiNotFoundResponse({ description: "Character not found" })
   @ApiOkResponse({
-    description: "Counts of what a full delete would affect",
+    description:
+      "Reader-safe counts of what a full delete would remove, spoiler-marked and not yet reached items are removed too but never counted, plus the expectedImpact fingerprint to send with the delete",
     type: CharacterDeletionPreviewDto,
   })
   @ApiOperation({ summary: "Preview the impact of deleting a character" })
@@ -264,6 +268,10 @@ export class CharactersController {
   }
 
   @ApiBadRequestResponse({ description: "The confirm flag is missing or not true" })
+  @ApiConflictResponse({
+    description:
+      "character_impact_changed: the reader-safe deletion impact no longer matches expectedImpact, details.preview carries the fresh preview",
+  })
   @ApiNotFoundResponse({ description: "Character not found" })
   @ApiOkResponse({
     description: "The character was soft-deleted and scheduled for purge",
@@ -272,27 +280,43 @@ export class CharactersController {
   @ApiOperation({ summary: "Soft-delete a character with an undo window" })
   @ApiParam({ description: "Character id", name: "characterId" })
   @ApiQuery({ description: "Must be true to confirm the delete", name: "confirm", required: true })
+  @ApiQuery({
+    description:
+      "The expectedImpact fingerprint from the deletion preview, when sent the delete is rejected if the impact changed",
+    name: "expectedImpact",
+    required: false,
+  })
   @Delete(":characterId")
   @Throttle(MUTATION_THROTTLE)
   softDelete(
     @CurrentUser() user: AuthenticatedUser,
     @Param("characterId", ParseUUIDPipe) characterId: string,
-    @Query(new ZodQueryPipe(DeleteCharacterQuerySchema)) _confirmation: DeleteCharacterQueryDto,
+    @Query(new ZodQueryPipe(DeleteCharacterQuerySchema)) query: DeleteCharacterQueryDto,
   ): Promise<CharacterDeletionResult> {
-    return this.lifecycleService.softDelete({ characterId, userId: user.id });
+    return this.lifecycleService.softDelete({
+      characterId,
+      expectedImpact: query.expectedImpact,
+      userId: user.id,
+    });
   }
 
   @ApiNotFoundResponse({ description: "Character not found or already purged" })
   @ApiOkResponse({ description: "The restored character", type: CharacterDetailsViewDto })
   @ApiOperation({ summary: "Restore a soft-deleted character within the undo window" })
   @ApiParam({ description: "Character id", name: "characterId" })
+  @ApiTrashRestore()
   @HttpCode(HTTP_STATUS.OK)
   @Post(":characterId/restore")
   @Throttle(MUTATION_THROTTLE)
   restore(
     @CurrentUser() user: AuthenticatedUser,
     @Param("characterId", ParseUUIDPipe) characterId: string,
+    @Query(new ZodQueryPipe(RestoreTrashItemQuerySchema)) query: RestoreTrashItemQueryDto,
   ): Promise<CharacterDetailsView> {
-    return this.lifecycleService.restore({ characterId, userId: user.id });
+    return this.lifecycleService.restore({
+      characterId,
+      expectedDeletedAt: query.expectedDeletedAt,
+      userId: user.id,
+    });
   }
 }

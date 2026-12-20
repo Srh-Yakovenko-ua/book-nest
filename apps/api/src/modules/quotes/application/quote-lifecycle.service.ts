@@ -2,8 +2,9 @@ import type { PaginatedTrashedQuotes, QuoteDeletionResult, TrashedQuotesQuery } 
 
 import { Injectable } from "@nestjs/common";
 
-import { NotFoundError } from "../../../core/exceptions/errors.js";
+import { type HttpError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
+import { parseRestoreGeneration, toRestoreMissError } from "../../../core/trash-restore.js";
 import { TRASH_RETENTION } from "../../../core/trash-retention.js";
 import { toTrashedQuoteView } from "../domain/trashed-quote.mapper.js";
 import { QuotesRepository } from "../infrastructure/quotes.repository.js";
@@ -54,16 +55,24 @@ export class QuoteLifecycleService {
 
   async restore({
     bookId,
+    expectedDeletedAt,
     quoteId,
     userId,
   }: {
     bookId: string;
+    expectedDeletedAt?: string;
     quoteId: string;
     userId: string;
   }): Promise<void> {
-    const restored = await this.quotesRepository.restore({ bookId, quoteId, userId });
+    const generation = parseRestoreGeneration(expectedDeletedAt);
+    const restored = await this.quotesRepository.restore({
+      bookId,
+      expectedDeletedAt: generation,
+      quoteId,
+      userId,
+    });
     if (restored === 0) {
-      throw new NotFoundError(QUOTE_NOT_FOUND_MESSAGE);
+      throw await this.restoreMissError({ bookId, generation, quoteId, userId });
     }
 
     await this.purgeScheduler.cancel(quoteId);
@@ -89,5 +98,29 @@ export class QuoteLifecycleService {
       purgeAt: stamp.purgeAt.toISOString(),
       quoteId,
     };
+  }
+
+  private async restoreMissError({
+    bookId,
+    generation,
+    quoteId,
+    userId,
+  }: {
+    bookId: string;
+    generation: Date | undefined;
+    quoteId: string;
+    userId: string;
+  }): Promise<HttpError> {
+    if (generation === undefined) {
+      return new NotFoundError(QUOTE_NOT_FOUND_MESSAGE);
+    }
+    const row = await this.quotesRepository.findDeletionState({ bookId, quoteId, userId });
+    return toRestoreMissError({
+      expectedDeletedAt: generation,
+      state:
+        row === null
+          ? null
+          : { deletedAt: row.deletedAt, isParentActive: row.book.deletedAt === null },
+    });
   }
 }

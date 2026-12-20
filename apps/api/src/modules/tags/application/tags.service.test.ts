@@ -18,12 +18,14 @@ const FAKE_TX = {} as Prisma.TransactionClient;
 function buildService(): {
   repository: {
     acquireCreateLock: ReturnType<typeof vi.fn>;
+    countLinks: ReturnType<typeof vi.fn>;
     countOwned: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     deleteOwned: ReturnType<typeof vi.fn>;
     findByNormalized: ReturnType<typeof vi.fn>;
     findByNormalizedExcluding: ReturnType<typeof vi.fn>;
     findOwnedById: ReturnType<typeof vi.fn>;
+    lockOwnedForDeletion: ReturnType<typeof vi.fn>;
     searchOwned: ReturnType<typeof vi.fn>;
     touchLastUsed: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
@@ -33,12 +35,14 @@ function buildService(): {
 } {
   const repository = {
     acquireCreateLock: vi.fn().mockResolvedValue(undefined),
+    countLinks: vi.fn().mockResolvedValue({ bookLinksCount: 2, characterLinksCount: 3 }),
     countOwned: vi.fn().mockResolvedValue(0),
     create: vi.fn(),
     deleteOwned: vi.fn().mockResolvedValue(0),
     findByNormalized: vi.fn().mockResolvedValue(null),
     findByNormalizedExcluding: vi.fn().mockResolvedValue(null),
     findOwnedById: vi.fn().mockResolvedValue(null),
+    lockOwnedForDeletion: vi.fn().mockResolvedValue(true),
     searchOwned: vi.fn().mockResolvedValue([]),
     touchLastUsed: vi.fn().mockResolvedValue(undefined),
     update: vi.fn(),
@@ -383,5 +387,98 @@ describe("TagsService.delete", () => {
     repository.deleteOwned.mockResolvedValue(0);
 
     await expect(service.delete(USER_ID, TAG_ID)).rejects.toThrow(NotFoundError);
+  });
+});
+
+describe("TagsService.deleteWithConsent", () => {
+  async function previewImpact(service: TagsService): Promise<string> {
+    const preview = await service.deletionPreview({ tagId: TAG_ID, userId: USER_ID });
+    return preview.expectedImpact;
+  }
+
+  function buildServiceWithOwnedTag(): ReturnType<typeof buildService> {
+    const built = buildService();
+    built.repository.findOwnedById.mockResolvedValue(tag());
+    built.repository.deleteOwned.mockResolvedValue(1);
+    return built;
+  }
+
+  it("deletes the tag inside the transaction when the impact still matches the preview", async () => {
+    const { repository, service } = buildServiceWithOwnedTag();
+    const expectedImpact = await previewImpact(service);
+
+    await service.deleteWithConsent({ expectedImpact, tagId: TAG_ID, userId: USER_ID });
+
+    expect(repository.deleteOwned).toHaveBeenCalledWith(USER_ID, TAG_ID, FAKE_TX);
+  });
+
+  it("locks the tag before counting its links", async () => {
+    const { repository, service } = buildServiceWithOwnedTag();
+    const expectedImpact = await previewImpact(service);
+    repository.countLinks.mockClear();
+
+    await service.deleteWithConsent({ expectedImpact, tagId: TAG_ID, userId: USER_ID });
+
+    expect(repository.lockOwnedForDeletion).toHaveBeenCalledWith(
+      { tagId: TAG_ID, userId: USER_ID },
+      FAKE_TX,
+    );
+    expect(repository.lockOwnedForDeletion.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.countLinks.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("rejects with tag_impact_changed and the fresh preview when a book link was added", async () => {
+    const { repository, service } = buildServiceWithOwnedTag();
+    const expectedImpact = await previewImpact(service);
+    repository.countLinks.mockResolvedValue({ bookLinksCount: 3, characterLinksCount: 3 });
+
+    const rejection = service.deleteWithConsent({ expectedImpact, tagId: TAG_ID, userId: USER_ID });
+
+    await expect(rejection).rejects.toBeInstanceOf(ConflictError);
+    await expect(rejection).rejects.toMatchObject({
+      code: "tag_impact_changed",
+      details: {
+        preview: {
+          bookLinksCount: 3,
+          characterLinksCount: 3,
+          expectedImpact: expect.not.stringMatching(`^${expectedImpact}$`),
+        },
+      },
+    });
+  });
+
+  it("does not delete when the impact changed", async () => {
+    const { repository, service } = buildServiceWithOwnedTag();
+    const expectedImpact = await previewImpact(service);
+    repository.countLinks.mockResolvedValue({ bookLinksCount: 2, characterLinksCount: 4 });
+
+    await expect(
+      service.deleteWithConsent({ expectedImpact, tagId: TAG_ID, userId: USER_ID }),
+    ).rejects.toThrow(ConflictError);
+    expect(repository.deleteOwned).not.toHaveBeenCalled();
+  });
+
+  it("throws NotFoundError without counting when the tag cannot be locked", async () => {
+    const { repository, service } = buildServiceWithOwnedTag();
+    const expectedImpact = await previewImpact(service);
+    repository.countLinks.mockClear();
+    repository.lockOwnedForDeletion.mockResolvedValue(false);
+
+    await expect(
+      service.deleteWithConsent({ expectedImpact, tagId: TAG_ID, userId: USER_ID }),
+    ).rejects.toThrow(NotFoundError);
+    expect(repository.countLinks).not.toHaveBeenCalled();
+    expect(repository.deleteOwned).not.toHaveBeenCalled();
+  });
+
+  it("deletes without locking or counting when no expectedImpact is sent", async () => {
+    const { repository, service } = buildServiceWithOwnedTag();
+
+    await service.deleteWithConsent({ tagId: TAG_ID, userId: USER_ID });
+
+    expect(repository.lockOwnedForDeletion).not.toHaveBeenCalled();
+    expect(repository.countLinks).not.toHaveBeenCalled();
+    expect(repository.deleteOwned).toHaveBeenCalledWith(USER_ID, TAG_ID);
   });
 });

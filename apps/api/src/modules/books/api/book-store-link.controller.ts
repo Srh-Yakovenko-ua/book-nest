@@ -1,6 +1,11 @@
-import type { BookStoreLinksView, BookStoreLinkView } from "@app/shared";
+import type {
+  AddedBookStoreLinkView,
+  BookStoreLinksView,
+  BookStoreLinkView,
+  DeletedBookStoreLinkView,
+} from "@app/shared";
 
-import { CreateBookStoreLinkInputSchema, UpdateBookStoreLinkInputSchema } from "@app/shared";
+import { CreateBookStoreLinkRequestSchema, UpdateBookStoreLinkInputSchema } from "@app/shared";
 import {
   Body,
   Controller,
@@ -17,7 +22,6 @@ import {
   ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
-  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -35,8 +39,10 @@ import { BookStoreLinkService } from "../application/book-store-link.service.js"
 import { CreateBookStoreLinkInputDto } from "./input-dto/create-book-store-link.input-dto.js";
 import { UpdateBookStoreLinkInputDto } from "./input-dto/update-book-store-link.input-dto.js";
 import {
+  AddedBookStoreLinkViewDto,
   BookStoreLinksViewDto,
   BookStoreLinkViewDto,
+  DeletedBookStoreLinkViewDto,
 } from "./view-dto/book-store-link.view-dto.js";
 
 @ApiTags("books")
@@ -60,8 +66,15 @@ export class BookStoreLinkController {
 
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: CreateBookStoreLinkInputDto })
-  @ApiConflictResponse({ description: "Duplicate store link URL or link limit reached" })
-  @ApiCreatedResponse({ description: "The created store link", type: BookStoreLinkViewDto })
+  @ApiConflictResponse({
+    description:
+      "Duplicate store link URL, link limit reached, or expectedGeneration no longer matches the book's store links",
+  })
+  @ApiCreatedResponse({
+    description:
+      "The created store link (outcome created), or for a guarded return the equivalent link that already exists (outcome already_present)",
+    type: AddedBookStoreLinkViewDto,
+  })
   @ApiNotFoundResponse({ description: "Book not found" })
   @ApiOperation({ summary: "Add a store link to a book" })
   @HttpCode(HTTP_STATUS.CREATED)
@@ -71,8 +84,8 @@ export class BookStoreLinkController {
   addLink(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
-    @Body(new ZodBodyPipe(CreateBookStoreLinkInputSchema)) body: CreateBookStoreLinkInputDto,
-  ): Promise<BookStoreLinkView> {
+    @Body(new ZodBodyPipe(CreateBookStoreLinkRequestSchema)) body: CreateBookStoreLinkInputDto,
+  ): Promise<AddedBookStoreLinkView> {
     return this.bookStoreLinkService.addLink({ bookId: id, input: body, userId: user.id });
   }
 
@@ -99,18 +112,22 @@ export class BookStoreLinkController {
       userId: user.id,
     });
   }
-  @ApiNoContentResponse({ description: "The store link was removed" })
   @ApiNotFoundResponse({ description: "Book or store link not found" })
+  @ApiOkResponse({
+    description:
+      "The removed link fields a return can send back, with the store links generation to pass as expectedGeneration",
+    type: DeletedBookStoreLinkViewDto,
+  })
   @ApiOperation({ summary: "Remove a store link from a book" })
   @Delete(":id/store-links/:linkId")
-  @HttpCode(HTTP_STATUS.NO_CONTENT)
+  @HttpCode(HTTP_STATUS.OK)
   @JwtProtected()
   @Throttle(MUTATION_THROTTLE)
   deleteLink(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Param("linkId", ParseUUIDPipe) linkId: string,
-  ): Promise<void> {
+  ): Promise<DeletedBookStoreLinkView> {
     return this.bookStoreLinkService.deleteLink({ bookId: id, linkId, userId: user.id });
   }
 }

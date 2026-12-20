@@ -49,23 +49,28 @@ export class BookListsService {
         { input: { newLists: input.newLists }, userId },
         tx,
       );
-      const ownedRequestedIds =
-        requestedIds.length === 0
-          ? []
-          : await this.bookListsRepository.findOwnedListIds(tx, { listIds: requestedIds, userId });
-      const ownedTargetIds = [...new Set([...ownedRequestedIds, ...newListIds])];
-      const targetSet = new Set(ownedTargetIds);
+      const targetIds = [...new Set([...requestedIds, ...newListIds])];
+      const targetSet = new Set(targetIds);
 
       const currentIds = await this.membershipRepository.findMembershipListIds(tx, { bookId });
       const currentSet = new Set(currentIds);
 
-      const toAdd = ownedTargetIds.filter((listId) => !currentSet.has(listId));
-      const toRemove = currentIds.filter((listId) => !targetSet.has(listId));
-
-      const affectedIds = [...new Set([...toAdd, ...toRemove])].sort();
-      for (const listId of affectedIds) {
-        await this.membershipRepository.acquireListLock(tx, { listId });
-      }
+      const activeChangedIds = new Set(
+        await this.membershipRepository.lockOwnedActiveLists(tx, {
+          listIds: [
+            ...targetIds.filter((listId) => !currentSet.has(listId)),
+            ...currentIds.filter((listId) => !targetSet.has(listId)),
+          ],
+          userId,
+        }),
+      );
+      const toAdd = targetIds.filter(
+        (listId) => !currentSet.has(listId) && activeChangedIds.has(listId),
+      );
+      const toRemove = currentIds.filter(
+        (listId) => !targetSet.has(listId) && activeChangedIds.has(listId),
+      );
+      const affectedIds = [...toAdd, ...toRemove].sort();
 
       try {
         for (const listId of toAdd) {

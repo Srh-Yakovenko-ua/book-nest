@@ -31,6 +31,7 @@ export const bookKeys = {
   chapters: (id: string) => [...bookKeys.detail(id), "chapters"] as const,
   characterFilterOptions: (params: BooksControllerListParams) =>
     [BOOKS_ROOT, "character-filter-options", params] as const,
+  deletePreview: (bookIds: readonly string[]) => [BOOKS_ROOT, "delete-preview", bookIds] as const,
   deliveryHistory: (id: string) => [...bookKeys.detail(id), "deliveries"] as const,
   detail: (id: string) => [BOOKS_ROOT, "detail", id] as const,
   facets: (params: BooksControllerFacetsParams) => [`${BOOKS_ROOT}/facets`, params] as const,

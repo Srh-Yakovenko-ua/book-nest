@@ -21,6 +21,7 @@ import {
   makeCharacterAppearanceBook,
   makeCharacterBookExploreSummary,
   makeCharacterDetails,
+  makeUnlinkPreview,
 } from "../model/characters.fixtures";
 import { useCharacterHubNavigation } from "../model/use-character-hub-navigation";
 import { CharacterBooksTab } from "./character-books-tab";
@@ -203,6 +204,9 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
       }),
     );
   }
+  if (method === "GET" && url.pathname.endsWith(`/characters/${CHARACTER_ID}/unlink-preview`)) {
+    return Promise.resolve(jsonResponse(makeUnlinkPreview()));
+  }
   const unlinkedBookId = APPEARANCE_PATH.exec(url.pathname)?.groups?.bookId;
   if (method === "DELETE" && unlinkedBookId !== undefined) {
     servedAppearances = servedAppearances.filter((entry) => entry.bookId !== unlinkedBookId);
@@ -229,9 +233,11 @@ function respondToFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
 async function unlinkShownBook() {
   await userEvent.click(await screen.findByRole("button", { name: books.actions.menu }));
   await userEvent.click(await screen.findByRole("menuitem", { name: books.actions.unlink }));
-  await userEvent.click(
-    await screen.findByRole("button", { name: messages.characters.unlink.confirm }),
-  );
+  const confirm = await screen.findByRole("button", {
+    name: messages.characters.unlink.confirmAction,
+  });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  await userEvent.click(confirm);
 }
 
 beforeEach(() => {

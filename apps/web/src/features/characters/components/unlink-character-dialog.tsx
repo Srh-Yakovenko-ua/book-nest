@@ -1,31 +1,26 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useState } from "react";
+import { toast } from "sonner";
 
-import { UiIcon } from "@/components/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
+import { DestructiveConfirmation } from "@/components/destructive-confirmation";
+import { classifyMutationError } from "@/lib/api-errors";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 
 import type { CharacterFactsScope } from "../api/character-keys";
 
-import { useCharacterFactsTotal } from "../api/use-character-facts-total";
-import { toUnlinkFactsImpact, UnlinkFactsImpact } from "./unlink-facts-impact";
+import { useUnlinkCharacter } from "../api/use-unlink-character";
+import { useUnlinkPreview } from "../api/use-unlink-preview";
+import { UnlinkImpact } from "./unlink-facts-impact";
 
 type UnlinkCharacterDialogProps = {
-  isUnlinking: boolean;
   names: UnlinkCharacterNames;
   onCloseAutoFocus?: (event: Event) => void;
-  onConfirm: () => void;
   onOpenChange: (open: boolean) => void;
+  onUnlinked: () => void;
   open: boolean;
   scope: CharacterFactsScope;
 };
@@ -36,76 +31,76 @@ type UnlinkCharacterNames = {
 };
 
 export function UnlinkCharacterDialog({
-  isUnlinking,
   names,
   onCloseAutoFocus,
-  onConfirm,
   onOpenChange,
+  onUnlinked,
   open,
   scope,
 }: UnlinkCharacterDialogProps) {
-  return (
-    <AlertDialog
-      onOpenChange={(next) => {
-        if (!next && isUnlinking) return;
-        onOpenChange(next);
-      }}
-      open={open}
-    >
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
-        <UnlinkConfirmation
-          isEnabled={open && !isUnlinking}
-          isUnlinking={isUnlinking}
-          names={names}
-          onConfirm={onConfirm}
-          scope={scope}
-        />
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
-function UnlinkConfirmation({
-  isEnabled,
-  isUnlinking,
-  names,
-  onConfirm,
-  scope,
-}: {
-  isEnabled: boolean;
-  isUnlinking: boolean;
-  names: UnlinkCharacterNames;
-  onConfirm: () => void;
-  scope: CharacterFactsScope;
-}) {
   const t = useTranslations("characters.unlink");
-  const factsTotal = useCharacterFactsTotal({ ...scope, enabled: isEnabled });
+  const tToast = useTranslations("characters.toast");
+  const tCommon = useTranslations("common");
+  const unlinkCharacter = useUnlinkCharacter();
+  const [rejected, setRejected] = useState(false);
+  const preview = useUnlinkPreview({ ...scope, enabled: open && !unlinkCharacter.isPending });
+  const previewLoading = preview.isFetching || preview.isPending;
+
+  function currentPhase(): ConfirmationPhase {
+    if (unlinkCharacter.isPending) return { kind: "pending" };
+    if (previewLoading) return { kind: "preview-loading" };
+    if (preview.isError) {
+      return { kind: "preview-error", onRetryPreview: () => void preview.refetch() };
+    }
+    if (rejected) return { kind: "error", message: tToast("unlinkError") };
+    return { kind: "ready" };
+  }
+
+  function changeOpen(next: boolean) {
+    if (!next) setRejected(false);
+    onOpenChange(next);
+  }
+
+  function settleFailure(error: unknown) {
+    if (classifyMutationError(error).kind === "rejected") {
+      setRejected(true);
+      return;
+    }
+    changeOpen(false);
+    showUnknownOutcome({
+      description: tCommon("outcome.unknownDescription"),
+      title: tCommon("outcome.unknownTitle"),
+    });
+  }
+
+  async function confirmUnlink() {
+    setRejected(false);
+    try {
+      await unlinkCharacter.mutateAsync(scope);
+    } catch (error) {
+      settleFailure(error);
+      return;
+    }
+    toast.success(tToast("unlinked"));
+    onUnlinked();
+  }
 
   return (
-    <>
-      <AlertDialogHeader>
-        <AlertDialogMedia>
-          <UiIcon name="book-x" size={24} />
-        </AlertDialogMedia>
-        <AlertDialogTitle className="wrap-anywhere">
-          {t("title", { book: names.book, character: names.character })}
-        </AlertDialogTitle>
-        <AlertDialogDescription>{t("description")}</AlertDialogDescription>
-      </AlertDialogHeader>
-      <UnlinkFactsImpact impact={toUnlinkFactsImpact(factsTotal)} />
-      <AlertDialogFooter>
-        <AlertDialogCancel disabled={isUnlinking}>{t("cancel")}</AlertDialogCancel>
-        <AlertDialogAction
-          disabled={isUnlinking || factsTotal.isPending}
-          onClick={(event) => {
-            event.preventDefault();
-            onConfirm();
-          }}
-          variant="destructive"
-        >
-          {isUnlinking ? t("unlinking") : t("confirm")}
-        </AlertDialogAction>
-      </AlertDialogFooter>
-    </>
+    <DestructiveConfirmation
+      confirmLabel={t("confirmAction")}
+      description={t("scope", { book: names.book, character: names.character })}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onConfirm={confirmUnlink}
+      onOpenChange={changeOpen}
+      open={open}
+      pendingLabel={t("unlinking")}
+      phase={currentPhase()}
+      size="impact"
+      title={t("confirmTitle")}
+    >
+      {previewLoading || preview.data === undefined ? null : (
+        <UnlinkImpact preview={preview.data} />
+      )}
+    </DestructiveConfirmation>
   );
 }

@@ -10,6 +10,7 @@ import type {
   Nullable,
   Paginator,
   PublisherDuplicateCandidate,
+  PublisherLinkedBookCounts,
   PublisherMatchKind,
   PublisherMergeResult,
   PublisherSearchPaginationQuery,
@@ -139,26 +140,28 @@ export class PublishersService {
   async deleteCustom({ publisherId, userId }: OwnedPublisherInput): Promise<void> {
     await this.loadOwnedCustom({ publisherId, userId });
 
-    await this.transactionRunner.run(async (tx) => {
-      const linkedBooks = await this.publishersRepository.countBooks(publisherId, tx);
-      if (linkedBooks > 0) {
-        throw publisherHasBooksError();
-      }
-
-      let deleted: number;
-      try {
-        deleted = await this.publishersRepository.deleteWithNames(publisherId, tx);
-      } catch (error) {
-        if (isForeignKeyConstraintError(error)) {
-          throw publisherHasBooksError();
+    try {
+      await this.transactionRunner.run(async (tx) => {
+        const linkedBooks = await this.publishersRepository.countBooks(publisherId, tx);
+        if (linkedBooks > 0) {
+          throw publisherHasBooksError(
+            await this.publishersRepository.countOwnedLinkedBooks({ publisherId, userId }, tx),
+          );
         }
-        throw error;
-      }
 
-      if (deleted === 0) {
-        throw new NotFoundError("Publisher not found");
+        const deleted = await this.publishersRepository.deleteWithNames(publisherId, tx);
+        if (deleted === 0) {
+          throw new NotFoundError("Publisher not found");
+        }
+      });
+    } catch (error) {
+      if (isForeignKeyConstraintError(error)) {
+        throw publisherHasBooksError(
+          await this.publishersRepository.countOwnedLinkedBooks({ publisherId, userId }),
+        );
       }
-    });
+      throw error;
+    }
   }
 
   async duplicateCandidates({
@@ -210,7 +213,15 @@ export class PublishersService {
     if (row === null) {
       throw new NotFoundError("Publisher not found");
     }
-    return toLibraryPublisherDetail(row);
+    const detail = toLibraryPublisherDetail(row);
+    if (!detail.isCustom) {
+      return detail;
+    }
+    const linkedBookCounts = await this.publishersRepository.countOwnedLinkedBooks({
+      publisherId,
+      userId,
+    });
+    return { ...detail, linkedBookCounts };
   }
 
   async libraryList({
@@ -504,9 +515,10 @@ function publisherDuplicateNameError(): ConflictError {
   });
 }
 
-function publisherHasBooksError(): ConflictError {
+function publisherHasBooksError(linkedBookCounts?: PublisherLinkedBookCounts): ConflictError {
   return new ConflictError("Publisher still has linked books", {
     code: PUBLISHER_ERROR_CODES.hasBooks,
+    details: linkedBookCounts,
   });
 }
 

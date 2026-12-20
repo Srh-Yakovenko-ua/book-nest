@@ -756,7 +756,7 @@ describe("CharacterNotesTab changing notes", () => {
 
     await userEvent.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", {
-        name: copy.unlinkDialog.confirm,
+        name: copy.unlinkDialog.confirmAction,
       }),
     );
 

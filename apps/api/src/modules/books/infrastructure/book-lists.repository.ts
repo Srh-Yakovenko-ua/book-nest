@@ -17,11 +17,6 @@ type ListsWithMembershipInput = {
   userId: string;
 };
 
-type OwnedListIdsInput = {
-  listIds: string[];
-  userId: string;
-};
-
 @Injectable()
 export class BookListsRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -38,16 +33,5 @@ export class BookListsRepository {
       orderBy: { name: "asc" },
       where: { ...SOFT_DELETE_SCOPE.active, userId },
     });
-  }
-
-  async findOwnedListIds(
-    client: Prisma.TransactionClient,
-    { listIds, userId }: OwnedListIdsInput,
-  ): Promise<string[]> {
-    const lists = await client.bookList.findMany({
-      select: { id: true },
-      where: { ...SOFT_DELETE_SCOPE.active, id: { in: listIds }, userId },
-    });
-    return lists.map((list) => list.id);
   }
 }

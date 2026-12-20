@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
 import {
@@ -16,16 +16,33 @@ import {
 } from "@/components/ui/alert-dialog";
 import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 
+import type { QueueSetting } from "../model/queue-priority";
 import type { QueueRemovalConfirm } from "../model/use-remove-from-queue-with-undo";
+
+const LOST_SETTING_KEY = {
+  date: "lost.date",
+  priority: "lost.priority",
+  reason: "lost.reason",
+} as const satisfies Record<QueueSetting, string>;
 
 export function QueueRemovalConfirmDialog({
   isPending,
+  loss,
   onCancel,
   onCloseAutoFocus,
   onConfirm,
   open,
 }: QueueRemovalConfirm & { onCloseAutoFocus?: (event: Event) => void }) {
   const t = useTranslations("readingQueue.remove.confirm");
+  const locale = useLocale();
+  const description =
+    loss.length === 0
+      ? t("description")
+      : t("lostSettings", {
+          settings: new Intl.ListFormat(locale, { type: "conjunction" }).format(
+            loss.map((setting) => t(LOST_SETTING_KEY[setting])),
+          ),
+        });
 
   return (
     <AlertDialog
@@ -45,7 +62,7 @@ export function QueueRemovalConfirmDialog({
             <UiIcon name="x-circle" size={24} />
           </AlertDialogMedia>
           <AlertDialogTitle>{t("title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("description")}</AlertDialogDescription>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isPending}>{t("cancel")}</AlertDialogCancel>

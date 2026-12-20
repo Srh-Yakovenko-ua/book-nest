@@ -264,11 +264,20 @@ export const TimelinesControllerDeleteTimelineParams = zod.object({
   timelineId: zod.string().describe("Timeline id"),
 });
 
+export const timelinesControllerDeleteTimelineQueryExpectedEventCountMin = 0;
+export const timelinesControllerDeleteTimelineQueryExpectedEventCountMax = 9007199254740991;
+
 export const timelinesControllerDeleteTimelineQueryTargetTimelineIdRegExp = new RegExp(
   "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
 );
 
 export const TimelinesControllerDeleteTimelineQueryParams = zod.object({
+  expectedEventCount: zod
+    .number()
+    .min(timelinesControllerDeleteTimelineQueryExpectedEventCountMin)
+    .max(timelinesControllerDeleteTimelineQueryExpectedEventCountMax)
+    .optional()
+    .describe("The event count the user confirmed; a mismatch is rejected with the fresh count"),
   strategy: zod.enum(["move", "delete"]).optional(),
   targetTimelineId: zod
     .uuid()
@@ -432,6 +441,15 @@ export const TimelinesControllerListTrashResponse = zod.object({
  */
 export const TimelinesControllerRestoreTimelineParams = zod.object({
   timelineId: zod.string().describe("Timeline id"),
+});
+
+export const TimelinesControllerRestoreTimelineQueryParams = zod.object({
+  expectedDeletedAt: zod.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      "The deletedAt stamp of the deletion being undone; when sent, only that deletion is restored",
+    ),
 });
 
 export const TimelinesControllerRestoreTimelineResponse = zod.void();

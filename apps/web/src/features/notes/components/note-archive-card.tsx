@@ -6,9 +6,13 @@ import { useTranslations } from "next-intl";
 import { type RefObject, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
 import { UiIcon } from "@/components/icons";
 import { TooltipHint } from "@/components/tooltip-hint";
 import { Button } from "@/components/ui/button";
+import { classifyMutationError } from "@/lib/api-errors";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import type { NoteCardLayout } from "./note-card-layout";
@@ -20,6 +24,7 @@ import { useNoteToggles } from "../hooks/use-note-toggles";
 import { noteCategoryLabel } from "../model/note-category-label";
 import { linkedCharacterIds } from "../model/note-characters";
 import { noteEntityRefFromNote } from "../model/note-entity";
+import { useNoteDeletionFeedback } from "../model/use-note-deletion-feedback";
 import { DeleteNoteDialog } from "./delete-note-dialog";
 import { NoteActionsMenu } from "./note-actions-menu";
 import { NOTE_CARD_FOCUS_TARGET, NOTE_CARD_HINT_LAYER, NOTE_CARD_LAYOUT } from "./note-card-layout";
@@ -55,9 +60,12 @@ export function NoteArchiveCard({
 }: NoteArchiveCardProps) {
   const t = useTranslations("notes");
   const tCategories = useTranslations("notes.categories");
+  const tCommon = useTranslations("common");
   const [isEditOpen, setEditOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
+  const [deleteRejected, setDeleteRejected] = useState(false);
   const [isUnlinkOpen, setUnlinkOpen] = useState(false);
+  const [unlinkRejected, setUnlinkRejected] = useState(false);
   const [hasOpenedHiddenText, setOpenedHiddenText] = useState(false);
   const articleRef = useRef<HTMLElement>(null);
   const menuTriggerRef = useRef<Nullable<HTMLButtonElement>>(null);
@@ -68,6 +76,7 @@ export function NoteArchiveCard({
 
   const toggles = useNoteToggles(note);
   const deleteNote = useDeleteNote();
+  const deletionFeedback = useNoteDeletionFeedback();
   const unlinkNote = useUpdateNote();
   const fullView = useNoteFullView();
 
@@ -90,15 +99,30 @@ export function NoteArchiveCard({
     if (isDeleteSubmittingRef.current) return;
     isDeleteSubmittingRef.current = true;
     deletedFocusTargetRef.current = neighbourNoteControl(articleRef.current);
+    setDeleteRejected(false);
     try {
-      await deleteNote.mutateAsync(note);
-      toast.success(t("toast.deleted"));
+      const receipt = await deleteNote.mutateAsync(note);
+      deletionFeedback.announceNoteDeleted({ note, receipt });
       setDeleteOpen(false);
-    } catch {
+    } catch (error) {
       deletedFocusTargetRef.current = null;
       isDeleteSubmittingRef.current = false;
-      toast.error(t("toast.deleteError"));
+      if (classifyMutationError(error).kind === "rejected") {
+        setDeleteRejected(true);
+        return;
+      }
+      showUnknownOutcome({
+        description: tCommon("outcome.unknownDescription"),
+        title: tCommon("outcome.unknownTitle"),
+      });
+      setDeleteOpen(false);
     }
+  }
+
+  function deletePhase(): ConfirmationPhase {
+    if (deleteNote.isPending) return { kind: "pending" };
+    if (deleteRejected) return { kind: "error", message: t("toast.deleteError") };
+    return { kind: "ready" };
   }
 
   function returnFocusAfterDeleteDialog(event: Event) {
@@ -122,6 +146,7 @@ export function NoteArchiveCard({
   async function onConfirmUnlink() {
     if (characterContext === undefined || isUnlinkConfirmedRef.current) return;
     isUnlinkConfirmedRef.current = true;
+    setUnlinkRejected(false);
     try {
       await unlinkNote.mutateAsync({
         input: {
@@ -131,10 +156,24 @@ export function NoteArchiveCard({
       });
       toast.success(t("toast.unlinked"));
       setUnlinkOpen(false);
-    } catch {
+    } catch (error) {
       isUnlinkConfirmedRef.current = false;
-      toast.error(t("toast.unlinkError"));
+      if (classifyMutationError(error).kind === "rejected") {
+        setUnlinkRejected(true);
+        return;
+      }
+      showUnknownOutcome({
+        description: tCommon("outcome.unknownDescription"),
+        title: tCommon("outcome.unknownTitle"),
+      });
+      setUnlinkOpen(false);
     }
+  }
+
+  function unlinkPhase(): ConfirmationPhase {
+    if (unlinkNote.isPending) return { kind: "pending" };
+    if (unlinkRejected) return { kind: "error", message: t("toast.unlinkError") };
+    return { kind: "ready" };
   }
 
   function returnFocusAfterUnlinkDialog(event: Event) {
@@ -273,24 +312,28 @@ export function NoteArchiveCard({
       )}
 
       <DeleteNoteDialog
-        isDeleting={deleteNote.isPending}
         onCloseAutoFocus={returnFocusAfterDeleteDialog}
-        onConfirm={() => void onConfirmDelete()}
+        onConfirm={onConfirmDelete}
         onOpenChange={(open) => {
-          if (!open && !deleteNote.isPending) setDeleteOpen(false);
+          if (open || deleteNote.isPending) return;
+          setDeleteRejected(false);
+          setDeleteOpen(false);
         }}
         open={isDeleteOpen}
+        phase={deletePhase()}
       />
 
       {characterContext === undefined ? null : (
         <UnlinkNoteCharacterDialog
-          isUnlinking={unlinkNote.isPending}
           onCloseAutoFocus={returnFocusAfterUnlinkDialog}
-          onConfirm={() => void onConfirmUnlink()}
+          onConfirm={onConfirmUnlink}
           onOpenChange={(open) => {
-            if (!open && !unlinkNote.isPending) setUnlinkOpen(false);
+            if (open || unlinkNote.isPending) return;
+            setUnlinkRejected(false);
+            setUnlinkOpen(false);
           }}
           open={isUnlinkOpen}
+          phase={unlinkPhase()}
         />
       )}
     </article>

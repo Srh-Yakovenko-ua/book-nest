@@ -11,6 +11,7 @@ import type {
 import {
   FavoriteSeriesContinuationsQuerySchema,
   NewSeriesInputSchema,
+  RestoreTrashItemQuerySchema,
   SeriesSearchQuerySchema,
   TrashedSeriesQuerySchema,
   UpdateSeriesInputSchema,
@@ -46,6 +47,7 @@ import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
 import { ZodQueryPipe } from "../../../core/pipes/zod-query.pipe.js";
 import { MUTATION_THROTTLE } from "../../../core/throttle.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
+import { ApiTrashRestore, RestoreTrashItemQueryDto } from "../../trash/index.js";
 import { SeriesLifecycleService } from "../application/series-lifecycle.service.js";
 import { SeriesService } from "../application/series.service.js";
 import { FavoriteSeriesContinuationsQueryDto } from "./input-dto/favorite-series-continuations-query.input-dto.js";
@@ -198,13 +200,19 @@ export class SeriesController {
   @ApiNotFoundResponse({ description: "Series not found in the trash" })
   @ApiOkResponse({ description: "The restored series", type: SeriesDetailsViewDto })
   @ApiOperation({ summary: "Restore a series from the trash" })
+  @ApiTrashRestore()
   @JwtProtected()
   @Post(":id/restore")
   @Throttle(MUTATION_THROTTLE)
   restore(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id", ParseUUIDPipe) id: string,
+    @Query(new ZodQueryPipe(RestoreTrashItemQuerySchema)) query: RestoreTrashItemQueryDto,
   ): Promise<SeriesDetailsView> {
-    return this.lifecycleService.restore({ seriesId: id, userId: user.id });
+    return this.lifecycleService.restore({
+      expectedDeletedAt: query.expectedDeletedAt,
+      seriesId: id,
+      userId: user.id,
+    });
   }
 }

@@ -1,35 +1,24 @@
 "use client";
 
-import type { DeleteTimelineQuery, TimelineDeleteStrategy, TimelineView } from "@app/shared";
+import type { DeleteTimelineQuery, Nullable, TimelineView } from "@app/shared";
 
-import { TimelineDeleteStrategySchema } from "@app/shared";
+import { TIMELINE_ERROR_CODES, TimelineImpactChangedDetailsSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+
+import { DestructiveConfirmation } from "@/components/destructive-confirmation";
+import { classifyMutationError } from "@/lib/api-errors";
+import { assertNever } from "@/lib/assert-never";
+import { showUnknownOutcome } from "@/lib/recovery-feedback";
+
+import type { TimelineDeletionOutcome } from "../model/use-timeline-deletion-feedback";
+import type { TimelineDeleteChoice } from "./delete-timeline-strategy-fields";
 
 import { useDeleteTimeline } from "../api/use-delete-timeline";
-import { markerStyle } from "../model/color-key";
+import { useTimelineDeletionFeedback } from "../model/use-timeline-deletion-feedback";
+import { DeleteTimelineStrategyFields } from "./delete-timeline-strategy-fields";
 
 type DeleteTimelineDialogProps = {
   bookId: string;
@@ -39,6 +28,19 @@ type DeleteTimelineDialogProps = {
   timelines: TimelineView[];
 };
 
+type SubmitState =
+  | { kind: "blocked" }
+  | { kind: "failed"; reason: "error" | "impactChanged" | "invalidTarget" }
+  | { kind: "idle" };
+
+const IDLE: SubmitState = { kind: "idle" };
+const NO_CHOICE: TimelineDeleteChoice = { kind: "none" };
+
+const INVALID_TARGET_CODES: readonly string[] = [
+  TIMELINE_ERROR_CODES.invalidTargetTimeline,
+  TIMELINE_ERROR_CODES.targetTimelineRequired,
+];
+
 export function DeleteTimelineDialog({
   bookId,
   onClose,
@@ -46,220 +48,138 @@ export function DeleteTimelineDialog({
   timeline,
   timelines,
 }: DeleteTimelineDialogProps) {
-  const t = useTranslations("timeline.manage");
+  const t = useTranslations("timeline.manage.deleteLine");
+  const tCommon = useTranslations("common");
   const deleteTimeline = useDeleteTimeline();
-
-  return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open && !deleteTimeline.isPending) onClose();
-      }}
-      open
-    >
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("deleteTitle")}</DialogTitle>
-          <DialogDescription>
-            {timeline.eventsCount === 0
-              ? t("deleteEmptyDescription")
-              : t("eventCountLine", { count: timeline.eventsCount })}
-          </DialogDescription>
-        </DialogHeader>
-        <DeleteTimelineForm
-          bookId={bookId}
-          deleteTimeline={deleteTimeline}
-          onCancel={onClose}
-          onDeleted={onDeleted}
-          timeline={timeline}
-          timelines={timelines}
-        />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function DeleteTimelineForm({
-  bookId,
-  deleteTimeline,
-  onCancel,
-  onDeleted,
-  timeline,
-  timelines,
-}: {
-  bookId: string;
-  deleteTimeline: ReturnType<typeof useDeleteTimeline>;
-  onCancel: () => void;
-  onDeleted: (deletedTimelineId: string) => void;
-  timeline: TimelineView;
-  timelines: TimelineView[];
-}) {
-  const t = useTranslations("timeline.manage");
-  const tStates = useTranslations("timeline.states");
-  const tToast = useTranslations("timeline.toast");
+  const { announceTimelineDeleted } = useTimelineDeletionFeedback();
+  const [eventCount, setEventCount] = useState(timeline.eventsCount);
+  const [choice, setChoice] = useState<TimelineDeleteChoice>(NO_CHOICE);
+  const [submitState, setSubmitState] = useState<SubmitState>(IDLE);
 
   const otherLines = timelines
     .filter((line) => line.id !== timeline.id)
     .sort((first, second) => first.position - second.position);
-  const preselectedTarget = otherLines.find((line) => line.isDefault) ?? otherLines[0];
+  const blocked = timeline.isDefault || submitState.kind === "blocked";
 
-  const [strategy, setStrategy] = useState<TimelineDeleteStrategy>(
-    preselectedTarget === undefined ? "delete" : "move",
-  );
-  const [targetTimelineId, setTargetTimelineId] = useState(preselectedTarget?.id ?? "");
-  const [confirmDeleteEvents, setConfirmDeleteEvents] = useState(false);
-
-  const isDeleting = deleteTimeline.isPending;
-  const hasEvents = timeline.eventsCount > 0;
-
-  function submit(query?: DeleteTimelineQuery) {
-    deleteTimeline.mutate(
-      { bookId, query, timelineId: timeline.id },
-      {
-        onError: () => toast.error(tToast("lineError")),
-        onSuccess: () => {
-          toast.success(tToast("lineDeleted"));
-          onDeleted(timeline.id);
-        },
-      },
-    );
+  function currentPhase(): ConfirmationPhase {
+    if (blocked) return { kind: "blocked" };
+    if (deleteTimeline.isPending) return { kind: "pending" };
+    if (submitState.kind === "failed") {
+      return { kind: "error", message: t(submitState.reason) };
+    }
+    return { kind: "ready" };
   }
 
-  if (!hasEvents) {
-    return (
-      <DialogFooter>
-        <Button disabled={isDeleting} onClick={onCancel} type="button" variant="secondary">
-          {t("cancel")}
-        </Button>
-        <Button
-          disabled={isDeleting}
-          loading={isDeleting}
-          onClick={() => submit(undefined)}
-          type="button"
-          variant="destructive"
-        >
-          {isDeleting ? tStates("deleting") : t("confirmDelete")}
-        </Button>
-      </DialogFooter>
-    );
+  function deleteQuery(): Nullable<DeleteTimelineQuery> {
+    if (eventCount === 0) return { expectedEventCount: 0 };
+    switch (choice.kind) {
+      case "delete":
+        return choice.acknowledged ? { expectedEventCount: eventCount, strategy: "delete" } : null;
+      case "move":
+        return otherLines.some((line) => line.id === choice.targetTimelineId)
+          ? {
+              expectedEventCount: eventCount,
+              strategy: "move",
+              targetTimelineId: choice.targetTimelineId,
+            }
+          : null;
+      case "none":
+        return null;
+      default:
+        return assertNever(choice);
+    }
   }
 
-  const canConfirm = strategy === "move" ? targetTimelineId !== "" : confirmDeleteEvents;
+  function deletionOutcome(): TimelineDeletionOutcome {
+    if (choice.kind !== "move") return { kind: "deleted" };
+    const target = otherLines.find((line) => line.id === choice.targetTimelineId);
+    return { kind: "moved", targetName: target?.name ?? "" };
+  }
 
-  function confirm() {
-    if (strategy === "move") {
-      submit({ strategy: "move", targetTimelineId });
+  function changeChoice(next: TimelineDeleteChoice) {
+    setSubmitState(IDLE);
+    setChoice(next);
+  }
+
+  function changeOpen(next: boolean) {
+    if (!next) onClose();
+  }
+
+  function settleFailure(error: unknown) {
+    const failure = classifyMutationError(error);
+    if (failure.kind === "unknown") {
+      onClose();
+      showUnknownOutcome({
+        description: tCommon("outcome.unknownDescription"),
+        title: tCommon("outcome.unknownTitle"),
+      });
       return;
     }
-    submit({ strategy: "delete" });
+    const { code, details } = failure.error;
+    if (code === TIMELINE_ERROR_CODES.defaultTimelineDelete) {
+      setSubmitState({ kind: "blocked" });
+      return;
+    }
+    if (code === TIMELINE_ERROR_CODES.impactChanged) {
+      const fresh = TimelineImpactChangedDetailsSchema.safeParse(details);
+      if (fresh.success) setEventCount(fresh.data.eventCount);
+      setChoice(NO_CHOICE);
+      setSubmitState({ kind: "failed", reason: "impactChanged" });
+      return;
+    }
+    if (code !== undefined && INVALID_TARGET_CODES.includes(code)) {
+      setChoice({ kind: "move", targetTimelineId: "" });
+      setSubmitState({ kind: "failed", reason: "invalidTarget" });
+      return;
+    }
+    setSubmitState({ kind: "failed", reason: "error" });
   }
 
+  async function confirmDelete() {
+    const query = deleteQuery();
+    if (query === null) return;
+    const outcome = deletionOutcome();
+    setSubmitState(IDLE);
+    const receipt = await deleteTimeline
+      .mutateAsync({ bookId, query, timelineId: timeline.id })
+      .catch((error: unknown) => {
+        settleFailure(error);
+        return null;
+      });
+    if (receipt === null) return;
+    onDeleted(timeline.id);
+    announceTimelineDeleted({ bookId, name: timeline.name, outcome, receipt });
+  }
+
+  function description(): string {
+    if (blocked) return t("blockedDescription", { name: timeline.name });
+    if (eventCount === 0) return t("emptyDescription", { name: timeline.name });
+    return t("eventsDescription", { count: eventCount, name: timeline.name });
+  }
+
+  const showsStrategies = !blocked && eventCount > 0;
+
   return (
-    <>
-      <RadioGroup
-        disabled={isDeleting}
-        onValueChange={(value) => {
-          const parsed = TimelineDeleteStrategySchema.safeParse(value);
-          if (parsed.success) setStrategy(parsed.data);
-        }}
-        value={strategy}
-      >
-        {otherLines.length > 0 ? (
-          <div
-            className={cn(
-              "rounded-lg border p-3 transition-colors",
-              strategy === "move" ? "border-brand bg-brand/5" : "border-border",
-            )}
-          >
-            <div className="flex items-start gap-3">
-              <RadioGroupItem className="mt-0.5" id="delete-strategy-move" value="move" />
-              <div className="flex flex-col gap-0.5">
-                <Label className="cursor-pointer font-medium" htmlFor="delete-strategy-move">
-                  {t("strategyMove")}
-                </Label>
-                <p className="text-xs text-muted-foreground">{t("strategyMoveDescription")}</p>
-              </div>
-            </div>
-            {strategy === "move" ? (
-              <div className="mt-3 flex flex-col gap-2 pl-7">
-                <Label htmlFor="delete-move-target">{t("targetLineLabel")}</Label>
-                <Select
-                  disabled={isDeleting}
-                  onValueChange={setTargetTimelineId}
-                  value={targetTimelineId}
-                >
-                  <SelectTrigger
-                    className="h-10 w-full data-[size=default]:h-10"
-                    id="delete-move-target"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {otherLines.map((line) => (
-                      <SelectItem key={line.id} value={line.id}>
-                        <span
-                          aria-hidden
-                          className="size-2 rounded-full"
-                          style={markerStyle(line.colorKey)}
-                        />
-                        {line.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div
-          className={cn(
-            "rounded-lg border p-3 transition-colors",
-            strategy === "delete" ? "border-destructive bg-destructive/5" : "border-border",
-          )}
-        >
-          <div className="flex items-start gap-3">
-            <RadioGroupItem className="mt-0.5" id="delete-strategy-delete" value="delete" />
-            <div className="flex flex-col gap-0.5">
-              <Label
-                className="cursor-pointer font-medium text-destructive"
-                htmlFor="delete-strategy-delete"
-              >
-                {t("strategyDelete")}
-              </Label>
-              <p className="text-xs text-muted-foreground">{t("strategyDeleteDescription")}</p>
-            </div>
-          </div>
-          {strategy === "delete" ? (
-            <label
-              className="mt-3 flex cursor-pointer items-center gap-2 pl-7"
-              htmlFor="delete-confirm-events"
-            >
-              <Checkbox
-                checked={confirmDeleteEvents}
-                disabled={isDeleting}
-                id="delete-confirm-events"
-                onCheckedChange={(value) => setConfirmDeleteEvents(value === true)}
-              />
-              <span className="text-sm text-foreground">{t("deleteConfirmCheckbox")}</span>
-            </label>
-          ) : null}
-        </div>
-      </RadioGroup>
-
-      <DialogFooter>
-        <Button disabled={isDeleting} onClick={onCancel} type="button" variant="secondary">
-          {t("cancel")}
-        </Button>
-        <Button
-          disabled={!canConfirm || isDeleting}
-          loading={isDeleting}
-          onClick={confirm}
-          type="button"
-          variant="destructive"
-        >
-          {isDeleting ? tStates("deleting") : t("confirmDelete")}
-        </Button>
-      </DialogFooter>
-    </>
+    <DestructiveConfirmation
+      canConfirm={deleteQuery() !== null}
+      confirmLabel={choice.kind === "move" ? t("confirmMove") : t("confirmDelete")}
+      description={description()}
+      onConfirm={confirmDelete}
+      onOpenChange={changeOpen}
+      open
+      pendingLabel={tCommon("pending.deleting")}
+      phase={currentPhase()}
+      size={showsStrategies ? "impact" : "simple"}
+      title={blocked ? t("blockedTitle") : t("title")}
+    >
+      {showsStrategies ? (
+        <DeleteTimelineStrategyFields
+          choice={choice}
+          disabled={deleteTimeline.isPending}
+          onChoiceChange={changeChoice}
+          otherLines={otherLines}
+        />
+      ) : null}
+    </DestructiveConfirmation>
   );
 }

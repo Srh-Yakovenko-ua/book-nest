@@ -1,5 +1,12 @@
-import type { CreateReadingGoalInput, ReadingGoalView, UpdateReadingGoalInput } from "@app/shared";
+import type {
+  CreateReadingGoalInput,
+  Nullable,
+  ReadingGoalStatus,
+  ReadingGoalView,
+  UpdateReadingGoalInput,
+} from "@app/shared";
 
+import { READING_GOAL_ERROR_CODES } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 import { isEqual } from "date-fns";
 
@@ -11,6 +18,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "../../../core/exc
 import { isUniqueConstraintErrorOn } from "../../../core/prisma-errors.js";
 import { ListsService } from "../../lists/index.js";
 import { UserSettingsContextService } from "../../profile/index.js";
+import { isReadingGoalSourceListInactive } from "../domain/reading-goal-source-list.js";
 import { ACTIVE_LIST_GOAL_INDEX, READING_GOAL_MESSAGE } from "../domain/reading-goal.constants.js";
 import { ReadingGoalsRepository } from "../infrastructure/reading-goals.repository.js";
 import { ReadingGoalActivityRecorder } from "./reading-goal-activity.recorder.js";
@@ -77,7 +85,7 @@ export class ReadingGoalsService {
     const deadline = this.inputValidator.assertFutureDeadline({ deadline: input.deadline, today });
 
     const created = await this.transactionRunner.run(async (tx) => {
-      await this.readingGoalsRepository.acquireCreateLock(listId, tx);
+      await this.lockActiveSourceList({ listId, tx, userId });
       const existing = await this.readingGoalsRepository.findActiveByListId({ listId, userId }, tx);
       if (existing !== null) {
         await this.archiveSuperseded({ existing, now, timeZone, today, tx, userId });
@@ -113,12 +121,18 @@ export class ReadingGoalsService {
 
   async update({ goalId, input, userId }: UpdateInput): Promise<ReadingGoalView> {
     const now = new Date();
-    const previous = await this.findOwnedOrThrow({ goalId, userId });
-    if (previous.archivedAt !== null) {
-      throw new BadRequestError(READING_GOAL_MESSAGE.archivedIsReadOnly);
-    }
+    const requested = await this.findOwnedOrThrow({ goalId, userId });
+    assertNotArchived(requested);
     const { timeZone, today } = await this.userSettingsContextService.calendar({ now, userId });
     const updated = await this.transactionRunner.run(async (tx) => {
+      const previous = await this.lockSourceAndReread({ goal: requested, tx, userId });
+      const guardedStatus = await this.statusGuardedByInactiveSource({
+        goal: previous,
+        input,
+        timeZone,
+        today,
+        tx,
+      });
       const data = await this.inputValidator.buildUpdateData({ goal: previous, input, today, tx });
       const goal = await this.readingGoalsRepository.update({ data, goalId, userId }, tx);
       if (goal === null) {
@@ -127,6 +141,7 @@ export class ReadingGoalsService {
       const changes = deadlineChanged({ goal, previous })
         ? await this.snapshotService.resync({ goal, timeZone, tx })
         : [];
+      await this.assertNotReactivated({ goal, guardedStatus, timeZone, today, tx });
       await this.activityRecorder.recordUpdate({ changes, goal, previous, timeZone, today, tx });
       return goal;
     });
@@ -165,6 +180,31 @@ export class ReadingGoalsService {
     await this.activityRecorder.recordArchive({ changes, goal: archivedGoal, timeZone, today, tx });
   }
 
+  private async assertNotReactivated({
+    goal,
+    guardedStatus,
+    timeZone,
+    today,
+    tx,
+  }: {
+    goal: ReadingGoalWithList;
+    guardedStatus: Nullable<ReadingGoalStatus>;
+    timeZone: string;
+    today: Date;
+    tx: Prisma.TransactionClient;
+  }): Promise<void> {
+    if (guardedStatus === null || guardedStatus === "active") {
+      return;
+    }
+    const next = await this.viewBuilder.build({ client: tx, goal, timeZone, today });
+    if (next.status === "active") {
+      throw new ConflictError(READING_GOAL_MESSAGE.sourceListInactive, {
+        code: READING_GOAL_ERROR_CODES.sourceListInactive,
+        details: { goalId: goal.id },
+      });
+    }
+  }
+
   private async createGoal({
     data,
     listId,
@@ -195,6 +235,69 @@ export class ReadingGoalsService {
       throw new NotFoundError(READING_GOAL_MESSAGE.notFound);
     }
     return goal;
+  }
+
+  private async lockActiveSourceList({
+    listId,
+    tx,
+    userId,
+  }: {
+    listId: string;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<void> {
+    await this.readingGoalsRepository.acquireSourceListLock({ listId }, tx);
+    const activeListId = await this.readingGoalsRepository.findOwnedActiveSourceListId(
+      { listId, userId },
+      tx,
+    );
+    if (activeListId === null) {
+      throw new NotFoundError(READING_GOAL_MESSAGE.sourceListNotFound);
+    }
+  }
+
+  private async lockSourceAndReread({
+    goal,
+    tx,
+    userId,
+  }: {
+    goal: ReadingGoalWithList;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<ReadingGoalWithList> {
+    if (goal.listId !== null) {
+      await this.readingGoalsRepository.acquireSourceListLock({ listId: goal.listId }, tx);
+    }
+    const current = await this.findOwnedOrThrow({ goalId: goal.id, userId }, tx);
+    assertNotArchived(current);
+    return current;
+  }
+
+  private async statusGuardedByInactiveSource({
+    goal,
+    input,
+    timeZone,
+    today,
+    tx,
+  }: {
+    goal: ReadingGoalWithList;
+    input: UpdateReadingGoalInput;
+    timeZone: string;
+    today: Date;
+    tx: Prisma.TransactionClient;
+  }): Promise<Nullable<ReadingGoalStatus>> {
+    const changesStatusInputs = input.deadline !== undefined || input.targetCount !== undefined;
+    if (!changesStatusInputs || !isReadingGoalSourceListInactive(goal)) {
+      return null;
+    }
+    const view = await this.viewBuilder.build({ client: tx, goal, timeZone, today });
+    return view.status;
+  }
+}
+
+function assertNotArchived(goal: ReadingGoalWithList): void {
+  if (goal.archivedAt !== null) {
+    throw new BadRequestError(READING_GOAL_MESSAGE.archivedIsReadOnly);
   }
 }
 

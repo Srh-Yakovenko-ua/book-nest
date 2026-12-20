@@ -49,7 +49,10 @@ export class BookLoanService {
 
   async createLoan(userId: string, bookId: string, input: CreateLoanInput): Promise<BookView> {
     const rule = LOAN_CREATE_RULES[input.direction];
-    const book = await this.booksRepository.findOwnedByIdOrThrow(userId, bookId);
+    const book = await this.booksRepository.findOwnedById(userId, bookId);
+    if (book === null) {
+      throw new NotFoundError(BOOK_NOT_FOUND_MESSAGE, { code: LOAN_ERROR_CODES.bookNotFound });
+    }
     const ownershipStatus = OwnershipStatusSchema.parse(book.ownershipStatus);
     if (!rule.expectedStatuses.includes(ownershipStatus)) {
       throw toLoanCreateConflict(rule);
@@ -58,7 +61,15 @@ export class BookLoanService {
     const now = new Date();
     let outcome: GuardedChangeOutcome;
     try {
-      outcome = await this.transactionRunner.run(async (client) => {
+      outcome = await this.transactionRunner.run(async (client): Promise<GuardedChangeOutcome> => {
+        const lockedBookIds = await this.booksRepository.lockActiveOwnedBooks(
+          { bookIds: [bookId], userId },
+          client,
+        );
+        if (lockedBookIds.length === 0) {
+          return "not-found";
+        }
+
         const loanContact = await this.loanContactResolver.resolve(
           {
             attached: null,
