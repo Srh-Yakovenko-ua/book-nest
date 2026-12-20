@@ -444,21 +444,23 @@ describe("UnlinkCharacterDialog outcome", () => {
 });
 
 describe("UnlinkCharacterDialog after sign-out", () => {
-  it("stays silent about an unlink that succeeds after the user signed out", async () => {
+  it("only closes after an unlink that succeeds after the user signed out", async () => {
     const unlink = deferredResponse();
     respondToUnlink = () => unlink.promise;
+    const onOpenChange = vi.fn();
     const onUnlinked = vi.fn();
-    renderDialog({ onUnlinked });
+    renderDialog({ onOpenChange, onUnlinked });
     await screen.findByText("7 фактів");
     await userEvent.click(confirmButton());
     await screen.findByRole("button", { name: copy.unlinking });
 
     clearRecoveryFeedback();
     unlink.release(new Response(null, { status: 204 }));
-    await waitFor(() => expect(onUnlinked).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     toast("Toast queue flushed");
     await screen.findByText("Toast queue flushed");
 
+    expect(onUnlinked).not.toHaveBeenCalled();
     expect(screen.queryByText(toastCopy.unlinked)).not.toBeInTheDocument();
   });
 

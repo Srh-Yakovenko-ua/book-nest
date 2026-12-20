@@ -17,6 +17,7 @@ import {
   type RecoveryDurability,
   type RecoveryToastRequest,
   reserveTransientRecovery,
+  showRecoveryCapacityReached,
   showRecoveryToast,
   showTrashFallback,
   showUnknownOutcome,
@@ -558,6 +559,20 @@ describe("showUnknownOutcome", () => {
   });
 });
 
+describe("showRecoveryCapacityReached", () => {
+  it("shows the capacity notice as a warning toast", async () => {
+    showToaster();
+
+    showRecoveryCapacityReached(messages.common.recovery.capacityReached);
+
+    expect(await screen.findByText(messages.common.recovery.capacityReached)).toBeInTheDocument();
+    expect(toastTitled(messages.common.recovery.capacityReached)).toHaveAttribute(
+      "data-type",
+      "warning",
+    );
+  });
+});
+
 describe("undo countdown", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
@@ -719,5 +734,17 @@ describe("toast lifetime", () => {
 
     await passTime(1_000 + SONNER_UNMOUNT_DELAY_MS);
     expect(screen.queryByText("Dune moved to trash")).not.toBeInTheDocument();
+  });
+
+  it("lets the capacity notice go after four seconds", async () => {
+    showToaster();
+    showRecoveryCapacityReached(messages.common.recovery.capacityReached);
+    await passTime(0);
+
+    await passTime(3_000);
+    expect(screen.getByText(messages.common.recovery.capacityReached)).toBeInTheDocument();
+
+    await passTime(1_000 + SONNER_UNMOUNT_DELAY_MS);
+    expect(screen.queryByText(messages.common.recovery.capacityReached)).not.toBeInTheDocument();
   });
 });

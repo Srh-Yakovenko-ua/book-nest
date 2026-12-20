@@ -218,7 +218,7 @@ describe("DeleteRelationshipDialog", () => {
     expect(await screen.findByText(copy.toast.deleted)).toBeInTheDocument();
   });
 
-  it("stays silent about a deletion that finishes after the user signed out", async () => {
+  it("only closes after a deletion that finishes after the user signed out", async () => {
     const pendingDelete = deferredResponse();
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const method = (init?.method ?? "GET").toUpperCase();
@@ -226,16 +226,17 @@ describe("DeleteRelationshipDialog", () => {
         ? pendingDelete.promise
         : Promise.resolve(jsonResponse(RELATIONSHIP));
     });
-    const { onDeleted } = renderDialog();
+    const { onClose, onDeleted } = renderDialog();
     const dialog = await screen.findByRole("alertdialog", { name: deleteDialog.confirmTitle });
     await userEvent.click(within(dialog).getByRole("button", { name: deleteDialog.confirmAction }));
 
     clearRecoveryFeedback();
     pendingDelete.release(jsonResponse({ bookStateCount: 2, id: RELATIONSHIP_ID }));
-    await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     toast("Toast queue flushed");
     await screen.findByText("Toast queue flushed");
 
+    expect(onDeleted).not.toHaveBeenCalled();
     expect(screen.queryByText(copy.toast.deleted)).not.toBeInTheDocument();
   });
 });

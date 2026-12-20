@@ -276,6 +276,7 @@ describe("useDeleteStoreLinkWithUndo", () => {
     act(() => result.current.deleteWithUndo(makeStoreLink({ bookId: BOOK_ID, id: LINK_ID })));
 
     expect(await screen.findByText(messages.common.recovery.capacityReached)).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveAttribute("data-type", "warning");
     expect(requestsWith("DELETE")).toHaveLength(0);
   });
 });

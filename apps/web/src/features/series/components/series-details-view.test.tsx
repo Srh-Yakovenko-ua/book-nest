@@ -207,6 +207,25 @@ describe("SeriesDetailsView actions", () => {
     expect(seriesCatalogArrival.consumeHeadingFocus()).toBe(true);
   });
 
+  it("stays on the page without a heading focus request when the reader signs out while the delete is pending", async () => {
+    const answerFetch = fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "DELETE") clearRecoveryFeedback();
+      return answerFetch(input, init);
+    });
+    seriesCatalogArrival.consumeHeadingFocus();
+    renderView(makeSeriesDetailsView({ name: "Хроніки Дюни" }));
+
+    const dialog = await openDeleteDialog();
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: seriesActions.deleteDialog.confirm }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(seriesCatalogArrival.consumeHeadingFocus()).toBe(false);
+  });
+
   it("confirms the deletion in a toast whose Restore targets the exact deletion", async () => {
     registerAuthBridge({
       getAccessToken: () => null,

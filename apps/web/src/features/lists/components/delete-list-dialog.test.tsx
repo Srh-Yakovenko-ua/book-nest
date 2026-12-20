@@ -7,6 +7,7 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
+import { act } from "react";
 import { toast, Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -206,5 +207,26 @@ describe("DeleteListDialog", () => {
     expect(requestsTo(RESTORE_PATH, "POST")[0]?.searchParams.get("expectedDeletedAt")).toBe(
       DELETED_AT,
     );
+  });
+
+  it("only closes when the reader signs out while the delete is pending", async () => {
+    const answerDelete = respondToDelete;
+    respondToDelete = () => {
+      clearRecoveryFeedback();
+      return answerDelete();
+    };
+    renderWithProviders(<Toaster />);
+    const onDeleted = vi.fn();
+    const onOpenChange = vi.fn();
+    renderWithProviders(
+      <DeleteListDialog list={LIST} onDeleted={onDeleted} onOpenChange={onOpenChange} />,
+    );
+
+    await confirmDelete();
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(screen.queryByText(messages.lists.manage.toast.deleted)).not.toBeInTheDocument();
   });
 });

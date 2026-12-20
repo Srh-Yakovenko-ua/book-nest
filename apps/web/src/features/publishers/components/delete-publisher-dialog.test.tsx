@@ -7,10 +7,12 @@ import { QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { publisherKeys } from "../api/publisher-keys";
+import { publisherArrival } from "../model/publisher-arrival";
 import { DeletePublisherDialog } from "./delete-publisher-dialog";
 
 const { pushMock, replaceMock } = vi.hoisted(() => ({ pushMock: vi.fn(), replaceMock: vi.fn() }));
@@ -44,16 +46,18 @@ function jsonResponse(body: unknown, status = 200): Response {
 function renderDialog({
   booksCount = 0,
   linkedBookCounts = UNUSED,
+  onOpenChange = vi.fn(),
 }: {
   booksCount?: number;
   linkedBookCounts?: PublisherLinkedBookCounts;
+  onOpenChange?: (open: boolean) => void;
 } = {}) {
   return renderWithProviders(
     <DeletePublisherDialog
       booksCount={booksCount}
       linkedBookCounts={linkedBookCounts}
       onCloseAutoFocus={vi.fn()}
-      onOpenChange={vi.fn()}
+      onOpenChange={onOpenChange}
       open
       publisherId="publisher-1"
       publisherName="Vivat"
@@ -62,6 +66,7 @@ function renderDialog({
 }
 
 beforeEach(() => {
+  publisherArrival.collection.consumeHeadingFocus();
   respondToDelete = () => new Response(null, { status: 204 });
 
   fetchMock.mockReset();
@@ -221,5 +226,27 @@ describe("DeletePublisherDialog", () => {
       ),
     );
     expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it("only closes when the delete finishes after the user signed out", async () => {
+    let releaseDelete: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          releaseDelete = resolve;
+        }),
+    );
+    const onOpenChange = vi.fn();
+    renderDialog({ onOpenChange });
+    await userEvent.click(screen.getByRole("button", { name: deleteDialog.confirm }));
+    await screen.findByRole("button", { name: messages.common.pending.deleting });
+
+    clearRecoveryFeedback();
+    releaseDelete(new Response(null, { status: 204 }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(replaceMock).not.toHaveBeenCalled();
+    expect(publisherArrival.collection.consumeHeadingFocus()).toBe(false);
   });
 });

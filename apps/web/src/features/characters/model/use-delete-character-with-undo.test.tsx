@@ -13,7 +13,13 @@ import { Toaster } from "@/components/ui/sonner";
 import { registerAuthBridge } from "@/lib/auth-bridge";
 import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
-import { createTestQueryClient, renderWithProviders, screen, userEvent } from "@/test-utils";
+import {
+  createTestQueryClient,
+  renderWithProviders,
+  screen,
+  userEvent,
+  waitFor,
+} from "@/test-utils";
 
 import { makeCharacterDetails, makeDeletionResult } from "./characters.fixtures";
 import { useDeleteCharacterWithUndo } from "./use-delete-character-with-undo";
@@ -122,6 +128,31 @@ describe("useDeleteCharacterWithUndo", () => {
     await act(() =>
       expect(result.current.deleteWithUndo(deleteRequest(onDeleted))).rejects.toThrow(),
     );
+
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(screen.queryByText(copy.deleted)).not.toBeInTheDocument();
+  });
+
+  it("neither runs the callback nor announces the deletion when the reader signs out while the delete is pending", async () => {
+    let releaseDelete: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          releaseDelete = resolve;
+        }),
+    );
+    const onDeleted = vi.fn();
+    const { result } = setup();
+    let deletion: Promise<void> = Promise.resolve();
+    act(() => {
+      deletion = result.current.deleteWithUndo(deleteRequest(onDeleted));
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+
+    clearRecoveryFeedback();
+    releaseDelete(jsonResponse(makeDeletionResult({ deletedAt: DELETED_AT })));
+    await act(() => deletion);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
     expect(onDeleted).not.toHaveBeenCalled();
     expect(screen.queryByText(copy.deleted)).not.toBeInTheDocument();
