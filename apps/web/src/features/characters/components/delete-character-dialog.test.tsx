@@ -399,7 +399,7 @@ describe("DeleteCharacterDialog submit outcomes", () => {
   it("keeps the dialog open with an inline error when the server rejects the delete", async () => {
     const onOpenChange = vi.fn();
     replyToDelete([
-      () => jsonResponse({ code: CHARACTER_ERROR_CODES.notFound, message: "gone" }, 404),
+      () => jsonResponse({ code: CHARACTER_ERROR_CODES.ownershipMismatch, message: "nope" }, 403),
     ]);
     renderDialog({ onOpenChange });
     await screen.findByText("Появи в книгах: 3");
@@ -409,6 +409,23 @@ describe("DeleteCharacterDialog submit outcomes", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(toastCopy.deleteError);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: copy.confirmAction })).toBeEnabled();
+  });
+
+  it("treats a delete of a character that is already gone as done with a warning", async () => {
+    const onOpenChange = vi.fn();
+    const onDeleted = vi.fn();
+    replyToDelete([
+      () => jsonResponse({ code: CHARACTER_ERROR_CODES.notFound, message: "gone" }, 404),
+    ]);
+    renderDialog({ onDeleted, onOpenChange });
+    await screen.findByText("Появи в книгах: 3");
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+
+    expect(await screen.findByText(toastCopy.deletedElsewhere)).toBeInTheDocument();
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByText(toastCopy.deleteError)).not.toBeInTheDocument();
   });
 
   it("closes and admits an unknown outcome when the server fails", async () => {
@@ -487,5 +504,32 @@ describe("DeleteCharacterDialog after sign-out", () => {
 
     expect(onDeleted).not.toHaveBeenCalled();
     expect(screen.queryByText(toastCopy.deleted)).not.toBeInTheDocument();
+  });
+
+  it("only closes when the character turns out to be already gone after the user signed out", async () => {
+    let releaseDelete: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (isDeleteRequest(input, init)) {
+        return new Promise<Response>((resolve) => {
+          releaseDelete = resolve;
+        });
+      }
+      return Promise.resolve(jsonResponse(makeDeletionPreview({ appearanceCount: 3 })));
+    });
+    const onDeleted = vi.fn();
+    const onOpenChange = vi.fn();
+    renderDialog({ onDeleted, onOpenChange });
+    await screen.findByText("Появи в книгах: 3");
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+    await screen.findByRole("button", { name: pendingCopy.deleting });
+
+    clearRecoveryFeedback();
+    releaseDelete(jsonResponse({ code: CHARACTER_ERROR_CODES.notFound, message: "gone" }, 404));
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    toast("Toast queue flushed");
+    await screen.findByText("Toast queue flushed");
+
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(screen.queryByText(toastCopy.deletedElsewhere)).not.toBeInTheDocument();
   });
 });

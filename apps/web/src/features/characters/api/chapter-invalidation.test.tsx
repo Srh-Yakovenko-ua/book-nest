@@ -96,7 +96,7 @@ describe("character mutations refresh the chapter suggestions", () => {
     expect(isInvalidated(client, SEEDED_KEYS.characterSearch)).toBe(true);
   });
 
-  it("refreshes nothing after a delete is rejected with a 404 that is not an impact change", async () => {
+  it("refreshes the chapters of every book and the character lists after a delete finds the character already gone", async () => {
     replyWith({ code: CHARACTER_ERROR_CODES.notFound, message: "Character not found" }, 404);
     const client = seededClient();
     const { result } = renderHook(() => useSoftDeleteCharacter(), {
@@ -107,6 +107,27 @@ describe("character mutations refresh the chapter suggestions", () => {
       expect(
         result.current.mutateAsync({ characterId: CHARACTER_ID, expectedImpact: "impact-1" }),
       ).rejects.toMatchObject({ code: CHARACTER_ERROR_CODES.notFound, status: 404 }),
+    );
+
+    expect(invalidation(client)).toEqual({
+      bookChapters: true,
+      bookDetail: false,
+      otherBookChapters: true,
+    });
+    expect(isInvalidated(client, SEEDED_KEYS.characterSearch)).toBe(true);
+  });
+
+  it("refreshes nothing after a delete is rejected with a 403 ownership mismatch", async () => {
+    replyWith({ code: CHARACTER_ERROR_CODES.ownershipMismatch, message: "Forbidden" }, 403);
+    const client = seededClient();
+    const { result } = renderHook(() => useSoftDeleteCharacter(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      expect(
+        result.current.mutateAsync({ characterId: CHARACTER_ID, expectedImpact: "impact-1" }),
+      ).rejects.toMatchObject({ code: CHARACTER_ERROR_CODES.ownershipMismatch, status: 403 }),
     );
 
     expect(invalidation(client)).toEqual({
