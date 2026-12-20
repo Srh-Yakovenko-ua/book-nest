@@ -196,10 +196,25 @@ async function softDeleteBook(token: string, bookId: string): Promise<void> {
 }
 
 async function softDeleteCharacter(token: string, characterId: string): Promise<void> {
+  const preview = await authed("get", `/api/characters/${characterId}/deletion-preview`, token);
+  expect(preview.status).toBe(HttpStatus.OK);
   const res = await authed("delete", `/api/characters/${characterId}`, token).query({
     confirm: "true",
+    expectedImpact: preview.body.expectedImpact,
   });
   expect(res.status).toBe(HttpStatus.OK);
+}
+
+async function unlinkAsPreviewed(
+  token: string,
+  { bookId, characterId }: AppearanceIds,
+): Promise<request.Response> {
+  const appearancePath = `/api/books/${bookId}/characters/${characterId}`;
+  const preview = await authed("get", `${appearancePath}/unlink-preview`, token);
+  expect(preview.status).toBe(HttpStatus.OK);
+  return authed("delete", appearancePath, token).query({
+    expectedImpact: preview.body.expectedImpact,
+  });
 }
 
 describe("character soft delete and restore", () => {
@@ -306,11 +321,7 @@ describe("unlink", () => {
       title: "Buckbeak",
     });
 
-    const res = await authed(
-      "delete",
-      `/api/books/${first.bookId}/characters/${first.characterId}`,
-      accessToken,
-    );
+    const res = await unlinkAsPreviewed(accessToken, first);
 
     expect(res.status).toBe(HttpStatus.NO_CONTENT);
     expect(await factRows(unlinkedFacts)).toEqual([]);
@@ -321,11 +332,8 @@ describe("unlink", () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const { first } = await seedTwoBookCharacter(accessToken);
     await postStandardFacts(accessToken, first);
-    await authed(
-      "delete",
-      `/api/books/${first.bookId}/characters/${first.characterId}`,
-      accessToken,
-    ).expect(HttpStatus.NO_CONTENT);
+    const unlinked = await unlinkAsPreviewed(accessToken, first);
+    expect(unlinked.status).toBe(HttpStatus.NO_CONTENT);
 
     await linkCharacter(accessToken, first.bookId, first.characterId);
 

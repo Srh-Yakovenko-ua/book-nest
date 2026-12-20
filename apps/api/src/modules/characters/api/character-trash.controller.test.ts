@@ -1,5 +1,7 @@
+import type { CharacterDeletionPreview } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
+import { CharacterDeletionPreviewSchema, CharacterImpactChangedDetailsSchema } from "@app/shared";
 import { getQueueToken } from "@nestjs/bullmq";
 import { HttpStatus } from "@nestjs/common";
 import { subDays } from "date-fns";
@@ -165,11 +167,7 @@ describe("DELETE /api/characters/:characterId (soft delete)", () => {
     const created = await createNewInBook(accessToken, bookId, { name: "Paul Atreides" });
     const characterId = created.body.id;
 
-    const deleted = await authed(
-      "delete",
-      `/api/characters/${characterId}?confirm=true`,
-      accessToken,
-    );
+    const deleted = await deleteWithConsent(accessToken, characterId);
     expect(deleted.status).toBe(HttpStatus.OK);
     expect(deleted.body).toMatchObject({ characterId });
     expect(typeof deleted.body.deletedAt).toBe("string");
@@ -255,9 +253,8 @@ describe("POST /api/characters/:characterId/restore", () => {
       tagIds: [tagId],
     });
 
-    await authed("delete", `/api/characters/${characterId}?confirm=true`, accessToken).expect(
-      HttpStatus.OK,
-    );
+    const deleted = await deleteWithConsent(accessToken, characterId);
+    expect(deleted.status).toBe(HttpStatus.OK);
     removeCalls.length = 0;
 
     const restored = await authed("post", `/api/characters/${characterId}/restore`, accessToken);
@@ -441,9 +438,8 @@ describe("character purge", () => {
       { roles: [{ roleType: "protagonist" }] },
     );
     const characterId = created.body.id;
-    await authed("delete", `/api/characters/${characterId}?confirm=true`, accessToken).expect(
-      HttpStatus.OK,
-    );
+    const deleted = await deleteWithConsent(accessToken, characterId);
+    expect(deleted.status).toBe(HttpStatus.OK);
     await backdatePurgeWindow(characterId);
 
     await service.purge({ characterId, userId });
@@ -506,9 +502,8 @@ describe("character purge", () => {
     });
     expect(keeper.status).toBe(HttpStatus.CREATED);
 
-    await authed("delete", `/api/characters/${characterId}?confirm=true`, accessToken).expect(
-      HttpStatus.OK,
-    );
+    const deleted = await deleteWithConsent(accessToken, characterId);
+    expect(deleted.status).toBe(HttpStatus.OK);
     await backdatePurgeWindow(characterId);
 
     await service.purge({ characterId, userId });
@@ -535,7 +530,7 @@ function restoreCharacter(token: string, characterId: string): request.Test {
 }
 
 async function trashCharacter(token: string, characterId: string): Promise<string> {
-  const res = await authed("delete", `/api/characters/${characterId}?confirm=true`, token);
+  const res = await deleteWithConsent(token, characterId);
   expect(res.status).toBe(HttpStatus.OK);
   return res.body.deletedAt;
 }
@@ -645,6 +640,12 @@ async function createCharacterInBook(token: string): Promise<CharacterInBook> {
   const characterId: string = created.body.id;
   const link = await prisma.bookCharacter.findFirstOrThrow({ where: { bookId, characterId } });
   return { bookCharacterId: link.id, bookId, characterId };
+}
+
+async function deleteWithConsent(token: string, characterId: string): Promise<request.Response> {
+  const preview = await getDeletionPreview(token, characterId);
+  expect(preview.status).toBe(HttpStatus.OK);
+  return deleteWithImpact(token, characterId, preview.body.expectedImpact);
 }
 
 function deleteWithImpact(
@@ -802,12 +803,41 @@ describe("DELETE /api/characters/:characterId with expectedImpact", () => {
     expect(res.status).toBe(HttpStatus.OK);
   });
 
-  it("trashes the character without a fingerprint even after a visible change", async () => {
+  it("returns 409 character_impact_changed with the preview when a character with an appearance is deleted without a fingerprint", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const { bookCharacterId, characterId } = await createCharacterInBook(accessToken);
-    await seedVisibleFact(bookCharacterId);
+    const { characterId } = await createCharacterInBook(accessToken);
 
     const res = await authed("delete", `/api/characters/${characterId}?confirm=true`, accessToken);
+    const preview = await getDeletionPreview(accessToken, characterId);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("character_impact_changed");
+    expect(res.body.details.preview).toEqual(preview.body);
+    expect(preview.body.appearanceCount).toBe(1);
+  });
+
+  it("keeps the character active when it is deleted without a fingerprint while it has an appearance", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId } = await createCharacterInBook(accessToken);
+
+    await authed("delete", `/api/characters/${characterId}?confirm=true`, accessToken);
+
+    const details = await authed("get", `/api/characters/${characterId}`, accessToken);
+    expect(details.status).toBe(HttpStatus.OK);
+  });
+
+  it("trashes a bare character without a fingerprint", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await authed("post", "/api/characters", accessToken).send({
+      character: { name: "Paul Atreides" },
+    });
+    expect(created.status).toBe(HttpStatus.CREATED);
+
+    const res = await authed(
+      "delete",
+      `/api/characters/${created.body.id}?confirm=true`,
+      accessToken,
+    );
 
     expect(res.status).toBe(HttpStatus.OK);
   });
@@ -849,5 +879,297 @@ describe("DELETE /api/characters/:characterId with expectedImpact", () => {
     const res = await deleteWithImpact(accessToken, MISSING_ID, "fingerprint");
 
     expect(res.status).toBe(HttpStatus.NOT_FOUND);
+  });
+});
+
+type ConsentFixture = CharacterInBook & { accessToken: string; userId: string };
+
+type ImpactCountKey = Exclude<keyof CharacterDeletionPreview, "expectedImpact" | "hiddenScope">;
+
+type ImpactRowCase = {
+  countKey: ImpactCountKey;
+  hidden: string;
+  hiddenCount: number;
+  seed: (fixture: ConsentFixture, visibility: RowVisibility) => Promise<void>;
+  visible: string;
+  visibleCount: number;
+};
+
+type RowVisibility = "hidden" | "visible";
+
+async function createConsentFixture(): Promise<ConsentFixture> {
+  const { accessToken, userId } = await context.registerVerifyAndLogin();
+  const inBook = await createCharacterInBook(accessToken);
+  return { ...inBook, accessToken, userId };
+}
+
+async function keepOrTrashBook(
+  token: string,
+  bookId: string,
+  visibility: RowVisibility,
+): Promise<void> {
+  if (visibility === "visible") {
+    return;
+  }
+  await trashBook(token, bookId);
+}
+
+async function linkToNewBook(
+  token: string,
+  characterId: string,
+  title: string,
+): Promise<CharacterInBook> {
+  const bookId = await createBook(token, { title });
+  const res = await authed("post", `/api/books/${bookId}/characters`, token).send({
+    bookProfile: bookProfile(),
+    characterId,
+    mode: "existing",
+  });
+  expect(res.status).toBe(HttpStatus.CREATED);
+  const link = await prisma.bookCharacter.findFirstOrThrow({ where: { bookId, characterId } });
+  return { bookCharacterId: link.id, bookId, characterId };
+}
+
+async function readDeletionPreview(
+  token: string,
+  characterId: string,
+): Promise<CharacterDeletionPreview> {
+  const res = await getDeletionPreview(token, characterId);
+  expect(res.status).toBe(HttpStatus.OK);
+  return CharacterDeletionPreviewSchema.parse(res.body);
+}
+
+async function seedHiddenRows(fixture: ConsentFixture): Promise<void> {
+  for (const { seed } of IMPACT_ROW_CASES) {
+    await seed(fixture, "hidden");
+  }
+}
+
+async function trashBook(token: string, bookId: string): Promise<void> {
+  const res = await authed("delete", `/api/books/${bookId}`, token);
+  expect(res.status).toBe(HttpStatus.OK);
+}
+
+const ROW_VISIBILITY = {
+  isSpoiler: { hidden: true, visible: false },
+  noteKind: { hidden: "spoiler", visible: "visible" },
+} as const;
+
+const IMPACT_ROW_CASES: ImpactRowCase[] = [
+  {
+    countKey: "appearanceCount",
+    hidden: "an appearance on a book moved to Trash",
+    hiddenCount: 1,
+    seed: async ({ accessToken, characterId }, visibility) => {
+      const second = await linkToNewBook(accessToken, characterId, "Dune Messiah");
+      await keepOrTrashBook(accessToken, second.bookId, visibility);
+    },
+    visible: "an appearance on an active book",
+    visibleCount: 2,
+  },
+  {
+    countKey: "factCount",
+    hidden: "a fact on a book moved to Trash",
+    hiddenCount: 0,
+    seed: async ({ accessToken, characterId }, visibility) => {
+      const second = await linkToNewBook(accessToken, characterId, "Children of Dune");
+      await seedVisibleFact(second.bookCharacterId);
+      await keepOrTrashBook(accessToken, second.bookId, visibility);
+    },
+    visible: "a fact on an active book",
+    visibleCount: 1,
+  },
+  {
+    countKey: "roleCount",
+    hidden: "a role marked as a spoiler",
+    hiddenCount: 0,
+    seed: async ({ bookCharacterId }, visibility) => {
+      await prisma.bookCharacterRole.create({
+        data: {
+          bookCharacterId,
+          isSpoiler: ROW_VISIBILITY.isSpoiler[visibility],
+          roleType: "protagonist",
+        },
+      });
+    },
+    visible: "an unmarked role",
+    visibleCount: 1,
+  },
+  {
+    countKey: "aliasCount",
+    hidden: "an alias marked as a spoiler",
+    hiddenCount: 0,
+    seed: async ({ characterId }, visibility) => {
+      await prisma.characterAlias.create({
+        data: {
+          characterId,
+          isSpoiler: ROW_VISIBILITY.isSpoiler[visibility],
+          name: "Usul",
+          normalizedName: "usul",
+        },
+      });
+    },
+    visible: "an unmarked alias",
+    visibleCount: 1,
+  },
+  {
+    countKey: "aliasCount",
+    hidden: "an alias on a book moved to Trash",
+    hiddenCount: 0,
+    seed: async ({ accessToken, characterId }, visibility) => {
+      const bookId = await createBook(accessToken, { title: "God Emperor of Dune" });
+      await prisma.characterAlias.create({
+        data: { bookId, characterId, name: "Preacher", normalizedName: "preacher" },
+      });
+      await keepOrTrashBook(accessToken, bookId, visibility);
+    },
+    visible: "an alias on an active book",
+    visibleCount: 1,
+  },
+  {
+    countKey: "groupCount",
+    hidden: "a membership in a group marked as a spoiler",
+    hiddenCount: 0,
+    seed: async ({ characterId, userId }, visibility) => {
+      await prisma.characterGroup.create({
+        data: {
+          isSpoiler: ROW_VISIBILITY.isSpoiler[visibility],
+          memberships: { create: { characterId } },
+          name: "Fremen",
+          normalizedName: "fremen",
+          userId,
+        },
+      });
+    },
+    visible: "a membership in an unmarked group",
+    visibleCount: 1,
+  },
+  {
+    countKey: "theoryCount",
+    hidden: "a theory marked as a spoiler",
+    hiddenCount: 0,
+    seed: async ({ characterId, userId }, visibility) => {
+      await prisma.characterTheory.create({
+        data: {
+          characterId,
+          isSpoiler: ROW_VISIBILITY.isSpoiler[visibility],
+          text: "Paul becomes the Kwisatz Haderach",
+          userId,
+        },
+      });
+    },
+    visible: "an unmarked theory",
+    visibleCount: 1,
+  },
+  {
+    countKey: "unlinkedNoteCount",
+    hidden: "a linked note marked as a spoiler",
+    hiddenCount: 0,
+    seed: async ({ bookCharacterId, bookId, userId }, visibility) => {
+      await seedLinkedNote({
+        bookCharacterId,
+        bookId,
+        kind: ROW_VISIBILITY.noteKind[visibility],
+        userId,
+      });
+    },
+    visible: "an unmarked linked note",
+    visibleCount: 1,
+  },
+];
+
+describe("GET /api/characters/:characterId/deletion-preview hidden rows", () => {
+  it.each(IMPACT_ROW_CASES)("leaves out $hidden and keeps the fingerprint", async (row) => {
+    const fixture = await createConsentFixture();
+    const before = await readDeletionPreview(fixture.accessToken, fixture.characterId);
+    await row.seed(fixture, "hidden");
+
+    const after = await readDeletionPreview(fixture.accessToken, fixture.characterId);
+
+    expect(after[row.countKey]).toBe(row.hiddenCount);
+    expect(after.expectedImpact).toBe(before.expectedImpact);
+  });
+
+  it.each(IMPACT_ROW_CASES)("counts $visible and changes the fingerprint", async (row) => {
+    const fixture = await createConsentFixture();
+    const before = await readDeletionPreview(fixture.accessToken, fixture.characterId);
+    await row.seed(fixture, "visible");
+
+    const after = await readDeletionPreview(fixture.accessToken, fixture.characterId);
+
+    expect(after[row.countKey]).toBe(row.visibleCount);
+    expect(after.expectedImpact).not.toBe(before.expectedImpact);
+  });
+});
+
+describe("DELETE /api/characters/:characterId consent against hidden rows", () => {
+  it.each(IMPACT_ROW_CASES)("accepts the earlier fingerprint after adding $hidden", async (row) => {
+    const fixture = await createConsentFixture();
+    const before = await readDeletionPreview(fixture.accessToken, fixture.characterId);
+    await row.seed(fixture, "hidden");
+
+    const res = await deleteWithImpact(
+      fixture.accessToken,
+      fixture.characterId,
+      before.expectedImpact,
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
+  });
+
+  it.each(IMPACT_ROW_CASES)("returns 409 with the new count after adding $visible", async (row) => {
+    const fixture = await createConsentFixture();
+    const before = await readDeletionPreview(fixture.accessToken, fixture.characterId);
+    await row.seed(fixture, "visible");
+
+    const res = await deleteWithImpact(
+      fixture.accessToken,
+      fixture.characterId,
+      before.expectedImpact,
+    );
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    expect(res.body.code).toBe("character_impact_changed");
+    const { preview } = CharacterImpactChangedDetailsSchema.parse(res.body.details);
+    expect(preview[row.countKey]).toBe(row.visibleCount);
+  });
+
+  it("returns 409 without a fingerprint with a reader-safe preview that leaves out every hidden row", async () => {
+    const fixture = await createConsentFixture();
+    await seedHiddenRows(fixture);
+
+    const res = await authed(
+      "delete",
+      `/api/characters/${fixture.characterId}?confirm=true`,
+      fixture.accessToken,
+    );
+    const readerPreview = await readDeletionPreview(fixture.accessToken, fixture.characterId);
+
+    expect(res.status).toBe(HttpStatus.CONFLICT);
+    const { preview } = CharacterImpactChangedDetailsSchema.parse(res.body.details);
+    expect(preview).toEqual(readerPreview);
+    expect(preview).toMatchObject({
+      aliasCount: 0,
+      appearanceCount: 1,
+      factCount: 0,
+      groupCount: 0,
+      roleCount: 0,
+      theoryCount: 0,
+      unlinkedNoteCount: 0,
+    });
+  });
+
+  it("trashes a character without a fingerprint when every row it has is hidden", async () => {
+    const fixture = await createConsentFixture();
+    await seedHiddenRows(fixture);
+    await trashBook(fixture.accessToken, fixture.bookId);
+
+    const res = await authed(
+      "delete",
+      `/api/characters/${fixture.characterId}?confirm=true`,
+      fixture.accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
   });
 });

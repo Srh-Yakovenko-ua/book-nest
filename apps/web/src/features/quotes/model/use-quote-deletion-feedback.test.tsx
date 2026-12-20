@@ -7,11 +7,12 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Toaster } from "@/components/ui/sonner";
 import { registerAuthBridge } from "@/lib/auth-bridge";
-import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
+import { captureFeedbackSession, clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { createTestQueryClient, renderWithProviders, screen, userEvent } from "@/test-utils";
 
@@ -27,7 +28,13 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 
 async function announceAndRestore() {
   const { result } = setup();
-  act(() => result.current.announceQuoteDeleted({ bookId: "book-1", receipt: RECEIPT }));
+  act(() =>
+    result.current.announceQuoteDeleted({
+      bookId: "book-1",
+      receipt: RECEIPT,
+      session: captureFeedbackSession(),
+    }),
+  );
   await userEvent.click(await screen.findByRole("button", { name: copy.restoreQuote }));
 }
 
@@ -73,11 +80,35 @@ describe("useQuoteDeletionFeedback", () => {
   it("confirms the deletion with a title only and a restore action", async () => {
     const { result } = setup();
 
-    act(() => result.current.announceQuoteDeleted({ bookId: "book-1", receipt: RECEIPT }));
+    act(() =>
+      result.current.announceQuoteDeleted({
+        bookId: "book-1",
+        receipt: RECEIPT,
+        session: captureFeedbackSession(),
+      }),
+    );
 
     expect(await screen.findByText(copy.success)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: copy.restoreQuote })).toHaveTextContent(copy.restore);
     expect(screen.queryByText(copy.inTrash)).not.toBeInTheDocument();
+  });
+
+  it("shows nothing for a session that ended before the deletion was announced", async () => {
+    const { result } = setup();
+    const staleSession = captureFeedbackSession();
+    clearRecoveryFeedback();
+
+    act(() =>
+      result.current.announceQuoteDeleted({
+        bookId: "book-1",
+        receipt: RECEIPT,
+        session: staleSession,
+      }),
+    );
+    toast("Toast queue flushed");
+    await screen.findByText("Toast queue flushed");
+
+    expect(screen.queryByText(copy.success)).not.toBeInTheDocument();
   });
 
   it("restores exactly the deletion it announced", async () => {

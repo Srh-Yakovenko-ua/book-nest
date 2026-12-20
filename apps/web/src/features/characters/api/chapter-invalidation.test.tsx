@@ -42,7 +42,13 @@ describe("character mutations refresh the chapter suggestions", () => {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync({ bookId: BOOK_ID, characterId: CHARACTER_ID }));
+    await act(() =>
+      result.current.mutateAsync({
+        bookId: BOOK_ID,
+        characterId: CHARACTER_ID,
+        expectedImpact: "unlink-impact-fingerprint",
+      }),
+    );
 
     expect(invalidation(client)).toEqual({
       bookChapters: true,

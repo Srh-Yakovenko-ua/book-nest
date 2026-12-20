@@ -817,9 +817,15 @@ describe("book character unlink", () => {
       tagIds: [tagId],
     });
 
+    const preview = await authed(
+      "get",
+      `/api/books/${firstBook}/characters/${characterId}/unlink-preview`,
+      accessToken,
+    );
+    expect(preview.status).toBe(HttpStatus.OK);
     const unlinked = await authed(
       "delete",
-      `/api/books/${firstBook}/characters/${characterId}`,
+      `/api/books/${firstBook}/characters/${characterId}?expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
       accessToken,
     );
     expect(unlinked.status).toBe(HttpStatus.NO_CONTENT);

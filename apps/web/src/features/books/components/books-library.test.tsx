@@ -893,11 +893,29 @@ describe("BooksLibrary selection bar dialogs", () => {
   const queueAdd = messages.readingQueue.add;
   const queueAddTitle = messages.books.details.queue.addDialog.title;
   let listedBooks = [pickedBook, keptBook];
+  let respondToBulkDelete: () => Promise<Response>;
   let respondToBulkQueue: () => Promise<Response>;
   let respondToQueueAdd: () => Promise<Response>;
 
   beforeEach(() => {
     listedBooks = [pickedBook, keptBook];
+    respondToBulkDelete = () => {
+      listedBooks = [keptBook];
+      return Promise.resolve(
+        jsonResponse({
+          affected: 1,
+          items: [
+            {
+              bookId: pickedBook.id,
+              deletedAt: "2026-12-19T10:00:00.000Z",
+              purgeAt: "2027-01-18T10:00:00.000Z",
+              status: "deleted",
+            },
+            { bookId: keptBook.id, reasons: ["active_loan"], status: "blocked" },
+          ],
+        }),
+      );
+    };
     respondToBulkQueue = () =>
       Promise.resolve(jsonResponse({ message: "unexpected bulk queue" }, 500));
     respondToQueueAdd = () =>
@@ -952,21 +970,7 @@ describe("BooksLibrary selection bar dialogs", () => {
         );
       }
       if (url.pathname === "/api/books/bulk/delete" && init?.method === "POST") {
-        listedBooks = [keptBook];
-        return Promise.resolve(
-          jsonResponse({
-            affected: 1,
-            items: [
-              {
-                bookId: pickedBook.id,
-                deletedAt: "2026-12-19T10:00:00.000Z",
-                purgeAt: "2027-01-18T10:00:00.000Z",
-                status: "deleted",
-              },
-              { bookId: keptBook.id, reasons: ["active_loan"], status: "blocked" },
-            ],
-          }),
-        );
+        return respondToBulkDelete();
       }
       if (url.pathname.endsWith("/restore") && init?.method === "POST") {
         listedBooks = [pickedBook, keptBook];
@@ -1230,6 +1234,16 @@ describe("BooksLibrary selection bar dialogs", () => {
         }));
     }
 
+    async function deleteBothSelectedBooks() {
+      const { bar, user } = await selectBooks([pickedBook.title, keptBook.title]);
+      await user.click(within(bar).getByRole("button", { name: bulk.delete }));
+      const confirmation = await screen.findByRole("alertdialog");
+      const confirm = within(confirmation).getByRole("button", { name: "Видалити 2 книги" });
+      await waitFor(() => expect(confirm).toBeEnabled());
+      await user.click(confirm);
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    }
+
     it("restores only the book the bulk delete deleted, with its deletion time", async () => {
       renderWithProviders(<Toaster />);
       const { bar, user } = await selectBooks([pickedBook.title, keptBook.title]);
@@ -1249,6 +1263,54 @@ describe("BooksLibrary selection bar dialogs", () => {
           },
         ]),
       );
+    });
+
+    it("keeps the book the server blocked selected after a bulk delete that removed the other one", async () => {
+      const keptCheckboxName = translateLibrary("bulk.selectBook", { title: keptBook.title });
+
+      await deleteBothSelectedBooks();
+
+      expect(
+        within(screen.getByRole("region", { name: bulk.regionLabel })).getByText(
+          translateLibrary("bulk.selected", { count: 1 }),
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: keptCheckboxName })).toBeChecked();
+    });
+
+    it("keeps the selection and shows no toast when another account signs in before the bulk delete answers", async () => {
+      respondToBulkDelete = () => {
+        registerAuthBridge({
+          getAccessToken: () => null,
+          getUserId: () => "88888888-8888-4888-8888-888888888888",
+          onRefreshFailed: () => undefined,
+          refresh: () => Promise.reject(new Error("no refresh")),
+        });
+        clearRecoveryFeedback();
+        return Promise.resolve(
+          jsonResponse({
+            affected: 2,
+            items: [pickedBook, keptBook].map((book) => ({
+              bookId: book.id,
+              deletedAt: "2026-12-19T10:00:00.000Z",
+              purgeAt: "2027-01-18T10:00:00.000Z",
+              status: "deleted",
+            })),
+          }),
+        );
+      };
+      renderWithProviders(<Toaster />);
+
+      await deleteBothSelectedBooks();
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
+      expect(
+        within(screen.getByRole("region", { name: bulk.regionLabel })).getByText(
+          translateLibrary("bulk.selected", { count: 2 }),
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Видалено 2 книги")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Відновити 2 книги" })).not.toBeInTheDocument();
     });
   });
 });

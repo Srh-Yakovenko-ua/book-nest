@@ -395,9 +395,15 @@ describe("character theory soft-deleted target", () => {
       text: "A guess about a book target",
     });
 
+    const preview = await authed(
+      "get",
+      `/api/characters/${character}/deletion-preview`,
+      accessToken,
+    );
+    expect(preview.status).toBe(HttpStatus.OK);
     const deleted = await authed(
       "delete",
-      `/api/characters/${character}?confirm=true`,
+      `/api/characters/${character}?confirm=true&expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
       accessToken,
     );
     expect(deleted.status).toBe(HttpStatus.OK);

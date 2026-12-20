@@ -413,9 +413,15 @@ describe("GET /api/characters/:characterId/books", () => {
       target: async (): Promise<BooksTarget> => {
         const { accessToken } = await context.registerVerifyAndLogin();
         const characterId = await createGlobal(accessToken, { name: "Paul Atreides" });
+        const preview = await authed(
+          "get",
+          `/api/characters/${characterId}/deletion-preview`,
+          accessToken,
+        );
+        expect(preview.status).toBe(HttpStatus.OK);
         const deleted = await authed(
           "delete",
-          `/api/characters/${characterId}?confirm=true`,
+          `/api/characters/${characterId}?confirm=true&expectedImpact=${encodeURIComponent(preview.body.expectedImpact)}`,
           accessToken,
         );
         expect(deleted.status).toBe(HttpStatus.OK);

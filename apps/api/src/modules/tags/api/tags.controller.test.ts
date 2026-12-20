@@ -53,6 +53,12 @@ function deleteTag(accessToken: string, id: string): request.Test {
     .set("Authorization", `Bearer ${accessToken}`);
 }
 
+function getDeletionPreview(accessToken: string, id: string): request.Test {
+  return request(app.getHttpServer())
+    .get(`/api/tags/${id}/deletion-preview`)
+    .set("Authorization", `Bearer ${accessToken}`);
+}
+
 function searchTags(accessToken: string, search?: string): request.Test {
   const path = search === undefined ? "/api/tags" : `/api/tags?search=${search}`;
   return request(app.getHttpServer()).get(path).set("Authorization", `Bearer ${accessToken}`);
@@ -504,8 +510,11 @@ describe("DELETE /api/tags/:id", () => {
       data: { name: "dark academia", normalizedName: "dark academia", userId },
     });
     await prisma.bookTag.create({ data: { bookId: book.id, tagId: tag.id } });
+    const preview = await getDeletionPreview(accessToken, tag.id);
 
-    const res = await deleteTag(accessToken, tag.id);
+    const res = await deleteTag(accessToken, tag.id).query({
+      expectedImpact: preview.body.expectedImpact,
+    });
 
     expect(res.status).toBe(204);
     expect(await prisma.bookTag.count({ where: { tagId: tag.id } })).toBe(0);
