@@ -3,6 +3,8 @@ import "@testing-library/jest-dom/vitest";
 import type { ReactNode } from "react";
 
 import { CHARACTER_ERROR_CODES } from "@app/shared";
+import { act } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -47,19 +49,40 @@ function confirmButton(): HTMLElement {
 }
 
 function deferredResponse() {
+  let fail: (error: Error) => void = () => undefined;
   let release: (response: Response) => void = () => undefined;
-  const promise = new Promise<Response>((resolve) => {
+  const promise = new Promise<Response>((resolve, reject) => {
+    fail = reject;
     release = resolve;
   });
-  return { promise, release };
+  return { fail, promise, release };
+}
+
+function dialogTree(props: Partial<Parameters<typeof UnlinkCharacterDialog>[0]> = {}) {
+  return (
+    <>
+      <UnlinkCharacterDialog
+        names={{ book: "Відьмак", character: "Цирі" }}
+        onOpenChange={vi.fn()}
+        onUnlinked={vi.fn()}
+        open
+        scope={{ bookId: BOOK_ID, characterId: CHARACTER_ID }}
+        {...props}
+      />
+      <Toaster />
+    </>
+  );
+}
+
+function impactChangedConflict(details?: { preview: object }): Response {
+  const conflict = { code: CHARACTER_ERROR_CODES.impactChanged, details, message: "changed" };
+  return jsonResponse(conflict, 409);
 }
 
 function impactChangedOnServer(details?: { preview: object }): () => Promise<Response> {
   return () => {
-    respondToPreview = () => Promise.resolve(jsonResponse(CHANGED_PREVIEW));
     respondToUnlink = () => Promise.resolve(new Response(null, { status: 204 }));
-    const conflict = { code: CHARACTER_ERROR_CODES.impactChanged, details, message: "changed" };
-    return Promise.resolve(jsonResponse(conflict, 409));
+    return Promise.resolve(impactChangedConflict(details));
   };
 }
 
@@ -71,19 +94,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function renderDialog(props: Partial<Parameters<typeof UnlinkCharacterDialog>[0]> = {}) {
-  return renderWithProviders(
-    <>
-      <UnlinkCharacterDialog
-        names={{ book: "Відьмак", character: "Цирі" }}
-        onOpenChange={vi.fn()}
-        onUnlinked={vi.fn()}
-        open
-        scope={{ bookId: BOOK_ID, characterId: CHARACTER_ID }}
-        {...props}
-      />
-      <Toaster />
-    </>,
-  );
+  return renderWithProviders(dialogTree(props));
 }
 
 function sentImpacts() {
@@ -352,12 +363,34 @@ describe("UnlinkCharacterDialog outcome", () => {
     expect(within(dialog).queryByText("7 фактів")).not.toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(screen.queryByText(messages.common.outcome.unknownTitle)).not.toBeInTheDocument();
+    expect(previewRequests).toHaveLength(1);
+  });
+
+  it("never shows the impact check again when the changed impact came with new counts", async () => {
+    const unlink = deferredResponse();
+    respondToUnlink = () => unlink.promise;
+    renderDialog();
+    await screen.findByText("7 фактів");
+    await userEvent.click(confirmButton());
+    const dialog = screen.getByRole("alertdialog");
+    await within(dialog).findByRole("button", { name: copy.unlinking });
+    const checkingSeen: boolean[] = [];
+
+    unlink.release(impactChangedConflict({ preview: CHANGED_PREVIEW }));
+
+    await waitFor(() => {
+      checkingSeen.push(screen.queryByText(confirmationCopy.previewLoading) !== null);
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(copy.impactChanged);
+    });
+    expect(checkingSeen).not.toContain(true);
+    expect(within(dialog).getByText("9 фактів")).toBeInTheDocument();
   });
 
   it("loads the preview again when the impact changed and the server sent no new preview", async () => {
     respondToUnlink = impactChangedOnServer();
     renderDialog();
     await screen.findByText("7 фактів");
+    respondToPreview = () => Promise.resolve(jsonResponse(CHANGED_PREVIEW));
 
     await userEvent.click(confirmButton());
 
@@ -373,10 +406,77 @@ describe("UnlinkCharacterDialog outcome", () => {
     await userEvent.click(confirmButton());
     await within(screen.getByRole("alertdialog")).findByRole("alert");
     await waitFor(() => expect(confirmButton()).toBeEnabled());
+    expect(previewRequests).toHaveLength(1);
 
     await userEvent.click(confirmButton());
 
     await waitFor(() => expect(onUnlinked).toHaveBeenCalledTimes(1));
     expect(sentImpacts()).toEqual(["unlink-impact-fingerprint", "changed-impact-fingerprint"]);
+  });
+
+  it("checks the impact again when the dialog reopens after the impact changed", async () => {
+    respondToUnlink = impactChangedOnServer({ preview: CHANGED_PREVIEW });
+    const view = renderDialog();
+    await screen.findByText("7 фактів");
+    await userEvent.click(confirmButton());
+    await within(screen.getByRole("alertdialog")).findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: confirmationCopy.cancel }));
+    view.rerender(dialogTree({ open: false }));
+
+    view.rerender(dialogTree({ open: true }));
+
+    expect(await screen.findByText("7 фактів")).toBeInTheDocument();
+    expect(previewRequests).toHaveLength(2);
+  });
+
+  it("does not check the impact again while the unlink is in flight", async () => {
+    const unlink = deferredResponse();
+    respondToUnlink = () => unlink.promise;
+    const { queryClient } = renderDialog();
+    await screen.findByText("7 фактів");
+    await userEvent.click(confirmButton());
+    await screen.findByRole("button", { name: copy.unlinking });
+
+    await act(() => queryClient.invalidateQueries({ queryKey: characterKeys.all }));
+
+    expect(previewRequests).toHaveLength(1);
+  });
+});
+
+describe("UnlinkCharacterDialog after sign-out", () => {
+  it("stays silent about an unlink that succeeds after the user signed out", async () => {
+    const unlink = deferredResponse();
+    respondToUnlink = () => unlink.promise;
+    const onUnlinked = vi.fn();
+    renderDialog({ onUnlinked });
+    await screen.findByText("7 фактів");
+    await userEvent.click(confirmButton());
+    await screen.findByRole("button", { name: copy.unlinking });
+
+    clearRecoveryFeedback();
+    unlink.release(new Response(null, { status: 204 }));
+    await waitFor(() => expect(onUnlinked).toHaveBeenCalledTimes(1));
+    toast("Toast queue flushed");
+    await screen.findByText("Toast queue flushed");
+
+    expect(screen.queryByText(toastCopy.unlinked)).not.toBeInTheDocument();
+  });
+
+  it("stays silent about an unknown unlink outcome after the user signed out", async () => {
+    const unlink = deferredResponse();
+    respondToUnlink = () => unlink.promise;
+    const onOpenChange = vi.fn();
+    renderDialog({ onOpenChange });
+    await screen.findByText("7 фактів");
+    await userEvent.click(confirmButton());
+    await screen.findByRole("button", { name: copy.unlinking });
+
+    clearRecoveryFeedback();
+    unlink.fail(new TypeError("Failed to fetch"));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    toast("Toast queue flushed");
+    await screen.findByText("Toast queue flushed");
+
+    expect(screen.queryByText(messages.common.outcome.unknownTitle)).not.toBeInTheDocument();
   });
 });

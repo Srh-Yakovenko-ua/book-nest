@@ -7,9 +7,11 @@ import type {
 } from "@app/shared";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Toaster } from "@/components/ui/sonner";
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
@@ -325,6 +327,28 @@ describe("TrashView restore", () => {
       ).not.toBeInTheDocument(),
     );
     expect(screen.getByText("Arrakis timeline")).toBeInTheDocument();
+  });
+
+  it("stays silent about a restore that finishes after the user signed out", async () => {
+    let finishRestore: (response: Response) => void = () => undefined;
+    server.items = [fixtures.timeline];
+    server.restore = () =>
+      new Promise<Response>((resolve) => {
+        finishRestore = resolve;
+      });
+    showTrash();
+    await userEvent.click(
+      await screen.findByRole("button", { name: restoreLabel("Arrakis timeline") }),
+    );
+    await screen.findByRole("button", { name: restoringLabel("Arrakis timeline") });
+
+    clearRecoveryFeedback();
+    finishRestore(new Response(null, { status: 204 }));
+    await screen.findByRole("button", { name: restoreLabel("Arrakis timeline") });
+    toast("Toast queue flushed");
+    await screen.findByText("Toast queue flushed");
+
+    expect(screen.queryByText(copy.feedback.restored.timeline)).not.toBeInTheDocument();
   });
 
   it.each([
