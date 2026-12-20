@@ -6,11 +6,16 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { ConfirmationPhase } from "@/components/destructive-confirmation";
+import type { FeedbackSession } from "@/lib/recovery-feedback";
 
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
-import { classifyMutationError } from "@/lib/api-errors";
+import { classifyMutationError, isApiErrorCode } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import type { CharacterFactsScope } from "../api/character-keys";
 
@@ -49,7 +54,14 @@ export function UnlinkCharacterDialog({
   const tCommon = useTranslations("common");
   const unlinkCharacter = useUnlinkCharacter();
   const [submitState, setSubmitState] = useState<SubmitState>(IDLE);
-  const preview = useUnlinkPreview({ ...scope, enabled: open && !unlinkCharacter.isPending });
+  const preview = useUnlinkPreview({
+    ...scope,
+    enabled: open && !unlinkCharacter.isPending,
+    freshUntilInvalidated: isApiErrorCode(
+      unlinkCharacter.error,
+      CHARACTER_ERROR_CODES.impactChanged,
+    ),
+  });
   const previewLoading = preview.isFetching || preview.isPending;
 
   function currentPhase(): ConfirmationPhase {
@@ -71,16 +83,20 @@ export function UnlinkCharacterDialog({
   }
 
   function changeOpen(next: boolean) {
-    if (!next) setSubmitState(IDLE);
+    if (!next) {
+      setSubmitState(IDLE);
+      unlinkCharacter.reset();
+    }
     onOpenChange(next);
   }
 
-  function settleFailure(error: unknown) {
+  function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
     const failure = classifyMutationError(error);
     if (failure.kind === "unknown") {
       changeOpen(false);
       showUnknownOutcome({
         description: tCommon("outcome.unknownDescription"),
+        session,
         title: tCommon("outcome.unknownTitle"),
       });
       return;
@@ -95,14 +111,15 @@ export function UnlinkCharacterDialog({
   async function confirmUnlink() {
     const consented = preview.data;
     if (consented === undefined) return;
+    const session = captureFeedbackSession();
     setSubmitState(IDLE);
     try {
       await unlinkCharacter.mutateAsync({ ...scope, expectedImpact: consented.expectedImpact });
     } catch (error) {
-      settleFailure(error);
+      settleFailure({ error, session });
       return;
     }
-    toast.success(tToast("unlinked"));
+    if (isFeedbackSessionCurrent(session)) toast.success(tToast("unlinked"));
     onUnlinked();
   }
 

@@ -13,7 +13,7 @@ export type CharactersControllerSoftDeleteParams = {
    */
   confirm: CharactersControllerSoftDeleteConfirm;
   /**
-   * The expectedImpact fingerprint from the deletion preview, when sent the delete is rejected if the impact changed
+   * The expectedImpact fingerprint from the deletion preview, required whenever the preview counts anything the delete removes
    * @minLength 1
    * @maxLength 128
    */

@@ -133,7 +133,7 @@
     },
     "recovery": {
       "openTrash": "Go to Trash",
-      "capacityReached": "Too many actions are still waiting to be undone. Use or dismiss one first."
+      "capacityReached": "Not done: too many actions can still be undone. Undo one of them or dismiss its notification first."
     }
   },
   "nav": {
@@ -1552,7 +1552,7 @@
         "booksAlreadyRestored": "{count, plural, one {# book was already restored} other {# books were already restored}}",
         "alreadyRestoredPart": "{count, plural, one {# book was already restored.} other {# books were already restored.}}",
         "notRestoredPart": "{count, plural, one {# book wasn’t restored.} other {# books weren’t restored.}}",
-        "unconfirmedPart": "{count, plural, one {The result for # book isn’t confirmed yet.} other {The result for # books isn’t confirmed yet.}}"
+        "unconfirmedPart": "{count, plural, one {The result for # book isn’t confirmed yet.} other {The results for # books aren’t confirmed yet.}}"
       }
     },
     "ownershipActions": {
