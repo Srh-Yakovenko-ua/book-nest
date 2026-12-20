@@ -73,7 +73,11 @@ export function DeleteCharacterImpressionDialog({
       settleFailure({ error, session });
       return;
     }
-    if (isFeedbackSessionCurrent(session)) toast.success(t("toast.deleted"));
+    if (!isFeedbackSessionCurrent(session)) {
+      onClose();
+      return;
+    }
+    toast.success(t("toast.deleted"));
     onDeleted();
   }
 

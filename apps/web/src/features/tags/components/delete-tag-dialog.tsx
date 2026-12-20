@@ -101,7 +101,11 @@ export function DeleteTagDialog({
         return false;
       });
     if (!deleted) return;
-    if (isFeedbackSessionCurrent(session)) toast.success(t("success"));
+    if (!isFeedbackSessionCurrent(session)) {
+      changeOpen(false);
+      return;
+    }
+    toast.success(t("success"));
     onDeleted();
     changeOpen(false);
   }
@@ -141,6 +145,7 @@ function TagDeletionImpact({ preview }: { preview: TagDeletionPreviewView }) {
           {t("characterLinks", { count: preview.characterLinksCount })}
         </li>
       ) : null}
+      <li>{t("hiddenScope")}</li>
       <li>{t("booksRemain")}</li>
       <li>{t("charactersRemain")}</li>
       <li className="font-medium text-foreground">{t("irreversible")}</li>

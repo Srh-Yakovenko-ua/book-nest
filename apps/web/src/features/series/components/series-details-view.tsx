@@ -20,7 +20,11 @@ import {
 import { SeriesNotesBlock } from "@/features/notes";
 import { useRouter } from "@/i18n/navigation";
 import { classifyMutationError } from "@/lib/api-errors";
-import { captureFeedbackSession, showUnknownOutcome } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import { useDeleteSeries } from "../api/use-delete-series";
@@ -139,6 +143,7 @@ export function SeriesDetailsView({ details, titleRef }: SeriesDetailsViewProps)
       const receipt = await deleteSeries.mutateAsync();
       deletionFeedback.announceSeriesDeleted({ name: details.name, receipt, session });
       setDeleteOpen(false);
+      if (!isFeedbackSessionCurrent(session)) return;
       seriesCatalogArrival.requestHeadingFocus();
       router.replace("/series");
     } catch (error) {

@@ -119,7 +119,11 @@ export function UnlinkCharacterDialog({
       settleFailure({ error, session });
       return;
     }
-    if (isFeedbackSessionCurrent(session)) toast.success(tToast("unlinked"));
+    if (!isFeedbackSessionCurrent(session)) {
+      changeOpen(false);
+      return;
+    }
+    toast.success(tToast("unlinked"));
     onUnlinked();
   }
 

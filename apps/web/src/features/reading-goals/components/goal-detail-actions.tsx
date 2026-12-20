@@ -138,7 +138,11 @@ export function GoalDetailActions({ goal }: GoalDetailActionsProps) {
     setFailedAction(null);
     try {
       await deleteGoal.mutateAsync({ goalId: goal.id });
-      if (isFeedbackSessionCurrent(session)) toast.success(tToast("deleted"));
+      if (!isFeedbackSessionCurrent(session)) {
+        setDeleteOpen(false);
+        return;
+      }
+      toast.success(tToast("deleted"));
       router.replace("/goals");
     } catch (error) {
       settleFailure({ action: "delete", error, session });

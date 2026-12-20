@@ -57,10 +57,18 @@ export function RemoveRelationshipBookStateDialog({
     onClose();
   }
 
+  function finishRemoved(session: FeedbackSession) {
+    if (!isFeedbackSessionCurrent(session)) {
+      onClose();
+      return;
+    }
+    onRemoved();
+  }
+
   function settleFailure({ error, session }: { error: unknown; session: FeedbackSession }) {
     if (isRelationshipGone(error)) {
       if (isFeedbackSessionCurrent(session)) toast.warning(tToast("bookStateGone"));
-      onRemoved();
+      finishRemoved(session);
       return;
     }
     if (classifyMutationError(error).kind === "rejected") {
@@ -85,7 +93,7 @@ export function RemoveRelationshipBookStateDialog({
       return;
     }
     if (isFeedbackSessionCurrent(session)) toast.success(tToast("bookStateRemoved"));
-    onRemoved();
+    finishRemoved(session);
   }
 
   return (

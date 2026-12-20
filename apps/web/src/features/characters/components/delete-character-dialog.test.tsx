@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import type { ReactNode } from "react";
 
 import { CHARACTER_ERROR_CODES } from "@app/shared";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -457,5 +458,34 @@ describe("DeleteCharacterDialog submit outcomes", () => {
       ([input, init]) => init?.method === "POST" && requestUrl(input).pathname.endsWith("/restore"),
     );
     expect(requestUrl(restoreCall?.[0]).searchParams.get("expectedDeletedAt")).toBe(DELETED_AT);
+  });
+});
+
+describe("DeleteCharacterDialog after sign-out", () => {
+  it("only closes after a deletion that finishes after the user signed out", async () => {
+    let releaseDelete: (response: Response) => void = () => undefined;
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (isDeleteRequest(input, init)) {
+        return new Promise<Response>((resolve) => {
+          releaseDelete = resolve;
+        });
+      }
+      return Promise.resolve(jsonResponse(makeDeletionPreview({ appearanceCount: 3 })));
+    });
+    const onDeleted = vi.fn();
+    const onOpenChange = vi.fn();
+    renderDialog({ onDeleted, onOpenChange });
+    await screen.findByText("Появи в книгах: 3");
+    await userEvent.click(screen.getByRole("button", { name: copy.confirmAction }));
+    await screen.findByRole("button", { name: pendingCopy.deleting });
+
+    clearRecoveryFeedback();
+    releaseDelete(jsonResponse(makeDeletionResult({ characterId: CHARACTER_ID })));
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    toast("Toast queue flushed");
+    await screen.findByText("Toast queue flushed");
+
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(screen.queryByText(toastCopy.deleted)).not.toBeInTheDocument();
   });
 });

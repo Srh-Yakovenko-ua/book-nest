@@ -18,6 +18,7 @@ import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
   reserveTransientRecovery,
+  showRecoveryCapacityReached,
   showRecoveryToast,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
@@ -114,7 +115,7 @@ export function useDeleteStoreLinkWithUndo(bookId: string) {
     const session = captureFeedbackSession();
     const reservation = reserveTransientRecovery(session);
     if (reservation === null) {
-      toast.info(tCommon("recovery.capacityReached"));
+      showRecoveryCapacityReached(tCommon("recovery.capacityReached"));
       return;
     }
     submittingLinkIds.add(link.id);

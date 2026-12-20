@@ -7467,7 +7467,8 @@
     "deleteDialog": {
       "bookLinks": "{count, plural, one {Its link to # book will be removed} other {Its links to # books will be removed}}",
       "characterLinks": "{count, plural, one {Its link to # character will be removed} other {Its links to # characters will be removed}}",
-      "noLinks": "The tag is not attached to any book or character.",
+      "noLinks": "No book or character in your library has this tag.",
+      "hiddenScope": "Links to books and characters in the Trash and to archived characters, if any, are removed too but are not counted.",
       "booksRemain": "Your books stay in your library.",
       "charactersRemain": "Your characters stay unchanged.",
       "irreversible": "This action cannot be undone.",

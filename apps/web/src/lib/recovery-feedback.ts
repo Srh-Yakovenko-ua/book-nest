@@ -117,6 +117,10 @@ export function reserveTransientRecovery(
   return reservation;
 }
 
+export function showRecoveryCapacityReached(title: string) {
+  presentFeedback({ message: { title, tone: "warning" } });
+}
+
 export function showRecoveryToast(request: RecoveryToastRequest): Nullable<string> {
   const { durability, message, session, targetKey } = request;
   if (!isFeedbackSessionCurrent(session)) return null;

@@ -17,6 +17,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
 import {
   mockIntersectionObserver,
@@ -816,6 +817,57 @@ describe("TagsView", () => {
       expect(
         requestsTo("DELETE /api/tags/tag-slow-burn")[1]?.searchParams.get("expectedImpact"),
       ).toBe("tag-impact-2");
+    });
+
+    it("warns that uncounted links to trashed books and archived characters go too", async () => {
+      mockTagsApi({ "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW) });
+      renderTags();
+
+      await openTagAction("slow burn", "Видалити тег");
+      const dialog = await screen.findByRole("alertdialog");
+      await within(dialog).findByText("Буде прибрано звʼязки з 3 книгами");
+
+      expect(within(dialog).getByText(messages.tags.deleteDialog.hiddenScope)).toBeInTheDocument();
+    });
+
+    it("says no book or character has the tag and still warns about uncounted links", async () => {
+      mockTagsApi({
+        "GET /api/tags/tag-slow-burn/deletion-preview": () =>
+          json({ ...PREVIEW, bookLinksCount: 0, characterLinksCount: 0 }),
+      });
+      renderTags();
+
+      await openTagAction("slow burn", "Видалити тег");
+      const dialog = await screen.findByRole("alertdialog");
+
+      expect(
+        await within(dialog).findByText(messages.tags.deleteDialog.noLinks),
+      ).toBeInTheDocument();
+      expect(within(dialog).getByText(messages.tags.deleteDialog.hiddenScope)).toBeInTheDocument();
+    });
+
+    it("only closes and keeps focus on the tag when the delete ends after sign-out", async () => {
+      const pendingDelete = deferred<Response>();
+      mockTagsApi({
+        "DELETE /api/tags/tag-slow-burn": () => pendingDelete.promise,
+        "GET /api/tags/tag-slow-burn/deletion-preview": () => json(PREVIEW),
+      });
+      renderTags();
+      await openTagAction("slow burn", "Видалити тег");
+      const dialog = await screen.findByRole("alertdialog");
+      const confirm = within(dialog).getByRole("button", { name: "Видалити тег" });
+      await waitFor(() => expect(confirm).toBeEnabled());
+      await userEvent.click(confirm);
+      await within(dialog).findByRole("button", { name: messages.common.pending.deleting });
+
+      clearRecoveryFeedback();
+      pendingDelete.resolve(new Response(null, { status: 204 }));
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Дії з тегом «slow burn»" })).toHaveFocus(),
+      );
+      expect(toast.success).not.toHaveBeenCalled();
     });
   });
 });

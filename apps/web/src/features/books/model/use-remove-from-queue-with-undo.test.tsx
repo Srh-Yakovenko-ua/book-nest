@@ -460,6 +460,7 @@ describe("useRemoveFromQueueWithUndo", () => {
 
     expect(removed).toBe(false);
     expect(await screen.findByText(messages.common.recovery.capacityReached)).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveAttribute("data-type", "warning");
     expect(requestsWith("DELETE")).toHaveLength(0);
   });
 

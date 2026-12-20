@@ -96,8 +96,9 @@ export function DeletePublisherDialog({
     setFailure(null);
     try {
       await deletePublisher.mutateAsync();
-      if (isFeedbackSessionCurrent(session)) toast.success(tToast("deleted"));
       onOpenChange(false);
+      if (!isFeedbackSessionCurrent(session)) return;
+      toast.success(tToast("deleted"));
       publisherArrival.collection.requestHeadingFocus();
       router.replace("/publishers");
     } catch (error) {
