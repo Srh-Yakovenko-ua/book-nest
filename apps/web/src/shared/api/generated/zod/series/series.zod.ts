@@ -572,6 +572,9 @@ export const seriesControllerOverviewResponseAttentionCountsNextUnavailableMax =
 export const seriesControllerOverviewResponseAttentionCountsUnknownStatusMin = -9007199254740991;
 export const seriesControllerOverviewResponseAttentionCountsUnknownStatusMax = 9007199254740991;
 
+export const seriesControllerOverviewResponseAttentionTotalMin = 0;
+export const seriesControllerOverviewResponseAttentionTotalMax = 9007199254740991;
+
 export const seriesControllerOverviewResponseTopUnfinishedItemAgeCategoriesDefault = [];
 export const seriesControllerOverviewResponseTopUnfinishedItemCommonGenresDefault = [];
 export const seriesControllerOverviewResponseTopUnfinishedItemDominantPublisherBookCountMin =
@@ -789,6 +792,11 @@ export const SeriesControllerOverviewResponse = zod.object({
       .min(seriesControllerOverviewResponseAttentionCountsUnknownStatusMin)
       .max(seriesControllerOverviewResponseAttentionCountsUnknownStatusMax),
   }),
+  attentionTotal: zod
+    .int()
+    .min(seriesControllerOverviewResponseAttentionTotalMin)
+    .max(seriesControllerOverviewResponseAttentionTotalMax)
+    .optional(),
   booksInSeries: zod.number(),
   booksLeftInUnfinishedSeries: zod.number().optional(),
   finishedBooksInSeries: zod.number().optional(),

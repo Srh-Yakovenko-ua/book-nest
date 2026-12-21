@@ -2,6 +2,7 @@ import type { BookOrderDerivedStatus, Currency } from "@app/shared";
 
 import { CurrencySchema, ShipmentStatusSchema } from "@app/shared";
 import { Injectable } from "@nestjs/common";
+import { z } from "zod";
 
 import type { OrderStatisticsRecordsPage } from "../domain/order-statistics-page.js";
 import type { OrderStatisticsRecord } from "../domain/statistics-scope.js";
@@ -12,6 +13,7 @@ import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { createLogger } from "../../../core/logger.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { capOrderStatisticsIds, ORDER_STATISTICS_FETCH } from "../domain/order-statistics-page.js";
+import { orderPlacedOnSql } from "./order-placed-on-sql.js";
 import { activeStatisticsScopeSql, statisticsScopeSql } from "./statistics-scope-sql.js";
 
 const log = createLogger("delivery-statistics.repository");
@@ -52,10 +54,13 @@ const orderStatisticsSelect = {
   },
 } satisfies Prisma.BookOrderDefaultArgs;
 
+const PlacedOrderRowSchema = z.object({ id: z.string(), placedOn: z.iso.date() });
+
 export type ActiveOrderFilterInput = {
   currency: Currency | undefined;
   orderState: BookOrderDerivedStatus | undefined;
   store: string | undefined;
+  timeZone: string;
   userId: string;
 };
 
@@ -63,8 +68,6 @@ export type BookOrderStatisticsFilterInput = ActiveOrderFilterInput & {
   from: string | undefined;
   to: string | undefined;
 };
-
-type OrderIdRow = { id: string };
 
 type OrderStatisticsRow = Prisma.BookOrderGetPayload<typeof orderStatisticsSelect>;
 
@@ -78,6 +81,7 @@ export class DeliveryStatisticsRepository {
     return this.loadScopedRecords({
       conditions: activeStatisticsScopeSql(toActiveScope(filter)),
       source: "active orders",
+      timeZone: filter.timeZone,
       userId: filter.userId,
     });
   }
@@ -88,6 +92,7 @@ export class DeliveryStatisticsRepository {
     return this.loadScopedRecords({
       conditions: statisticsScopeSql(toScope(filter)),
       source: "period orders",
+      timeZone: filter.timeZone,
       userId: filter.userId,
     });
   }
@@ -95,19 +100,25 @@ export class DeliveryStatisticsRepository {
   private async loadScopedRecords({
     conditions,
     source,
+    timeZone,
     userId,
   }: {
     conditions: Prisma.Sql;
     source: string;
+    timeZone: string;
     userId: string;
   }): Promise<OrderStatisticsRecordsPage> {
-    const fetched = await this.prisma.$queryRaw<OrderIdRow[]>`
-      SELECT book_order.id
+    const placedOrderRows = await this.prisma.$queryRaw(Prisma.sql`
+      SELECT
+        book_order.id::text AS "id",
+        (${orderPlacedOnSql(timeZone)})::text AS "placedOn"
       FROM book_orders book_order
       WHERE ${conditions}
       ORDER BY book_order.id ASC
       LIMIT ${ORDER_STATISTICS_FETCH.maxOrders + ORDER_STATISTICS_FETCH.overshootRows}
-    `;
+    `);
+    const fetched = z.array(PlacedOrderRowSchema).parse(placedOrderRows);
+    const placedOnByOrderId = new Map(fetched.map((row) => [row.id, row.placedOn]));
     const { ids, ...quality } = capOrderStatisticsIds(fetched.map((row) => row.id));
 
     if (quality.isTruncated) {
@@ -123,7 +134,13 @@ export class DeliveryStatisticsRepository {
       ...orderStatisticsSelect,
     });
 
-    return { ...quality, records: rows.map(toOrderStatisticsRecord) };
+    return {
+      ...quality,
+      records: rows.flatMap((row) => {
+        const placedOn = placedOnByOrderId.get(row.id);
+        return placedOn === undefined ? [] : [toOrderStatisticsRecord({ placedOn, row })];
+      }),
+    };
   }
 }
 
@@ -136,7 +153,13 @@ function toActiveScope({
   return { currency, orderState, store, userId };
 }
 
-function toOrderStatisticsRecord(row: OrderStatisticsRow): OrderStatisticsRecord {
+function toOrderStatisticsRecord({
+  placedOn,
+  row,
+}: {
+  placedOn: string;
+  row: OrderStatisticsRow;
+}): OrderStatisticsRecord {
   return {
     currency: row.currency === null ? null : CurrencySchema.parse(row.currency),
     deliveryPrice: row.deliveryPrice === null ? null : row.deliveryPrice.toNumber(),
@@ -154,6 +177,7 @@ function toOrderStatisticsRecord(row: OrderStatisticsRow): OrderStatisticsRecord
     })),
     orderDate: row.orderDate,
     orderNumber: row.orderNumber,
+    placedOn,
     shipments: row.shipments.map((shipment) => ({
       cancelledAt: shipment.cancelledAt,
       id: shipment.id,
@@ -165,6 +189,6 @@ function toOrderStatisticsRecord(row: OrderStatisticsRow): OrderStatisticsRecord
   };
 }
 
-function toScope({ from, to, ...rest }: BookOrderStatisticsFilterInput): StatisticsScope {
-  return { ...toActiveScope(rest), from, to };
+function toScope({ from, timeZone, to, ...rest }: BookOrderStatisticsFilterInput): StatisticsScope {
+  return { ...toActiveScope({ ...rest, timeZone }), from, timeZone, to };
 }

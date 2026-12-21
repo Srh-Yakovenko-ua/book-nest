@@ -1510,6 +1510,9 @@ export const BooksControllerOverviewQueryParams = zod.object({
     .describe("Scope every summary count to the current user books of this publisher"),
 });
 
+export const booksControllerOverviewResponseGenreAssignmentsTotalMin = 0;
+export const booksControllerOverviewResponseGenreAssignmentsTotalMax = 9007199254740991;
+
 export const booksControllerOverviewResponseRecentlyAddedItemLoanInfoRemindBeforeDaysMin =
   -9007199254740991;
 export const booksControllerOverviewResponseRecentlyAddedItemLoanInfoRemindBeforeDaysMax = 9007199254740991;
@@ -1576,6 +1579,11 @@ export const BooksControllerOverviewResponse = zod.object({
         .nullable(),
       pagesAhead: zod.number(),
     })
+    .optional(),
+  genreAssignmentsTotal: zod
+    .int()
+    .min(booksControllerOverviewResponseGenreAssignmentsTotalMin)
+    .max(booksControllerOverviewResponseGenreAssignmentsTotalMax)
     .optional(),
   recentlyAdded: zod.array(
     zod.object({
@@ -3817,6 +3825,8 @@ export const booksControllerGetByIdResponseSeriesOwnershipTotalMin = -9007199254
 export const booksControllerGetByIdResponseSeriesOwnershipTotalMax = 9007199254740991;
 
 export const booksControllerGetByIdResponseSeriesTagsDefault = [];
+export const booksControllerGetByIdResponseEditGuardMaxOne = 64;
+
 export const booksControllerGetByIdResponseNotesCountMin = 0;
 export const booksControllerGetByIdResponseNotesCountMax = 9007199254740991;
 
@@ -4205,6 +4215,9 @@ export const BooksControllerGetByIdResponse = zod.object({
   updatedAt: zod.string(),
   userId: zod.string(),
   wishlistAddedAt: zod.string().nullable(),
+  editGuard: zod
+    .record(zod.string(), zod.string().min(1).max(booksControllerGetByIdResponseEditGuardMaxOne))
+    .optional(),
   notesCount: zod
     .int()
     .min(booksControllerGetByIdResponseNotesCountMin)
@@ -4241,6 +4254,8 @@ export const booksControllerUpdateBodyDeliveryInfoPriceMin = 0;
 export const booksControllerUpdateBodyDeliveryInfoPriceMax = 99999999.99;
 
 export const booksControllerUpdateBodyDeliveryInfoTrackingUrlMax = 300;
+
+export const booksControllerUpdateBodyExpectedEditMaxOne = 64;
 
 export const booksControllerUpdateBodyGenresItemMax = 64;
 
@@ -4386,6 +4401,9 @@ export const BooksControllerUpdateBody = zod.object({
     })
     .optional(),
   description: zod.string().nullish(),
+  expectedEdit: zod
+    .record(zod.string(), zod.string().min(1).max(booksControllerUpdateBodyExpectedEditMaxOne))
+    .optional(),
   formats: zod.array(zod.enum(["paper", "ebook", "audiobook"])).optional(),
   genres: zod
     .array(zod.string().min(1).max(booksControllerUpdateBodyGenresItemMax))
@@ -4476,7 +4494,7 @@ export const BooksControllerUpdateBody = zod.object({
     .min(booksControllerUpdateBodyPublicationYearMin)
     .max(booksControllerUpdateBodyPublicationYearMax)
     .nullish(),
-  publisherId: zod.uuid().regex(booksControllerUpdateBodyPublisherIdRegExp).optional(),
+  publisherId: zod.uuid().regex(booksControllerUpdateBodyPublisherIdRegExp).nullish(),
   publisherName: zod.string().optional(),
   purchaseInfo: zod
     .object({
@@ -13302,11 +13320,24 @@ export const BulkBooksControllerFavoriteBody = zod.object({
 export const bulkBooksControllerFavoriteResponseAffectedMin = 0;
 export const bulkBooksControllerFavoriteResponseAffectedMax = 9007199254740991;
 
+export const bulkBooksControllerFavoriteResponseItemsItemBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
 export const BulkBooksControllerFavoriteResponse = zod.object({
   affected: zod
     .int()
     .min(bulkBooksControllerFavoriteResponseAffectedMin)
     .max(bulkBooksControllerFavoriteResponseAffectedMax),
+  items: zod
+    .array(
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerFavoriteResponseItemsItemBookIdRegExp),
+        outcome: zod.enum(["succeeded", "skipped", "failed", "unknown"]),
+        reasonCode: zod.enum(["already_set", "not_eligible", "unavailable"]).optional(),
+      }),
+    )
+    .optional(),
 });
 
 /**
@@ -13336,11 +13367,24 @@ export const BulkBooksControllerReadingStatusBody = zod.object({
 export const bulkBooksControllerReadingStatusResponseAffectedMin = 0;
 export const bulkBooksControllerReadingStatusResponseAffectedMax = 9007199254740991;
 
+export const bulkBooksControllerReadingStatusResponseItemsItemBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
 export const BulkBooksControllerReadingStatusResponse = zod.object({
   affected: zod
     .int()
     .min(bulkBooksControllerReadingStatusResponseAffectedMin)
     .max(bulkBooksControllerReadingStatusResponseAffectedMax),
+  items: zod
+    .array(
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerReadingStatusResponseItemsItemBookIdRegExp),
+        outcome: zod.enum(["succeeded", "skipped", "failed", "unknown"]),
+        reasonCode: zod.enum(["already_set", "not_eligible", "unavailable"]).optional(),
+      }),
+    )
+    .optional(),
 });
 
 /**
@@ -13369,11 +13413,24 @@ export const BulkBooksControllerOwnershipStatusBody = zod.object({
 export const bulkBooksControllerOwnershipStatusResponseAffectedMin = 0;
 export const bulkBooksControllerOwnershipStatusResponseAffectedMax = 9007199254740991;
 
+export const bulkBooksControllerOwnershipStatusResponseItemsItemBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
 export const BulkBooksControllerOwnershipStatusResponse = zod.object({
   affected: zod
     .int()
     .min(bulkBooksControllerOwnershipStatusResponseAffectedMin)
     .max(bulkBooksControllerOwnershipStatusResponseAffectedMax),
+  items: zod
+    .array(
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerOwnershipStatusResponseItemsItemBookIdRegExp),
+        outcome: zod.enum(["succeeded", "skipped", "failed", "unknown"]),
+        reasonCode: zod.enum(["already_set", "not_eligible", "unavailable"]).optional(),
+      }),
+    )
+    .optional(),
 });
 
 /**
@@ -13461,11 +13518,24 @@ export const BulkBooksControllerTagsBody = zod.object({
 export const bulkBooksControllerTagsResponseAffectedMin = 0;
 export const bulkBooksControllerTagsResponseAffectedMax = 9007199254740991;
 
+export const bulkBooksControllerTagsResponseItemsItemBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
 export const BulkBooksControllerTagsResponse = zod.object({
   affected: zod
     .int()
     .min(bulkBooksControllerTagsResponseAffectedMin)
     .max(bulkBooksControllerTagsResponseAffectedMax),
+  items: zod
+    .array(
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerTagsResponseItemsItemBookIdRegExp),
+        outcome: zod.enum(["succeeded", "skipped", "failed", "unknown"]),
+        reasonCode: zod.enum(["already_set", "not_eligible", "unavailable"]).optional(),
+      }),
+    )
+    .optional(),
 });
 
 /**
@@ -13506,11 +13576,24 @@ export const BulkBooksControllerListsBody = zod.object({
 export const bulkBooksControllerListsResponseAffectedMin = 0;
 export const bulkBooksControllerListsResponseAffectedMax = 9007199254740991;
 
+export const bulkBooksControllerListsResponseItemsItemBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
 export const BulkBooksControllerListsResponse = zod.object({
   affected: zod
     .int()
     .min(bulkBooksControllerListsResponseAffectedMin)
     .max(bulkBooksControllerListsResponseAffectedMax),
+  items: zod
+    .array(
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerListsResponseItemsItemBookIdRegExp),
+        outcome: zod.enum(["succeeded", "skipped", "failed", "unknown"]),
+        reasonCode: zod.enum(["already_set", "not_eligible", "unavailable"]).optional(),
+      }),
+    )
+    .optional(),
 });
 
 /**
@@ -13531,11 +13614,24 @@ export const BulkBooksControllerReadingQueueBody = zod.object({
 export const bulkBooksControllerReadingQueueResponseAffectedMin = 0;
 export const bulkBooksControllerReadingQueueResponseAffectedMax = 9007199254740991;
 
+export const bulkBooksControllerReadingQueueResponseItemsItemBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
 export const BulkBooksControllerReadingQueueResponse = zod.object({
   affected: zod
     .int()
     .min(bulkBooksControllerReadingQueueResponseAffectedMin)
     .max(bulkBooksControllerReadingQueueResponseAffectedMax),
+  items: zod
+    .array(
+      zod.object({
+        bookId: zod.uuid().regex(bulkBooksControllerReadingQueueResponseItemsItemBookIdRegExp),
+        outcome: zod.enum(["succeeded", "skipped", "failed", "unknown"]),
+        reasonCode: zod.enum(["already_set", "not_eligible", "unavailable"]).optional(),
+      }),
+    )
+    .optional(),
 });
 
 /**

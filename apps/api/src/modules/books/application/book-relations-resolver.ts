@@ -14,6 +14,7 @@ import {
   isClosedReadingStatus,
   QueuePriorityReasonSchema,
   QueuePrioritySchema,
+  ReadingStatusSchema,
 } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
@@ -30,6 +31,7 @@ import { MediaService } from "../../media/index.js";
 import { PublishersService } from "../../publishers/index.js";
 import { SeriesService } from "../../series/index.js";
 import { TagsService } from "../../tags/index.js";
+import { closedBookQueueError } from "../domain/closed-book-queue.js";
 import {
   EMPTY_QUEUE_PRIORITY_DETAILS,
   type QueuePriorityDetails,
@@ -113,18 +115,21 @@ export class BookRelationsResolver {
     }
   }
 
-  async assertUpdatableRelations({
-    input,
-    userId,
-  }: {
-    input: UpdateBookInput;
-    userId: string;
-  }): Promise<void> {
+  async assertUpdatableRelations(
+    {
+      input,
+      userId,
+    }: {
+      input: UpdateBookInput;
+      userId: string;
+    },
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
     if (input.genres !== undefined) {
-      await this.genresService.assertGenresSelectable(input.genres);
+      await this.genresService.assertGenresSelectable(input.genres, client);
     }
     if (input.coverMediaId != null) {
-      await this.mediaService.assertOwned({ id: input.coverMediaId, userId });
+      await this.mediaService.assertOwned({ id: input.coverMediaId, userId }, client);
     }
   }
 
@@ -155,14 +160,33 @@ export class BookRelationsResolver {
     return this.seriesPartNumberTakenError({ conflict, partNumber: placement.partNumber });
   }
 
-  async resolveAuthors({
-    references,
-    userId,
-  }: {
-    references: BookAuthorReference[];
-    userId: string;
-  }): Promise<ResolvedAuthors> {
-    const authors = await this.authorsService.resolveReferences({ references, userId });
+  async materializeCatalogAuthors<TInput extends CreateBookInput | UpdateBookInput>(
+    input: TInput,
+  ): Promise<TInput> {
+    return {
+      ...input,
+      authors: await this.materializeCatalogReferences(input.authors),
+      newSeries:
+        input.newSeries === undefined
+          ? undefined
+          : {
+              ...input.newSeries,
+              authors: await this.materializeCatalogReferences(input.newSeries.authors),
+            },
+    };
+  }
+
+  async resolveAuthors(
+    {
+      references,
+      userId,
+    }: {
+      references: BookAuthorReference[];
+      userId: string;
+    },
+    client: Prisma.TransactionClient,
+  ): Promise<ResolvedAuthors> {
+    const authors = await this.authorsService.resolveReferences({ references, userId }, client);
     return {
       authorIds: authors.map((author) => author.id),
       firstAuthorName: authors[0]?.name ?? "",
@@ -273,7 +297,7 @@ export class BookRelationsResolver {
       fields.publisherId = await this.publishersService.resolveOrCreate(
         userId,
         {
-          id: input.publisherId,
+          id: input.publisherId ?? undefined,
           name: input.publisherName,
         },
         client,
@@ -337,6 +361,13 @@ export class BookRelationsResolver {
     },
     client: Prisma.TransactionClient,
   ): Promise<Nullable<QueueRemoval>> {
+    if (
+      input.addToReadingQueue === true &&
+      isClosedReadingStatus(input.readingStatus ?? ReadingStatusSchema.parse(current.readingStatus))
+    ) {
+      throw closedBookQueueError();
+    }
+
     const isQueued = current.queuePosition !== null;
     const detailsInput: QueuePriorityDetailsInput = {
       customText: input.queuePriorityReasonCustomText,
@@ -526,6 +557,14 @@ export class BookRelationsResolver {
     fields.queuePriorityReasonCustomText = details.customText;
     fields.queuePriorityTargetDate =
       details.targetDate === null ? null : parseIsoDate(details.targetDate);
+  }
+
+  private materializeCatalogReferences(
+    references: BookAuthorReference[] | undefined,
+  ): Promise<BookAuthorReference[] | undefined> {
+    return references === undefined
+      ? Promise.resolve(undefined)
+      : this.authorsService.materializeCatalogReferences(references);
   }
 
   private async resolveQueuePlacement(

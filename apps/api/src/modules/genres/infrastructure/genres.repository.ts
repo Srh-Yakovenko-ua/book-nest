@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 
+import type { Prisma } from "../../../generated/prisma/client.js";
 import type { GenreModel } from "../../../generated/prisma/models.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
@@ -22,8 +23,11 @@ export class GenresRepository {
     });
   }
 
-  async findSystemKeys(keys: string[]): Promise<string[]> {
-    const rows = await this.prisma.genre.findMany({
+  async findSystemKeys(
+    keys: string[],
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<string[]> {
+    const rows = await client.genre.findMany({
       select: { key: true },
       where: { key: { in: keys }, ...SYSTEM_GENRE_SCOPE },
     });

@@ -23,12 +23,12 @@ import { toReadingGoalCalculationGoal } from "./reading-goal-calendar.js";
 
 export type ReadingGoalSyncInput = {
   bookIds: string[];
-  client?: Prisma.TransactionClient;
+  client: Prisma.TransactionClient;
   userId: string;
 };
 
 type CompletionRowsInput = {
-  client: Prisma.TransactionClient | undefined;
+  client: Prisma.TransactionClient;
   goal: SyncGoal;
   progress: ReadingGoalProgress;
   userId: string;
@@ -40,7 +40,7 @@ type GoalSyncGroup = {
 };
 
 type GoalSyncInput = {
-  client: Prisma.TransactionClient | undefined;
+  client: Prisma.TransactionClient;
   entries: ReadingGoalSnapshotEntryWithProgressRow[];
   goal: SyncGoal;
   today: Date;
@@ -56,7 +56,7 @@ type QualificationTransition = {
 };
 
 type RecordTransitionsInput = {
-  client: Prisma.TransactionClient | undefined;
+  client: Prisma.TransactionClient;
   goal: SyncGoal;
   today: Date;
   transitions: QualificationTransition[];
@@ -78,6 +78,7 @@ export class ReadingGoalSyncService {
     if (uniqueBookIds.length === 0) {
       return;
     }
+    await this.readingGoalBooksRepository.acquireQualificationLock({ userId }, client);
     const { timeZone, today } = await this.userSettingsContextService.calendar({
       client,
       now: new Date(),

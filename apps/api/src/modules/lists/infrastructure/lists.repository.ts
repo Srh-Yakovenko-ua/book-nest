@@ -45,7 +45,7 @@ export type CreateBookListData = {
 export type TrashedListRow = Trashed<TrashedListSelection>;
 
 export type UpdateBookListData = {
-  description: Nullable<string>;
+  description?: Nullable<string>;
   name: string;
   normalizedName: string;
 };
@@ -99,6 +99,7 @@ const ListIdRowSchema = z.object({ id: z.string() });
 const ListCountRowSchema = z.object({ count: z.number() });
 
 const ListsSummaryCountsRowSchema = z.object({
+  attentionTotal: z.number(),
   largestListBookCount: z.number(),
   listsWithBooksCount: z.number(),
   maxListsPerBook: z.number(),
@@ -111,6 +112,7 @@ const ListsSummaryCountsRowSchema = z.object({
 });
 
 const EMPTY_LISTS_SUMMARY_COUNTS: ListsSummaryCounts = {
+  attentionTotal: 0,
   largestListBookCount: 0,
   listsWithBooksCount: 0,
   maxListsPerBook: 0,
@@ -421,6 +423,9 @@ export class ListsRepository {
         (SELECT coalesce(max(book_count), 0) FROM list_size)::int AS "largestListBookCount",
         (SELECT count(*) FILTER (WHERE has_no_description) FROM list_size)::int AS "noDescriptionListCount",
         (SELECT count(*) FILTER (WHERE is_stale) FROM list_size)::int AS "staleListCount",
+        (SELECT count(*) FILTER (
+          WHERE book_count = 0 OR has_no_description OR is_stale
+        ) FROM list_size)::int AS "attentionTotal",
         (SELECT count(*) FROM membership)::int AS "totalMembershipCount",
         (SELECT count(*) FROM book_reach)::int AS "uniqueBookCount",
         (SELECT count(*) FILTER (WHERE list_count > 1) FROM book_reach)::int AS "multiListBookCount",

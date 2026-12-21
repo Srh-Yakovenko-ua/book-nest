@@ -55,7 +55,14 @@ function makeRow({
   storeLinks: BookStoreLinkModel[];
   wishlistAddedAt?: Nullable<Date>;
 }): WishlistBookRow {
-  return { id, partNumber, seriesId, storeLinks, wishlistAddedAt } as unknown as WishlistBookRow;
+  return {
+    id,
+    partNumber,
+    series: seriesId === null ? null : { deletedAt: null },
+    seriesId,
+    storeLinks,
+    wishlistAddedAt,
+  } as unknown as WishlistBookRow;
 }
 
 function setup({

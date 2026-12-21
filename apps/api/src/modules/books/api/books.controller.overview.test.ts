@@ -140,6 +140,7 @@ describe("GET /api/books/overview", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
+      genreAssignmentsTotal: 0,
       recentlyAdded: [],
       summary: {
         authorsCount: 0,
@@ -194,6 +195,28 @@ describe("GET /api/books/overview", () => {
     });
   });
 
+  it("takes finished and total from the same set of books so three of eight stay three of eight", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const statuses = [
+      "finished",
+      "finished",
+      "finished",
+      "rereading",
+      "reading",
+      "paused",
+      "want_to_read",
+      "not_started",
+    ];
+    for (const [index, readingStatus] of statuses.entries()) {
+      await seedBook({ authorId: author.id, readingStatus, title: `Book ${index}`, userId });
+    }
+
+    const res = await getOverview(accessToken);
+
+    expect(res.body.summary).toMatchObject({ finished: 3, physicallyAvailable: 0, total: 8 });
+  });
+
   it("returns the three most frequent genres by count with resolved display names", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     await seedGenre({ key: "a-genre", name: "Alpha" });
@@ -212,6 +235,7 @@ describe("GET /api/books/overview", () => {
       { count: 2, key: "b-genre", name: "Beta" },
       { count: 1, key: "c-genre", name: "Gamma" },
     ]);
+    expect(res.body.genreAssignmentsTotal).toBe(7);
   });
 
   it("falls back to the genre key when no display name exists", async () => {
@@ -566,6 +590,7 @@ describe("GET /api/books/overview owner scope", () => {
     const global = await getOverview(accessToken);
 
     expect(scoped.body.topGenres).toEqual([{ count: 1, key: "owned-genre", name: "Owned Genre" }]);
+    expect(scoped.body.genreAssignmentsTotal).toBe(1);
     expect(global.body.topGenres.map((genre: { key: string }) => genre.key)).toEqual(
       expect.arrayContaining(["owned-genre", "out-genre"]),
     );

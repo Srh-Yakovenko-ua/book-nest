@@ -3,12 +3,14 @@ import type { CreateQuoteInput, QuotesQuery } from "@app/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import type { MediaService } from "../../media/index.js";
+import type { UserSettingsContextService } from "../../profile/index.js";
 import type {
   OwnedBook,
   QuoteFilterCounts,
   QuoteWithBook,
 } from "../infrastructure/quotes.repository.js";
 import type { QuotesRepository } from "../infrastructure/quotes.repository.js";
+import type { QuoteCreateIntentService } from "./quote-create-intent.service.js";
 import type { QuoteLifecycleService } from "./quote-lifecycle.service.js";
 
 import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
@@ -67,6 +69,7 @@ function book(overrides: Partial<QuoteWithBook["book"]> = {}): QuoteWithBook["bo
 }
 
 function buildService(): {
+  createIntentService: { createOnce: ReturnType<typeof vi.fn> };
   lifecycleService: { softDelete: ReturnType<typeof vi.fn> };
   mediaService: { buildViewOrNull: ReturnType<typeof vi.fn> };
   repository: {
@@ -82,6 +85,7 @@ function buildService(): {
     update: ReturnType<typeof vi.fn>;
   };
   service: QuotesService;
+  userSettingsContextService: { resolve: ReturnType<typeof vi.fn> };
 } {
   const repository = {
     authorQuoteLinks: vi.fn().mockResolvedValue([]),
@@ -106,13 +110,28 @@ function buildService(): {
     }),
   };
 
+  const createIntentService = { createOnce: vi.fn().mockResolvedValue(quote()) };
+
+  const userSettingsContextService = {
+    resolve: vi.fn().mockResolvedValue({ timezone: "Europe/Kyiv", weekStartDay: 1 }),
+  };
+
   const service = new QuotesService(
     repository as unknown as QuotesRepository,
     mediaService as unknown as MediaService,
     lifecycleService as unknown as QuoteLifecycleService,
+    createIntentService as unknown as QuoteCreateIntentService,
+    userSettingsContextService as unknown as UserSettingsContextService,
   );
 
-  return { lifecycleService, mediaService, repository, service };
+  return {
+    createIntentService,
+    lifecycleService,
+    mediaService,
+    repository,
+    service,
+    userSettingsContextService,
+  };
 }
 
 function createInput(overrides: Partial<CreateQuoteInput> = {}): CreateQuoteInput {
@@ -213,6 +232,53 @@ describe("QuotesService.createForBook", () => {
 
     expect(repository.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ page: 999 }) }),
+      undefined,
+    );
+  });
+
+  it("creates directly when the input carries no intent", async () => {
+    const { createIntentService, repository, service } = buildService();
+
+    await service.createForBook({ bookId: BOOK_ID, input: createInput(), userId: USER_ID });
+
+    expect(repository.create).toHaveBeenCalledOnce();
+    expect(createIntentService.createOnce).not.toHaveBeenCalled();
+  });
+
+  it("hands an intent the normalized data and an insert bound to the given transaction", async () => {
+    const { createIntentService, repository, service } = buildService();
+    const createIntent = {
+      id: "55555555-5555-4555-8555-555555555555",
+      issuedAt: NOW.toISOString(),
+    };
+
+    const view = await service.createForBook({
+      bookId: BOOK_ID,
+      input: createInput({ comment: "  memorable  ", createIntent }),
+      userId: USER_ID,
+    });
+
+    expect(view.id).toBe(QUOTE_ID);
+    expect(repository.create).not.toHaveBeenCalled();
+    const command = createIntentService.createOnce.mock.calls[0]?.[0];
+    const data = { ...createInput(), comment: "memorable" };
+    expect(command).toMatchObject({
+      bookId: BOOK_ID,
+      data,
+      intent: createIntent,
+      userId: USER_ID,
+    });
+
+    const transaction = { tx: true };
+    await command.insert(transaction);
+
+    expect(repository.findOwnedBook).toHaveBeenCalledWith(
+      { bookId: BOOK_ID, userId: USER_ID },
+      transaction,
+    );
+    expect(repository.create).toHaveBeenCalledWith(
+      { bookId: BOOK_ID, data, userId: USER_ID },
+      transaction,
     );
   });
 
@@ -231,18 +297,21 @@ describe("QuotesService.createForBook", () => {
       userId: USER_ID,
     });
 
-    expect(repository.create).toHaveBeenCalledWith({
-      bookId: BOOK_ID,
-      data: {
-        chapter: null,
-        comment: "a memorable line",
-        isFavorite: true,
-        isSpoiler: true,
-        page: 42,
-        text: "Fear is the mind-killer",
+    expect(repository.create).toHaveBeenCalledWith(
+      {
+        bookId: BOOK_ID,
+        data: {
+          chapter: null,
+          comment: "a memorable line",
+          isFavorite: true,
+          isSpoiler: true,
+          page: 42,
+          text: "Fear is the mind-killer",
+        },
+        userId: USER_ID,
       },
-      userId: USER_ID,
-    });
+      undefined,
+    );
   });
 
   it("maps the created quote to a view with an ISO timestamp and a null cover", async () => {
@@ -442,13 +511,32 @@ describe("QuotesService.facets", () => {
     expect(repository.filterCounts).toHaveBeenCalledWith({
       authorIds: undefined,
       bookIds: [BOOK_ID],
-      createdFrom: undefined,
-      createdTo: undefined,
+      createdRange: undefined,
       includeHiddenSearch: false,
       search: "fear mind",
       searchIn: "quotes_and_book",
       userId: USER_ID,
     });
+  });
+
+  it("gives every facet count the reader-local range of the chosen days", async () => {
+    const { repository, service, userSettingsContextService } = buildService();
+
+    await service.facets({
+      query: { createdFrom: "2026-03-29", createdTo: "2026-03-29", searchIn: "quotes_and_book" },
+      userId: USER_ID,
+    });
+
+    const createdRange = {
+      before: new Date("2026-03-29T21:00:00.000Z"),
+      from: new Date("2026-03-28T22:00:00.000Z"),
+    };
+    expect(userSettingsContextService.resolve).toHaveBeenCalledWith(USER_ID);
+    expect(repository.filterCounts).toHaveBeenCalledWith(expect.objectContaining({ createdRange }));
+    expect(repository.bookQuoteCounts).toHaveBeenCalledTimes(2);
+    for (const [dataset] of repository.bookQuoteCounts.mock.calls) {
+      expect(dataset).toMatchObject({ createdRange });
+    }
   });
 
   it("folds a legacy bookId and an explicit book list into one set of ids", async () => {
@@ -488,8 +576,7 @@ describe("QuotesService.facets", () => {
     expect(repository.filterCounts).toHaveBeenCalledWith({
       authorIds: undefined,
       bookIds: undefined,
-      createdFrom: undefined,
-      createdTo: undefined,
+      createdRange: undefined,
       includeHiddenSearch: false,
       search: undefined,
       searchIn: "quotes_and_book",

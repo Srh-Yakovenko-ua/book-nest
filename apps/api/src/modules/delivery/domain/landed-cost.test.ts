@@ -65,6 +65,7 @@ function orderOf({
       items,
       orderDate: ORDER_DATE,
       orderNumber: null,
+      placedOn: "2026-03-04",
       shipments: [],
       storeName: "Yakaboo",
       totalAmount,

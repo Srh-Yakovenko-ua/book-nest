@@ -296,6 +296,7 @@ export type SeriesAttentionCounts = z.infer<typeof SeriesAttentionCountsSchema>;
 export const SeriesOverviewViewSchema = z.object({
   almostRead: z.array(SeriesViewSchema).default([]),
   attentionCounts: SeriesAttentionCountsSchema,
+  attentionTotal: z.number().int().nonnegative().optional(),
   booksInSeries: z.number(),
   booksLeftInUnfinishedSeries: z.number().optional(),
   finishedBooksInSeries: z.number().optional(),

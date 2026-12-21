@@ -420,6 +420,35 @@ describe("GET /api/statistics/overview", () => {
     expect(parsed.libraryBalance.readRatio).toBeCloseTo(2 / 6);
   });
 
+  it("keeps a completed book read through a paused reread and counts it once", async () => {
+    const paused = await createBook({
+      ownershipStatus: "owned",
+      readingStatus: "paused",
+      title: "Paused reread",
+      userId: reader.userId,
+    });
+    await createBook({
+      ownershipStatus: "owned",
+      readingStatus: "paused",
+      title: "Never completed",
+      userId: reader.userId,
+    });
+    for (const finishedIsoDate of ["2020-01-10", "2021-01-10"]) {
+      await insertFinishedReadingCycle(prisma, {
+        bookId: paused,
+        finishedIsoDate,
+        userId: reader.userId,
+      });
+    }
+
+    const response = await overview(reader, { period: "year", year: String(CURRENT_YEAR) });
+    const { libraryBalance } = ReadingStatisticsOverviewSchema.parse(response.body);
+
+    expect(libraryBalance.currentOwnedTotal).toBe(2);
+    expect(libraryBalance.currentTbrCount).toBe(1);
+    expect(libraryBalance.readRatio).toBeCloseTo(1 / 2);
+  });
+
   it("forecasts from proven first reads of the owned library whatever the period", async () => {
     const [reread, second, third, borrowed] = await Promise.all([
       createBook({ ownershipStatus: "owned", title: "Reread", userId: reader.userId }),

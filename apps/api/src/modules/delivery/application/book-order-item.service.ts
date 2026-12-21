@@ -48,6 +48,7 @@ export class BookOrderItemService {
     const { timezone } = await this.userSettingsContextService.resolve(userId);
 
     return this.transactionRunner.run(async (tx) => {
+      await this.orderBooksRepository.lockActive({ bookIds: requestedBookIds, userId }, tx);
       const ownedBookIds = new Set(
         (await this.orderBooksRepository.listOwned({ bookIds: requestedBookIds, userId }, tx)).map(
           (book) => book.id,
@@ -105,6 +106,10 @@ export class BookOrderItemService {
         throw orderItemCancelError(plan.reason);
       }
 
+      await this.orderBooksRepository.lockActive(
+        { bookIds: [plan.cancellation.bookId], userId },
+        tx,
+      );
       const cancelled = await this.bookOrderItemsRepository.cancelOne(
         {
           cancelledAt: plan.cancellation.item.cancelledAt,

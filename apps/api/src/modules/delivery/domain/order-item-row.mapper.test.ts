@@ -14,6 +14,7 @@ const CANCELLED_AT = new Date("2026-03-06T09:00:00.000Z");
 const RECEIVED_AT = new Date("2026-03-07T09:00:00.000Z");
 const DELETED_AT = new Date("2026-03-05T09:00:00.000Z");
 const ORDER_DATE = new Date("2026-03-04T00:00:00.000Z");
+const TIME_ZONE = "Europe/Kyiv";
 const TODAY = new Date("2026-03-08T00:00:00.000Z");
 
 const ORDER_ID = "00000000-0000-4000-8000-00000000a001";
@@ -108,6 +109,44 @@ function makeShipment(overrides: Partial<ShipmentSource> = {}): ShipmentSource {
   };
 }
 
+describe("toBookOrderItemRowView places the order on a day", () => {
+  it("uses the order date when the reader gave one", () => {
+    const { order } = toBookOrderItemRowView({
+      book: BOOK,
+      row: makeRow({
+        order: { ...makeRow().order, orderDate: new Date("2026-03-04T00:00:00.000Z") },
+      }),
+      timeZone: TIME_ZONE,
+      today: TODAY,
+    });
+
+    expect({ orderDate: order.orderDate, placedOn: order.placedOn }).toEqual({
+      orderDate: "2026-03-04",
+      placedOn: "2026-03-04",
+    });
+  });
+
+  it("falls back to the reader-local day the order was added and keeps the order date null", () => {
+    const { order } = toBookOrderItemRowView({
+      book: BOOK,
+      row: makeRow({
+        order: {
+          ...makeRow().order,
+          createdAt: new Date("2026-03-31T22:30:00.000Z"),
+          orderDate: null,
+        },
+      }),
+      timeZone: TIME_ZONE,
+      today: TODAY,
+    });
+
+    expect({ orderDate: order.orderDate, placedOn: order.placedOn }).toEqual({
+      orderDate: null,
+      placedOn: "2026-04-01",
+    });
+  });
+});
+
 describe("toBookOrderItemRowView carries the reasons a reader wrote down", () => {
   it("uses the order domain status derived from every item and shipment", () => {
     const view = toBookOrderItemRowView({
@@ -118,6 +157,7 @@ describe("toBookOrderItemRowView carries the reasons a reader wrote down", () =>
           items: [makeOrderItem({ receivedAt: CANCELLED_AT }), makeOrderItem()],
         },
       }),
+      timeZone: TIME_ZONE,
       today: TODAY,
     });
 
@@ -128,6 +168,7 @@ describe("toBookOrderItemRowView carries the reasons a reader wrote down", () =>
     const view = toBookOrderItemRowView({
       book: BOOK,
       row: makeRow({ cancelledAt: CANCELLED_AT, cancelReason: "Store ran out of stock" }),
+      timeZone: TIME_ZONE,
       today: TODAY,
     });
 
@@ -135,7 +176,12 @@ describe("toBookOrderItemRowView carries the reasons a reader wrote down", () =>
   });
 
   it("leaves the cancel reason null while the item is still on its way", () => {
-    const view = toBookOrderItemRowView({ book: BOOK, row: makeRow(), today: TODAY });
+    const view = toBookOrderItemRowView({
+      book: BOOK,
+      row: makeRow(),
+      timeZone: TIME_ZONE,
+      today: TODAY,
+    });
 
     expect(view.cancelReason).toBeNull();
   });
@@ -144,6 +190,7 @@ describe("toBookOrderItemRowView carries the reasons a reader wrote down", () =>
     const view = toBookOrderItemRowView({
       book: BOOK,
       row: makeRow({ order: { ...makeRow().order, note: "Paid by card, invoice needed" } }),
+      timeZone: TIME_ZONE,
       today: TODAY,
     });
 
@@ -151,7 +198,12 @@ describe("toBookOrderItemRowView carries the reasons a reader wrote down", () =>
   });
 
   it("leaves the order note null when the reader left the comment empty", () => {
-    const view = toBookOrderItemRowView({ book: BOOK, row: makeRow(), today: TODAY });
+    const view = toBookOrderItemRowView({
+      book: BOOK,
+      row: makeRow(),
+      timeZone: TIME_ZONE,
+      today: TODAY,
+    });
 
     expect(view.order.note).toBeNull();
   });
@@ -160,6 +212,7 @@ describe("toBookOrderItemRowView carries the reasons a reader wrote down", () =>
     const view = toBookOrderItemRowView({
       book: BOOK,
       row: makeRow({ shipment: makeShipment({ note: "Ask for a second box" }) }),
+      timeZone: TIME_ZONE,
       today: TODAY,
     });
 
@@ -170,6 +223,7 @@ describe("toBookOrderItemRowView carries the reasons a reader wrote down", () =>
     const view = toBookOrderItemRowView({
       book: BOOK,
       row: makeRow({ shipment: null, shipmentId: null }),
+      timeZone: TIME_ZONE,
       today: TODAY,
     });
 
@@ -182,6 +236,7 @@ describe("the order total a row carries covers the whole order, not the page", (
     return toBookOrderItemRowView({
       book: BOOK,
       row: makeRow({ order: { ...makeRow().order, ...order } }),
+      timeZone: TIME_ZONE,
       today: TODAY,
     }).order;
   }
@@ -232,6 +287,7 @@ describe("the parcel of a row reports how many books are still on their way", ()
     return toBookOrderItemRowView({
       book: BOOK,
       row: makeRow({ order: { ...makeRow().order, items } }),
+      timeZone: TIME_ZONE,
       today: TODAY,
     }).shipment;
   }

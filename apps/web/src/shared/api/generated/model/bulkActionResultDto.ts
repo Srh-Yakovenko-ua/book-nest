@@ -5,6 +5,7 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
+import type { BulkActionResultDtoItemsItem } from "./bulkActionResultDtoItemsItem";
 
 export interface BulkActionResultDto {
   /**
@@ -12,4 +13,5 @@ export interface BulkActionResultDto {
    * @maximum 9007199254740991
    */
   affected: number;
+  items?: BulkActionResultDtoItemsItem[];
 }

@@ -83,7 +83,7 @@ export class BookLibraryReadService {
     userId: string;
   }): Promise<LibraryOverviewView> {
     const ownershipStatuses = query.owner;
-    const [summary, activeReading, topGenreKeys, topTags, recentBooks, toBookView] =
+    const [summary, activeReading, genreShare, topTags, recentBooks, toBookView] =
       await Promise.all([
         this.buildOverviewSummary({ ownershipStatuses, publisherId: query.publisher, userId }),
         this.buildActiveReading({ ownershipStatuses, userId }),
@@ -106,10 +106,10 @@ export class BookLibraryReadService {
       ]);
 
     const genreNames = await this.genresService.findNamesByKeys(
-      topGenreKeys.map((genre) => genre.key),
+      genreShare.genres.map((genre) => genre.key),
     );
     const nameByKey = new Map(genreNames.map((genre) => [genre.key, genre.name]));
-    const topGenres = topGenreKeys.map((genre) => ({
+    const topGenres = genreShare.genres.map((genre) => ({
       count: genre.count,
       key: genre.key,
       name: nameByKey.get(genre.key) ?? genre.key,
@@ -117,6 +117,7 @@ export class BookLibraryReadService {
 
     return {
       activeReading,
+      genreAssignmentsTotal: genreShare.assignmentsTotal,
       recentlyAdded: recentBooks.map((book) => toBookView(book)),
       summary,
       topGenres,

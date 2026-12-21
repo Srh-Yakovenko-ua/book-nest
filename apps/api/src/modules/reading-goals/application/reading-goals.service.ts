@@ -63,6 +63,7 @@ export class ReadingGoalsService {
     }
 
     const archived = await this.transactionRunner.run(async (tx) => {
+      await this.snapshotService.lockQualifications({ goalId, listId: null, tx, userId });
       const stamped = await this.readingGoalsRepository.archive(
         { archivedAt: now, goalId, userId },
         tx,
@@ -87,6 +88,12 @@ export class ReadingGoalsService {
     const created = await this.transactionRunner.run(async (tx) => {
       await this.lockActiveSourceList({ listId, tx, userId });
       const existing = await this.readingGoalsRepository.findActiveByListId({ listId, userId }, tx);
+      await this.snapshotService.lockQualifications({
+        goalId: existing?.id ?? null,
+        listId,
+        tx,
+        userId,
+      });
       if (existing !== null) {
         await this.archiveSuperseded({ existing, now, timeZone, today, tx, userId });
       }
@@ -268,6 +275,7 @@ export class ReadingGoalsService {
     if (goal.listId !== null) {
       await this.readingGoalsRepository.acquireSourceListLock({ listId: goal.listId }, tx);
     }
+    await this.snapshotService.lockQualifications({ goalId: goal.id, listId: null, tx, userId });
     const current = await this.findOwnedOrThrow({ goalId: goal.id, userId }, tx);
     assertNotArchived(current);
     return current;

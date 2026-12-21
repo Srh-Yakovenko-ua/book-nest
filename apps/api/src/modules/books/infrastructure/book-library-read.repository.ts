@@ -18,13 +18,9 @@ import { ACTIVE_BOOK_SQL } from "../../../core/database/active-book-sql.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma } from "../../../generated/prisma/client.js";
+import { inActiveSeriesSql } from "../domain/active-series.js";
 import { buildLibraryWhere, type LibraryFilter } from "./book-where.js";
-import {
-  type BookWithRelations,
-  GenreCountRowSchema,
-  LIBRARY_ORDER_BY,
-  withRelations,
-} from "./books.repository.js";
+import { type BookWithRelations, LIBRARY_ORDER_BY, withRelations } from "./books.repository.js";
 
 const CountRowSchema = z.object({ count: z.number() });
 
@@ -33,6 +29,12 @@ const FavoriteGenreCountRowSchema = z.object({ count: z.bigint(), genre: z.strin
 const FavoriteTagCountRowSchema = z.object({ count: z.bigint(), tag: z.string() });
 
 const StoreNameRowSchema = z.object({ storeName: z.string() });
+
+const TopGenreRowSchema = z.object({
+  assignmentsTotal: z.number().int(),
+  count: z.number().int(),
+  key: z.string(),
+});
 
 const FavoritesSummaryCountsRowSchema = z.object({
   finished: z.number(),
@@ -61,6 +63,11 @@ export type ActiveReadingRow = {
   id: string;
   pagesCount: Nullable<number>;
   title: string;
+};
+
+export type TopGenresResult = {
+  assignmentsTotal: number;
+  genres: { count: number; key: string }[];
 };
 
 type FavoritesSummaryQuery = {
@@ -166,7 +173,7 @@ export class BookLibraryReadRepository {
       FROM books book
       WHERE book.user_id = ${userId}::uuid
           ${ACTIVE_BOOK_SQL}
-        AND book.series_id IS NOT NULL
+        AND ${inActiveSeriesSql("book")}
         ${ownershipFilter}
         ${publisherFilter(publisherId)}
     `);
@@ -243,8 +250,8 @@ export class BookLibraryReadRepository {
           (count(*) FILTER (WHERE book.reading_status IN (${Prisma.join(readingStatuses)})))::int AS "reading",
           (count(*) FILTER (WHERE book.reading_status IN (${Prisma.join(finishedStatuses)})))::int AS "finished",
           (count(*) FILTER (WHERE book.reading_status IN (${Prisma.join(wantToReadStatuses)})))::int AS "wantToRead",
-          (count(*) FILTER (WHERE book.series_id IS NOT NULL))::int AS "series",
-          (count(*) FILTER (WHERE book.series_id IS NULL))::int AS "solo",
+          (count(*) FILTER (WHERE ${inActiveSeriesSql("book")}))::int AS "series",
+          (count(*) FILTER (WHERE NOT ${inActiveSeriesSql("book")}))::int AS "solo",
           (count(*) FILTER (
             WHERE book.reading_status IN (${Prisma.join(finishedStatuses)})
               AND progress.rating IS NULL
@@ -407,25 +414,30 @@ export class BookLibraryReadRepository {
     limit: number;
     ownershipStatuses?: OwnershipStatus[];
     userId: string;
-  }): Promise<{ count: number; key: string }[]> {
+  }): Promise<TopGenresResult> {
     const ownershipFilter =
       ownershipStatuses === undefined
         ? Prisma.empty
-        : Prisma.sql`AND ownership_status IN (${Prisma.join(ownershipStatuses)})`;
+        : Prisma.sql`AND book.ownership_status IN (${Prisma.join(ownershipStatuses)})`;
     const rows = await this.prisma.$queryRaw(Prisma.sql`
-      SELECT unnest(genres) AS key, count(*) AS count
-      FROM books
-      WHERE user_id = ${userId}::uuid
-        AND deleted_at IS NULL
+      SELECT
+        genre_key AS "key",
+        (count(*))::int AS "count",
+        (sum(count(*)) OVER ())::int AS "assignmentsTotal"
+      FROM books book
+      CROSS JOIN LATERAL unnest(book.genres) AS genre_key
+      WHERE book.user_id = ${userId}::uuid
+        ${ACTIVE_BOOK_SQL}
         ${ownershipFilter}
-      GROUP BY key
-      ORDER BY count DESC, key ASC
+      GROUP BY genre_key
+      ORDER BY count(*) DESC, genre_key ASC
       LIMIT ${limit}
     `);
-    return z
-      .array(GenreCountRowSchema)
-      .parse(rows)
-      .map((row) => ({ count: Number(row.count), key: row.key }));
+    const genres = z.array(TopGenreRowSchema).parse(rows);
+    return {
+      assignmentsTotal: genres[0]?.assignmentsTotal ?? 0,
+      genres: genres.map((genre) => ({ count: genre.count, key: genre.key })),
+    };
   }
 
   async topTags({

@@ -10,6 +10,7 @@ import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { LOCK_HOLDER_TRANSACTION, waitForLockWaiter } from "../../../test/lock-waiters.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { defaultUserToday } from "../../../test/user-today.js";
 import { AuthModule } from "../../auth/auth.module.js";
@@ -17,6 +18,7 @@ import { createOrder } from "../../delivery/api/book-order.fixtures.js";
 import { StoragePort } from "../../media/domain/storage.port.js";
 import { BookPurgeScheduler } from "../application/book-purge.scheduler.js";
 import { BooksModule } from "../books.module.js";
+import { BooksRepository } from "../infrastructure/books.repository.js";
 
 const MISSING_UUID = "00000000-0000-4000-8000-000000000000";
 
@@ -152,6 +154,42 @@ function seedMedia(input: { userId: string }): Promise<{ id: string }> {
   });
 }
 
+async function seedOutcomeMix(): Promise<{
+  accessToken: string;
+  changed: string;
+  foreign: string;
+  settled: string;
+}> {
+  const { accessToken, userId } = await context.registerVerifyAndLogin();
+  const stranger = await context.registerVerifyAndLogin({
+    email: "stranger@example.com",
+    nickname: "stranger",
+  });
+  const author = await seedAuthor({ name: "Frank Herbert", userId });
+  const strangerAuthor = await seedAuthor({ name: "Isaac Asimov", userId: stranger.userId });
+  const changed = await seedBook({
+    authorId: author.id,
+    ownershipStatus: "want_to_buy",
+    readingStatus: "reading",
+    title: "Changed",
+    userId,
+  });
+  const settled = await seedBook({
+    authorId: author.id,
+    isFavorite: true,
+    ownershipStatus: "owned",
+    readingStatus: "want_to_read",
+    title: "Settled",
+    userId,
+  });
+  const foreign = await seedBook({
+    authorId: strangerAuthor.id,
+    title: "Foreign",
+    userId: stranger.userId,
+  });
+  return { accessToken, changed: changed.id, foreign: foreign.id, settled: settled.id };
+}
+
 function seedTag(input: { name: string; userId: string }): Promise<{ id: string }> {
   return prisma.tag.create({
     data: { name: input.name, normalizedName: input.name.toLowerCase(), userId: input.userId },
@@ -169,6 +207,32 @@ async function updatedAtOf(listId: string): Promise<Date> {
   const list = await prisma.bookList.findUniqueOrThrow({ where: { id: listId } });
   return list.updatedAt;
 }
+
+describe("PATCH /api/books/bulk per-book outcomes", () => {
+  it.each([
+    { body: { isFavorite: true }, path: "favorite" },
+    { body: { ownershipStatus: "owned" }, path: "ownership-status" },
+    { body: { readingStatus: "want_to_read" }, path: "reading-status" },
+  ])("names what happened to every book of a mixed $path batch", async ({ body, path }) => {
+    const { accessToken, changed, foreign, settled } = await seedOutcomeMix();
+
+    const res = await patch(accessToken, path, {
+      ...body,
+      bookIds: [changed, settled, foreign, MISSING_UUID],
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      affected: 1,
+      items: [
+        { bookId: changed, outcome: "succeeded" },
+        { bookId: settled, outcome: "skipped", reasonCode: "already_set" },
+        { bookId: foreign, outcome: "skipped", reasonCode: "unavailable" },
+        { bookId: MISSING_UUID, outcome: "skipped", reasonCode: "unavailable" },
+      ],
+    });
+  });
+});
 
 describe("PATCH /api/books/bulk/favorite", () => {
   it("returns 401 when no Authorization header is present", async () => {
@@ -214,7 +278,7 @@ describe("PATCH /api/books/bulk/favorite", () => {
     });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ affected: 2 });
+    expect(res.body).toMatchObject({ affected: 2 });
     const favorites = await prisma.book.count({ where: { isFavorite: true, userId } });
     expect(favorites).toBe(2);
   });
@@ -243,7 +307,7 @@ describe("PATCH /api/books/bulk/favorite", () => {
       isFavorite: true,
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const strangerRow = await prisma.book.findUniqueOrThrow({ where: { id: strangerBook.id } });
     expect(strangerRow.isFavorite).toBe(false);
   });
@@ -269,7 +333,7 @@ describe("PATCH /api/books/bulk/favorite", () => {
       isFavorite: true,
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const alreadyRow = await prisma.book.findUniqueOrThrow({ where: { id: already.id } });
     expect(alreadyRow.favoriteAddedAt).toEqual(alreadyFavoritedAt);
     const freshRow = await prisma.book.findUniqueOrThrow({ where: { id: fresh.id } });
@@ -288,7 +352,7 @@ describe("PATCH /api/books/bulk/favorite", () => {
 
     const res = await patch(accessToken, "favorite", { bookIds: [book.id], isFavorite: false });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const row = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(row.isFavorite).toBe(false);
     expect(row.favoriteAddedAt).toBeNull();
@@ -311,7 +375,7 @@ describe("PATCH /api/books/bulk/reading-status", () => {
       readingStatus: "finished",
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const row = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(row.readingStatus).toBe("finished");
   });
@@ -334,7 +398,7 @@ describe("PATCH /api/books/bulk/reading-status", () => {
       readingStatus: "want_to_read",
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const progress = await prisma.bookReadingProgress.findUnique({ where: { bookId: book.id } });
     expect(progress).toMatchObject({
       abandonedAt: null,
@@ -380,7 +444,7 @@ describe("PATCH /api/books/bulk/reading-status", () => {
       readingStatus: to,
     });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     const row = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(row.readingStatus).toBe(from);
   });
@@ -410,7 +474,7 @@ describe("PATCH /api/books/bulk/reading-status", () => {
         readingStatus: to,
       });
 
-      expect(res.body).toEqual({ affected: 0 });
+      expect(res.body).toMatchObject({ affected: 0 });
       const row = await prisma.book.findUniqueOrThrow({
         include: { readingProgress: true },
         where: { id: book.id },
@@ -456,7 +520,7 @@ describe("PATCH /api/books/bulk/reading-status", () => {
       readingStatus: "want_to_read",
     });
 
-    expect(res.body).toEqual({ affected: 2 });
+    expect(res.body).toMatchObject({ affected: 2 });
     const rows = await prisma.book.findMany({
       orderBy: { title: "asc" },
       select: { readingStatus: true, title: true },
@@ -501,7 +565,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ownershipStatus: "owned",
     });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(stored.ownershipStatus).toBe("borrowed_from_someone");
     const loan = await prisma.bookLoan.findFirstOrThrow({ where: { bookId: book.id } });
@@ -566,7 +630,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ownershipStatus: "owned",
     });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(stored.ownershipStatus).toBe("in_transit");
     const items = await prisma.bookOrderItem.findMany({
@@ -594,7 +658,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ownershipStatus: "owned",
     });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(stored.ownershipStatus).toBe("want_to_buy");
     const purchase = await prisma.bookPurchaseInfo.findUnique({ where: { bookId: book.id } });
@@ -617,7 +681,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ownershipStatus: "none",
     });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
     expect(stored.ownershipStatus).toBe("want_to_buy");
     const purchase = await prisma.bookPurchaseInfo.findUnique({ where: { bookId: book.id } });
@@ -718,7 +782,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
         ownershipStatus: to,
       });
 
-      expect(res.body).toEqual({ affected: 1 });
+      expect(res.body).toMatchObject({ affected: 1 });
       const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
       expect(stored.ownershipStatus).toBe(to);
       expect(stored.wishlistAddedAt !== null).toBe(wishlisted);
@@ -747,7 +811,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
         ownershipStatus: status,
       });
 
-      expect(res.body).toEqual({ affected: 0 });
+      expect(res.body).toMatchObject({ affected: 0 });
       const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
       expect(stored.ownershipStatus).toBe(status);
       expect(stored.wishlistAddedAt).toEqual(wishlistAddedAt);
@@ -770,7 +834,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ownershipStatus: "none",
     });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     const stored = await prisma.book.findUniqueOrThrow({
       include: { purchaseInfo: true },
       where: { id: book.id },
@@ -806,7 +870,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ownershipStatus: "none",
     });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     const stored = await prisma.book.findUniqueOrThrow({
       include: { loans: true },
       where: { id: book.id },
@@ -832,7 +896,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ownershipStatus: "owned",
     });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     const stored = await prisma.book.findUniqueOrThrow({
       include: { orderItems: true },
       where: { id: book.id },
@@ -875,7 +939,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
         ownershipStatus: "owned",
       });
 
-      expect(res.body).toEqual({ affected: 1 });
+      expect(res.body).toMatchObject({ affected: 1 });
       const stored = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
       expect(stored.ownershipStatus).toBe("owned");
     },
@@ -913,7 +977,7 @@ describe("PATCH /api/books/bulk/ownership-status", () => {
       ownershipStatus: "owned",
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const rows = await prisma.book.findMany({
       orderBy: { title: "asc" },
       select: { ownershipStatus: true, title: true },
@@ -947,7 +1011,7 @@ describe("POST /api/books/bulk/tags", () => {
       tags: ["dragons", "slow burn"],
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const tags = await prisma.bookTag.findMany({ where: { bookId: book.id } });
     expect(tags).toHaveLength(2);
     const userTags = await prisma.tag.count({ where: { userId } });
@@ -978,7 +1042,7 @@ describe("POST /api/books/bulk/tags", () => {
       tags: ["shared tag"],
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const strangerTags = await prisma.bookTag.count({ where: { bookId: strangerBook.id } });
     expect(strangerTags).toBe(0);
   });
@@ -993,7 +1057,7 @@ describe("POST /api/books/bulk/tags", () => {
 
     const res = await post(accessToken, "tags", { bookIds, tags: ["dragons", "epic"] });
 
-    expect(res.body).toEqual({ affected: 3 });
+    expect(res.body).toMatchObject({ affected: 3 });
     const links = await prisma.bookTag.count({ where: { bookId: { in: bookIds } } });
     expect(links).toBe(10);
   });
@@ -1008,7 +1072,7 @@ describe("POST /api/books/bulk/tags", () => {
 
     const res = await post(accessToken, "tags", { bookIds, tags: ["dragons", "epic"] });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     const links = await prisma.bookTag.count({ where: { bookId: { in: bookIds } } });
     expect(links).toBe(10);
   });
@@ -1023,7 +1087,7 @@ describe("POST /api/books/bulk/tags", () => {
       tags: ["dragons", "epic"],
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const links = await prisma.bookTag.count({ where: { bookId: book.id } });
     expect(links).toBe(2);
   });
@@ -1039,7 +1103,7 @@ describe("POST /api/books/bulk/tags", () => {
       tags: ["dragons"],
     });
 
-    expect(res.body).toEqual({ affected: 2 });
+    expect(res.body).toMatchObject({ affected: 2 });
   });
 
   it("does not count or tag a trashed book", async () => {
@@ -1060,7 +1124,7 @@ describe("POST /api/books/bulk/tags", () => {
       tags: ["dragons"],
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const trashedTags = await prisma.bookTag.count({ where: { bookId: trashed.id } });
     expect(trashedTags).toBe(0);
   });
@@ -1087,7 +1151,7 @@ describe("POST /api/books/bulk/lists", () => {
       listIds: [listA.id, listB.id],
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const items = await prisma.bookListItem.findMany({ where: { bookId: book.id } });
     expect(items).toHaveLength(2);
   });
@@ -1102,7 +1166,7 @@ describe("POST /api/books/bulk/lists", () => {
       newLists: [{ name: "Autumn reads" }],
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     const lists = await prisma.bookList.findMany({ where: { userId } });
     expect(lists).toHaveLength(1);
     const items = await prisma.bookListItem.findMany({ where: { bookId: book.id } });
@@ -1125,7 +1189,7 @@ describe("POST /api/books/bulk/lists", () => {
       listIds: [list.id],
     });
 
-    expect(res.body).toEqual({ affected: 2 });
+    expect(res.body).toMatchObject({ affected: 2 });
     const items = await prisma.bookListItem.findMany({
       orderBy: { position: "asc" },
       select: { bookId: true, position: true },
@@ -1165,7 +1229,7 @@ describe("POST /api/books/bulk/lists", () => {
 
     const res = await post(accessToken, "lists", { bookIds, listIds: [gifts.id, autumn.id] });
 
-    expect(res.body).toEqual({ affected: 3 });
+    expect(res.body).toMatchObject({ affected: 3 });
     const items = await prisma.bookListItem.count({ where: { bookId: { in: bookIds } } });
     expect(items).toBe(10);
   });
@@ -1184,7 +1248,7 @@ describe("POST /api/books/bulk/lists", () => {
 
     const res = await post(accessToken, "lists", { bookIds, listIds: [list.id] });
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     expect(await readListOrder(list.id)).toEqual(seededOrder);
   });
 
@@ -1209,7 +1273,7 @@ describe("POST /api/books/bulk/lists", () => {
       listIds: [gifts.id, autumn.id],
     });
 
-    expect(res.body).toEqual({ affected: 2 });
+    expect(res.body).toMatchObject({ affected: 2 });
   });
 
   it("reports zero affected and keeps positions when the same payload is sent again", async () => {
@@ -1219,12 +1283,12 @@ describe("POST /api/books/bulk/lists", () => {
     const bookIds = await seedBooks({ authorId: author.id, count: 3, userId });
     const payload = { bookIds, listIds: [list.id] };
     const firstRun = await post(accessToken, "lists", payload);
-    expect(firstRun.body).toEqual({ affected: 3 });
+    expect(firstRun.body).toMatchObject({ affected: 3 });
     const orderAfterFirstRun = await readListOrder(list.id);
 
     const res = await post(accessToken, "lists", payload);
 
-    expect(res.body).toEqual({ affected: 0 });
+    expect(res.body).toMatchObject({ affected: 0 });
     expect(await readListOrder(list.id)).toEqual(orderAfterFirstRun);
   });
 
@@ -1240,7 +1304,7 @@ describe("POST /api/books/bulk/lists", () => {
       listIds: [list.id],
     });
 
-    expect(res.body).toEqual({ affected: 2 });
+    expect(res.body).toMatchObject({ affected: 2 });
     expect(await readListOrder(list.id)).toEqual([
       { bookId: first.id, position: 1 },
       { bookId: second.id, position: 2 },
@@ -1280,7 +1344,7 @@ describe("POST /api/books/bulk/lists", () => {
       listIds: [list.id],
     });
 
-    expect(res.body).toEqual({ affected: 1 });
+    expect(res.body).toMatchObject({ affected: 1 });
     expect(await readListOrder(list.id)).toEqual([{ bookId: mine.id, position: 1 }]);
   });
 });
@@ -1297,7 +1361,7 @@ describe("POST /api/books/bulk/reading-queue", () => {
       bookIds: [first.id, second.id, third.id],
     });
 
-    expect(res.body).toEqual({ affected: 3 });
+    expect(res.body).toMatchObject({ affected: 3 });
     const rows = await prisma.book.findMany({
       orderBy: { queuePosition: "asc" },
       select: { queuePosition: true, queuePriority: true, title: true },
@@ -1327,7 +1391,7 @@ describe("POST /api/books/bulk/reading-queue", () => {
       bookIds: [fresh2.id, fresh1.id, queued.id],
     });
 
-    expect(res.body).toEqual({ affected: 2 });
+    expect(res.body).toMatchObject({ affected: 2 });
     const queuedRow = await prisma.book.findUniqueOrThrow({ where: { id: queued.id } });
     expect(queuedRow.queuePosition).toBe(3);
     const fresh2Row = await prisma.book.findUniqueOrThrow({ where: { id: fresh2.id } });
@@ -1345,7 +1409,7 @@ describe("POST /api/books/bulk/reading-queue", () => {
 
       const res = await post(accessToken, "reading-queue", { bookIds: [book.id] });
 
-      expect(res.body).toEqual({ affected: 0 });
+      expect(res.body).toMatchObject({ affected: 0 });
       const row = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
       expect(row.queuePosition).toBeNull();
     },
@@ -1367,7 +1431,7 @@ describe("POST /api/books/bulk/reading-queue", () => {
 
       const res = await post(accessToken, "reading-queue", { bookIds: [book.id] });
 
-      expect(res.body).toEqual({ affected: 1 });
+      expect(res.body).toMatchObject({ affected: 1 });
       const row = await prisma.book.findUniqueOrThrow({ where: { id: book.id } });
       expect(row.queuePosition).toBe(2);
     },
@@ -1413,7 +1477,7 @@ describe("POST /api/books/bulk/reading-queue", () => {
       bookIds: [wanted.id, finished.id, paused.id, reading.id, wanted.id, fresh.id],
     });
 
-    expect(res.body).toEqual({ affected: 3 });
+    expect(res.body).toMatchObject({ affected: 3 });
     const rows = await prisma.book.findMany({
       orderBy: { queuePosition: "asc" },
       select: { queuePosition: true, title: true },
@@ -1984,6 +2048,45 @@ describe("PATCH /api/books/bulk/pages-count", () => {
       where: { id: book.id },
     });
     expect(row.pagesCount).toBe(100);
+  });
+
+  it("waits for a progress write in flight and never leaves the page above the page count", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const book = await seedPagesBook({
+      authorId: author.id,
+      currentPage: 50,
+      pagesCount: 300,
+      userId,
+    });
+    const booksRepository = app.get(BooksRepository);
+
+    const { pagesChange } = await prisma.$transaction(async (tx) => {
+      await booksRepository.acquireBookLock(book.id, tx);
+      const pendingChange = patch(accessToken, "pages-count", {
+        items: [
+          {
+            bookId: book.id,
+            expectedUpdatedAt: book.updatedAt.toISOString(),
+            kind: "pages_count",
+            pagesCount: 100,
+          },
+        ],
+      }).then((response) => response);
+      await waitForLockWaiter(prisma);
+      await tx.bookReadingProgress.update({
+        data: { currentPage: 250 },
+        where: { bookId: book.id },
+      });
+      return { pagesChange: pendingChange };
+    }, LOCK_HOLDER_TRANSACTION);
+
+    expect((await pagesChange).body.updated).toEqual([]);
+    const row = await prisma.book.findUniqueOrThrow({
+      select: { pagesCount: true, readingProgress: { select: { currentPage: true } } },
+      where: { id: book.id },
+    });
+    expect(row).toEqual({ pagesCount: 300, readingProgress: { currentPage: 250 } });
   });
 
   it("blocks a page count below the stored current page", async () => {

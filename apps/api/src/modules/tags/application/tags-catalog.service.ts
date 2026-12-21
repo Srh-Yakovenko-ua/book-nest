@@ -26,6 +26,7 @@ export class TagsCatalogService {
   }): Promise<TagsCatalogFacetsView> {
     const quickCounts = await this.tagsCatalogRepository.countQuickFilters({
       criteria: query,
+      sourceBookIds: await this.tagsCatalogRepository.listSourceBookIds(userId),
       userId,
     });
     return { quickCounts };
@@ -43,6 +44,7 @@ export class TagsCatalogService {
       criteria: { color, q, type },
       filter,
       sort,
+      sourceBookIds: await this.tagsCatalogRepository.listSourceBookIds(userId),
       userId,
       ...pageSlice({ pageNumber, pageSize }),
     });
@@ -55,9 +57,10 @@ export class TagsCatalogService {
   }
 
   async summary({ userId }: { userId: string }): Promise<TagsSummaryView> {
+    const sourceBookIds = await this.tagsCatalogRepository.listSourceBookIds(userId);
     const [aggregate, entityCounts] = await Promise.all([
-      this.tagsCatalogRepository.aggregateSummary(userId),
-      this.tagsCatalogRepository.countTaggedEntities(userId),
+      this.tagsCatalogRepository.aggregateSummary({ sourceBookIds, userId }),
+      this.tagsCatalogRepository.countTaggedEntities({ sourceBookIds, userId }),
     ]);
     return buildTagsSummary({ aggregate, entityCounts });
   }

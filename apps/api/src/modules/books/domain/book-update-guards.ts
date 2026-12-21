@@ -1,6 +1,10 @@
-import type { OwnershipStatus, ReadingStatus, UpdateBookInput } from "@app/shared";
+import type { OwnershipStatus, UpdateBookInput } from "@app/shared";
 
-import { hasLoanPersonIdentity, LOAN_PERSON_REQUIRED_MESSAGE } from "@app/shared";
+import {
+  hasLoanPersonIdentity,
+  LOAN_PERSON_REQUIRED_MESSAGE,
+  ReadingStatusSchema,
+} from "@app/shared";
 
 import type { BookWithRelations } from "../infrastructure/books.repository.js";
 
@@ -10,18 +14,22 @@ import { ownershipStatusUsesLoan, readingStatusUsesProgress } from "./book-block
 export function assertCurrentPageWithinPages({
   current,
   input,
-  readingStatus,
 }: {
   current: BookWithRelations;
   input: UpdateBookInput;
-  readingStatus: ReadingStatus;
 }): void {
-  if (!readingStatusUsesProgress(readingStatus)) {
+  const touchesReading =
+    input.pagesCount !== undefined ||
+    input.readingProgress !== undefined ||
+    input.readingStatus !== undefined;
+  const readingStatus = input.readingStatus ?? ReadingStatusSchema.parse(current.readingStatus);
+  if (!touchesReading || !readingStatusUsesProgress(readingStatus)) {
     return;
   }
 
+  const requestedPage = input.readingProgress?.currentPage;
   const currentPage =
-    input.readingProgress?.currentPage ?? current.readingProgress?.currentPage ?? null;
+    requestedPage === undefined ? (current.readingProgress?.currentPage ?? null) : requestedPage;
   const pagesCount = input.pagesCount === undefined ? current.pagesCount : input.pagesCount;
 
   if (currentPage !== null && pagesCount !== null && currentPage > pagesCount) {

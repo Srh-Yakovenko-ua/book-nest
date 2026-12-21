@@ -28,7 +28,7 @@ import type {
 } from "./statistics-scope.js";
 
 import { assertNever } from "../../../core/assert-never.js";
-import { toIsoDate, toNullableIsoDate } from "../../../core/iso-date.js";
+import { toNullableIsoDate } from "../../../core/iso-date.js";
 import { buildLandedCostSummary } from "./landed-cost.js";
 import { buildOrderCalendarCoverage, buildOrderDaily } from "./statistics-calendar.js";
 import { computeStatisticsCosts } from "./statistics-costs.js";
@@ -252,11 +252,7 @@ function buildComparison({
 function buildOrderMonthly(orders: ClassifiedOrder[]): BookOrderStatisticsMonth[] {
   const buckets = new Map<string, MonthBucket>();
   for (const order of orders) {
-    const { orderDate } = order.record;
-    if (orderDate === null) {
-      continue;
-    }
-    const month = toIsoDate(orderDate).slice(0, MONTH_KEY_LENGTH);
+    const month = order.record.placedOn.slice(0, MONTH_KEY_LENGTH);
     const bucket = buckets.get(month) ?? {
       booksCount: 0,
       orderAmounts: new Map(),
@@ -414,8 +410,8 @@ function compareTopBookOrders(left: PricedOrder, right: PricedOrder): number {
   if (right.totalAmount !== left.totalAmount) {
     return right.totalAmount - left.totalAmount;
   }
-  const leftDate = toNullableIsoDate(left.order.record.orderDate) ?? "";
-  const rightDate = toNullableIsoDate(right.order.record.orderDate) ?? "";
+  const leftDate = left.order.record.placedOn;
+  const rightDate = right.order.record.placedOn;
   if (leftDate !== rightDate) {
     return rightDate.localeCompare(leftDate);
   }
@@ -459,6 +455,7 @@ function toTopBookOrder({ order, totalAmount }: PricedOrder): BookOrderStatistic
     id: order.record.id,
     orderDate: toNullableIsoDate(order.record.orderDate),
     orderNumber: order.record.orderNumber,
+    placedOn: order.record.placedOn,
     storeName: order.record.storeName,
     totalAmount,
   };

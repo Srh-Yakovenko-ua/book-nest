@@ -60,6 +60,7 @@ function bookRow(overrides: Partial<BookWithRelations> = {}): BookWithRelations 
     queuePriorityReason: null,
     queuePriorityReasonCustomText: null,
     queuePriorityTargetDate: null,
+    readingStatus: "not_started",
     series: null,
     seriesId: null,
     storeLinksGeneration: 0,
@@ -79,7 +80,7 @@ function buildResolver(
     tagIds?: string[];
   } = {},
 ): {
-  authorsService: { resolveReferences: Mock };
+  authorsService: { materializeCatalogReferences: Mock; resolveReferences: Mock };
   genresService: { assertGenresSelectable: Mock };
   listsService: { resolveListsForBook: Mock };
   mediaService: { assertOwned: Mock };
@@ -97,6 +98,9 @@ function buildResolver(
     maxQueuePosition: vi.fn().mockResolvedValue(overrides.maxQueuePosition ?? 0),
   };
   const authorsService = {
+    materializeCatalogReferences: vi
+      .fn()
+      .mockImplementation((references: unknown) => Promise.resolve(references)),
     resolveReferences: vi
       .fn()
       .mockResolvedValue([{ id: overrides.authorId ?? AUTHOR_ID, name: "Frank Herbert" }]),
@@ -177,15 +181,21 @@ describe("BookRelationsResolver.resolveAuthors", () => {
   it("resolves references into ordered ids and firstAuthorName", async () => {
     const { authorsService, resolver } = buildResolver();
 
-    const resolved = await resolver.resolveAuthors({
-      references: [{ name: "Frank Herbert" }],
-      userId: USER_ID,
-    });
+    const resolved = await resolver.resolveAuthors(
+      {
+        references: [{ name: "Frank Herbert" }],
+        userId: USER_ID,
+      },
+      TX,
+    );
 
-    expect(authorsService.resolveReferences).toHaveBeenCalledWith({
-      references: [{ name: "Frank Herbert" }],
-      userId: USER_ID,
-    });
+    expect(authorsService.resolveReferences).toHaveBeenCalledWith(
+      {
+        references: [{ name: "Frank Herbert" }],
+        userId: USER_ID,
+      },
+      TX,
+    );
     expect(resolved).toEqual({ authorIds: [AUTHOR_ID], firstAuthorName: "Frank Herbert" });
   });
 
@@ -196,13 +206,45 @@ describe("BookRelationsResolver.resolveAuthors", () => {
       { id: AUTHOR_ID_B, name: "Neil Gaiman" },
     ]);
 
-    const resolved = await resolver.resolveAuthors({
-      references: [{ name: "Terry Pratchett" }, { name: "Neil Gaiman" }],
-      userId: USER_ID,
-    });
+    const resolved = await resolver.resolveAuthors(
+      {
+        references: [{ name: "Terry Pratchett" }, { name: "Neil Gaiman" }],
+        userId: USER_ID,
+      },
+      TX,
+    );
 
     expect(resolved.authorIds).toEqual([AUTHOR_ID, AUTHOR_ID_B]);
     expect(resolved.firstAuthorName).toBe("Terry Pratchett");
+  });
+});
+
+describe("BookRelationsResolver.materializeCatalogAuthors", () => {
+  it("materializes the catalog references of the book and of its new series", async () => {
+    const { authorsService, resolver } = buildResolver();
+    authorsService.materializeCatalogReferences.mockResolvedValue([{ id: AUTHOR_ID }]);
+
+    const input = await resolver.materializeCatalogAuthors<UpdateBookInput>({
+      authors: [{ openLibraryKey: "OL1A" }],
+      newSeries: {
+        authors: [{ openLibraryKey: "OL1A" }],
+        genres: [],
+        name: "Dune",
+        status: "unknown",
+      },
+    });
+
+    expect(input.authors).toEqual([{ id: AUTHOR_ID }]);
+    expect(input.newSeries?.authors).toEqual([{ id: AUTHOR_ID }]);
+  });
+
+  it("leaves an edit without authors untouched", async () => {
+    const { authorsService, resolver } = buildResolver();
+
+    const input = await resolver.materializeCatalogAuthors<UpdateBookInput>({ title: "Dune" });
+
+    expect(input).toEqual({ title: "Dune" });
+    expect(authorsService.materializeCatalogReferences).not.toHaveBeenCalled();
   });
 });
 
@@ -625,10 +667,13 @@ describe("BookRelationsResolver.resolveForUpdate", () => {
   it("validates ownership of a replacement cover and sets the field", async () => {
     const { mediaService, resolver } = buildResolver();
 
-    await resolver.assertUpdatableRelations({
-      input: { coverMediaId: MEDIA_ID },
-      userId: USER_ID,
-    });
+    await resolver.assertUpdatableRelations(
+      {
+        input: { coverMediaId: MEDIA_ID },
+        userId: USER_ID,
+      },
+      TX,
+    );
     const resolved = await resolver.resolveForUpdate(
       {
         bookId: BOOK_ID,
@@ -640,7 +685,7 @@ describe("BookRelationsResolver.resolveForUpdate", () => {
       TX,
     );
 
-    expect(mediaService.assertOwned).toHaveBeenCalledWith({ id: MEDIA_ID, userId: USER_ID });
+    expect(mediaService.assertOwned).toHaveBeenCalledWith({ id: MEDIA_ID, userId: USER_ID }, TX);
     expect(resolved.fields.coverMediaId).toBe(MEDIA_ID);
   });
 
@@ -848,6 +893,61 @@ describe("BookRelationsResolver.resolveForUpdate", () => {
     expect(resolved.fields.queuePriority).toBe("high");
   });
 
+  it.each(["finished", "dnf"])(
+    "refuses to queue a book whose stored status is %s",
+    async (readingStatus) => {
+      const { repository, resolver } = buildResolver();
+
+      await expect(
+        resolver.resolveForUpdate(
+          {
+            bookId: BOOK_ID,
+            current: bookRow({ readingStatus }),
+            input: { addToReadingQueue: true },
+            resolvedAuthors: undefined,
+            userId: USER_ID,
+          },
+          TX,
+        ),
+      ).rejects.toMatchObject({ code: "READING_QUEUE_CLOSED_STATUS", status: 409 });
+      expect(repository.maxQueuePosition).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses to queue an open book that the same edit finishes", async () => {
+    const { resolver } = buildResolver();
+
+    await expect(
+      resolver.resolveForUpdate(
+        {
+          bookId: BOOK_ID,
+          current: bookRow({ readingStatus: "reading" }),
+          input: { addToReadingQueue: true, readingStatus: "finished" },
+          resolvedAuthors: undefined,
+          userId: USER_ID,
+        },
+        TX,
+      ),
+    ).rejects.toMatchObject({ code: "READING_QUEUE_CLOSED_STATUS" });
+  });
+
+  it("queues a finished book that the same edit reopens", async () => {
+    const { resolver } = buildResolver({ maxQueuePosition: 2 });
+
+    const resolved = await resolver.resolveForUpdate(
+      {
+        bookId: BOOK_ID,
+        current: bookRow({ readingStatus: "finished" }),
+        input: { addToReadingQueue: true, readingStatus: "want_to_read" },
+        resolvedAuthors: undefined,
+        userId: USER_ID,
+      },
+      TX,
+    );
+
+    expect(resolved.fields.queuePosition).toBe(3);
+  });
+
   it("removes a book from the queue when addToReadingQueue is false", async () => {
     const { resolver } = buildResolver();
 
@@ -906,21 +1006,27 @@ describe("BookRelationsResolver.resolveForUpdate", () => {
   it("asserts the genres are selectable when genres are provided", async () => {
     const { genresService, resolver } = buildResolver();
 
-    await resolver.assertUpdatableRelations({
-      input: { genres: ["fentezi", "romantyka"] },
-      userId: USER_ID,
-    });
+    await resolver.assertUpdatableRelations(
+      {
+        input: { genres: ["fentezi", "romantyka"] },
+        userId: USER_ID,
+      },
+      TX,
+    );
 
-    expect(genresService.assertGenresSelectable).toHaveBeenCalledWith(["fentezi", "romantyka"]);
+    expect(genresService.assertGenresSelectable).toHaveBeenCalledWith(["fentezi", "romantyka"], TX);
   });
 
   it("does not assert genres when the genres field is absent", async () => {
     const { genresService, resolver } = buildResolver();
 
-    await resolver.assertUpdatableRelations({
-      input: { title: "Renamed" },
-      userId: USER_ID,
-    });
+    await resolver.assertUpdatableRelations(
+      {
+        input: { title: "Renamed" },
+        userId: USER_ID,
+      },
+      TX,
+    );
 
     expect(genresService.assertGenresSelectable).not.toHaveBeenCalled();
   });

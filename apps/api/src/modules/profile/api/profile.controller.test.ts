@@ -4,6 +4,7 @@ import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { buildOpenApiDocument } from "../../../core/openapi.js";
 import { createTestApp } from "../../../test/create-test-app.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
@@ -62,6 +63,14 @@ afterAll(async () => {
   await app.close();
 });
 
+function jsonResponseOf(schemaName: string): Record<string, unknown> {
+  return {
+    content: {
+      "application/json": { schema: { $ref: `#/components/schemas/${schemaName}` } },
+    },
+  };
+}
+
 async function registerVerifyAndLogin(overrides: Partial<typeof reader> = {}): Promise<string> {
   const credentials = { ...reader, ...overrides };
   await request(app.getHttpServer()).post("/api/auth/registration").send(credentials);
@@ -83,6 +92,25 @@ function tokenFromUrl(verificationUrl: string): string {
   if (token === null) throw new Error("token query param missing");
   return token;
 }
+
+describe("profile OpenAPI responses", () => {
+  it("declares the profile and social link views as response bodies", () => {
+    const document = buildOpenApiDocument(app);
+    const profile = jsonResponseOf("ProfileViewDto");
+    const socialLink = jsonResponseOf("SocialLinkViewDto");
+
+    expect(document.paths).toMatchObject({
+      "/api/profile": {
+        get: { responses: { 200: profile } },
+        patch: { responses: { 200: profile } },
+      },
+      "/api/profile/social-links": { post: { responses: { 201: socialLink } } },
+      "/api/profile/social-links/{id}": { patch: { responses: { 200: socialLink } } },
+    });
+    expect(document.components?.schemas).toHaveProperty("ProfileViewDto.properties.socialLinks");
+    expect(document.components?.schemas).toHaveProperty("SocialLinkViewDto.properties.platform");
+  });
+});
 
 describe("GET /api/profile", () => {
   it("returns 401 when no Authorization header is present", async () => {

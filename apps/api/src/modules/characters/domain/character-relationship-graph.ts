@@ -20,6 +20,10 @@ export type RelationshipEdgeEndpoints = {
   type: RelationshipType;
 };
 
+export function buildLineageLockKey(userId: string): string {
+  return `crel-lineage:${userId}`;
+}
+
 export function buildRelationshipLockKey({
   directionality,
   normalizedCustomType,

@@ -384,6 +384,39 @@ describe("global catalog: hasSpoilers honors contextBookId", () => {
   });
 });
 
+describe("global catalog: pagination over equal names", () => {
+  it.each(["name", "recently_added", "recently_updated"])(
+    "serves every namesake exactly once when sorted by %s",
+    async (sort) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const stamp = new Date("2026-03-04T10:00:00.000Z");
+      await app.get(PrismaService).character.createMany({
+        data: Array.from({ length: 5 }, () => ({
+          createdAt: stamp,
+          name: "Duncan Idaho",
+          normalizedName: "duncan idaho",
+          updatedAt: stamp,
+          userId,
+        })),
+      });
+
+      const pages = await Promise.all(
+        [1, 2, 3].map((pageNumber) =>
+          authed(
+            "get",
+            `/api/characters?sort=${sort}&pageSize=2&pageNumber=${pageNumber}`,
+            accessToken,
+          ),
+        ),
+      );
+      const ids = pages.flatMap((page) => page.body.items.map((item: { id: string }) => item.id));
+
+      expect(ids).toHaveLength(5);
+      expect(ids).toEqual([...ids].sort());
+    },
+  );
+});
+
 describe("global catalog: groupId honors contextBookId book scope", () => {
   it("counts only global and in-context memberships under a contextBookId", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();

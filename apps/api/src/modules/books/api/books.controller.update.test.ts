@@ -9,6 +9,7 @@ import type { OpenLibraryAuthorDetail } from "../../authors/infrastructure/open-
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { OpenLibraryClient } from "../../authors/infrastructure/open-library.client.js";
@@ -157,11 +158,12 @@ function readStoredReading(bookId: string): Promise<{
   });
 }
 
-function updateBook(accessToken: string, id: string, body: Record<string, unknown>): request.Test {
-  return request(app.getHttpServer())
-    .patch(`/api/books/${id}`)
-    .set("Authorization", `Bearer ${accessToken}`)
-    .send(body);
+function updateBook(
+  accessToken: string,
+  bookId: string,
+  body: Record<string, unknown>,
+): Promise<request.Response> {
+  return patchGuardedBook({ accessToken, app, body, bookId });
 }
 
 describe("PATCH /api/books/:id authorization and input", () => {

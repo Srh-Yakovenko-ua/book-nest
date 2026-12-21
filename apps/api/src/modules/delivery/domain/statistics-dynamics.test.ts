@@ -63,6 +63,7 @@ function orderOf({
     })),
     orderDate: orderedOn === null ? null : new Date(`${orderedOn}T00:00:00.000Z`),
     orderNumber: null,
+    placedOn: orderedOn ?? "2026-03-05",
     shipments: [],
     storeName: "Yakaboo",
     totalAmount: amount,
@@ -149,8 +150,14 @@ describe("buildStatisticsDynamics bucket bounds", () => {
     }).toEqual({ first: "2026-01-15", last: "2026-05-20" });
   });
 
-  it("returns no buckets at all when nothing carries an order date", () => {
-    expect(dynamicsOf({ orders: [orderOf({ orderedOn: null })] }).buckets).toEqual([]);
+  it("opens the series on the day an undated order was added", () => {
+    const { buckets } = dynamicsOf({ orders: [orderOf({ orderedOn: null })] });
+
+    expect(buckets.map((bucket) => bucket.current.from)).toEqual(["2026-03-05"]);
+  });
+
+  it("returns no buckets at all when there is no order to place", () => {
+    expect(dynamicsOf({ orders: [] }).buckets).toEqual([]);
   });
 });
 

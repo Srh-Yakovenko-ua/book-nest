@@ -18,8 +18,32 @@ function anchor(seriesId: string, highest: number): SeriesWishlistAnchor {
 }
 
 function book(overrides: Partial<WishlistCountsBookRow> = {}): WishlistCountsBookRow {
-  return { partNumber: null, seriesId: null, wishlistAddedAt: null, ...overrides };
+  return {
+    partNumber: null,
+    series: { deletedAt: null },
+    seriesId: null,
+    wishlistAddedAt: null,
+    ...overrides,
+  };
 }
+
+describe("a wishlist book whose series is in the trash", () => {
+  it("has no place in that series until the series comes back", () => {
+    const wished = { partNumber: 2, seriesId: "s1" };
+    const anchorBySeriesId = new Map([["s1", 1]]);
+
+    expect(
+      placeWishlistBookInSeries({
+        anchorBySeriesId,
+        book: book({ ...wished, series: { deletedAt: NOW } }),
+      }),
+    ).toBeNull();
+    expect(placeWishlistBookInSeries({ anchorBySeriesId, book: book(wished) })).toEqual({
+      kind: "continuation",
+      seriesId: "s1",
+    });
+  });
+});
 
 describe("computeWishlistCounts", () => {
   it("returns zeroes for an empty wishlist", () => {

@@ -19,13 +19,14 @@ import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
 import { ProfileService } from "../application/profile.service.js";
 import { UpdateProfileInputDto } from "./input-dto/update-profile.input-dto.js";
+import { ProfileViewDto } from "./view-dto/profile.view-dto.js";
 
 @ApiTags("profile")
 @Controller("api/profile")
 export class ProfileController {
   constructor(private readonly profileService: ProfileService) {}
   @ApiNotFoundResponse({ description: "Profile not found" })
-  @ApiOkResponse({ description: "The current user profile" })
+  @ApiOkResponse({ description: "The current user profile", type: ProfileViewDto })
   @ApiOperation({ summary: "Return the current user profile" })
   @Get()
   @JwtProtected()
@@ -36,7 +37,7 @@ export class ProfileController {
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: UpdateProfileInputDto })
   @ApiConflictResponse({ description: "Nickname already taken" })
-  @ApiOkResponse({ description: "The updated user profile" })
+  @ApiOkResponse({ description: "The updated user profile", type: ProfileViewDto })
   @ApiOperation({ summary: "Update the current user profile" })
   @HttpCode(HTTP_STATUS.OK)
   @JwtProtected()

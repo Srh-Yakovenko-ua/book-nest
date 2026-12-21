@@ -22,6 +22,7 @@ import type {
   SummaryInsightsRow,
 } from "../domain/publisher-library.mapper.js";
 
+import { completedBookSql } from "../../../core/database/completed-book.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { runInClient } from "../../../core/database/run-in-client.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
@@ -35,7 +36,7 @@ const PUBLISHER_STAT_SQL = {
   activeSeriesCount: Prisma.sql`count(DISTINCT s.id) FILTER (WHERE s.deleted_at IS NULL)`,
   queueCount: Prisma.sql`count(b.id) FILTER (WHERE b.queue_position IS NOT NULL)`,
   ratedBooksCount: Prisma.sql`count(bp.rating)`,
-  readCount: Prisma.sql`count(b.id) FILTER (WHERE b.reading_status IN (${Prisma.join(PUBLISHER_BOOK_STATUSES.read)}))`,
+  readCount: Prisma.sql`count(b.id) FILTER (WHERE ${completedBookSql("b")})`,
   readingCount: Prisma.sql`count(b.id) FILTER (WHERE b.reading_status IN (${Prisma.join(PUBLISHER_BOOK_STATUSES.reading)}))`,
   wantToBuyCount: Prisma.sql`count(b.id) FILTER (WHERE b.ownership_status = ${PUBLISHER_BOOK_STATUSES.wantToBuy})`,
   wantToReadCount: Prisma.sql`count(b.id) FILTER (WHERE b.reading_status = ${PUBLISHER_BOOK_STATUSES.wantToRead})`,

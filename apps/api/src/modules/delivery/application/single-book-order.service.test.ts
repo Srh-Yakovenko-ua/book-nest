@@ -110,6 +110,7 @@ function buildService(
   } = {},
 ) {
   const orders = {
+    acquireOrderLock: vi.fn().mockResolvedValue(undefined),
     create: vi.fn().mockResolvedValue({ id: ORDER_ID }),
     updateOwned: vi.fn().mockResolvedValue(1),
     ...overrides.orders,
@@ -166,6 +167,46 @@ function draft(overrides: Partial<NewSingleBookOrder> = {}): NewSingleBookOrder 
 function update(patch: SingleBookOrderPatch): SingleBookOrderPatch {
   return patch;
 }
+
+describe("SingleBookOrderService order lock", () => {
+  it("prices the order from the row it re-reads after taking the order lock", async () => {
+    const findOwnedById = vi
+      .fn()
+      .mockResolvedValueOnce(
+        buildItem({ orderItems: [{ bookId: BOOK_A, price: 100, shipmentId: SHIPMENT_A }] }),
+      )
+      .mockResolvedValueOnce(
+        buildItem({
+          orderItems: [
+            { bookId: BOOK_A, price: 100, shipmentId: SHIPMENT_A },
+            { bookId: BOOK_B, price: 80, shipmentId: SHIPMENT_B },
+          ],
+        }),
+      );
+    const { orders, service } = buildService({ items: { findOwnedById } });
+
+    await service.updateActiveItem({ itemId: ITEM_A, patch: update({ price: 150 }), userId: USER });
+
+    expect(orders.acquireOrderLock).toHaveBeenCalledWith({ orderId: ORDER_ID, userId: USER }, TX);
+    expect(orders.updateOwned).toHaveBeenCalledWith(
+      { data: { totalAmount: 230 }, orderId: ORDER_ID, userId: USER },
+      TX,
+    );
+  });
+
+  it("refuses an item that stopped being active while it waited for the order lock", async () => {
+    const findOwnedById = vi
+      .fn()
+      .mockResolvedValueOnce(buildItem())
+      .mockResolvedValueOnce({ ...buildItem(), cancelledAt: TOUCHED_AT });
+    const { orders, service } = buildService({ items: { findOwnedById } });
+
+    await expect(
+      service.updateActiveItem({ itemId: ITEM_A, patch: update({ price: 150 }), userId: USER }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(orders.updateOwned).not.toHaveBeenCalled();
+  });
+});
 
 describe("SingleBookOrderService.updateActiveItem on an order shared with other books", () => {
   const sharedOrderItems = [

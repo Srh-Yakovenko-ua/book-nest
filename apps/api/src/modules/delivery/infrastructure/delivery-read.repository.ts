@@ -35,7 +35,6 @@ import {
   inTransitOrderSql,
   inTransitQuickFilterSql,
   ORDER_EFFECTIVE_TOTAL_SQL,
-  orderPlacedOnSql,
   ordersWithActiveItemsSource,
   shipmentScopedCategorySql,
   toIsoBounds,
@@ -50,6 +49,7 @@ import {
   historyOrderSql,
   LIVE_HISTORY_ITEM_SQL,
 } from "./order-history-sql.js";
+import { orderPlacedOnSql } from "./order-placed-on-sql.js";
 
 const nextShipmentRelations = {
   include: {
@@ -725,7 +725,7 @@ export class DeliveryReadRepository {
       SELECT book_order.id::text AS "id"
       FROM book_orders book_order
       WHERE ${buildHistoryOrderConditions(filter)}
-      ORDER BY ${historyOrderSql(sort)}
+      ORDER BY ${historyOrderSql({ sort, timeZone: filter.timeZone })}
       OFFSET ${skip}::int
       LIMIT ${take}::int
     `);
@@ -759,7 +759,11 @@ export class DeliveryReadRepository {
       SELECT item.id::text AS "id"
       ${IN_TRANSIT_ITEM_SOURCE}
       WHERE ${buildInTransitConditions(filter)}
-      ORDER BY ${inTransitOrderSql({ sort, todayIso: toIsoDate(filter.bounds.today) })}
+      ORDER BY ${inTransitOrderSql({
+        sort,
+        timeZone: filter.timeZone,
+        todayIso: toIsoDate(filter.bounds.today),
+      })}
       OFFSET ${skip}::int
       LIMIT ${take}::int
     `);

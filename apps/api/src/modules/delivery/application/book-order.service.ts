@@ -123,6 +123,7 @@ export class BookOrderService {
     userId: string;
   }): Promise<BookOrderView> {
     return this.transactionRunner.run(async (tx) => {
+      await this.bookOrdersRepository.acquireOrderLock({ orderId, userId }, tx);
       const order = await this.bookOrdersRepository.findOwnedById({ orderId, userId }, tx);
       if (order === null) {
         throw orderNotFoundError();

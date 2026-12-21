@@ -14,6 +14,7 @@ import type {
 } from "../infrastructure/characters.repository.js";
 import type { CharacterAccessAsserter } from "./character-access.asserter.js";
 
+import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { NotFoundError } from "../../../core/exceptions/errors.js";
 import { CharacterTheoriesService } from "./character-theories.service.js";
 
@@ -23,6 +24,7 @@ const BOOK_ID = "33333333-3333-3333-3333-333333333333";
 const SERIES_ID = "44444444-4444-4444-4444-444444444444";
 const THEORY_ID = "55555555-5555-5555-5555-555555555555";
 const LATER_BOOK_ID = "66666666-6666-6666-6666-666666666666";
+const TX = {};
 
 type ServiceConfig = {
   appearances?: CharacterScopedAppearanceRow[];
@@ -111,12 +113,17 @@ function createService(config: ServiceConfig = {}): {
         throw new NotFoundError("Series not found", { code: notFoundCode });
       }
     },
+    guardAgainstMerge: vi.fn().mockResolvedValue(undefined),
   } as unknown as CharacterAccessAsserter;
+  const transactionRunner = {
+    run: (fn: (tx: unknown) => Promise<unknown>) => fn(TX),
+  } as unknown as TransactionRunner;
 
   const service = new CharacterTheoriesService(
     theoriesRepository,
     charactersRepository,
     accessAsserter,
+    transactionRunner,
   );
 
   return { countTheories, create, listTheories, service, update };
@@ -203,15 +210,18 @@ describe("CharacterTheoriesService create ownership", () => {
 
     await service.create({ input: baseInput, userId: USER_ID });
 
-    expect(create).toHaveBeenCalledWith({
-      bookId: null,
-      characterId: CHARACTER_ID,
-      isSpoiler: false,
-      seriesId: null,
-      status: "unverified",
-      text: "He is a double agent",
-      userId: USER_ID,
-    });
+    expect(create).toHaveBeenCalledWith(
+      {
+        bookId: null,
+        characterId: CHARACTER_ID,
+        isSpoiler: false,
+        seriesId: null,
+        status: "unverified",
+        text: "He is a double agent",
+        userId: USER_ID,
+      },
+      TX,
+    );
   });
 });
 

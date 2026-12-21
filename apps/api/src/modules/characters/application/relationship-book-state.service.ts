@@ -68,6 +68,7 @@ export class RelationshipBookStateService {
       userId,
     });
     const row = await this.transactionRunner.run(async (tx) => {
+      await this.accessAsserter.guardAgainstMerge({ userId }, tx);
       const relationship = await this.relationshipsRepository.findOwnedRelationshipBare(
         { relationshipId, userId },
         tx,

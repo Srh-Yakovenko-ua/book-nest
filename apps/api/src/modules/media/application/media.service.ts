@@ -68,8 +68,11 @@ export class MediaService {
     @InjectQueue(MEDIA_QUEUE_NAME) private readonly thumbnailQueue: Queue<GenerateThumbJob>,
   ) {}
 
-  async assertOwned({ id, userId }: MediaOwnerRef): Promise<void> {
-    const asset = await this.mediaRepository.findOwnedById({ id, userId });
+  async assertOwned(
+    { id, userId }: MediaOwnerRef,
+    client?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const asset = await this.mediaRepository.findOwnedById({ id, userId }, client);
     if (asset === null) {
       throw new NotFoundError("Media not found");
     }

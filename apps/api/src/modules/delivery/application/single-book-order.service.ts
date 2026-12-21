@@ -107,7 +107,8 @@ export class SingleBookOrderService {
           await this.create({ bookId, draft: change.create, userId }, client);
           return;
         }
-        await this.patchItemContext({ client, item: active, patch: change.update, userId });
+        const locked = await this.lockActiveItem({ client, item: active, userId });
+        await this.patchItemContext({ client, item: locked, patch: change.update, userId });
         return;
       }
       default:
@@ -180,13 +181,9 @@ export class SingleBookOrderService {
       if (item === null) {
         throw new NotFoundError(DELIVERY_WRITE_MESSAGES.itemNotFound);
       }
-      if (item.cancelledAt !== null || item.receivedAt !== null) {
-        throw new ConflictError(DELIVERY_WRITE_MESSAGES.itemNoLongerActive, {
-          code: DELIVERY_ERROR_CODES.itemNoLongerActive,
-        });
-      }
 
-      await this.patchItemContext({ client: tx, item, patch, userId });
+      const locked = await this.lockActiveItem({ client: tx, item, userId });
+      await this.patchItemContext({ client: tx, item: locked, patch, userId });
     });
   }
 
@@ -217,6 +214,26 @@ export class SingleBookOrderService {
     if (moved === 0) {
       throw shipmentNotActiveError();
     }
+  }
+
+  private async lockActiveItem({
+    client,
+    item,
+    userId,
+  }: {
+    client: Prisma.TransactionClient;
+    item: BookOrderItemWithContext;
+    userId: string;
+  }): Promise<BookOrderItemWithContext> {
+    await this.bookOrdersRepository.acquireOrderLock({ orderId: item.orderId, userId }, client);
+    const current = await this.bookOrderItemsRepository.findOwnedById(
+      { itemId: item.id, userId },
+      client,
+    );
+    if (current === null || current.cancelledAt !== null || current.receivedAt !== null) {
+      throw itemNoLongerActiveError();
+    }
+    return current;
   }
 
   private async patchItemContext({
@@ -281,9 +298,7 @@ export class SingleBookOrderService {
         client,
       );
       if (priced === 0) {
-        throw new ConflictError(DELIVERY_WRITE_MESSAGES.itemNoLongerActive, {
-          code: DELIVERY_ERROR_CODES.itemNoLongerActive,
-        });
+        throw itemNoLongerActiveError();
       }
     }
 
@@ -377,6 +392,12 @@ function countBooksInShipment(item: BookOrderItemWithContext): number {
       .filter((sibling) => sibling.shipmentId === item.shipmentId)
       .map((sibling) => sibling.bookId),
   ).size;
+}
+
+function itemNoLongerActiveError(): ConflictError {
+  return new ConflictError(DELIVERY_WRITE_MESSAGES.itemNoLongerActive, {
+    code: DELIVERY_ERROR_CODES.itemNoLongerActive,
+  });
 }
 
 function mergeShipmentDates({

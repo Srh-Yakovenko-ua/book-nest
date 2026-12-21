@@ -51,6 +51,11 @@ type PlannedChange =
   | { action: "skip"; currency: Currency }
   | { action: "stop"; covering: BookBudgetModel; currency: Currency };
 
+type ReaderBudgetCalendar = {
+  timeZone: string;
+  today: Date;
+};
+
 @Injectable()
 export class BookBudgetService {
   constructor(
@@ -67,7 +72,8 @@ export class BookBudgetService {
     currency: Currency;
     userId: string;
   }): Promise<BookBudgetOverview> {
-    const today = await this.readerToday(userId);
+    const calendar = await this.readerCalendar(userId);
+    const { today } = calendar;
     const monthStart = parseIsoDate(resolveBudgetMonthWindow(today).month);
 
     await this.transactionRunner.run(async (tx) => {
@@ -95,7 +101,7 @@ export class BookBudgetService {
       );
     });
 
-    return this.buildOverview({ today, userId });
+    return this.buildOverview({ calendar, userId });
   }
 
   async cancelScheduledStop({
@@ -105,7 +111,8 @@ export class BookBudgetService {
     currency: Currency;
     userId: string;
   }): Promise<BookBudgetOverview> {
-    const today = await this.readerToday(userId);
+    const calendar = await this.readerCalendar(userId);
+    const { today } = calendar;
     const monthStart = parseIsoDate(resolveBudgetMonthWindow(today).month);
 
     await this.transactionRunner.run(async (tx) => {
@@ -123,11 +130,11 @@ export class BookBudgetService {
       );
     });
 
-    return this.buildOverview({ today, userId });
+    return this.buildOverview({ calendar, userId });
   }
 
   async overview({ userId }: { userId: string }): Promise<BookBudgetOverview> {
-    return this.buildOverview({ today: await this.readerToday(userId), userId });
+    return this.buildOverview({ calendar: await this.readerCalendar(userId), userId });
   }
 
   async saveAll({
@@ -137,7 +144,8 @@ export class BookBudgetService {
     input: SaveBookBudgetsInput;
     userId: string;
   }): Promise<BookBudgetOverview> {
-    const today = await this.readerToday(userId);
+    const calendar = await this.readerCalendar(userId);
+    const { today } = calendar;
     const validFromMonth = this.requireUpcomingMonth({ month: input.effectiveFromMonth, today });
 
     await this.transactionRunner.run(async (tx) => {
@@ -150,7 +158,7 @@ export class BookBudgetService {
       }
     });
 
-    return this.buildOverview({ today, userId });
+    return this.buildOverview({ calendar, userId });
   }
 
   async stop({
@@ -162,7 +170,8 @@ export class BookBudgetService {
     input: StopBookBudgetInput;
     userId: string;
   }): Promise<BookBudgetOverview> {
-    const today = await this.readerToday(userId);
+    const calendar = await this.readerCalendar(userId);
+    const { today } = calendar;
     const stopFromMonth = this.requireUpcomingMonth({ month: input.effectiveFromMonth, today });
 
     await this.transactionRunner.run(async (tx) => {
@@ -177,7 +186,7 @@ export class BookBudgetService {
       await this.stopFrom({ covering, currency, tx, userId, validFromMonth: stopFromMonth });
     });
 
-    return this.buildOverview({ today, userId });
+    return this.buildOverview({ calendar, userId });
   }
 
   async upsert({
@@ -187,7 +196,8 @@ export class BookBudgetService {
     input: UpsertBookBudgetInput;
     userId: string;
   }): Promise<BookBudgetOverview> {
-    const today = await this.readerToday(userId);
+    const calendar = await this.readerCalendar(userId);
+    const { today } = calendar;
     const validFromMonth = this.requireUpcomingMonth({ month: input.effectiveFromMonth, today });
 
     await this.transactionRunner.run((tx) =>
@@ -200,7 +210,7 @@ export class BookBudgetService {
       }),
     );
 
-    return this.buildOverview({ today, userId });
+    return this.buildOverview({ calendar, userId });
   }
 
   private async applyChange({
@@ -239,10 +249,10 @@ export class BookBudgetService {
   }
 
   private async buildOverview({
-    today,
+    calendar: { timeZone, today },
     userId,
   }: {
-    today: Date;
+    calendar: ReaderBudgetCalendar;
     userId: string;
   }): Promise<BookBudgetOverview> {
     const monthWindow = resolveBudgetMonthWindow(today);
@@ -254,7 +264,7 @@ export class BookBudgetService {
       return { budgets: [], month: monthWindow.month };
     }
 
-    const spendByCurrency = await this.loadMonthSpend({ monthWindow, userId });
+    const spendByCurrency = await this.loadMonthSpend({ monthWindow, timeZone, userId });
 
     return {
       budgets: toBudgetStatuses({ monthWindow, spendByCurrency, today, versions }),
@@ -292,9 +302,11 @@ export class BookBudgetService {
 
   private async loadMonthSpend({
     monthWindow,
+    timeZone,
     userId,
   }: {
     monthWindow: BudgetMonthWindow;
+    timeZone: string;
     userId: string;
   }): Promise<Map<Currency, CurrencySpend>> {
     const { records } = await this.deliveryStatisticsRepository.listOrderRecords({
@@ -302,6 +314,7 @@ export class BookBudgetService {
       from: monthWindow.month,
       orderState: undefined,
       store: undefined,
+      timeZone,
       to: monthWindow.lastDay,
       userId,
     });
@@ -343,8 +356,8 @@ export class BookBudgetService {
       : { action: "set", currency: change.currency, monthlyAmount: change.monthlyAmount };
   }
 
-  private readerToday(userId: string): Promise<Date> {
-    return this.userSettingsContextService.calendarDay({ now: new Date(), userId });
+  private readerCalendar(userId: string): Promise<ReaderBudgetCalendar> {
+    return this.userSettingsContextService.calendar({ now: new Date(), userId });
   }
 
   private requireUpcomingMonth({ month, today }: { month: string; today: Date }): Date {

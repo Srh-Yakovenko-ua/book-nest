@@ -13,8 +13,11 @@ import type {
   OrderStatisticsRecord,
 } from "./statistics-scope.js";
 
+import { toNullableIsoDate } from "../../../core/iso-date.js";
 import { buildOrderCalendarCoverage, buildOrderDaily } from "./statistics-calendar.js";
 import { classifyOrder } from "./statistics-scope.js";
+
+const ADDED_ON = "2026-03-20";
 
 type CoverageSplitCase = {
   name: string;
@@ -83,7 +86,10 @@ function makeItem(overrides: Partial<OrderStatisticsItemRecord> = {}): OrderStat
   };
 }
 
-function makeOrder(overrides: Partial<OrderStatisticsRecord> = {}): OrderStatisticsRecord {
+function makeOrder({
+  orderDate = ORDER_INSTANTS.marchFourth,
+  ...overrides
+}: Partial<OrderStatisticsRecord> = {}): OrderStatisticsRecord {
   return {
     currency: "UAH",
     deliveryPrice: null,
@@ -91,8 +97,9 @@ function makeOrder(overrides: Partial<OrderStatisticsRecord> = {}): OrderStatist
     id: "order-1",
     isFree: false,
     items: [makeItem()],
-    orderDate: ORDER_INSTANTS.marchFourth,
+    orderDate,
     orderNumber: null,
+    placedOn: toNullableIsoDate(orderDate) ?? ADDED_ON,
     shipments: [],
     storeName: "Yakaboo",
     totalAmount: null,
@@ -163,7 +170,7 @@ describe("buildOrderDaily keys days by the UTC calendar", () => {
     expect(daily.map((day) => day.date)).toEqual(["2026-08-20", "2026-08-21"]);
   });
 
-  it("skips an order that carries no order date rather than bucketing it", () => {
+  it("buckets an order that carries no order date under the day it was added", () => {
     const daily = dailyOf({
       records: [
         makeOrder({ id: "order-undated", orderDate: null }),
@@ -175,6 +182,13 @@ describe("buildOrderDaily keys days by the UTC calendar", () => {
       {
         booksCount: 1,
         date: "2026-03-04",
+        drilldown: targets([{ books: 1, destination: "in_transit", orders: 1 }]),
+        ordersCount: 1,
+        totalsByCurrency: [],
+      },
+      {
+        booksCount: 1,
+        date: ADDED_ON,
         drilldown: targets([{ books: 1, destination: "in_transit", orders: 1 }]),
         ordersCount: 1,
         totalsByCurrency: [],
@@ -501,19 +515,24 @@ describe("buildOrderCalendarCoverage and buildOrderDaily describe one population
     const included = includedOrdersOf({ records: MIXED_DATING_RECORDS });
     const bucketedOrders = buildOrderDaily(included).reduce((sum, day) => sum + day.ordersCount, 0);
 
-    expect(bucketedOrders).toBe(buildOrderCalendarCoverage(included).ordersWithOrderDate);
+    expect(bucketedOrders).toBe(buildOrderCalendarCoverage(included).ordersInScope);
   });
 
-  it("gives the undated orders no day while still counting them in the scope", () => {
+  it("gives the undated orders the day they were added", () => {
     const included = includedOrdersOf({ records: MIXED_DATING_RECORDS });
 
-    expect(buildOrderDaily(included).map((day) => day.date)).toEqual(["2026-03-01", "2026-03-04"]);
+    expect(buildOrderDaily(included).map((day) => day.date)).toEqual([
+      "2026-03-01",
+      "2026-03-04",
+      ADDED_ON,
+    ]);
   });
 
-  it("buckets nothing at all when no order in the scope carries a date", () => {
+  it("still draws a scope where no order carries a date", () => {
     const included = includedOrdersOf({ records: ALL_UNDATED_RECORDS });
 
-    expect(buildOrderDaily(included)).toEqual([]);
-    expect(buildOrderCalendarCoverage(included).ordersInScope).toBe(2);
+    expect(
+      buildOrderDaily(included).map(({ date, ordersCount }) => ({ date, ordersCount })),
+    ).toEqual([{ date: ADDED_ON, ordersCount: 2 }]);
   });
 });

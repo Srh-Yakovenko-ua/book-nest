@@ -6,7 +6,10 @@ import type {
   OrderStatisticsShipmentRecord,
 } from "./statistics-scope.js";
 
+import { toNullableIsoDate } from "../../../core/iso-date.js";
 import { computeBookOrderStatistics, ORDER_STATISTICS_TOP_LIMIT } from "./order-statistics.js";
+
+const ADDED_ON = "2026-05-02";
 
 const MARCH_ORDER_DATE = new Date("2026-03-04T00:00:00.000Z");
 const APRIL_ORDER_DATE = new Date("2026-04-11T00:00:00.000Z");
@@ -26,7 +29,10 @@ function makeItem(overrides: Partial<OrderStatisticsItemRecord> = {}): OrderStat
   };
 }
 
-function makeOrder(overrides: Partial<OrderStatisticsRecord> = {}): OrderStatisticsRecord {
+function makeOrder({
+  orderDate = MARCH_ORDER_DATE,
+  ...overrides
+}: Partial<OrderStatisticsRecord> = {}): OrderStatisticsRecord {
   return {
     currency: "UAH",
     deliveryPrice: null,
@@ -34,8 +40,9 @@ function makeOrder(overrides: Partial<OrderStatisticsRecord> = {}): OrderStatist
     id: "order-1",
     isFree: false,
     items: [],
-    orderDate: MARCH_ORDER_DATE,
+    orderDate,
     orderNumber: null,
+    placedOn: toNullableIsoDate(orderDate) ?? ADDED_ON,
     shipments: [],
     storeName: "Yakaboo",
     totalAmount: null,
@@ -334,12 +341,24 @@ describe("computeBookOrderStatistics by month", () => {
     ]);
   });
 
-  it("leaves an order without an order date out of the monthly breakdown", () => {
+  it("files an order without an order date under the month it was added", () => {
     const { monthly } = statisticsOf({
       records: [makeOrder({ items: [makeItem()], orderDate: null })],
     });
 
-    expect(monthly).toEqual([]);
+    expect(monthly.map(({ month, ordersCount }) => ({ month, ordersCount }))).toEqual([
+      { month: "2026-05", ordersCount: 1 },
+    ]);
+  });
+
+  it("keeps the order date null on a top order and says which day stands in for it", () => {
+    const { topOrders } = statisticsOf({
+      records: [makeOrder({ items: [makeItem()], orderDate: null, totalAmount: 150 })],
+    });
+
+    expect(topOrders.map(({ orderDate, placedOn }) => ({ orderDate, placedOn }))).toEqual([
+      { orderDate: null, placedOn: ADDED_ON },
+    ]);
   });
 });
 
@@ -824,7 +843,7 @@ describe("computeBookOrderStatistics reports the calendar coverage of the orders
     totalAmount: 120,
   });
 
-  it("names the undated order as in scope while the daily series has no day for it", () => {
+  it("names the undated order as in scope and draws it on the day it was added", () => {
     const { calendarCoverage, daily } = statisticsOf({
       records: [DATED_RECORD, UNDATED_RECORD],
     });
@@ -834,7 +853,7 @@ describe("computeBookOrderStatistics reports the calendar coverage of the orders
       ordersWithOrderDate: 1,
       ordersWithoutOrderDate: 1,
     });
-    expect(daily.map((day) => day.date)).toEqual(["2026-04-11"]);
+    expect(daily.map((day) => day.date)).toEqual(["2026-04-11", ADDED_ON]);
   });
 
   it("covers the same population the daily series and the summary were built from", () => {
@@ -846,7 +865,7 @@ describe("computeBookOrderStatistics reports the calendar coverage of the orders
       bucketedOrders: daily.reduce((sum, day) => sum + day.ordersCount, 0),
       inScope: calendarCoverage.ordersInScope,
     }).toEqual({
-      bucketedOrders: calendarCoverage.ordersWithOrderDate,
+      bucketedOrders: calendarCoverage.ordersInScope,
       inScope: summary.ordersCount,
     });
   });

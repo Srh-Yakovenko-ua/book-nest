@@ -1,4 +1,4 @@
-import type { QuoteDeletionResult, QuoteView } from "@app/shared";
+import type { QuoteCreateIntentStatus, QuoteDeletionResult, QuoteView } from "@app/shared";
 
 import {
   CreateQuoteInputSchema,
@@ -9,6 +9,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -19,6 +20,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiConflictResponse,
   ApiCreatedResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
@@ -33,13 +35,15 @@ import type { AuthenticatedUser } from "../../auth/index.js";
 import { HTTP_STATUS } from "../../../core/http-status.js";
 import { ZodBodyPipe } from "../../../core/pipes/zod-body.pipe.js";
 import { ZodQueryPipe } from "../../../core/pipes/zod-query.pipe.js";
-import { MUTATION_THROTTLE } from "../../../core/throttle.js";
+import { MUTATION_THROTTLE, READ_THROTTLE } from "../../../core/throttle.js";
 import { CurrentUser, JwtProtected } from "../../auth/index.js";
 import { ApiTrashRestore, RestoreTrashItemQueryDto } from "../../trash/index.js";
+import { QuoteCreateIntentService } from "../application/quote-create-intent.service.js";
 import { QuoteLifecycleService } from "../application/quote-lifecycle.service.js";
 import { QuotesService } from "../application/quotes.service.js";
 import { CreateQuoteInputDto } from "./input-dto/create-quote.input-dto.js";
 import { UpdateQuoteInputDto } from "./input-dto/update-quote.input-dto.js";
+import { QuoteCreateIntentStatusDto } from "./view-dto/quote-create-intent-status.view-dto.js";
 import { QuoteDeletionResultDto } from "./view-dto/quote-deletion-result.view-dto.js";
 import { QuoteViewDto } from "./view-dto/quote.view-dto.js";
 
@@ -50,10 +54,31 @@ export class BookQuotesController {
   constructor(
     private readonly quotesService: QuotesService,
     private readonly lifecycleService: QuoteLifecycleService,
+    private readonly createIntentService: QuoteCreateIntentService,
   ) {}
+
+  @ApiOkResponse({
+    description:
+      "What is known about the submission. An unknown intent is not proof that the quote was not created.",
+    type: QuoteCreateIntentStatusDto,
+  })
+  @ApiOperation({ summary: "Check whether a quote submission was committed" })
+  @Get(":bookId/quotes/create-intents/:intentId")
+  @Throttle(READ_THROTTLE)
+  getQuoteCreateIntent(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("bookId", ParseUUIDPipe) bookId: string,
+    @Param("intentId", ParseUUIDPipe) intentId: string,
+  ): Promise<QuoteCreateIntentStatus> {
+    return this.createIntentService.status({ bookId, intentId, userId: user.id });
+  }
 
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: CreateQuoteInputDto })
+  @ApiConflictResponse({
+    description:
+      "The create intent is expired, was used for a different quote, or its quote is no longer available",
+  })
   @ApiCreatedResponse({ description: "The created quote", type: QuoteViewDto })
   @ApiNotFoundResponse({ description: "Book not found" })
   @ApiOperation({ summary: "Add a quote to a book" })

@@ -93,7 +93,7 @@ async function seedLateHiddenLinks(userId: string, tagId: string): Promise<void>
 }
 
 async function seedTagWithVisibleAndHiddenLinks(userId: string): Promise<LinkedTag> {
-  const visibleBook = await seed.book({ userId });
+  const visibleBook = await seed.book({ readingStatus: "finished", userId });
   const trashedBook = await seed.book({ deletedAt: HIDDEN_AT, userId });
   const visibleCharacter = await seed.character({ name: "Paul", userId });
   const archivedCharacter = await seed.character({

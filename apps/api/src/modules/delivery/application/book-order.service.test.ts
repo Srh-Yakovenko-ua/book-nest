@@ -54,6 +54,7 @@ function buildService(overrides: {
   resolver?: Partial<ShipmentDeliveryServiceResolver>;
 }) {
   const orders = {
+    acquireOrderLock: vi.fn().mockResolvedValue(undefined),
     create: vi.fn().mockResolvedValue(emptyOrderRow),
     findOwnedById: vi.fn().mockResolvedValue(emptyOrderRow),
     updateOwned: vi.fn().mockResolvedValue(1),

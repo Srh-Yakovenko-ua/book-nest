@@ -8,11 +8,18 @@ const UNIQUE_CONSTRAINT_CODE = "P2002";
 const FOREIGN_KEY_CONSTRAINT_CODE = "P2003";
 const RECORD_NOT_FOUND_CODE = "P2025";
 const WRITE_CONFLICT_CODE = "P2034";
+const RAW_QUERY_FAILED_CODE = "P2010";
 
 const CONSTRAINT_NAME_PATTERN = /unique constraint "([^"]+)"/;
 
 const DriverAdapterUniqueViolationSchema = z.object({
   driverAdapterError: z.object({ cause: z.object({ originalMessage: z.string() }) }),
+});
+
+const DriverAdapterWriteConflictSchema = z.object({
+  driverAdapterError: z.object({
+    cause: z.object({ kind: z.literal("TransactionWriteConflict") }),
+  }),
 });
 
 export function isForeignKeyConstraintError(
@@ -57,8 +64,13 @@ export function isUniqueConstraintErrorOn(error: unknown, constraint: string): b
 export function isWriteConflictError(
   error: unknown,
 ): error is Prisma.PrismaClientKnownRequestError {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+    return false;
+  }
   return (
-    error instanceof Prisma.PrismaClientKnownRequestError && error.code === WRITE_CONFLICT_CODE
+    error.code === WRITE_CONFLICT_CODE ||
+    (error.code === RAW_QUERY_FAILED_CODE &&
+      DriverAdapterWriteConflictSchema.safeParse(error.meta).success)
   );
 }
 

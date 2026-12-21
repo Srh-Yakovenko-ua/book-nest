@@ -8,6 +8,7 @@ import type { AuthTestContext } from "../../../test/auth-test-context.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { TRASH_RETENTION } from "../../../core/trash-retention.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { insertFinishedReadingCycle } from "../../../test/reading-cycles.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { PublishersModule } from "../publishers.module.js";
@@ -325,6 +326,25 @@ describe("GET /api/publishers/:id/library-detail stat semantics", () => {
     const res = await getDetail(accessToken, publisher.id);
 
     expect(res.body.stats).toMatchObject({ booksCount: 2, wantToBuyCount: 1 });
+  });
+
+  it("counts a completed book once however its later rereads ended", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const publisher = await seedPenguin();
+    const paused = await seedBook({
+      prisma,
+      publisherId: publisher.id,
+      readingStatus: "paused",
+      userId,
+    });
+    await seedBook({ prisma, publisherId: publisher.id, readingStatus: "dnf", userId });
+    for (const finishedIsoDate of ["2020-01-10", "2021-01-10"]) {
+      await insertFinishedReadingCycle(prisma, { bookId: paused.id, finishedIsoDate, userId });
+    }
+
+    const res = await getDetail(accessToken, publisher.id);
+
+    expect(res.body.stats).toMatchObject({ booksCount: 2, readCount: 1, readingCount: 0 });
   });
 
   it("counts a rereading book toward both readCount and readingCount", async () => {

@@ -6,6 +6,7 @@ export type TagsUsageFixtures = ReturnType<typeof createTagsUsageFixtures>;
 
 type SeedBookInput = {
   deletedAt?: Date;
+  readingStatus?: string;
   title?: string;
   userId: string;
 };
@@ -36,9 +37,9 @@ export function createTagsUsageFixtures(prisma: PrismaService) {
         data: bookIds.map((bookId) => ({ bookId, characterId })),
       });
     },
-    book: ({ deletedAt, title, userId }: SeedBookInput): Promise<Seeded> =>
+    book: ({ deletedAt, readingStatus, title, userId }: SeedBookInput): Promise<Seeded> =>
       prisma.book.create({
-        data: { deletedAt, purgeAt: deletedAt, title: title ?? "Untitled", userId },
+        data: { deletedAt, purgeAt: deletedAt, readingStatus, title: title ?? "Untitled", userId },
         select: { id: true },
       }),
     character: ({ archivedAt, deletedAt, name, userId }: SeedCharacterInput): Promise<Seeded> =>

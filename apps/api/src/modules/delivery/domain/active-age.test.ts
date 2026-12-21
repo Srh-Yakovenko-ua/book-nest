@@ -48,6 +48,7 @@ function makeOrder(overrides: Partial<OrderStatisticsRecord> = {}): OrderStatist
     items: [makeItem({ price: 100 })],
     orderDate: subDays(NOW, 1),
     orderNumber: null,
+    placedOn: "2026-08-19",
     shipments: [],
     storeName: "Yakaboo",
     totalAmount: null,

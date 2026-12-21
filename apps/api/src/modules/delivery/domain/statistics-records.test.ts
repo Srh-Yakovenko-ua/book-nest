@@ -95,6 +95,7 @@ function recordOf({
     ],
     orderDate: orderedOn === null ? null : new Date(`${orderedOn}T00:00:00.000Z`),
     orderNumber: null,
+    placedOn: orderedOn ?? "2026-05-02",
     shipments: [],
     storeName,
     totalAmount,
@@ -227,12 +228,12 @@ describe("buildPurchaseRecords record month", () => {
     expect(recordMonths(records).at(0)?.range).toEqual({ from: "2026-03-02", to: "2026-03-31" });
   });
 
-  it("leaves an undated order out of every record month", () => {
+  it("lets an undated order win the record month it was added in", () => {
     const records = recordsOf({
       recordOrders: [orderOf({ id: "undated", orderedOn: null, prices: [700], totalAmount: 700 })],
     });
 
-    expect(records.recordMonthByCurrency).toEqual([]);
+    expect(recordMonths(records).at(0)?.range).toEqual({ from: "2026-05-01", to: "2026-05-31" });
   });
 });
 

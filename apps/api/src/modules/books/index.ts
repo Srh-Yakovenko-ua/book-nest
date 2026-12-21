@@ -3,7 +3,9 @@ export { BookReadingService } from "./application/book-reading.service.js";
 export { BookViewAssembler } from "./application/book-view-assembler.js";
 export { ReadingHistoryProvenanceService } from "./application/reading-history-provenance.service.js";
 export { BooksModule } from "./books.module.js";
+export { activeSeriesWhere } from "./domain/active-series.js";
 export { readingStatusUsesProgress } from "./domain/book-blocks.js";
+export { closedBookQueueError } from "./domain/closed-book-queue.js";
 export {
   parseReadingCompletionSnapshot,
   READING_COMPLETION_SNAPSHOT_VERSION,

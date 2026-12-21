@@ -8,6 +8,7 @@ import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { BooksModule } from "../../books/books.module.js";
@@ -218,8 +219,11 @@ describe("publisher cross-contract invariants after mutations", () => {
   it("moves a book from KSD to Vivat on the archive, detail and books list counts", async () => {
     const { accessToken, ksd, oldest, vivat } = await seedMixedKsdLibrary();
 
-    const moved = await send(accessToken, "patch", `/api/books/${oldest.id}`, {
-      publisherId: vivat.id,
+    const moved = await patchGuardedBook({
+      accessToken,
+      app,
+      body: { publisherId: vivat.id },
+      bookId: oldest.id,
     });
 
     expect(moved.status).toBe(200);

@@ -213,13 +213,16 @@ export class SeriesService {
         return view === undefined ? [] : [view];
       });
 
+    const attention = countSeriesAttention(views);
+
     return {
       almostRead: selectAlmostReadSeries({
         excludeId: topUnfinished[0]?.id,
         items: views,
         limit: SERIES_LIST_LIMITS.almostRead,
       }),
-      attentionCounts: countSeriesAttention(views),
+      attentionCounts: attention.counts,
+      attentionTotal: attention.total,
       booksInSeries,
       booksLeftInUnfinishedSeries,
       finishedBooksInSeries,
@@ -260,11 +263,14 @@ export class SeriesService {
 
     await this.genresService.assertGenresSelectable(newSeries.genres);
 
-    const authorIds = await this.resolveSeriesAuthorIds({
-      fallbackAuthorIds,
-      references: newSeries.authors,
-      userId,
-    });
+    const authorIds = await this.resolveSeriesAuthorIds(
+      {
+        fallbackAuthorIds,
+        references: newSeries.authors,
+        userId,
+      },
+      client,
+    );
 
     const created = await this.seriesRepository.createByNormalized(
       {
@@ -407,15 +413,17 @@ export class SeriesService {
     );
   }
 
-  private async resolveSeriesAuthorIds({
-    fallbackAuthorIds,
-    references,
-    userId,
-  }: ResolveSeriesAuthorIdsInput): Promise<string[]> {
-    const resolved = await this.authorsService.resolveReferences({
-      references: references ?? [],
-      userId,
-    });
+  private async resolveSeriesAuthorIds(
+    { fallbackAuthorIds, references, userId }: ResolveSeriesAuthorIdsInput,
+    client?: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const resolved = await this.authorsService.resolveReferences(
+      {
+        references: references ?? [],
+        userId,
+      },
+      client,
+    );
     if (resolved.length > 0) {
       return resolved.map((author) => author.id);
     }

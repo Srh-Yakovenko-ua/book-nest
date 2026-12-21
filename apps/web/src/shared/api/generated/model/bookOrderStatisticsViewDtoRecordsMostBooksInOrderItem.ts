@@ -26,6 +26,8 @@ export type BookOrderStatisticsViewDtoRecordsMostBooksInOrderItem = {
   orderDate: string | null;
   /** @nullable */
   orderNumber: string | null;
+  /** The reader-local day the order is filed under: orderDate, or the day the order was added when orderDate is null. */
+  placedOn?: string;
   storeName: string;
   /** @nullable */
   totalAmount: number | null;

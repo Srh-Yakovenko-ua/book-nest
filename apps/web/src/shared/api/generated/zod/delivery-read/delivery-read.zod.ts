@@ -890,6 +890,12 @@ export const DeliveryReadControllerInTransitListResponse = zod.object({
         note: zod.string().nullable().describe("The comment the user left on the whole order."),
         orderDate: zod.string().nullable(),
         orderNumber: zod.string().nullable(),
+        placedOn: zod
+          .string()
+          .optional()
+          .describe(
+            "The reader-local day the order is filed under: orderDate, or the day the order was added when orderDate is null.",
+          ),
         pricedItemsCount: zod
           .int()
           .min(deliveryReadControllerInTransitListResponseItemsItemOrderPricedItemsCountMin)
@@ -1492,6 +1498,12 @@ export const DeliveryReadControllerHistoryListResponse = zod.object({
         note: zod.string().nullable().describe("The comment the user left on the whole order."),
         orderDate: zod.string().nullable(),
         orderNumber: zod.string().nullable(),
+        placedOn: zod
+          .string()
+          .optional()
+          .describe(
+            "The reader-local day the order is filed under: orderDate, or the day the order was added when orderDate is null.",
+          ),
         pricedItemsCount: zod
           .int()
           .min(deliveryReadControllerHistoryListResponseItemsItemOrderPricedItemsCountMin)

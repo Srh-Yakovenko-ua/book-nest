@@ -38,7 +38,12 @@ const ATTENTION_PREDICATES: Record<SeriesAttentionReason, (series: SeriesView) =
   unknown_status: (series) => series.status === "unknown",
 };
 
-export function countSeriesAttention(items: readonly SeriesView[]): SeriesAttentionCounts {
+export type SeriesAttentionSummary = {
+  counts: SeriesAttentionCounts;
+  total: number;
+};
+
+export function countSeriesAttention(items: readonly SeriesView[]): SeriesAttentionSummary {
   const counts: SeriesAttentionCounts = {
     empty: 0,
     incomplete_data: 0,
@@ -47,14 +52,19 @@ export function countSeriesAttention(items: readonly SeriesView[]): SeriesAttent
     next_unavailable: 0,
     unknown_status: 0,
   };
+  let total = 0;
 
   for (const series of items) {
-    for (const reason of seriesAttentionReasons(series)) {
+    const reasons = seriesAttentionReasons(series);
+    if (reasons.length > 0) {
+      total += 1;
+    }
+    for (const reason of reasons) {
       counts[reason] += 1;
     }
   }
 
-  return counts;
+  return { counts, total };
 }
 
 export function selectAlmostReadSeries({

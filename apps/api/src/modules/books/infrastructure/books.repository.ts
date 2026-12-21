@@ -151,7 +151,7 @@ const WishlistStoreFacetRowSchema = z.object({
 
 export type WishlistStoreFacetRow = z.infer<typeof WishlistStoreFacetRowSchema>;
 
-export const GenreCountRowSchema = z.object({ count: z.bigint(), key: z.string() });
+const GenreCountRowSchema = z.object({ count: z.bigint(), key: z.string() });
 
 const AuthorCountRowSchema = z.object({ count: z.bigint(), name: z.string() });
 
@@ -321,6 +321,7 @@ export type GuardedChangeOutcome = "applied" | "not-found" | "status-conflict";
 export type LoanBlockChange =
   | { create: CreateLoanInfoData; kind: "upsertActive"; type: LoanType; update: UpdateLoanInfoData }
   | { kind: "return"; returnedAt: Date }
+  | { kind: "skip" }
   | { kind: "syncType"; type: LoanType };
 
 export type LoanChangePatch =
@@ -1420,19 +1421,22 @@ export class BooksRepository {
       .map((row) => row.id);
   }
 
-  private async updateActiveLoanFields(
+  private updateActiveLoanFields(
     userId: string,
     bookId: string,
     data: Prisma.BookLoanUncheckedUpdateManyInput,
-    client: Prisma.TransactionClient = this.prisma,
+    client?: Prisma.TransactionClient,
   ): Promise<void> {
-    const updated = await client.bookLoan.updateMany({
-      data,
-      where: { book: { ...SOFT_DELETE_SCOPE.active, userId }, bookId, status: "active" },
+    return runInClient({ client, prisma: this.prisma }, async (tx) => {
+      await lockActiveOwnedBooks({ bookIds: [bookId], userId }, tx);
+      const updated = await tx.bookLoan.updateMany({
+        data,
+        where: { book: { ...SOFT_DELETE_SCOPE.active, userId }, bookId, status: "active" },
+      });
+      if (updated.count === 0) {
+        throw new NotFoundError("Loan not found");
+      }
     });
-    if (updated.count === 0) {
-      throw new NotFoundError("Loan not found");
-    }
   }
 }
 
@@ -1549,6 +1553,10 @@ async function applyLoanBlock(
   userId: string,
   change: LoanBlockChange,
 ): Promise<void> {
+  if (change.kind === "skip") {
+    return;
+  }
+
   if (change.kind === "return") {
     await tx.bookLoan.updateMany({
       data: {

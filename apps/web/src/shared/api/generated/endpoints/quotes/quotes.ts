@@ -23,6 +23,7 @@ import type {
   CreateQuoteInputDto,
   PaginatedQuotesDto,
   PaginatedTrashedQuotesDto,
+  QuoteCreateIntentStatusDto,
   QuoteDeletionResultDto,
   QuotePostFinishReviewInputDto,
   QuoteRediscoveryImpressionInputDto,
@@ -54,6 +55,186 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getBookQuotesControllerGetQuoteCreateIntentUrl = (
+  bookId: string,
+  intentId: string,
+) => {
+  return `/api/books/${bookId}/quotes/create-intents/${intentId}`;
+};
+
+/**
+ * @summary Check whether a quote submission was committed
+ */
+export const bookQuotesControllerGetQuoteCreateIntent = async (
+  bookId: string,
+  intentId: string,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<QuoteCreateIntentStatusDto> => {
+  return customInstance<QuoteCreateIntentStatusDto>(
+    getBookQuotesControllerGetQuoteCreateIntentUrl(bookId, intentId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getBookQuotesControllerGetQuoteCreateIntentQueryKey = (
+  bookId: string,
+  intentId: string,
+) => {
+  return [`/api/books/${bookId}/quotes/create-intents/${intentId}`] as const;
+};
+
+export const getBookQuotesControllerGetQuoteCreateIntentQueryOptions = <
+  TData = Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+  TError = void,
+>(
+  bookId: string,
+  intentId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getBookQuotesControllerGetQuoteCreateIntentQueryKey(bookId, intentId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>
+  > = ({ signal }) =>
+    bookQuotesControllerGetQuoteCreateIntent(bookId, intentId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: bookId !== null && bookId !== undefined && intentId !== null && intentId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BookQuotesControllerGetQuoteCreateIntentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>
+>;
+export type BookQuotesControllerGetQuoteCreateIntentQueryError = void;
+
+export function useBookQuotesControllerGetQuoteCreateIntent<
+  TData = Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+  TError = void,
+>(
+  bookId: string,
+  intentId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+          TError,
+          Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBookQuotesControllerGetQuoteCreateIntent<
+  TData = Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+  TError = void,
+>(
+  bookId: string,
+  intentId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+          TError,
+          Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBookQuotesControllerGetQuoteCreateIntent<
+  TData = Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+  TError = void,
+>(
+  bookId: string,
+  intentId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Check whether a quote submission was committed
+ */
+
+export function useBookQuotesControllerGetQuoteCreateIntent<
+  TData = Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+  TError = void,
+>(
+  bookId: string,
+  intentId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof bookQuotesControllerGetQuoteCreateIntent>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBookQuotesControllerGetQuoteCreateIntentQueryOptions(
+    bookId,
+    intentId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getBookQuotesControllerCreateQuoteUrl = (bookId: string) => {
   return `/api/books/${bookId}/quotes`;

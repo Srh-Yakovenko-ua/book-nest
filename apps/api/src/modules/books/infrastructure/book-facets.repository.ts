@@ -7,6 +7,7 @@ import { ilikeContains } from "../../../core/database/like-pattern.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createLogger } from "../../../core/logger.js";
 import { Prisma } from "../../../generated/prisma/client.js";
+import { inActiveSeriesSql } from "../domain/active-series.js";
 import { LIBRARY_OVERVIEW } from "../domain/library-overview.js";
 import { WISHLIST_OWNERSHIP_STATUS } from "../domain/wishlist-added-at.js";
 
@@ -43,7 +44,7 @@ const SCOPE_CONDITION: Record<BookFacetScope, Prisma.Sql> = {
   favorites: Prisma.sql`AND b.is_favorite = true`,
   my: Prisma.sql`AND b.ownership_status = ANY(${LIBRARY_OVERVIEW.physicalOwnershipStatuses}::text[])`,
   queue: Prisma.sql`AND b.queue_position IS NOT NULL`,
-  series: Prisma.sql`AND b.series_id IS NOT NULL`,
+  series: Prisma.sql`AND ${inActiveSeriesSql("b")}`,
   wishlist: Prisma.sql`AND b.ownership_status = ${WISHLIST_OWNERSHIP_STATUS}`,
 };
 

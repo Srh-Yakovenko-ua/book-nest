@@ -43,8 +43,11 @@ export class MediaRepository {
     });
   }
 
-  findOwnedById({ id, userId }: MediaOwnerRef): Promise<Nullable<MediaAssetModel>> {
-    return this.prisma.mediaAsset.findFirst({ where: { id, userId } });
+  findOwnedById(
+    { id, userId }: MediaOwnerRef,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<MediaAssetModel>> {
+    return client.mediaAsset.findFirst({ where: { id, userId } });
   }
 
   async markThumbGenerated({ id, now }: { id: string; now: Date }): Promise<boolean> {

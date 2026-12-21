@@ -8,6 +8,7 @@ import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { ListsModule } from "../../lists/lists.module.js";
@@ -1877,11 +1878,8 @@ describe("PATCH /api/books/:id genres", () => {
     accessToken: string,
     bookId: string,
     body: Record<string, unknown>,
-  ): request.Test {
-    return request(app.getHttpServer())
-      .patch(`/api/books/${bookId}`)
-      .set("Authorization", `Bearer ${accessToken}`)
-      .send(body);
+  ): Promise<request.Response> {
+    return patchGuardedBook({ accessToken, app, body, bookId });
   }
 
   it("updates a book with a valid seeded genre and echoes it back", async () => {
@@ -1920,11 +1918,8 @@ describe("PATCH /api/books/:id series", () => {
     accessToken: string,
     bookId: string,
     body: Record<string, unknown>,
-  ): request.Test {
-    return request(app.getHttpServer())
-      .patch(`/api/books/${bookId}`)
-      .set("Authorization", `Bearer ${accessToken}`)
-      .send(body);
+  ): Promise<request.Response> {
+    return patchGuardedBook({ accessToken, app, body, bookId });
   }
 
   it("returns 400 when the part number exceeds the existing series total books", async () => {

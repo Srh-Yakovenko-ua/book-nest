@@ -9,6 +9,7 @@ import type { AuthenticatedUser, AuthTestContext } from "../../../test/auth-test
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { addDaysToIsoDate, toNullableIsoDate, toZonedIsoDate } from "../../../core/iso-date.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { BooksModule } from "../books.module.js";
@@ -217,10 +218,12 @@ describe("reading lifecycle through the books API", () => {
 
   it("creates the finished cycle when an existing book is edited to finished", async () => {
     const bookId = await createBook({});
-    const response = await request(app.getHttpServer())
-      .patch(`/api/books/${bookId}`)
-      .set("Authorization", `Bearer ${reader.accessToken}`)
-      .send({ readingProgress: { finishedAt: TODAY, rating: 6 }, readingStatus: "finished" });
+    const response = await patchGuardedBook({
+      accessToken: reader.accessToken,
+      app,
+      body: { readingProgress: { finishedAt: TODAY, rating: 6 }, readingStatus: "finished" },
+      bookId,
+    });
 
     expect(response.status).toBe(200);
     expect(await cyclesOf(bookId)).toEqual([
@@ -231,11 +234,14 @@ describe("reading lifecycle through the books API", () => {
   it("leaves the cycles alone when an unrelated field is edited", async () => {
     const bookId = await createBook({});
     await changeStatus(bookId, { date: YESTERDAY, status: "reading" });
-    await request(app.getHttpServer())
-      .patch(`/api/books/${bookId}`)
-      .set("Authorization", `Bearer ${reader.accessToken}`)
-      .send({ title: "Renamed" });
+    const response = await patchGuardedBook({
+      accessToken: reader.accessToken,
+      app,
+      body: { title: "Renamed" },
+      bookId,
+    });
 
+    expect(response.status).toBe(200);
     expect(await cyclesOf(bookId)).toEqual([
       { endedAt: null, finishedAt: null, rating: null, state: "active" },
     ]);

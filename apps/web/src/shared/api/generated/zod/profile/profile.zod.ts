@@ -10,7 +10,44 @@ import * as zod from "zod";
 /**
  * @summary Return the current user profile
  */
-export const ProfileControllerGetProfileResponse = zod.unknown();
+export const ProfileControllerGetProfileResponse = zod.object({
+  authProvider: zod.enum(["PASSWORD", "GOOGLE", "APPLE"]),
+  avatarUrl: zod.string().nullable(),
+  bio: zod.string().nullable(),
+  createdAt: zod.string(),
+  dateOfBirth: zod.string().nullable(),
+  email: zod.string(),
+  emailVerified: zod.boolean(),
+  favoriteBookQuote: zod.string().nullable(),
+  favoriteGenres: zod.array(zod.string()),
+  lastName: zod.string().nullable(),
+  name: zod.string(),
+  nickname: zod.string().nullable(),
+  socialLinks: zod.array(
+    zod.object({
+      createdAt: zod.string(),
+      id: zod.string(),
+      label: zod.string().nullable(),
+      platform: zod.enum([
+        "INSTAGRAM",
+        "TIKTOK",
+        "TWITTER",
+        "THREADS",
+        "YOUTUBE",
+        "GOODREADS",
+        "STORYGRAPH",
+        "TELEGRAM",
+        "WEBSITE",
+        "OTHER",
+      ]),
+      updatedAt: zod.string(),
+      url: zod.string().nullable(),
+      username: zod.string().nullable(),
+    }),
+  ),
+  updatedAt: zod.string(),
+  userId: zod.string(),
+});
 
 /**
  * @summary Update the current user profile
@@ -33,7 +70,44 @@ export const ProfileControllerUpdateProfileBody = zod.object({
   nickname: zod.string().nullish(),
 });
 
-export const ProfileControllerUpdateProfileResponse = zod.unknown();
+export const ProfileControllerUpdateProfileResponse = zod.object({
+  authProvider: zod.enum(["PASSWORD", "GOOGLE", "APPLE"]),
+  avatarUrl: zod.string().nullable(),
+  bio: zod.string().nullable(),
+  createdAt: zod.string(),
+  dateOfBirth: zod.string().nullable(),
+  email: zod.string(),
+  emailVerified: zod.boolean(),
+  favoriteBookQuote: zod.string().nullable(),
+  favoriteGenres: zod.array(zod.string()),
+  lastName: zod.string().nullable(),
+  name: zod.string(),
+  nickname: zod.string().nullable(),
+  socialLinks: zod.array(
+    zod.object({
+      createdAt: zod.string(),
+      id: zod.string(),
+      label: zod.string().nullable(),
+      platform: zod.enum([
+        "INSTAGRAM",
+        "TIKTOK",
+        "TWITTER",
+        "THREADS",
+        "YOUTUBE",
+        "GOODREADS",
+        "STORYGRAPH",
+        "TELEGRAM",
+        "WEBSITE",
+        "OTHER",
+      ]),
+      updatedAt: zod.string(),
+      url: zod.string().nullable(),
+      username: zod.string().nullable(),
+    }),
+  ),
+  updatedAt: zod.string(),
+  userId: zod.string(),
+});
 
 /**
  * @summary Add a social link to the current user profile
@@ -58,7 +132,26 @@ export const SocialLinkControllerCreateBody = zod.object({
   username: zod.string().optional(),
 });
 
-export const SocialLinkControllerCreateResponse = zod.void();
+export const SocialLinkControllerCreateResponse = zod.object({
+  createdAt: zod.string(),
+  id: zod.string(),
+  label: zod.string().nullable(),
+  platform: zod.enum([
+    "INSTAGRAM",
+    "TIKTOK",
+    "TWITTER",
+    "THREADS",
+    "YOUTUBE",
+    "GOODREADS",
+    "STORYGRAPH",
+    "TELEGRAM",
+    "WEBSITE",
+    "OTHER",
+  ]),
+  updatedAt: zod.string(),
+  url: zod.string().nullable(),
+  username: zod.string().nullable(),
+});
 
 /**
  * @summary Update a social link of the current user profile
@@ -89,7 +182,26 @@ export const SocialLinkControllerUpdateBody = zod.object({
   username: zod.string().nullish(),
 });
 
-export const SocialLinkControllerUpdateResponse = zod.unknown();
+export const SocialLinkControllerUpdateResponse = zod.object({
+  createdAt: zod.string(),
+  id: zod.string(),
+  label: zod.string().nullable(),
+  platform: zod.enum([
+    "INSTAGRAM",
+    "TIKTOK",
+    "TWITTER",
+    "THREADS",
+    "YOUTUBE",
+    "GOODREADS",
+    "STORYGRAPH",
+    "TELEGRAM",
+    "WEBSITE",
+    "OTHER",
+  ]),
+  updatedAt: zod.string(),
+  url: zod.string().nullable(),
+  username: zod.string().nullable(),
+});
 
 /**
  * @summary Delete a social link of the current user profile

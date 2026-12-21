@@ -5,12 +5,14 @@ import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 
 import type { TrashStamp } from "../../../core/trash-retention.js";
+import type { QuoteCreatedRange } from "../domain/quote-created-range.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { isTrashed, SOFT_DELETE_SCOPE, type Trashed } from "../../../core/database/soft-delete.js";
-import { addDaysToIsoDate, parseIsoDate } from "../../../core/iso-date.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { buildBookTextSearchConditions } from "../../books/index.js";
+
+const LockedQuoteRowsSchema = z.array(z.object({ id: z.uuid() }));
 
 const QuotesSummaryCountsRowSchema = z.object({
   favorites: z.number(),
@@ -51,8 +53,7 @@ export type QuoteFilterCounts = Record<QuoteFilter, number>;
 export type QuotesDatasetInput = {
   authorIds: string[] | undefined;
   bookIds: string[] | undefined;
-  createdFrom: string | undefined;
-  createdTo: string | undefined;
+  createdRange: QuoteCreatedRange | undefined;
   includeHiddenSearch: boolean;
   search: string | undefined;
   searchIn: QuoteSearchScope;
@@ -191,36 +192,29 @@ export class QuotesRepository {
     });
   }
 
-  findForPurge({
-    quoteId,
-    userId,
-  }: {
-    quoteId: string;
-    userId: string;
-  }): Promise<Nullable<{ deletedAt: Nullable<Date> }>> {
-    return this.prisma.quote.findFirst({
-      select: { deletedAt: true },
-      where: { id: quoteId, userId },
-    });
-  }
-
-  findOwnedBook(userId: string, bookId: string): Promise<Nullable<OwnedBook>> {
-    return this.prisma.book.findFirst({
+  findOwnedBook(
+    { bookId, userId }: { bookId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<OwnedBook>> {
+    return client.book.findFirst({
       select: { id: true, pagesCount: true },
       where: { ...SOFT_DELETE_SCOPE.active, id: bookId, userId },
     });
   }
 
-  findOwnedQuote({
-    bookId,
-    quoteId,
-    userId,
-  }: {
-    bookId: string;
-    quoteId: string;
-    userId: string;
-  }): Promise<Nullable<QuoteWithBook>> {
-    return this.prisma.quote.findFirst({
+  findOwnedQuote(
+    {
+      bookId,
+      quoteId,
+      userId,
+    }: {
+      bookId: string;
+      quoteId: string;
+      userId: string;
+    },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<QuoteWithBook>> {
+    return client.quote.findFirst({
       where: {
         ...SOFT_DELETE_SCOPE.active,
         book: SOFT_DELETE_SCOPE.active,
@@ -260,16 +254,19 @@ export class QuotesRepository {
     });
   }
 
-  async hardDeleteIfTrashed({
-    now,
-    quoteId,
-    userId,
-  }: {
-    now: Date;
-    quoteId: string;
-    userId: string;
-  }): Promise<number> {
-    const purged = await this.prisma.quote.deleteMany({
+  async hardDeleteIfTrashed(
+    {
+      now,
+      quoteId,
+      userId,
+    }: {
+      now: Date;
+      quoteId: string;
+      userId: string;
+    },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    const purged = await client.quote.deleteMany({
       where: { ...SOFT_DELETE_SCOPE.overdue(now), id: quoteId, userId },
     });
     return purged.count;
@@ -302,6 +299,21 @@ export class QuotesRepository {
       where: { ...SOFT_DELETE_SCOPE.trashed, book: SOFT_DELETE_SCOPE.active, userId },
     });
     return rows.filter(isTrashed);
+  }
+
+  async lockOverdue(
+    { now, quoteId, userId }: { now: Date; quoteId: string; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const lockedRows = await client.$queryRaw(Prisma.sql`
+      SELECT quote.id::text AS "id"
+      FROM quotes quote
+      WHERE quote.id = ${quoteId}::uuid
+        AND quote.user_id = ${userId}::uuid
+        AND quote.purge_at < ${now}::timestamptz
+      FOR UPDATE
+    `);
+    return LockedQuoteRowsSchema.parse(lockedRows).length > 0;
   }
 
   async restore({
@@ -462,27 +474,10 @@ function applyQuoteFilter(filter: QuoteFilter, where: Prisma.QuoteWhereInput): v
   }
 }
 
-function buildCreatedRange({
-  createdFrom,
-  createdTo,
-}: {
-  createdFrom: string | undefined;
-  createdTo: string | undefined;
-}): Prisma.DateTimeFilter | undefined {
-  if (createdFrom === undefined && createdTo === undefined) {
-    return undefined;
-  }
-  return {
-    ...(createdFrom === undefined ? {} : { gte: parseIsoDate(createdFrom) }),
-    ...(createdTo === undefined ? {} : { lt: parseIsoDate(addDaysToIsoDate(createdTo, 1)) }),
-  };
-}
-
 function buildQuotesDatasetWhere({
   authorIds,
   bookIds,
-  createdFrom,
-  createdTo,
+  createdRange,
   includeHiddenSearch,
   search,
   searchIn,
@@ -499,9 +494,8 @@ function buildQuotesDatasetWhere({
     book.authors = { some: { authorId: { in: authorIds } } };
   }
 
-  const createdAt = buildCreatedRange({ createdFrom, createdTo });
-  if (createdAt !== undefined) {
-    where.createdAt = createdAt;
+  if (createdRange !== undefined) {
+    where.createdAt = { gte: createdRange.from, lt: createdRange.before };
   }
 
   if (search !== undefined) {

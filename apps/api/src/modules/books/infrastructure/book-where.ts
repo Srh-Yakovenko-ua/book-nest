@@ -12,6 +12,7 @@ import type {
 import type { Prisma } from "../../../generated/prisma/client.js";
 
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
+import { activeSeriesWhere } from "../domain/active-series.js";
 import { buildBookSearchConditions } from "./book-search.js";
 
 export type LibraryFilter = {
@@ -81,10 +82,10 @@ export function buildLibraryWhere(filter: LibraryFilter): Prisma.BookWhereInput 
     where.language = { in: filter.languages };
   }
   if (filter.bookType === "solo") {
-    where.seriesId = null;
+    where.series = { isNot: activeSeriesWhere(filter.userId) };
   }
   if (filter.bookType === "series_part") {
-    where.seriesId = { not: null };
+    where.series = { is: activeSeriesWhere(filter.userId) };
   }
   if (filter.isFavorite !== undefined) {
     where.isFavorite = filter.isFavorite;

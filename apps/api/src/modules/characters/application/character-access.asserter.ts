@@ -78,16 +78,22 @@ export class CharacterAccessAsserter {
     }
   }
 
-  async assertCharacterOwned({
-    characterId,
-    notFoundCode = CHARACTER_ERROR_CODES.notFound,
-    userId,
-  }: {
-    characterId: string;
-    notFoundCode?: string;
-    userId: string;
-  }): Promise<void> {
-    const owned = await this.charactersRepository.findOwnedCharacterBare({ characterId, userId });
+  async assertCharacterOwned(
+    {
+      characterId,
+      notFoundCode = CHARACTER_ERROR_CODES.notFound,
+      userId,
+    }: {
+      characterId: string;
+      notFoundCode?: string;
+      userId: string;
+    },
+    client?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const owned = await this.charactersRepository.findOwnedCharacterBare(
+      { characterId, userId },
+      client,
+    );
     if (owned === null) {
       throw new NotFoundError("Character not found", { code: notFoundCode });
     }
@@ -197,5 +203,12 @@ export class CharacterAccessAsserter {
       }
       throw error;
     }
+  }
+
+  async guardAgainstMerge(
+    { userId }: { userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await this.charactersRepository.acquireMergeGuard({ userId }, client);
   }
 }

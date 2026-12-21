@@ -98,6 +98,7 @@ function buildService(overrides: { listBookCount?: number; snapshotBookCount?: n
   };
 
   const snapshotService = {
+    lockQualifications: vi.fn().mockResolvedValue(undefined),
     resync: vi.fn().mockResolvedValue([]),
     seed: vi.fn().mockResolvedValue(undefined),
   };
@@ -337,6 +338,19 @@ describe("ReadingGoalsService.create", () => {
     const createOrder = repository.create.mock.invocationCallOrder.at(0) ?? 0;
     const seedOrder = snapshotService.seed.mock.invocationCallOrder.at(0) ?? 0;
     expect(createOrder).toBeLessThan(seedOrder);
+  });
+
+  it("takes the goal lock before it reads the candidates of the snapshot", async () => {
+    const { repository, service, snapshotService } = buildService();
+
+    await service.create({ input: createInput, listId: LIST_ID, userId: USER_ID });
+
+    expect(snapshotService.lockQualifications).toHaveBeenCalledWith(
+      expect.objectContaining({ listId: LIST_ID, tx: TX, userId: USER_ID }),
+    );
+    const [locked = 0] = snapshotService.lockQualifications.mock.invocationCallOrder;
+    const [read = 0] = repository.findActiveListBooks.mock.invocationCallOrder;
+    expect(locked).toBeLessThan(read);
   });
 
   it("records the creation activity after the snapshot is seeded", async () => {

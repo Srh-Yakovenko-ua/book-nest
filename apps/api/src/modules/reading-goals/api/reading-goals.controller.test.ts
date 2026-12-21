@@ -15,6 +15,7 @@ import { z } from "zod";
 import type { AuthenticatedUser, AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import {
   addDaysToIsoDate,
   parseIsoDate,
@@ -798,6 +799,10 @@ function snapshotRows(goalId: string) {
   return prisma.readingGoalBook.findMany({ orderBy: { position: "asc" }, where: { goalId } });
 }
 
+async function syncBooks(input: { bookIds: string[]; userId: string }): Promise<void> {
+  await app.get(TransactionRunner).run((client) => syncService.syncBooks({ ...input, client }));
+}
+
 async function trashBook(title: string): Promise<void> {
   await prisma.book.updateMany({ data: TRASH_RETENTION.stamp(), where: { title } });
 }
@@ -1020,7 +1025,7 @@ describe("reading goal days for a reader in Kyiv past UTC midnight", () => {
         finishedIsoDate: KYIV_NIGHT.localDay,
         userId: reader.userId,
       });
-      await syncService.syncBooks({ bookIds: [bookId], userId: reader.userId });
+      await syncBooks({ bookIds: [bookId], userId: reader.userId });
 
       await postArchive({ accessToken, goalId });
       const archived = await getGoal({ accessToken, goalId });
@@ -1204,7 +1209,7 @@ describe("reading goal progress", () => {
       finishedIsoDate: TODAY,
       userId: owner.userId,
     });
-    await syncService.syncBooks({ bookIds: [bookId], userId: owner.userId });
+    await syncBooks({ bookIds: [bookId], userId: owner.userId });
     const after = await getGoal({ accessToken: owner.accessToken, goalId });
 
     expect(before.body.completedCount).toBe(0);
@@ -1251,7 +1256,7 @@ describe("reading goal progress", () => {
     });
     await trashBook("Trashed");
     const trashed = await prisma.book.findFirstOrThrow({ where: { title: "Trashed" } });
-    await syncService.syncBooks({ bookIds: [trashed.id], userId: owner.userId });
+    await syncBooks({ bookIds: [trashed.id], userId: owner.userId });
 
     const response = await getGoal({ accessToken: owner.accessToken, goalId });
 
@@ -2509,14 +2514,14 @@ describe("GET /api/goals/:goalId/activity", () => {
         finishedIsoDate: SAME_DAY_FINISHES.finishedDay,
         userId: reader.userId,
       });
-      await syncService.syncBooks({ bookIds: [higher], userId: reader.userId });
+      await syncBooks({ bookIds: [higher], userId: reader.userId });
       vi.setSystemTime(SAME_DAY_FINISHES.secondFinishAt);
       await markBookFinished({
         bookId: lower,
         finishedIsoDate: SAME_DAY_FINISHES.finishedDay,
         userId: reader.userId,
       });
-      await syncService.syncBooks({ bookIds: [lower], userId: reader.userId });
+      await syncBooks({ bookIds: [lower], userId: reader.userId });
 
       expect(await readCountedOrdinals({ accessToken: reader.accessToken, goalId })).toEqual([
         { bookId: lower, completedCount: 2 },
@@ -2533,7 +2538,7 @@ describe("GET /api/goals/:goalId/activity", () => {
           userId: reader.userId,
         });
       }
-      await syncService.syncBooks({ bookIds: [lower, higher], userId: reader.userId });
+      await syncBooks({ bookIds: [lower, higher], userId: reader.userId });
 
       expect(await readCountedOrdinals({ accessToken: reader.accessToken, goalId })).toEqual([
         { bookId: higher, completedCount: 2 },

@@ -8,6 +8,70 @@
 import * as zod from "zod";
 
 /**
+ * @summary Check whether a quote submission was committed
+ */
+export const BookQuotesControllerGetQuoteCreateIntentParams = zod.object({
+  bookId: zod.string(),
+  intentId: zod.string(),
+});
+
+export const bookQuotesControllerGetQuoteCreateIntentResponseOneQuotePageMin = -9007199254740991;
+export const bookQuotesControllerGetQuoteCreateIntentResponseOneQuotePageMax = 9007199254740991;
+
+export const BookQuotesControllerGetQuoteCreateIntentResponse = zod.union([
+  zod.object({
+    quote: zod.object({
+      book: zod.object({
+        cover: zod
+          .object({
+            contentType: zod.string(),
+            createdAt: zod.string(),
+            height: zod.number(),
+            id: zod.string(),
+            kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+            name: zod.string().nullable(),
+            sizeBytes: zod.number(),
+            urls: zod.object({
+              card: zod.string(),
+              full: zod.string(),
+              thumb: zod.string(),
+            }),
+            width: zod.number(),
+          })
+          .nullable(),
+        firstAuthorName: zod.string(),
+        id: zod.string(),
+        title: zod.string(),
+      }),
+      bookId: zod.string(),
+      chapter: zod.string().nullable(),
+      comment: zod.string().nullable(),
+      createdAt: zod.string(),
+      id: zod.string(),
+      isFavorite: zod.boolean(),
+      isSpoiler: zod.boolean(),
+      page: zod
+        .int()
+        .min(bookQuotesControllerGetQuoteCreateIntentResponseOneQuotePageMin)
+        .max(bookQuotesControllerGetQuoteCreateIntentResponseOneQuotePageMax)
+        .nullable(),
+      text: zod.string(),
+      updatedAt: zod.string(),
+    }),
+    status: zod.enum(["committed"]),
+  }),
+  zod.object({
+    status: zod.enum(["unknown"]),
+  }),
+  zod.object({
+    status: zod.enum(["expired"]),
+  }),
+  zod.object({
+    status: zod.enum(["unavailable"]),
+  }),
+]);
+
+/**
  * @summary Add a quote to a book
  */
 export const BookQuotesControllerCreateQuoteParams = zod.object({
@@ -18,6 +82,12 @@ export const bookQuotesControllerCreateQuoteBodyChapterMax = 80;
 
 export const bookQuotesControllerCreateQuoteBodyCommentMax = 500;
 
+export const bookQuotesControllerCreateQuoteBodyCreateIntentIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const bookQuotesControllerCreateQuoteBodyCreateIntentIssuedAtRegExp = new RegExp(
+  "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+);
 export const bookQuotesControllerCreateQuoteBodyIsFavoriteDefault = false;
 export const bookQuotesControllerCreateQuoteBodyIsSpoilerDefault = false;
 export const bookQuotesControllerCreateQuoteBodyPageMax = 10000;
@@ -27,6 +97,23 @@ export const bookQuotesControllerCreateQuoteBodyTextMax = 1000;
 export const BookQuotesControllerCreateQuoteBody = zod.object({
   chapter: zod.string().max(bookQuotesControllerCreateQuoteBodyChapterMax).nullish(),
   comment: zod.string().max(bookQuotesControllerCreateQuoteBodyCommentMax).nullish(),
+  createIntent: zod
+    .object({
+      id: zod
+        .uuid()
+        .regex(bookQuotesControllerCreateQuoteBodyCreateIntentIdRegExp)
+        .describe("Made once per explicit submit and reused by every retry of that submit."),
+      issuedAt: zod.iso
+        .datetime({ offset: true })
+        .regex(bookQuotesControllerCreateQuoteBodyCreateIntentIssuedAtRegExp)
+        .describe(
+          "When the reader submitted the quote. It stays the same for every retry and fixes the end of the replay window.",
+        ),
+    })
+    .optional()
+    .describe(
+      "Makes the create safe to repeat: the same intent with the same payload returns the quote it already created.",
+    ),
   isFavorite: zod.boolean().default(bookQuotesControllerCreateQuoteBodyIsFavoriteDefault),
   isSpoiler: zod.boolean().default(bookQuotesControllerCreateQuoteBodyIsSpoilerDefault),
   page: zod.int().min(1).max(bookQuotesControllerCreateQuoteBodyPageMax).nullish(),

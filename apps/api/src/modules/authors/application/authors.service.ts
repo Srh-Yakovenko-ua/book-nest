@@ -12,6 +12,7 @@ import type {
 import { normalizeName } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
+import type { Prisma } from "../../../generated/prisma/client.js";
 import type { AuthorModel } from "../../../generated/prisma/models.js";
 
 import { BadGatewayError, NotFoundError } from "../../../core/exceptions/errors.js";
@@ -104,6 +105,21 @@ export class AuthorsService {
     }));
   }
 
+  async materializeCatalogReferences(
+    references: BookAuthorReference[],
+  ): Promise<BookAuthorReference[]> {
+    const materialized: BookAuthorReference[] = [];
+    for (const reference of references) {
+      if (!("openLibraryKey" in reference)) {
+        materialized.push(reference);
+        continue;
+      }
+      const author = await this.materializeFromOpenLibrary(reference.openLibraryKey);
+      materialized.push({ id: author.id });
+    }
+    return materialized;
+  }
+
   async materializeFromOpenLibrary(openLibraryKey: string): Promise<AuthorModel> {
     const existingByKey = await this.authorsRepository.findGlobalByOpenLibraryKey(openLibraryKey);
     if (existingByKey !== null) {
@@ -180,9 +196,13 @@ export class AuthorsService {
     });
   }
 
-  async resolveOrCreate(userId: string, input: ResolveAuthorInput): Promise<string> {
+  async resolveOrCreate(
+    userId: string,
+    input: ResolveAuthorInput,
+    client?: Prisma.TransactionClient,
+  ): Promise<string> {
     if (input.id !== undefined) {
-      const author = await this.authorsRepository.findVisibleById(userId, input.id);
+      const author = await this.authorsRepository.findVisibleById(userId, input.id, client);
       if (author === null) {
         throw new NotFoundError("Author not found");
       }
@@ -194,35 +214,38 @@ export class AuthorsService {
     }
 
     const normalizedName = normalizeName(input.name);
-    const existing = await this.authorsRepository.findByNormalized(userId, normalizedName);
+    const existing = await this.authorsRepository.findByNormalized(userId, normalizedName, client);
     if (existing !== null) {
       return existing.id;
     }
 
-    const created = await this.authorsRepository.upsertByNormalized({
-      locale: CUSTOM_AUTHOR_LOCALE,
-      name: input.name,
-      normalizedName,
-      userId,
-    });
+    const created = await this.authorsRepository.upsertByNormalized(
+      {
+        locale: CUSTOM_AUTHOR_LOCALE,
+        name: input.name,
+        normalizedName,
+        userId,
+      },
+      client,
+    );
     return created.id;
   }
 
-  async resolveReferences({
-    references,
-    userId,
-  }: ResolveReferencesInput): Promise<{ id: string; name: string }[]> {
+  async resolveReferences(
+    { references, userId }: ResolveReferencesInput,
+    client?: Prisma.TransactionClient,
+  ): Promise<{ id: string; name: string }[]> {
     const orderedIds: string[] = [];
     const seen = new Set<string>();
     for (const reference of references) {
-      const authorId = await this.resolveReferenceId({ reference, userId });
+      const authorId = await this.resolveReferenceId({ reference, userId }, client);
       if (!seen.has(authorId)) {
         seen.add(authorId);
         orderedIds.push(authorId);
       }
     }
 
-    const authors = await this.findVisibleByIds({ ids: orderedIds, userId });
+    const authors = await this.findVisibleByIds({ ids: orderedIds, userId }, client);
     const nameById = new Map(authors.map((author) => [author.id, author.name]));
     return orderedIds.map((id) => ({ id, name: nameById.get(id) ?? "" }));
   }
@@ -267,22 +290,22 @@ export class AuthorsService {
     return this.authorsRepository.findGlobalByNormalizedName(normalizedName);
   }
 
-  private findVisibleByIds({
-    ids,
-    userId,
-  }: VisibleByIdsInput): Promise<{ id: string; name: string }[]> {
+  private findVisibleByIds(
+    { ids, userId }: VisibleByIdsInput,
+    client?: Prisma.TransactionClient,
+  ): Promise<{ id: string; name: string }[]> {
     if (ids.length === 0) {
       return Promise.resolve([]);
     }
-    return this.authorsRepository.findBaseByIds({ ids, userId });
+    return this.authorsRepository.findBaseByIds({ ids, userId }, client);
   }
 
-  private async resolveReferenceId({
-    reference,
-    userId,
-  }: ResolveReferenceIdInput): Promise<string> {
+  private async resolveReferenceId(
+    { reference, userId }: ResolveReferenceIdInput,
+    client?: Prisma.TransactionClient,
+  ): Promise<string> {
     if ("id" in reference) {
-      return this.resolveOrCreate(userId, { id: reference.id });
+      return this.resolveOrCreate(userId, { id: reference.id }, client);
     }
 
     if ("openLibraryKey" in reference) {
@@ -290,6 +313,6 @@ export class AuthorsService {
       return materialized.id;
     }
 
-    return this.resolveOrCreate(userId, { name: reference.name });
+    return this.resolveOrCreate(userId, { name: reference.name }, client);
   }
 }

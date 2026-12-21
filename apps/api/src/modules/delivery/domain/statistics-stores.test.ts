@@ -49,6 +49,7 @@ function orderOf({
       items: prices.map((price, index) => makeItem(price, `${id}-book-${index}`)),
       orderDate: ORDER_DATE,
       orderNumber: null,
+      placedOn: "2026-03-04",
       shipments: [],
       storeName,
       totalAmount,

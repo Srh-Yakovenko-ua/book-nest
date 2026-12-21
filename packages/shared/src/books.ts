@@ -707,6 +707,63 @@ export const CreateBookInputSchema = z
     }
   });
 
+export const EDIT_BOOK_GUARD_KEYS = [
+  "title",
+  "originalTitle",
+  "description",
+  "cover",
+  "illustrator",
+  "translator",
+  "isbn",
+  "ageCategory",
+  "language",
+  "publicationYear",
+  "formats",
+  "genres",
+  "authors",
+  "publisher",
+  "lists",
+  "tags",
+  "dedication",
+  "favorite",
+  "reading",
+  "seriesPlacement",
+  "ownership",
+  "queue",
+] as const;
+
+export const EditBookGuardKeySchema = z.enum(EDIT_BOOK_GUARD_KEYS);
+
+export type EditBookGuardKey = z.infer<typeof EditBookGuardKeySchema>;
+
+const EDIT_BOOK_GUARD_TOKEN_MAX = 64;
+
+const EditBookGuardTokenSchema = z.string().min(1).max(EDIT_BOOK_GUARD_TOKEN_MAX);
+
+export const EditBookGuardSchema = z.record(EditBookGuardKeySchema, EditBookGuardTokenSchema);
+
+export type EditBookGuard = z.infer<typeof EditBookGuardSchema>;
+
+export const ExpectedBookEditSchema = z.partialRecord(
+  EditBookGuardKeySchema,
+  EditBookGuardTokenSchema,
+);
+
+export type ExpectedBookEdit = z.infer<typeof ExpectedBookEditSchema>;
+
+export const BOOK_EDIT_ERROR_CODES = {
+  conflict: "book_edit_conflict",
+  guardRequired: "book_edit_guard_required",
+} as const;
+
+export type BookEditErrorCode = ValueOf<typeof BOOK_EDIT_ERROR_CODES>;
+
+export const BookEditConflictDetailsSchema = z.object({
+  conflictKeys: z.array(EditBookGuardKeySchema).min(1),
+});
+
+export type BookEditConflictDetails = z.infer<typeof BookEditConflictDetailsSchema>;
+
 export const UpdateBookInputSchema = z
   .object({
     addToReadingQueue: z.boolean().optional(),
@@ -718,6 +775,7 @@ export const UpdateBookInputSchema = z
     dedication: DedicationSchema.nullable().optional(),
     deliveryInfo: DeliveryInfoInputSchema,
     description: BookDescriptionSchema.nullable().optional(),
+    expectedEdit: ExpectedBookEditSchema.optional(),
     formats: BookFormatsSchema.optional(),
     genres: BookGenresSchema.optional(),
     illustrator: IllustratorSchema.nullable().optional(),
@@ -734,7 +792,7 @@ export const UpdateBookInputSchema = z
     pagesCount: BookPagesCountSchema.nullable().optional(),
     partNumber: BookPartNumberSchema.optional(),
     publicationYear: BookPublicationYearSchema.nullable().optional(),
-    publisherId: z.uuid().optional(),
+    publisherId: z.uuid().nullable().optional(),
     publisherName: TaxonomyNameSchema.optional(),
     purchaseInfo: PurchaseInfoInputSchema,
     queuePriority: QueuePrioritySchema.optional(),
@@ -809,6 +867,73 @@ export const UpdateBookInputSchema = z
 
 export type UpdateBookInput = z.infer<typeof UpdateBookInputSchema>;
 
+const EDIT_BOOK_GUARD_KEY_BY_FIELD = {
+  addToReadingQueue: "queue",
+  ageCategory: "ageCategory",
+  authors: "authors",
+  bookType: "seriesPlacement",
+  confirmedLosses: null,
+  coverMediaId: "cover",
+  dedication: "dedication",
+  deliveryInfo: "ownership",
+  description: "description",
+  expectedEdit: null,
+  formats: "formats",
+  genres: "genres",
+  illustrator: "illustrator",
+  isbn: "isbn",
+  isFavorite: "favorite",
+  isFavoriteDedication: "dedication",
+  language: "language",
+  listIds: "lists",
+  loanInfo: "ownership",
+  newLists: "lists",
+  newSeries: "seriesPlacement",
+  originalTitle: "originalTitle",
+  ownershipStatus: "ownership",
+  pagesCount: "reading",
+  partNumber: "seriesPlacement",
+  publicationYear: "publicationYear",
+  publisherId: "publisher",
+  publisherName: "publisher",
+  purchaseInfo: "ownership",
+  queuePriority: "queue",
+  queuePriorityReason: "queue",
+  queuePriorityReasonCustomText: "queue",
+  queuePriorityTargetDate: "queue",
+  readingProgress: "reading",
+  readingStatus: "reading",
+  seriesId: "seriesPlacement",
+  tags: "tags",
+  title: "title",
+  translator: "translator",
+} as const satisfies Record<keyof UpdateBookInput, Nullable<EditBookGuardKey>>;
+
+const GUARD_KEY_BY_FIELD_NAME = new Map<string, Nullable<EditBookGuardKey>>(
+  Object.entries(EDIT_BOOK_GUARD_KEY_BY_FIELD),
+);
+
+const GUARD_FREE_EDIT_FIELDS: ReadonlySet<string> = new Set<keyof UpdateBookInput>([
+  "isFavorite",
+  "isFavoriteDedication",
+]);
+
+export function isGuardFreeBookEdit(input: UpdateBookInput): boolean {
+  const [field, ...otherFields] = listDefinedFields(input);
+  return field !== undefined && otherFields.length === 0 && GUARD_FREE_EDIT_FIELDS.has(field);
+}
+
+export function resolveEditGuardKeys(input: UpdateBookInput): EditBookGuardKey[] {
+  const touchedKeys = new Set(
+    listDefinedFields(input).map((field) => GUARD_KEY_BY_FIELD_NAME.get(field) ?? null),
+  );
+  return EDIT_BOOK_GUARD_KEYS.filter((guardKey) => touchedKeys.has(guardKey));
+}
+
+function listDefinedFields(input: UpdateBookInput): string[] {
+  return Object.entries(input).flatMap(([field, value]) => (value === undefined ? [] : [field]));
+}
+
 export const BOOK_BULK_LIMITS = {
   bookIdsMax: LIST_PAGE_SIZE_MAX,
 } as const;
@@ -850,8 +975,25 @@ export const BulkListsInputSchema = BulkBookIdsSchema.extend({
 
 export type BulkListsInput = z.infer<typeof BulkListsInputSchema>;
 
+export const BulkActionOutcomeSchema = z.enum(["succeeded", "skipped", "failed", "unknown"]);
+
+export type BulkActionOutcome = z.infer<typeof BulkActionOutcomeSchema>;
+
+export const BulkActionReasonCodeSchema = z.enum(["already_set", "not_eligible", "unavailable"]);
+
+export type BulkActionReasonCode = z.infer<typeof BulkActionReasonCodeSchema>;
+
+export const BulkActionItemResultSchema = z.object({
+  bookId: z.uuid(),
+  outcome: BulkActionOutcomeSchema,
+  reasonCode: BulkActionReasonCodeSchema.optional(),
+});
+
+export type BulkActionItemResult = z.infer<typeof BulkActionItemResultSchema>;
+
 export const BulkActionResultSchema = z.object({
   affected: z.number().int().nonnegative(),
+  items: z.array(BulkActionItemResultSchema).optional(),
 });
 
 export type BulkActionResult = z.infer<typeof BulkActionResultSchema>;
@@ -910,7 +1052,7 @@ export const BookDeleteItemResultSchema = z.discriminatedUnion("status", [
 
 export type BookDeleteItemResult = z.infer<typeof BookDeleteItemResultSchema>;
 
-export const BulkBookDeleteResultSchema = BulkActionResultSchema.extend({
+export const BulkBookDeleteResultSchema = BulkActionResultSchema.omit({ items: true }).extend({
   items: z.array(BookDeleteItemResultSchema),
 });
 
@@ -1297,6 +1439,7 @@ export const BookViewSchema = z.object({
 export type BookView = z.infer<typeof BookViewSchema>;
 
 export const BookDetailsViewSchema = BookViewSchema.extend({
+  editGuard: EditBookGuardSchema.optional(),
   notesCount: z.number().int().nonnegative(),
   quotesCount: z.number().int().nonnegative(),
 });
@@ -1317,6 +1460,7 @@ export const LibraryOverviewViewSchema = z.object({
       pagesAhead: z.number(),
     })
     .optional(),
+  genreAssignmentsTotal: z.number().int().nonnegative().optional(),
   recentlyAdded: z.array(BookViewSchema),
   summary: z.object({
     authorsCount: z.number().optional(),
@@ -1433,6 +1577,7 @@ export const ListOverviewViewSchema = z.object({
     .nullable(),
   distinctAuthorsCount: z.number().int().nonnegative(),
   finishedCount: z.number().int().nonnegative(),
+  genreAssignmentsTotal: z.number().int().nonnegative().optional(),
   genresCount: z.number().int().nonnegative(),
   inQueueCount: z.number().int().nonnegative(),
   ownedCount: z.number().int().nonnegative(),

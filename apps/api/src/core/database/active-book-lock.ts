@@ -24,7 +24,7 @@ export async function lockActiveOwnedBooks(
       AND book.user_id = ${userId}::uuid
       AND book.deleted_at IS NULL
     ORDER BY book.id
-    FOR UPDATE
+    FOR NO KEY UPDATE
   `;
   return LockedBookRowsSchema.parse(lockedRows).map((row) => row.id);
 }

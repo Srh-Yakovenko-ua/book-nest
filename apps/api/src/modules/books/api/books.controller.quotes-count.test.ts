@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { NotesModule } from "../../notes/notes.module.js";
@@ -33,11 +34,7 @@ afterAll(async () => {
   await context.close();
 });
 
-function authed(
-  method: "delete" | "get" | "patch" | "post",
-  path: string,
-  token: string,
-): request.Test {
+function authed(method: "delete" | "get" | "post", path: string, token: string): request.Test {
   return request(app.getHttpServer())[method](path).set("Authorization", `Bearer ${token}`);
 }
 
@@ -264,8 +261,11 @@ describe("book responses other than GET /api/books/:id carry no quotesCount", ()
     const bookId = await createBook(accessToken);
     await createBookQuotes(accessToken, bookId, 2);
 
-    const res = await authed("patch", `/api/books/${bookId}`, accessToken).send({
-      title: "Dune Messiah",
+    const res = await patchGuardedBook({
+      accessToken,
+      app,
+      body: { title: "Dune Messiah" },
+      bookId,
     });
 
     expect(res.status).toBe(HttpStatus.OK);
