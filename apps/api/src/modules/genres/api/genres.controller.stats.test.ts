@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { parseIsoDate } from "../../../core/iso-date.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
@@ -91,6 +92,18 @@ function seedCover(input: {
       width: 60,
     },
     select: { id: true },
+  });
+}
+
+function seedFinishedCycle({ bookId, userId }: { bookId: string; userId: string }) {
+  return prisma.bookReadingCycle.create({
+    data: {
+      bookId,
+      finishedAt: parseIsoDate("2025-06-01"),
+      startedAt: parseIsoDate("2025-05-01"),
+      state: "finished",
+      userId,
+    },
   });
 }
 
@@ -191,6 +204,42 @@ describe("GET /api/genres/stats", () => {
       groupName: "Романтика",
       ratedBooksCount: 1,
     });
+  });
+
+  it("keeps a completed book read after its current status changes", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    await seedGenre({ key: "fantasy", name: "Фентезі" });
+    await seedGenre({ key: "mystery", name: "Містика" });
+    await seedBook({ genres: ["fantasy"], readingStatus: "rereading", userId });
+    for (const readingStatus of ["finished", "reading", "dnf"]) {
+      const book = await seedBook({ genres: ["fantasy"], readingStatus, userId });
+      await seedFinishedCycle({ bookId: book.id, userId });
+      await seedFinishedCycle({ bookId: book.id, userId });
+    }
+    const firstReading = await seedBook({
+      genres: ["fantasy", "mystery"],
+      readingStatus: "reading",
+      userId,
+    });
+    await prisma.bookReadingCycle.create({
+      data: {
+        bookId: firstReading.id,
+        startedAt: parseIsoDate("2025-07-01"),
+        state: "active",
+        userId,
+      },
+    });
+
+    const all = await getStats(accessToken);
+    const read = await getStats(accessToken, "filter=finished");
+    const unread = await getStats(accessToken, "filter=unread");
+
+    expect(all.body.items).toEqual([
+      expect.objectContaining({ booksCount: 5, key: "fantasy", readCount: 4 }),
+      expect.objectContaining({ booksCount: 1, key: "mystery", readCount: 0 }),
+    ]);
+    expect(keysOf(read.body as PaginatedGenreStats)).toEqual(["fantasy"]);
+    expect(keysOf(unread.body as PaginatedGenreStats)).toEqual(["fantasy", "mystery"]);
   });
 
   it("ignores genre keys that are not in the system catalog", async () => {

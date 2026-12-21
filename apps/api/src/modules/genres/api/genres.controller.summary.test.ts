@@ -167,6 +167,23 @@ describe("GET /api/genres/summary", () => {
     });
   });
 
+  it("counts a book being reread among the read ones and a first reading not", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    await seedGenre("fantasy", "Фентезі");
+    await seedGenre("mystery", "Містика");
+    await seedBook({ genres: ["fantasy"], readingStatus: "rereading", userId });
+    await seedBook({ genres: [], readingStatus: "rereading", userId });
+    await seedBook({ genres: ["mystery"], readingStatus: "reading", userId });
+
+    const res = await getSummary(accessToken);
+
+    expect(res.body).toMatchObject({ finishedBooksCount: 2, finishedBooksWithGenresCount: 1 });
+    expect(res.body.mostRead).toMatchObject({
+      leaders: [{ key: "fantasy", readCount: 1 }],
+      leadersCount: 1,
+    });
+  });
+
   it("requires three rated books for the highest-rated genre", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     await seedGenre("fantasy", "Фентезі");
