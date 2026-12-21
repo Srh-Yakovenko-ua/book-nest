@@ -34,6 +34,12 @@ const timelineWithCountArgs = {
   include: { _count: { select: { events: true } } },
 } satisfies Prisma.BookTimelineDefaultArgs;
 
+const timelineLineOrder: Prisma.BookTimelineOrderByWithRelationInput[] = [
+  { position: "asc" },
+  { createdAt: "asc" },
+  { id: "asc" },
+];
+
 export type BookReadingContext = {
   currentPage: Nullable<number>;
   pagesCount: Nullable<number>;
@@ -256,6 +262,17 @@ export class TimelineRepository {
     }));
   }
 
+  listPositions(
+    bookId: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<{ id: string; position: number }[]> {
+    return client.bookTimeline.findMany({
+      orderBy: timelineLineOrder,
+      select: { id: true, position: true },
+      where: { ...SOFT_DELETE_SCOPE.active, bookId },
+    });
+  }
+
   async listTrashed({
     skip,
     take,
@@ -280,7 +297,7 @@ export class TimelineRepository {
 
   listWithCounts(bookId: string): Promise<TimelineWithCount[]> {
     return this.prisma.bookTimeline.findMany({
-      orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      orderBy: timelineLineOrder,
       where: { ...SOFT_DELETE_SCOPE.active, bookId },
       ...timelineWithCountArgs,
     });
