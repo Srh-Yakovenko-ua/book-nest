@@ -101,9 +101,22 @@ describe("publisher cache freshness after related mutations", () => {
     const { result } = renderHook(() => useUpdateBook(makeBookView().id), {
       wrapper: queryClientWrapper(client),
     });
-    result.current.mutate({ expectedEdit: { title: "title-v1" }, title: "Renamed" });
+    result.current.mutate({ expectedEdit: { title: "title-v1" }, publisherId: MERGE_TARGET_ID });
 
     await waitFor(() => expect(isInvalidated(client, CACHE_KEYS.detail)).toBe(true));
+  });
+
+  it("leaves the publisher detail alone after only the book title changes", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(makeBookView()));
+    const client = seededClient();
+
+    const { result } = renderHook(() => useUpdateBook(makeBookView().id), {
+      wrapper: queryClientWrapper(client),
+    });
+    result.current.mutate({ expectedEdit: { title: "title-v1" }, title: "Renamed" });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(isInvalidated(client, CACHE_KEYS.detail)).toBe(false);
   });
 
   it("invalidates publishers after a book delete", async () => {
