@@ -34,7 +34,7 @@ const scene = {
   character: makeCharacterDetails(),
   clearedImpression: { personalImpression: null, personalImpressionIsSpoiler: false },
   patchPath: "/api/books/book-1/characters/char-1",
-  revealLabel: messages.characters.spoiler.revealAria.replace("{field}", copy.caption),
+  revealLabel: messages.characters.spoiler.show.personalImpression,
   savedText: "Втомлений, але чесний до кінця.",
 } as const;
 
@@ -84,6 +84,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 function makeReveal() {
   return {
     conceal: vi.fn<CharacterRevealControl["conceal"]>(),
+    hide: vi.fn<CharacterRevealControl["hide"]>(),
     isRevealed: vi.fn<CharacterRevealControl["isRevealed"]>(() => false),
     onReveal: vi.fn<CharacterRevealControl["onReveal"]>(() => Promise.resolve(true)),
     pending: null,
@@ -314,7 +315,7 @@ describe("CharacterImpressionSection with a hidden spoiler impression", () => {
   it("shows the spoiler notice with a reveal button instead of the empty state", () => {
     showSection(appearances.hidden);
 
-    expect(screen.getByText(copy.hiddenNotice)).toBeInTheDocument();
+    expect(screen.getByText(messages.characters.spoiler.hidden)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: scene.revealLabel })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: copy.add })).not.toBeInTheDocument();
     expect(screen.queryByText(copy.emptyHint)).not.toBeInTheDocument();
@@ -328,13 +329,57 @@ describe("CharacterImpressionSection with a hidden spoiler impression", () => {
     expect(reveal.onReveal.mock.calls).toEqual([["personalImpression"]]);
   });
 
-  it("locks editing in the menu until the impression is revealed", async () => {
+  it("asks before the editor shows the hidden impression", async () => {
     showSection(appearances.hidden);
 
-    const editItem = await openImpressionMenu(copy.editMenuItem);
+    await userEvent.click(await openImpressionMenu(copy.editMenuItem));
 
-    expect(editItem).toHaveAttribute("aria-disabled", "true");
-    expect(editItem).toHaveTextContent(copy.editLockedHint);
+    expect(
+      await screen.findByRole("alertdialog", { name: messages.common.spoiler.editBoundary.title }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("M16 reads the impression of this book only after Confirm and keeps the card masked", async () => {
+    fetchMock.mockImplementation((input, init) =>
+      (init?.method ?? "GET") === "GET"
+        ? Promise.resolve(
+            jsonResponse(makeCharacterDetails({ appearances: [appearances.filled(true)] })),
+          )
+        : Promise.reject(new Error(`unexpected ${init?.method ?? "GET"} ${String(input)}`)),
+    );
+    showSection(appearances.hidden);
+    await userEvent.click(await openImpressionMenu(copy.editMenuItem));
+    const boundary = await screen.findByRole("alertdialog", {
+      name: messages.common.spoiler.editBoundary.title,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      within(boundary).getByRole("button", { name: messages.common.spoiler.editBoundary.confirm }),
+    );
+
+    expect(await screen.findByRole("dialog", { name: copy.form.editTitle })).toBeInTheDocument();
+    await waitFor(() => expect(form.text()).toHaveValue(scene.savedText));
+    const request = new URL(String(fetchMock.mock.calls[0]?.[0]), "http://localhost");
+    expect(request.searchParams.getAll("revealFieldIds")).toEqual(["personalImpression"]);
+    expect(request.searchParams.get("contextBookId")).toBe(appearances.hidden.bookId);
+    expect(screen.getByText(messages.characters.spoiler.hidden)).toBeInTheDocument();
+  });
+
+  it("M16 sends nothing and returns focus to the impression menu when the reader cancels", async () => {
+    showSection(appearances.hidden);
+    await userEvent.click(await openImpressionMenu(copy.editMenuItem));
+    const boundary = await screen.findByRole("alertdialog", {
+      name: messages.common.spoiler.editBoundary.title,
+    });
+
+    await userEvent.click(
+      within(boundary).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
+
+    await waitFor(() => expect(screen.getByRole("button", { name: copy.menu })).toHaveFocus());
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 

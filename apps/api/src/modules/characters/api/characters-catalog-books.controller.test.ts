@@ -1,4 +1,4 @@
-import type { CharacterAppearanceBook, CharacterCatalogItemView } from "@app/shared";
+import type { CharacterAppearanceBook, CharacterCatalogItemView, ReadingStatus } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
 import { CHARACTER_ERROR_CODES } from "@app/shared";
@@ -52,6 +52,7 @@ type BookSeed = {
   coverMediaId?: string;
   id?: string;
   partNumber?: number;
+  readingStatus?: ReadingStatus;
   seriesId?: string;
   title: string;
   trashed?: boolean;
@@ -119,6 +120,7 @@ async function createSeriesFirstBook(token: string, seriesName: string): Promise
     newSeries: { name: seriesName },
     ownershipStatus: "owned",
     partNumber: 1,
+    readingStatus: "finished",
     title: "Dune",
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -137,7 +139,12 @@ async function linkBooks(characterId: string, bookIds: string[]): Promise<void> 
 
 async function seedBook(userId: string, { trashed = false, ...book }: BookSeed): Promise<string> {
   const created = await prisma.book.create({
-    data: { ...book, ...(trashed ? TRASH_RETENTION.stamp() : {}), userId },
+    data: {
+      readingStatus: "finished",
+      ...book,
+      ...(trashed ? TRASH_RETENTION.stamp() : {}),
+      userId,
+    },
   });
   return created.id;
 }
@@ -361,6 +368,23 @@ describe("GET /api/characters/:characterId/books", () => {
       ...[...volumeIdsByDescendingPart].reverse(),
       appendixId,
     ]);
+  });
+
+  it("leaves a book the reader has not started out of the list, the preview and appearanceCount", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const finishedId = await seedBook(userId, { title: "Дюна" });
+    const unreadId = await seedBook(userId, { readingStatus: "not_started", title: "Месія Дюни" });
+    const characterId = await createGlobal(accessToken, { name: "Paul Atreides" });
+    await linkBooks(characterId, [finishedId, unreadId]);
+
+    const books = await characterBooks(accessToken, characterId);
+    const item = await catalogItem(accessToken, characterId);
+
+    expect(books.status).toBe(HttpStatus.OK);
+    expect(idsOf(books.body.items)).toEqual([finishedId]);
+    expect(books.body.totalCount).toBe(1);
+    expect(item.appearanceCount).toBe(1);
+    expect(idsOf(item.booksPreview)).toEqual([finishedId]);
   });
 
   it("returns 401 without a bearer token", async () => {

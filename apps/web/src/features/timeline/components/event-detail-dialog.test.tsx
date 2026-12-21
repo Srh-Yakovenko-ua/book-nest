@@ -1,9 +1,20 @@
 import "@testing-library/jest-dom/vitest";
+
+import type { TimelineEventPreview } from "@app/shared";
+import type { ComponentProps } from "react";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import type {
+  TimelineGuardScope,
+  TimelineReader,
+  TimelineRevealGrants,
+} from "../model/event-guard";
+
+import { NO_REVEAL_GRANTS } from "../model/event-guard";
 import {
   makeTimelineEventDetailView,
   makeTimelineEventPreview,
@@ -12,7 +23,33 @@ import {
 } from "../model/timeline.fixtures";
 import { EventDetailDialog } from "./event-detail-dialog";
 
+type DialogProps = ComponentProps<typeof EventDetailDialog>;
+
+const GUARDED = messages.timeline.guarded;
+
+const FINISHED_READER: TimelineReader = { currentPage: null, state: "finished" };
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+
+function dialogProps(overrides: Partial<DialogProps> = {}): DialogProps {
+  return {
+    eventId: "event-1",
+    guard: guardOf(FINISHED_READER),
+    onDelete: vi.fn(),
+    onEdit: vi.fn(),
+    onMove: vi.fn(),
+    onOpenChange: vi.fn(),
+    timelines: [],
+    ...overrides,
+  };
+}
+
+function guardOf(
+  reader: TimelineReader,
+  grants: TimelineRevealGrants = NO_REVEAL_GRANTS,
+): TimelineGuardScope {
+  return { bookId: "book-1", grants, reader };
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -34,22 +71,8 @@ function linkedTo(targetId: string, title: string) {
   };
 }
 
-function renderDialog(props: Partial<Parameters<typeof EventDetailDialog>[0]> = {}) {
-  return renderWithProviders(
-    <EventDetailDialog
-      currentPage={null}
-      eventId="event-1"
-      guardEnabled={false}
-      onDelete={vi.fn()}
-      onEdit={vi.fn()}
-      onMove={vi.fn()}
-      onOpenChange={vi.fn()}
-      onRevealEvent={vi.fn()}
-      revealedEventIds={new Set()}
-      timelines={[]}
-      {...props}
-    />,
-  );
+function renderDialog(props: Partial<DialogProps> = {}) {
+  return renderWithProviders(<EventDetailDialog {...dialogProps(props)} />);
 }
 
 function respondByEventId(details: Record<string, unknown>) {
@@ -126,9 +149,11 @@ describe("EventDetailDialog", () => {
   it("marks a spoiler event in the header once it is revealed", async () => {
     respondWith(makeTimelineEventDetailView({ id: "event-1", isSpoiler: true }));
 
-    renderDialog({ guardEnabled: true, revealedEventIds: new Set(["event-1"]) });
+    renderDialog({
+      guard: guardOf(FINISHED_READER, { bulk: null, eventIds: new Set(["event-1"]) }),
+    });
 
-    expect(await screen.findByText("Спойлер")).toBeInTheDocument();
+    expect(await screen.findByText(messages.timeline.spoiler.label)).toBeInTheDocument();
   });
 
   it("lists related events from both directions with their relation labels", async () => {
@@ -206,30 +231,46 @@ describe("EventDetailDialog", () => {
 });
 
 describe("EventDetailDialog guard", () => {
+  const HIDDEN = messages.common.spoiler.hidden;
+  const READING_AT_100: TimelineReader = { currentPage: 100, state: "comparable" };
+
+  function markedEvent() {
+    return makeTimelineEventDetailView({
+      id: "event-1",
+      isSpoiler: true,
+      summary: "Небезпечний спойлер",
+      title: "Смерть наставника",
+    });
+  }
+
   it("hides a guarded event until the reader asks to see it", async () => {
-    const onRevealEvent = vi.fn();
-    respondWith(
-      makeTimelineEventDetailView({
-        id: "event-1",
-        isSpoiler: true,
-        summary: "Небезпечний спойлер",
-        title: "Смерть наставника",
-      }),
-    );
+    respondWith(markedEvent());
 
-    renderDialog({ guardEnabled: true, onRevealEvent });
+    renderDialog();
 
-    expect(
-      await screen.findByRole("dialog", { name: "Подія містить спойлер" }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText("Подія містить спойлер")).toHaveLength(2);
-    expect(screen.getByText("Деталі події приховано.")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: HIDDEN })).toBeInTheDocument();
+    expect(screen.getAllByText(HIDDEN)).toHaveLength(2);
     expect(screen.queryByText("Смерть наставника")).not.toBeInTheDocument();
     expect(screen.queryByText("Небезпечний спойлер")).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Показати подію" }));
+    await userEvent.click(screen.getByRole("button", { name: GUARDED.reveal }));
 
-    expect(onRevealEvent).toHaveBeenCalledWith("event-1");
+    expect(await screen.findByRole("heading", { name: "Смерть наставника" })).toBeInTheDocument();
+    expect(screen.getByText("Небезпечний спойлер")).toBeInTheDocument();
+  });
+
+  it("forgets a reveal made inside the dialog once it is closed and reopened", async () => {
+    respondWith(markedEvent());
+    const view = renderDialog();
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    await screen.findByRole("heading", { name: "Смерть наставника" });
+
+    view.rerender(<EventDetailDialog {...dialogProps({ eventId: null })} />);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    view.rerender(<EventDetailDialog {...dialogProps()} />);
+
+    expect(await screen.findByRole("dialog", { name: HIDDEN })).toBeInTheDocument();
+    expect(screen.queryByText("Смерть наставника")).not.toBeInTheDocument();
   });
 
   it("keeps guarding an event reached through a relation", async () => {
@@ -246,14 +287,12 @@ describe("EventDetailDialog guard", () => {
       }),
     });
 
-    renderDialog({ guardEnabled: true });
+    renderDialog();
 
     await userEvent.click(await screen.findByRole("button", { name: /Прихована подія/ }));
 
-    expect(
-      await screen.findByRole("dialog", { name: "Подія містить спойлер" }),
-    ).toBeInTheDocument();
-    expect(screen.getAllByText("Подія містить спойлер")).toHaveLength(2);
+    expect(await screen.findByRole("dialog", { name: HIDDEN })).toBeInTheDocument();
+    expect(screen.getAllByText(HIDDEN)).toHaveLength(2);
     expect(screen.queryByText("Справжня назва")).not.toBeInTheDocument();
   });
 
@@ -262,17 +301,87 @@ describe("EventDetailDialog guard", () => {
       makeTimelineEventDetailView({ id: "event-1", pageNumber: 300, title: "Майбутня подія" }),
     );
 
-    renderDialog({ currentPage: 100, guardEnabled: true });
+    renderDialog({ guard: guardOf(READING_AT_100) });
 
-    expect(
-      await screen.findByRole("dialog", {
-        name: "Подія знаходиться далі вашої поточної позиції читання",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getAllByText("Подія знаходиться далі вашої поточної позиції читання"),
-    ).toHaveLength(2);
+    expect(await screen.findByRole("dialog", { name: GUARDED.future })).toBeInTheDocument();
+    expect(screen.getAllByText(GUARDED.future)).toHaveLength(2);
     expect(screen.queryByText("Майбутня подія")).not.toBeInTheDocument();
+  });
+
+  it.each<[string, TimelineReader, Partial<TimelineEventPreview>]>([
+    ["marked as a spoiler", FINISHED_READER, { isSpoiler: true }],
+    ["beyond the reading position", READING_AT_100, { pageNumber: 300 }],
+  ])("omits a related event %s without hinting at it", async (_case, reader, target) => {
+    respondWith(
+      makeTimelineEventDetailView({
+        pageNumber: 50,
+        relations: {
+          incoming: [],
+          outgoing: [
+            makeTimelineEventRelationEntry({
+              event: makeTimelineEventPreview({
+                id: "target",
+                title: "Прихована назва",
+                ...target,
+              }),
+            }),
+          ],
+        },
+        title: "Відкрита подія",
+      }),
+    );
+
+    renderDialog({ guard: guardOf(reader) });
+
+    expect(await screen.findByRole("heading", { name: "Відкрита подія" })).toBeInTheDocument();
+    expect(screen.queryByText(messages.timeline.detail.related)).not.toBeInTheDocument();
+    expect(screen.queryByText(HIDDEN)).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Прихована назва");
+  });
+
+  it("omits the resolver and the resolved badge while the resolver is protected", async () => {
+    respondWith(
+      makeTimelineEventDetailView({
+        resolvedBy: makeTimelineEventPreview({
+          id: "resolver",
+          isSpoiler: true,
+          title: "Викриття зрадника",
+        }),
+        resolvedByEventId: "resolver",
+        resolvedByGuard: {
+          bookId: "book-1",
+          isSpoiler: true,
+          pageNumber: null,
+          timelineId: "line-1",
+        },
+        threadStatus: "resolved",
+        title: "Хто вбив старосту",
+      }),
+    );
+
+    renderDialog();
+
+    expect(await screen.findByRole("heading", { name: "Хто вбив старосту" })).toBeInTheDocument();
+    expect(screen.queryByText(messages.timeline.thread.resolvedBy)).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.timeline.thread.resolved)).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Викриття зрадника");
+  });
+
+  it("omits a closed thread the reader may not see", async () => {
+    respondWith(
+      makeTimelineEventDetailView({
+        resolves: [
+          makeTimelineEventPreview({ id: "open-1", isSpoiler: true, title: "Хто вбив старосту" }),
+        ],
+        title: "Викриття зрадника",
+      }),
+    );
+
+    renderDialog();
+
+    expect(await screen.findByRole("heading", { name: "Викриття зрадника" })).toBeInTheDocument();
+    expect(screen.queryByText(messages.timeline.detail.resolves)).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Хто вбив старосту");
   });
 });
 

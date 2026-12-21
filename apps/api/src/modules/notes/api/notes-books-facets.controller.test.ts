@@ -376,3 +376,85 @@ describe("GET /api/notes/books/summary", () => {
     expect(withArchiveParams.body).toEqual(res.body);
   });
 });
+
+describe("GET /api/notes/books/facets spoiler-safe options", () => {
+  const ANY_CHARACTER_ID = "99999999-9999-4999-8999-999999999999";
+
+  async function seedSentinelBook(token: string): Promise<string> {
+    const duneId = await createBook(token, { authors: ["Frank Herbert"], title: "Dune" });
+    await createBookNote(token, duneId, {
+      category: "other",
+      chapter: "Quasar gate",
+      customCategory: "Quasar",
+      isSpoiler: true,
+      text: "The quasar burns",
+      title: "Quasar reveal",
+    });
+    await createBookNote(token, duneId, {
+      category: "other",
+      customCategory: "Nebula",
+      text: "Open sky",
+    });
+    return duneId;
+  }
+
+  it("leaves a spoiler note's custom category out of the options", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedSentinelBook(accessToken);
+
+    const res = await authed("get", BOOK_FACETS_PATH, accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.customCategories).toEqual([{ count: 1, value: "Nebula" }]);
+  });
+
+  it("keeps quick counts in step with the list total under a hidden-term search", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedSentinelBook(accessToken);
+
+    const facets = await authed("get", `${BOOK_FACETS_PATH}?search=quasar`, accessToken);
+    const list = await authed("get", "/api/notes/books?search=quasar", accessToken);
+
+    expect(facets.body.quickCounts.all).toBe(0);
+    expect(list.body.totalCount).toBe(0);
+  });
+
+  it("counts an opted-in hidden match without exposing its custom category", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedSentinelBook(accessToken);
+
+    const facets = await authed(
+      "get",
+      `${BOOK_FACETS_PATH}?search=quasar&includeHiddenSearch=true`,
+      accessToken,
+    );
+    const list = await authed(
+      "get",
+      "/api/notes/books?search=quasar&includeHiddenSearch=true",
+      accessToken,
+    );
+
+    expect(facets.body.quickCounts.all).toBe(1);
+    expect(list.body.totalCount).toBe(1);
+    expect(facets.body.customCategories).toEqual([]);
+  });
+
+  it("rejects the hidden search opt-in together with a book or character context", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const duneId = await seedSentinelBook(accessToken);
+
+    const withBook = await authed(
+      "get",
+      `${BOOK_FACETS_PATH}?contextBookId=${duneId}&includeHiddenSearch=true`,
+      accessToken,
+    );
+    const withCharacter = await authed(
+      "get",
+      `${BOOK_FACETS_PATH}?contextCharacterId=${ANY_CHARACTER_ID}&includeHiddenSearch=true`,
+      accessToken,
+    );
+
+    expect(withBook.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(withCharacter.status).toBe(HttpStatus.BAD_REQUEST);
+  });
+});

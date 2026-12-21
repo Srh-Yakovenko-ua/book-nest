@@ -26,6 +26,7 @@ import messages from "@/messages/uk.json";
 import { fireEvent, renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { characterKeys } from "../api/character-keys";
+import { getCharacterDetailsPath } from "../model/character-routes";
 import {
   makeBookCharacterView,
   makeCharacterDetails,
@@ -114,6 +115,15 @@ function bookDetailRequests(): string[] {
 
 function bookPatchBody() {
   return patchBody((url) => url.includes("/api/books/"));
+}
+
+async function confirmEditBoundary() {
+  const boundary = await screen.findByRole("alertdialog", {
+    name: messages.common.spoiler.editBoundary.title,
+  });
+  await userEvent.click(
+    within(boundary).getByRole("button", { name: messages.common.spoiler.editBoundary.confirm }),
+  );
 }
 
 function customLabelRequests(): string[] {
@@ -1136,6 +1146,7 @@ describe("CharacterEditPage inheritance", () => {
     async ({ field, omitted }) => {
       serveBookValues({ displayName: null, hiddenFields: [field], speciesOverride: null });
       renderEdit();
+      await confirmEditBoundary();
 
       await userEvent.type(
         await screen.findByRole("textbox", { name: /^Дані в цій книзі/ }),
@@ -1169,6 +1180,7 @@ describe("CharacterEditPage inheritance", () => {
       async ({ field, label, mainValue }) => {
         serveBookValues({ displayName: null, hiddenFields: [field], speciesOverride: null });
         renderEdit();
+        await confirmEditBoundary();
 
         await screen.findByDisplayValue("Опис у книзі");
         const basics = editCard("Основне про персонажа");
@@ -2652,37 +2664,48 @@ describe("CharacterEditPage narrative metadata", () => {
   });
 });
 
+const SPOILER_FLAG = messages.characters.spoiler.hide;
+
 const SPOILER_SWITCH_NAMES = [
-  "Ім’я в цій книзі",
-  "Зображення в цій книзі",
-  "Статус",
-  "Вид у цій книзі",
-  "Дані в цій книзі",
-  "Зовнішність у цій книзі",
+  SPOILER_FLAG.displayName,
+  SPOILER_FLAG.portrait,
+  SPOILER_FLAG.status,
+  SPOILER_FLAG.speciesOverride,
+  SPOILER_FLAG.description,
+  SPOILER_FLAG.appearanceNotes,
 ];
 
 describe("CharacterEditPage spoilers", () => {
-  it("lists all six spoiler switches in their groups with no disclosure step", async () => {
+  it("M15 W52 W53 W54 W55 offers one flag per field, named after what it hides", async () => {
     renderEdit();
 
     await screen.findByDisplayValue("Опис у книзі");
 
-    const expected = SPOILER_SWITCH_NAMES.map((name) => screen.getByRole("switch", { name }));
-    expect(screen.getAllByRole("switch").filter((element) => expected.includes(element))).toEqual(
-      expected,
-    );
+    for (const name of SPOILER_SWITCH_NAMES) {
+      expect(screen.getByRole("switch", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByText(messages.characters.spoiler.flagHelp)).toBeInTheDocument();
+  });
+
+  it("M15 puts the description flag right under the description field", async () => {
+    renderEdit();
+
+    const description = await screen.findByRole("textbox", { name: /^Дані в цій книзі/ });
+    const flag = screen.getByRole("switch", { name: SPOILER_FLAG.description });
+
+    expect(description.compareDocumentPosition(flag)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("M15 drops the separate spoilers groups", async () => {
+    renderEdit();
+
+    await screen.findByDisplayValue("Опис у книзі");
+
     expect(
-      within(screen.getByRole("group", { name: "На картках і сторінці персонажа" })).getAllByRole(
-        "switch",
-      ),
-    ).toEqual(expected.slice(0, 3));
+      screen.queryByRole("group", { name: "На картках і сторінці персонажа" }),
+    ).not.toBeInTheDocument();
     expect(
-      within(screen.getByRole("group", { name: "Тільки на сторінці деталей" })).getAllByRole(
-        "switch",
-      ),
-    ).toEqual(expected.slice(3));
-    expect(
-      screen.queryByRole("button", { name: "Налаштувати, що саме приховати" }),
+      screen.queryByRole("group", { name: "Тільки на сторінці деталей" }),
     ).not.toBeInTheDocument();
   });
 
@@ -2699,7 +2722,7 @@ describe("CharacterEditPage spoilers", () => {
     renderEdit();
 
     await screen.findByDisplayValue("Опис у книзі");
-    await userEvent.click(screen.getByRole("switch", { name: "Дані в цій книзі" }));
+    await userEvent.click(screen.getByRole("switch", { name: SPOILER_FLAG.description }));
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(bookPatchBody()).toBeDefined());
@@ -2747,6 +2770,79 @@ function sectionTitles(): string[] {
     .filter((heading) => !sidePanels.some((panel) => panel.contains(heading)))
     .map((heading) => heading.textContent ?? "");
 }
+
+describe("CharacterEditPage edit boundary", () => {
+  const boundary = messages.common.spoiler.editBoundary;
+
+  function characterRequests(): URL[] {
+    return fetchMock.mock.calls
+      .map(([url]) => new URL(String(url), "http://localhost"))
+      .filter((url) => url.pathname.startsWith("/api/characters/char-1"));
+  }
+
+  it("M16 W59 asks before a book edit with hidden values and reveals nothing yet", async () => {
+    serveBookValues({ hiddenFields: ["status"] });
+    renderEdit();
+
+    expect(await screen.findByRole("alertdialog", { name: boundary.title })).toHaveTextContent(
+      boundary.description,
+    );
+    expect(characterRequests().filter((url) => url.searchParams.has("revealFieldIds"))).toEqual([]);
+    expect(screen.queryByRole("button", { name: /Зберегти/ })).not.toBeInTheDocument();
+  });
+
+  it("M16 goes back to the book on the details page when the boundary is cancelled", async () => {
+    serveBookValues({ hiddenFields: ["status"] });
+    renderEdit();
+    const dialog = await screen.findByRole("alertdialog", { name: boundary.title });
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        getCharacterDetailsPath({ bookId: "book-1", characterId: "char-1", tab: "books" }),
+      ),
+    );
+    expect(characterRequests().filter((url) => url.searchParams.has("revealFieldIds"))).toEqual([]);
+  });
+
+  it("M16 opens a book edit with nothing hidden straight away", async () => {
+    renderEdit();
+
+    expect(await screen.findByDisplayValue("Опис у книзі")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog", { name: boundary.title })).not.toBeInTheDocument();
+  });
+
+  it("M16 reads the general profile through the owner edit view once the boundary is confirmed", async () => {
+    servedCharacter = { ...character, hiddenFields: ["globalAliases"] };
+    renderEdit("");
+    await confirmEditBoundary();
+
+    await screen.findByDisplayValue("Ґеральт");
+
+    expect(characterRequests().map((url) => url.pathname)).toContain("/api/characters/char-1/edit");
+    expect(characterRequests().filter((url) => url.searchParams.has("revealFieldIds"))).toEqual([]);
+  });
+
+  it("M16 reads the general profile through the owner edit view without asking when nothing is hidden", async () => {
+    renderEdit("");
+
+    await screen.findByDisplayValue("Ґеральт");
+
+    expect(screen.queryByRole("alertdialog", { name: boundary.title })).not.toBeInTheDocument();
+    expect(characterRequests().map((url) => url.pathname)).toContain("/api/characters/char-1/edit");
+    expect(characterRequests().filter((url) => url.searchParams.has("revealFieldIds"))).toEqual([]);
+  });
+
+  it("M16 still asks before the general edit when the reader view answers 404", async () => {
+    characterStatus = 404;
+    renderEdit("");
+
+    expect(await screen.findByRole("alertdialog", { name: boundary.title })).toBeInTheDocument();
+  });
+});
 
 describe("CharacterEditPage layout by mode", () => {
   it("lays out the six book sections in reading order", async () => {
@@ -3692,6 +3788,7 @@ describe("CharacterEditPage book image", () => {
   it("keeps a spoiler-masked book portrait hidden and out of the save", async () => {
     serveCharacterImages({ avatar: globalAvatar, hiddenFields: ["portrait"] });
     renderEdit();
+    await confirmEditBoundary();
 
     await screen.findByDisplayValue("Опис у книзі");
 
@@ -4409,6 +4506,7 @@ describe("CharacterEditPage spoiler collections round trip", () => {
       characterHiddenFields: ["bookAliases"],
     });
     renderEdit();
+    await confirmEditBoundary();
 
     await screen.findByDisplayValue("Опис у книзі");
     await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
@@ -4427,6 +4525,7 @@ describe("CharacterEditPage spoiler collections round trip", () => {
       characterHiddenFields: ["globalAliases"],
     });
     renderEdit("");
+    await confirmEditBoundary();
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.type(screen.getByRole("textbox", { name: /Ім’я/ }), " із Рівії");
@@ -4452,14 +4551,19 @@ describe("CharacterEditPage spoiler collections round trip", () => {
     ]);
   });
 
-  it("asks the server to reveal every spoiler field", async () => {
+  it("M16 asks the book reader view for every spoiler field once the boundary is confirmed", async () => {
+    serveWithHiddenFields({ appearanceHiddenFields: ["roles"], characterHiddenFields: [] });
     renderEdit();
+    await confirmEditBoundary();
 
     await screen.findByDisplayValue("Опис у книзі");
 
     const detailsUrl = fetchMock.mock.calls
       .map(([url]) => String(url))
-      .find((url) => url.includes("/api/characters/char-1"));
+      .find((url) => url.includes("/api/characters/char-1") && url.includes("revealFieldIds"));
+    expect(new URL(String(detailsUrl), "http://localhost").searchParams.get("contextBookId")).toBe(
+      "book-1",
+    );
     expect(
       new URL(String(detailsUrl), "http://localhost").searchParams.getAll("revealFieldIds").sort(),
     ).toEqual([
@@ -4558,14 +4662,14 @@ function serveBookValues(values: Partial<BookCharacterView>) {
   };
 }
 
-const SPOILER_SWITCH_HINTS = {
-  "Вид у цій книзі": "Замість нього — основний вид, якщо він є",
-  "Дані в цій книзі": "Лише опис для цієї книги",
-  "Зображення в цій книзі": "Замість нього — основний аватар або заглушка",
-  "Зовнішність у цій книзі": "Лише текст про зовнішність, не зображення",
-  "Ім’я в цій книзі": "Замість нього — основне ім’я",
-  Статус: "Прихований на картці, розкривається в деталях",
-} as const satisfies Record<(typeof SPOILER_SWITCH_NAMES)[number], string>;
+const SPOILER_SWITCH_HINTS: Record<string, string> = {
+  [SPOILER_FLAG.appearanceNotes]: "Лише текст про зовнішність, не зображення",
+  [SPOILER_FLAG.description]: "Лише опис для цієї книги",
+  [SPOILER_FLAG.displayName]: "Замість нього — основне ім’я",
+  [SPOILER_FLAG.portrait]: "Замість нього — основний аватар або заглушка",
+  [SPOILER_FLAG.speciesOverride]: "Замість нього — основний вид, якщо він є",
+  [SPOILER_FLAG.status]: "Прихований на картці, розкривається в деталях",
+};
 
 function spoilerSwitch(name: string): HTMLElement {
   return screen.getByRole("switch", { name });
@@ -4651,13 +4755,13 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
     renderEdit();
 
     await screen.findByDisplayValue("Опис у книзі");
-    expect(spoilerSwitch("Статус")).toBeDisabled();
+    expect(spoilerSwitch(SPOILER_FLAG.status)).toBeDisabled();
 
     await pickStatus("Невідомо");
-    expect(spoilerSwitch("Статус")).toBeEnabled();
+    expect(spoilerSwitch(SPOILER_FLAG.status)).toBeEnabled();
 
     await pickStatus("Не вказано");
-    expect(spoilerSwitch("Статус")).toBeDisabled();
+    expect(spoilerSwitch(SPOILER_FLAG.status)).toBeDisabled();
   });
 
   it.each<{ clear: () => Promise<void>; flag: string; name: string; refill: () => Promise<void> }>([

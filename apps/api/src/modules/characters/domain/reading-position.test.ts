@@ -31,7 +31,7 @@ describe("hasReaderReachedContent", () => {
     expect(hasReaderReachedContent({ content, reader: { page: 3 } })).toBe(false);
   });
 
-  it("prefers page over chapter and audioSeconds when both sides have a page", () => {
+  it("does not reach content when the reader page is behind even though chapter and audio are ahead", () => {
     const content: ContentPosition = { audioSeconds: 10, chapter: "5", page: 100 };
     expect(
       hasReaderReachedContent({
@@ -39,6 +39,16 @@ describe("hasReaderReachedContent", () => {
         reader: { audioSeconds: 9999, chapter: 999, page: 50 },
       }),
     ).toBe(false);
+  });
+
+  it("does not reach content when the reader chapter is behind even though the page is ahead", () => {
+    const content: ContentPosition = { audioSeconds: null, chapter: "5", page: 100 };
+    expect(hasReaderReachedContent({ content, reader: { chapter: 3, page: 120 } })).toBe(false);
+  });
+
+  it("reaches content only when every shared unit is at or past it", () => {
+    const content: ContentPosition = { audioSeconds: null, chapter: "5", page: 100 };
+    expect(hasReaderReachedContent({ content, reader: { chapter: 6, page: 120 } })).toBe(true);
   });
 
   it("falls back to chapter when the reader has no page", () => {

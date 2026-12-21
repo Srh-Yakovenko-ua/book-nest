@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
+import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
@@ -1215,5 +1216,148 @@ describe("character relationship duplicate rule", () => {
     });
     expect(pair.status).toBe(HttpStatus.OK);
     expect(pair.body.totalCount).toBe(1);
+  });
+});
+
+describe("GET /api/character-relationships/owned", () => {
+  const OWNED = "/api/character-relationships/owned";
+  const TRASH_STAMPS = {
+    deletedAt: new Date("2026-01-01T00:00:00.000Z"),
+    purgeAt: new Date("2026-02-01T00:00:00.000Z"),
+  } as const;
+
+  async function seedWholeHidden(): Promise<{
+    accessToken: string;
+    alice: string;
+    bob: string;
+    bookId: string;
+    relationshipId: string;
+  }> {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { readingStatus: "finished" });
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    await linkToBook(accessToken, bookId, [alice, bob]);
+    const created = await createRelationship(accessToken, {
+      category: "family",
+      directionality: "symmetric",
+      initialBookStates: [{ bookId, hideRelationshipAsSpoiler: true, status: "active" }],
+      sourceCharacterId: alice,
+      targetCharacterId: bob,
+      type: "spouse_of",
+    });
+    expect(created.status).toBe(HttpStatus.CREATED);
+    return { accessToken, alice, bob, bookId, relationshipId: created.body.id };
+  }
+
+  it("lists a whole-hidden relationship for its owner with its real type and flags while the reader list omits it", async () => {
+    const seed = await seedWholeHidden();
+
+    const reader = await authed(
+      "get",
+      `/api/character-relationships?scope=book&scopeId=${seed.bookId}`,
+      seed.accessToken,
+    );
+    const owned = await authed("get", `${OWNED}?bookId=${seed.bookId}`, seed.accessToken);
+
+    expect(reader.status).toBe(HttpStatus.OK);
+    expect(reader.body.totalCount).toBe(0);
+    expect(owned.status).toBe(HttpStatus.OK);
+    expect(owned.body.totalCount).toBe(1);
+    expect(owned.body.items[0]).toMatchObject({
+      category: "family",
+      id: seed.relationshipId,
+      type: "spouse_of",
+    });
+    expect(owned.body.items[0].bookStates).toEqual([
+      expect.objectContaining({ bookId: seed.bookId, hideRelationshipAsSpoiler: true }),
+    ]);
+  });
+
+  it("finds the hidden relationship by its pair and type but not by an unrelated type", async () => {
+    const seed = await seedWholeHidden();
+    const pair = `characterId=${seed.alice}&otherCharacterId=${seed.bob}`;
+
+    const matching = await authed(
+      "get",
+      `${OWNED}?${pair}&relationshipTypes=spouse_of`,
+      seed.accessToken,
+    );
+    const unrelated = await authed(
+      "get",
+      `${OWNED}?${pair}&relationshipTypes=friend_of`,
+      seed.accessToken,
+    );
+
+    expect(matching.body.items.map((item: { id: string }) => item.id)).toEqual([
+      seed.relationshipId,
+    ]);
+    expect(unrelated.body.totalCount).toBe(0);
+    expect(unrelated.body.items).toEqual([]);
+  });
+
+  it("rejects both anchors, no anchor and a counterpart equal to the anchor with 400", async () => {
+    const seed = await seedWholeHidden();
+
+    const both = await authed(
+      "get",
+      `${OWNED}?bookId=${seed.bookId}&characterId=${seed.alice}`,
+      seed.accessToken,
+    );
+    const neither = await authed("get", OWNED, seed.accessToken);
+    const selfPair = await authed(
+      "get",
+      `${OWNED}?characterId=${seed.alice}&otherCharacterId=${seed.alice}`,
+      seed.accessToken,
+    );
+
+    expect(both.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(neither.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(selfPair.status).toBe(HttpStatus.BAD_REQUEST);
+  });
+
+  it("returns 404 for another user's book or character", async () => {
+    const seed = await seedWholeHidden();
+    const stranger = await context.registerVerifyAndLogin({ email: "stranger@example.com" });
+
+    const foreignBook = await authed("get", `${OWNED}?bookId=${seed.bookId}`, stranger.accessToken);
+    const foreignCharacter = await authed(
+      "get",
+      `${OWNED}?characterId=${seed.alice}`,
+      stranger.accessToken,
+    );
+
+    expect(foreignBook.status).toBe(HttpStatus.NOT_FOUND);
+    expect(foreignBook.body.code).toBe("relationship_book_not_found");
+    expect(foreignCharacter.status).toBe(HttpStatus.NOT_FOUND);
+    expect(foreignCharacter.body.code).toBe("relationship_character_not_found");
+  });
+
+  it("leaves out a relationship whose participant is in the trash", async () => {
+    const seed = await seedWholeHidden();
+    await app.get(PrismaService).character.update({ data: TRASH_STAMPS, where: { id: seed.bob } });
+
+    const res = await authed("get", `${OWNED}?bookId=${seed.bookId}`, seed.accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.totalCount).toBe(0);
+    expect(res.body.items).toEqual([]);
+  });
+
+  it("answers a duplicate of a hidden relationship with the bare duplicate code", async () => {
+    const seed = await seedWholeHidden();
+
+    const duplicate = await createRelationship(seed.accessToken, {
+      category: "family",
+      directionality: "symmetric",
+      sourceCharacterId: seed.bob,
+      targetCharacterId: seed.alice,
+      type: "spouse_of",
+    });
+
+    expect(duplicate.status).toBe(HttpStatus.CONFLICT);
+    expect(duplicate.body.code).toBe("relationship_duplicate");
+    expect(JSON.stringify(duplicate.body)).not.toContain(seed.relationshipId);
+    expect(duplicate.body).not.toHaveProperty("details");
   });
 });

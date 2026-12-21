@@ -210,7 +210,7 @@ describe("GET /api/quotes filters", () => {
 
     const withoutComment = await listQuotes(accessToken, "?filter=without_comment");
 
-    expect(texts(withoutComment.body).sort()).toEqual(["favorite", "plain", "spoiler"]);
+    expect(texts(withoutComment.body).sort()).toEqual(["favorite", "plain"]);
   });
 });
 
@@ -456,7 +456,7 @@ describe("GET /api/quotes/summary", () => {
       topAuthor: { leadersCount: 1, name: "Frank Herbert", quotesCount: 3 },
       topBook: { leadersCount: 1, quotesCount: 3, title: "Dune" },
       totalCount: 4,
-      withCommentCount: 1,
+      withCommentCount: 0,
       withoutSpoilerCount: 3,
     });
   });
@@ -642,8 +642,8 @@ describe("GET /api/quotes/facets", () => {
       favoritesCount: 2,
       spoilerCount: 2,
       totalCount: 5,
-      withCommentCount: 2,
-      withoutCommentCount: 3,
+      withCommentCount: 1,
+      withoutCommentCount: 2,
       withoutSpoilerCount: 3,
     });
   });
@@ -666,10 +666,10 @@ describe("GET /api/quotes/facets", () => {
     const res = await quotesFacets(accessToken, "?q=the");
 
     expect(facetCounts(res.body)).toEqual({
-      favoritesCount: 2,
-      spoilerCount: 1,
-      totalCount: 3,
-      withCommentCount: 2,
+      favoritesCount: 1,
+      spoilerCount: 0,
+      totalCount: 2,
+      withCommentCount: 1,
       withoutCommentCount: 1,
       withoutSpoilerCount: 2,
     });
@@ -685,7 +685,7 @@ describe("GET /api/quotes/facets", () => {
       favoritesCount: 1,
       spoilerCount: 1,
       totalCount: 2,
-      withCommentCount: 1,
+      withCommentCount: 0,
       withoutCommentCount: 1,
       withoutSpoilerCount: 1,
     });
@@ -702,7 +702,7 @@ describe("GET /api/quotes/facets", () => {
       spoilerCount: 1,
       totalCount: 3,
       withCommentCount: 1,
-      withoutCommentCount: 2,
+      withoutCommentCount: 1,
       withoutSpoilerCount: 2,
     });
   });
@@ -728,7 +728,7 @@ describe("GET /api/quotes/facets", () => {
       favoritesCount: 1,
       spoilerCount: 1,
       totalCount: 2,
-      withCommentCount: 1,
+      withCommentCount: 0,
       withoutCommentCount: 1,
       withoutSpoilerCount: 1,
     });
@@ -742,7 +742,7 @@ describe("GET /api/quotes/facets", () => {
     const bookOnly = await quotesFacets(accessToken, `?bookId=${duneId}`);
     const combined = await quotesFacets(accessToken, `?bookId=${duneId}&q=the`);
 
-    expect(searchOnly.body.totalCount).toBe(3);
+    expect(searchOnly.body.totalCount).toBe(2);
     expect(bookOnly.body.totalCount).toBe(3);
     expect(facetCounts(combined.body)).toEqual({
       favoritesCount: 1,
@@ -807,8 +807,8 @@ describe("GET /api/quotes/facets", () => {
       favoritesCount: 1,
       spoilerCount: 2,
       totalCount: 4,
-      withCommentCount: 1,
-      withoutCommentCount: 3,
+      withCommentCount: 0,
+      withoutCommentCount: 2,
       withoutSpoilerCount: 2,
     });
     expect(facets.body.totalCount).toBe(list.body.totalCount);
@@ -827,7 +827,7 @@ describe("GET /api/quotes/facets", () => {
       spoilerCount: 1,
       totalCount: 3,
       withCommentCount: 1,
-      withoutCommentCount: 2,
+      withoutCommentCount: 1,
       withoutSpoilerCount: 2,
     });
     expect(facets.body.totalCount).toBe(list.body.totalCount);
@@ -839,7 +839,7 @@ describe("GET /api/quotes/facets", () => {
 
     const { body } = await quotesFacets(accessToken, "?q=the");
 
-    expect(body.withCommentCount).toBe(2);
+    expect(body.withCommentCount).toBe(1);
     expect(body.withoutCommentCount).toBe(1);
     expect(body.withCommentCount + body.withoutCommentCount).toBe(body.totalCount);
   });
@@ -850,7 +850,7 @@ describe("GET /api/quotes/facets", () => {
 
     const { body } = await quotesFacets(accessToken, "?q=the");
 
-    expect(body.spoilerCount).toBe(1);
+    expect(body.spoilerCount).toBe(0);
     expect(body.withoutSpoilerCount).toBe(2);
     expect(body.spoilerCount + body.withoutSpoilerCount).toBe(body.totalCount);
   });
@@ -972,5 +972,106 @@ describe("GET /api/quotes/facets", () => {
 
     expect(list.status).toBe(200);
     expect(list.body.totalCount).toBe(facets.body.totalCount);
+  });
+});
+
+describe("GET /api/quotes spoiler-safe search and comment buckets", () => {
+  type SentinelLibrary = {
+    markedCommentedId: string;
+    markedPlainId: string;
+    visibleCommentedId: string;
+    visiblePlainId: string;
+  };
+
+  async function seedSentinelLibrary(accessToken: string): Promise<SentinelLibrary> {
+    const bookId = await createBook(accessToken);
+    return {
+      markedCommentedId: await addQuote(accessToken, bookId, {
+        chapter: "Quasar gate",
+        comment: "The quasar twist",
+        isSpoiler: true,
+        text: "A quasar burns at the end",
+      }),
+      markedPlainId: await addQuote(accessToken, bookId, {
+        isSpoiler: true,
+        text: "Paul rides a worm",
+      }),
+      visibleCommentedId: await addQuote(accessToken, bookId, {
+        comment: "worth rereading",
+        text: "Desert walk",
+      }),
+      visiblePlainId: await addQuote(accessToken, bookId, { text: "Open sky" }),
+    };
+  }
+
+  function ids(body: { items: Array<{ id: string }> }): string[] {
+    return body.items.map((item) => item.id);
+  }
+
+  it("does not match a spoiler quote by its own text, comment or chapter", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedSentinelLibrary(accessToken);
+
+    const res = await listQuotes(accessToken, "?q=quasar");
+
+    expect(res.status).toBe(200);
+    expect(res.body.items).toEqual([]);
+    expect(res.body.totalCount).toBe(0);
+  });
+
+  it("matches a spoiler quote by its own fields when the owner opts in to hidden search", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const library = await seedSentinelLibrary(accessToken);
+
+    const res = await listQuotes(accessToken, "?q=quasar&includeHiddenSearch=true");
+
+    expect(ids(res.body)).toEqual([library.markedCommentedId]);
+    expect(res.body.items[0].isSpoiler).toBe(true);
+  });
+
+  it("still matches a spoiler quote by its book title", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const library = await seedSentinelLibrary(accessToken);
+    const otherBookId = await createBook(accessToken, { title: "Hyperion" });
+    await addQuote(accessToken, otherBookId, { text: "Time tides" });
+
+    const res = await listQuotes(accessToken, "?q=dune");
+
+    expect(res.body.totalCount).toBe(4);
+    expect(ids(res.body)).toContain(library.markedCommentedId);
+  });
+
+  it("keeps spoiler quotes out of both comment filters", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const library = await seedSentinelLibrary(accessToken);
+
+    const withComment = await listQuotes(accessToken, "?filter=with_comment");
+    const withoutComment = await listQuotes(accessToken, "?filter=without_comment");
+
+    expect(ids(withComment.body)).toEqual([library.visibleCommentedId]);
+    expect(ids(withoutComment.body)).toEqual([library.visiblePlainId]);
+  });
+
+  it("leaves a spoiler quote's comment out of the facet and summary comment counts", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedSentinelLibrary(accessToken);
+
+    const facets = await facetsBody(accessToken);
+    const summary = await quotesSummary(accessToken);
+
+    expect(facets.withCommentCount).toBe(1);
+    expect(facets.withoutCommentCount).toBe(1);
+    expect(summary.body.withCommentCount).toBe(1);
+  });
+
+  it("widens only the text match under the hidden search opt-in, never the comment buckets", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedSentinelLibrary(accessToken);
+
+    const facets = await facetsBody(accessToken, "?q=quasar&includeHiddenSearch=true");
+
+    expect(facets.totalCount).toBe(1);
+    expect(facets.spoilerCount).toBe(1);
+    expect(facets.withCommentCount).toBe(0);
   });
 });

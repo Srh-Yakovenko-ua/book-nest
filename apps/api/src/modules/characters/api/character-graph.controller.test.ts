@@ -261,14 +261,14 @@ describe("book character graph", () => {
     expect(res.body.hiddenContent.hasHiddenEdges).toBe(false);
   });
 
-  it("un-masks only the named reveal edge", async () => {
+  it("keeps every type-spoiler edge masked even when a stale client names it in revealEdgeIds", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookId = await createBook(accessToken);
     const alice = await createCharacter(accessToken, "Alice");
     const bob = await createCharacter(accessToken, "Bob");
     const carol = await createCharacter(accessToken, "Carol");
     await linkToBook(accessToken, bookId, [alice, bob, carol]);
-    const revealedId = await createRelationship(accessToken, {
+    const namedId = await createRelationship(accessToken, {
       category: "social",
       directionality: "symmetric",
       initialBookStates: [{ bookId, isTypeSpoiler: true, status: "active" }],
@@ -287,15 +287,15 @@ describe("book character graph", () => {
 
     const res = await authed(
       "get",
-      `/api/books/${bookId}/character-graph?revealEdgeIds=${revealedId}`,
+      `/api/books/${bookId}/character-graph?revealEdgeIds=${namedId}`,
       accessToken,
     );
     expect(res.status).toBe(HttpStatus.OK);
-    const revealed = res.body.edges.find((edge: { id: string }) => edge.id === revealedId);
-    const stillHidden = res.body.edges.find((edge: { id: string }) => edge.id !== revealedId);
-    expect(revealed).toMatchObject({ revealed: true, type: "friend_of", typeHidden: false });
-    expect(stillHidden).toMatchObject({ typeHidden: true });
-    expect(JSON.stringify(stillHidden)).not.toContain("ally_of");
+    const named = res.body.edges.find((edge: { id: string }) => edge.id === namedId);
+    const other = res.body.edges.find((edge: { id: string }) => edge.id !== namedId);
+    expect(named).toMatchObject({ revealed: false, type: null, typeHidden: true });
+    expect(other).toMatchObject({ revealed: false, type: null, typeHidden: true });
+    expect(JSON.stringify(res.body)).not.toMatch(/friend_of|ally_of/);
   });
 
   it("clusters visible nodes by group and returns a legend", async () => {
@@ -989,5 +989,30 @@ describe("series character graph", () => {
     expect(res.status).toBe(HttpStatus.BAD_REQUEST);
     expect(res.body.errorsMessages).toEqual(expect.any(Array));
     expect(res.body.errorsMessages.length).toBeGreaterThan(0);
+  });
+
+  it("rejects revealEdgeIds on a series graph as an unknown query key", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { firstBookId, seriesId } = await createSeriesWithTwoBooks(accessToken);
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    await linkToBook(accessToken, firstBookId, [alice, bob]);
+    const relationshipId = await createRelationship(accessToken, {
+      category: "social",
+      directionality: "symmetric",
+      initialBookStates: [{ bookId: firstBookId, isTypeSpoiler: true, status: "active" }],
+      sourceCharacterId: alice,
+      targetCharacterId: bob,
+      type: "friend_of",
+    });
+
+    const res = await authed(
+      "get",
+      `/api/series/${seriesId}/character-graph?contextBookId=${firstBookId}&revealEdgeIds=${relationshipId}`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(JSON.stringify(res.body)).not.toContain("friend_of");
   });
 });

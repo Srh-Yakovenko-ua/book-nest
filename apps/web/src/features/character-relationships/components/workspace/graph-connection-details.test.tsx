@@ -9,9 +9,9 @@ import messages from "@/messages/uk.json";
 import { fireEvent, renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type {
-  RelationshipAction,
   RelationshipDeleteAction,
   RelationshipDeleteOptions,
+  RelationshipEditAction,
 } from "../../model/relationship-adapter";
 import type { RelationshipScope } from "../../model/relationship-scope";
 import type { GraphConnectionParticipants } from "./graph-connection-details";
@@ -120,7 +120,7 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 
 const onDelete = vi.fn<RelationshipDeleteAction>();
 
-const onEdit = vi.fn<RelationshipAction>();
+const onEdit = vi.fn<RelationshipEditAction>();
 
 function backBar() {
   return screen.getByText(isBackBar);
@@ -210,8 +210,6 @@ function panel({ backAction, contentKey = CONTENT_KEY.shown, edges }: PanelSetup
 
 async function revealType() {
   await userEvent.click(await screen.findByRole("button", { name: copy.details.type.reveal }));
-  const confirmation = await screen.findByRole("alertdialog");
-  await userEvent.click(within(confirmation).getByRole("button", { name: copy.reveal.confirm }));
 }
 
 function textsOf(elements: readonly HTMLElement[]) {
@@ -353,7 +351,7 @@ describe("GraphConnectionDetails nested details", () => {
     await userEvent.click(await screen.findByRole("button", { name: actionCopy.edit }));
     await userEvent.click(screen.getByRole("button", { name: actionCopy.delete }));
 
-    expect(onEdit).toHaveBeenCalledExactlyOnceWith(ally.edge.id);
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(ally.edge.id, { hasHiddenValues: true });
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(
       ally.edge.id,
       expect.objectContaining({ onCloseAutoFocus: expect.any(Function) }),
@@ -374,8 +372,6 @@ describe("GraphConnectionDetails nested details", () => {
     renderWithProviders(panel({ edges: [guardian.edge, ally.edge] }));
     await userEvent.click(cardFor(guardian));
     await userEvent.click(await screen.findByRole("button", { name: copy.details.type.reveal }));
-    const confirmation = await screen.findByRole("alertdialog");
-    await userEvent.click(within(confirmation).getByRole("button", { name: copy.reveal.confirm }));
     await waitFor(() =>
       expect(detailsRequests(guardian.edge.id)).toContainEqual({
         revealType: "true",
@@ -458,7 +454,7 @@ describe("GraphConnectionDetails stale selection", () => {
     view.rerender(panel({ ...setup, edges: [guardian.edge] }));
     await userEvent.click(await screen.findByRole("button", { name: actionCopy.edit }));
 
-    expect(onEdit).toHaveBeenCalledExactlyOnceWith(guardian.edge.id);
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(guardian.edge.id, { hasHiddenValues: true });
     expect(screen.getByRole("button", { name: OUTER_BACK_NAME })).toBeInTheDocument();
   });
 

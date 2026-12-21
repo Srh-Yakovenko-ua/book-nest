@@ -1,3 +1,4 @@
+import type { ReadingStatus } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
 import { NOTE_ERROR_CODES } from "@app/shared";
@@ -126,10 +127,15 @@ function characterIdsOf(characters: LinkedCharacter[]): string[] {
   return characters.map((character) => character.characterId).sort();
 }
 
-async function createBook(token: string, title: string): Promise<string> {
+async function createBook(
+  token: string,
+  title: string,
+  readingStatus: ReadingStatus = "not_started",
+): Promise<string> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Archmaester Gyldayn" }],
     ownershipStatus: "owned",
+    readingStatus,
     title,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -238,8 +244,8 @@ async function restoreCharacter(token: string, characterId: string): Promise<voi
 
 async function seedArchive(): Promise<ArchiveScenario> {
   const { accessToken } = await context.registerVerifyAndLogin();
-  const first = await createBook(accessToken, "The Dance of the Dragons");
-  const sequel = await createBook(accessToken, "The Dying of the Dragons");
+  const first = await createBook(accessToken, "The Dance of the Dragons", "finished");
+  const sequel = await createBook(accessToken, "The Dying of the Dragons", "finished");
   const rhaenyra = await createCharacterInBook(accessToken, first, "Rhaenyra");
   const daemon = await createCharacterInBook(accessToken, first, "Daemon");
   const alicent = await createCharacterInBook(accessToken, first, "Alicent");

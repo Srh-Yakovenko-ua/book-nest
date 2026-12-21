@@ -13,6 +13,7 @@ import {
   CHARACTERS_ROSTER_RESET,
   charactersRosterParsers,
   hasActiveRosterFilters,
+  requiresBookContextConsent,
   toBookCharactersListParams,
   toCharacterBookContext,
   toRosterVisibility,
@@ -212,4 +213,20 @@ describe("roster URL state", () => {
       characterSort: "name",
     });
   });
+});
+
+describe("requiresBookContextConsent", () => {
+  it.each<ReadingStatus>(["not_started", "want_to_read"])(
+    "M07 asks before the roster of a %s book",
+    (readingStatus) => {
+      expect(requiresBookContextConsent({ readingStatus })).toBe(true);
+    },
+  );
+
+  it.each<ReadingStatus>(["reading", "paused", "finished", "dnf", "rereading"])(
+    "M07 shows the roster of a %s book without asking",
+    (readingStatus) => {
+      expect(requiresBookContextConsent({ readingStatus })).toBe(false);
+    },
+  );
 });

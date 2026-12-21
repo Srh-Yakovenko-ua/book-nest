@@ -273,6 +273,18 @@ describe("evaluateStateVisibility introduction gating", () => {
       name: "omits an audio introduction ahead of the reader",
       position: { kind: "position", reader: { audioSeconds: 599 } },
     },
+    {
+      expected: "omitted",
+      markers: { introducedPage: 10 },
+      name: "omits a page introduction when the explicit reader position declares no unit",
+      position: { kind: "position", reader: {} },
+    },
+    {
+      expected: "omitted",
+      markers: { introducedChapter: "3", introducedPage: 50 },
+      name: "omits an introduction whose page is reached while its chapter is not",
+      position: { kind: "position", reader: { chapter: 2, page: 60 } },
+    },
   ] satisfies {
     expected: "omitted" | "visible";
     markers: Partial<RelationshipBookStateSource>;
@@ -343,6 +355,19 @@ describe("ending rule", () => {
     });
 
     expect(view?.effectiveState).toMatchObject({ endedPage: 50, status: "ended" });
+  });
+
+  it("nulls an ended status while the end markers conflict with the reader position", () => {
+    const view = directDetails({
+      position: { kind: "position", reader: { chapter: 2, page: 60 } },
+      stateOverrides: { endedChapter: "3", endedPage: 50, status: "ended" },
+    });
+
+    expect(view?.effectiveState).toMatchObject({
+      endedChapter: null,
+      endedPage: null,
+      status: null,
+    });
   });
 });
 
@@ -431,6 +456,43 @@ describe("as_of projection", () => {
     });
 
     expect(view?.history.map((entry) => entry.bookId)).toEqual(["book-p1", "book-p2"]);
+  });
+
+  describe("tie between states of the same part created at the same time", () => {
+    const tiedBooks = [
+      book({ id: "book-p1-a", partNumber: 1, position: FINISHED, seriesId: "s-1" }),
+      book({ id: "book-p1-b", partNumber: 1, position: FINISHED, seriesId: "s-1" }),
+    ];
+
+    it("takes the state with the higher id as effective", () => {
+      const view = details({
+        books: tiedBooks,
+        edge: relationship({
+          bookStates: [
+            state({ bookId: "book-p1-b", id: "state-a" }),
+            state({ bookId: "book-p1-a", id: "state-b" }),
+          ],
+        }),
+        scope: asOf,
+      });
+
+      expect(view?.effectiveState).toMatchObject({ bookId: "book-p1-a", id: "state-b" });
+    });
+
+    it("omits the edge instead of falling back when the higher id state is whole-hidden", () => {
+      const view = details({
+        books: tiedBooks,
+        edge: relationship({
+          bookStates: [
+            state({ bookId: "book-p1-b", id: "state-a" }),
+            state({ bookId: "book-p1-a", hideRelationshipAsSpoiler: true, id: "state-b" }),
+          ],
+        }),
+        scope: asOf,
+      });
+
+      expect(view).toBeNull();
+    });
   });
 });
 

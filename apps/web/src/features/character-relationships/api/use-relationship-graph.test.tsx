@@ -127,7 +127,7 @@ describe("useRelationshipGraph requests", () => {
     expect(Object.fromEntries(onlyRequest().searchParams)).toEqual({ mode: "all" });
   });
 
-  it("sends every chosen criterion and never a request to reveal edges", async () => {
+  it("sends every chosen criterion and no reveal parameter, since type reveals stay local", async () => {
     const { result } = renderGraph({
       criteria: {
         categories: ["family", "romantic"],
@@ -149,7 +149,6 @@ describe("useRelationshipGraph requests", () => {
       focusCharacterId: params.get("focusCharacterId"),
       mode: params.get("mode"),
       relationshipTypes: params.getAll("relationshipTypes"),
-      revealEdgeIds: params.getAll("revealEdgeIds"),
     }).toEqual({
       categories: ["family", "romantic"],
       clusterBy: "importance",
@@ -157,8 +156,8 @@ describe("useRelationshipGraph requests", () => {
       focusCharacterId: RELATIONSHIP_FIXTURE.geralt.id,
       mode: "all",
       relationshipTypes: ["guardian_of", "enemy_of"],
-      revealEdgeIds: [],
     });
+    expect([...params.keys()].filter((key) => key.toLowerCase().includes("reveal"))).toEqual([]);
   });
 });
 

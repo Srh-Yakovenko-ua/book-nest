@@ -26,6 +26,7 @@ const COPY = {
   profileTitle: messages.profile.card.title,
   regionalTitle: "Дата й календар",
   retry: "Спробувати ще раз",
+  spoilerProtectionTitle: messages.settings.spoilerProtection.title,
   timezoneTrigger: /^Часовий пояс/,
   title: "Налаштування",
   warsawInWinter: "Варшава · UTC+01:00",
@@ -106,7 +107,7 @@ describe("SettingsView", () => {
     );
   });
 
-  it("orders the cards as notifications, calendar, appearance and profile", async () => {
+  it("orders the cards as notifications, calendar, appearance, spoiler protection and profile", async () => {
     renderWithProviders(<SettingsView />);
 
     await screen.findByRole("heading", { level: 2, name: COPY.notificationsTitle });
@@ -118,6 +119,7 @@ describe("SettingsView", () => {
       COPY.notificationsTitle,
       COPY.regionalTitle,
       COPY.appearanceTitle,
+      COPY.spoilerProtectionTitle,
       COPY.profileTitle,
     ]);
   });

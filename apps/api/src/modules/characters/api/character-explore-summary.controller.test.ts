@@ -1,6 +1,7 @@
 import type {
   CharacterBookExploreSummaryView,
   CharacterExploreSummaryView,
+  ReadingStatus,
   RelationshipCategory,
   RelationshipCategoryCounts,
   RelationshipDirectionality,
@@ -38,7 +39,7 @@ type AppearanceIds = { bookId: string; characterId: string };
 
 type BookCounts = Omit<CharacterBookExploreSummaryView, "bookId" | "graph">;
 
-type BookSeed = { currentPage?: number; title?: string };
+type BookSeed = { currentPage?: number; readingStatus?: ReadingStatus; title?: string };
 
 type CatalogType = keyof typeof CATALOG;
 
@@ -173,7 +174,7 @@ function countsOf({
 
 async function createBook(
   token: string,
-  { currentPage, title = "Philosopher's Stone" }: BookSeed = {},
+  { currentPage, readingStatus = "finished", title = "Philosopher's Stone" }: BookSeed = {},
 ): Promise<string> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "J. K. Rowling" }],
@@ -181,7 +182,7 @@ async function createBook(
     pagesCount: FIXTURE.pagesCount,
     title,
     ...(currentPage === undefined
-      ? {}
+      ? { readingStatus }
       : { readingProgress: { currentPage }, readingStatus: "reading" }),
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -376,6 +377,23 @@ describe("GET /api/characters/:characterId/explore-summary appearances", () => {
     await linkToBook(accessToken, trashed, [harry]);
     await insertFacts({ bookId: trashed, characterId: harry }, ["Trashed with its book"]);
     await softDelete(accessToken, `/api/books/${trashed}`);
+
+    const { books } = await getSummary(accessToken, harry);
+
+    expect(books).toEqual([bookRow(stone)]);
+  });
+});
+
+describe("GET /api/characters/:characterId/explore-summary reader sources", () => {
+  it("leaves out a book the reader has not started", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId: stone, harry } = await seedPair(accessToken);
+    const unread = await createBook(accessToken, {
+      readingStatus: "not_started",
+      title: "Deathly Hallows",
+    });
+    await linkToBook(accessToken, unread, [harry]);
+    await insertFacts({ bookId: unread, characterId: harry }, ["Walks into the forest"]);
 
     const { books } = await getSummary(accessToken, harry);
 

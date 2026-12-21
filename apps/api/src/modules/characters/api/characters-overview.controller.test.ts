@@ -1,3 +1,4 @@
+import type { ReadingStatus } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
 import { HttpStatus } from "@nestjs/common";
@@ -36,7 +37,11 @@ function authed(method: "get" | "patch" | "post", url: string, token: string): r
   return request(app.getHttpServer())[method](url).set("Authorization", `Bearer ${token}`);
 }
 
-async function createBook(token: string, title: string): Promise<string> {
+async function createBook(
+  token: string,
+  title: string,
+  readingStatus: ReadingStatus = "finished",
+): Promise<string> {
   const res = await authed("post", "/api/books", token).send({
     ageCategory: "16_plus",
     authors: [{ name: "Френк Герберт" }],
@@ -45,6 +50,7 @@ async function createBook(token: string, title: string): Promise<string> {
     languages: ["uk"],
     ownershipStatus: "owned",
     readingProgress: {},
+    readingStatus,
     title,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -146,6 +152,24 @@ describe("GET /api/characters/overview", () => {
     expect(body.mostFrequent.leaders.map((leader: { name: string }) => leader.name).sort()).toEqual(
       ["Chani", "Paul"],
     );
+  });
+
+  it("counts no appearance in a book the reader has not started", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin({ email: "unread@example.com" });
+    const finished = await createBook(accessToken, "Дюна");
+    const unread = await createBook(accessToken, "Месія Дюни", "not_started");
+
+    const paul = await createInBook(accessToken, finished, "Paul");
+    await linkExisting(accessToken, unread, paul);
+    await createInBook(accessToken, unread, "Hayt");
+
+    const body = await overview(accessToken);
+    expect(body.totalCount).toBe(1);
+    expect(body.multipleBooksCount).toBe(0);
+    expect(body.mostFrequent).toMatchObject({ appearanceCount: 1, leaderCount: 1 });
+    expect(body.mostFrequent.leaders.map((leader: { name: string }) => leader.name)).toEqual([
+      "Paul",
+    ]);
   });
 
   it("never reports another owner's characters", async () => {

@@ -74,8 +74,10 @@ describe("QuoteBody spoiler", () => {
     setupBody({ isSpoiler: true });
 
     expect(screen.queryByText(QUOTE_TEXT)).not.toBeInTheDocument();
-    expect(screen.getByText("Ця цитата містить спойлер")).toBeInTheDocument();
-    expect(screen.getByText("Вона може розкрити важливі події книги.")).toBeInTheDocument();
+    expect(screen.getByText("Спойлер приховано")).toBeInTheDocument();
+    expect(
+      screen.getByText("Відкрийте вміст, якщо готові побачити сюжетні подробиці."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Показати цитату" })).toBeInTheDocument();
   });
 

@@ -65,7 +65,11 @@ async function addCharacter({
   return res.body.id;
 }
 
-function authed(method: "delete" | "get" | "post", path: string, token: string): request.Test {
+function authed(
+  method: "delete" | "get" | "patch" | "post",
+  path: string,
+  token: string,
+): request.Test {
   return request(app.getHttpServer())[method](path).set("Authorization", `Bearer ${token}`);
 }
 
@@ -319,6 +323,12 @@ describe("access rules still hold for characters that are never hidden", () => {
   it("drops a character whose only book was trashed from the series surfaces", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const series = await seedReadingSeries(accessToken);
+    const finished = await authed(
+      "post",
+      `/api/books/${series.firstBook}/reading-status`,
+      accessToken,
+    ).send({ date: "2026-01-01", status: "finished" });
+    expect(finished.status).toBe(HttpStatus.OK);
     const seriesListPath = `/api/series/${series.seriesId}/characters?contextBookId=${series.secondBook}`;
     const before = await getOk(accessToken, seriesListPath);
     expect(characterIdsOf(before.body.items)).toContain(series.lateCharacterId);
@@ -382,5 +392,135 @@ describe("access rules still hold for characters that are never hidden", () => {
     expect(characterIdsOf(withFuture.body.items).sort()).toEqual(
       [series.futureCharacterId, series.lateCharacterId].sort(),
     );
+  });
+});
+
+describe("a character met only in a book the reader has not started", () => {
+  it("is absent from the global list and its total", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const series = await seedReadingSeries(accessToken);
+
+    const listed = await getOk(accessToken, "/api/characters");
+
+    expect(idsOf(listed.body.items)).toEqual([series.lateCharacterId]);
+    expect(listed.body.totalCount).toBe(1);
+  });
+
+  it("is left out of the facet counts", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedReadingSeries(accessToken);
+
+    const facets = await getOk(accessToken, "/api/characters/facets");
+
+    expect(facets.body.importance).toEqual([{ count: 1, value: "central" }]);
+  });
+
+  it("is left out of the overview counts and leaders", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const series = await seedReadingSeries(accessToken);
+
+    const overview = await getOk(accessToken, "/api/characters/overview");
+
+    expect(overview.body.totalCount).toBe(1);
+    expect(overview.body.mostFrequent).toMatchObject({ appearanceCount: 1, leaderCount: 1 });
+    expect(idsOf(overview.body.mostFrequent.leaders)).toEqual([series.lateCharacterId]);
+  });
+
+  it("is not suggested for linking into another book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const series = await seedReadingSeries(accessToken);
+    const standalone = await authed("post", "/api/books", accessToken).send({
+      authors: [{ name: "Brian Herbert" }],
+      ownershipStatus: "owned",
+      title: "Dune: House Atreides",
+    });
+    expect(standalone.status).toBe(HttpStatus.CREATED);
+
+    const suggested = await getOk(
+      accessToken,
+      `/api/books/${standalone.body.id}/character-suggestions`,
+    );
+
+    expect(idsOf(suggested.body.suggestions)).toEqual([series.lateCharacterId]);
+  });
+
+  it("is absent from the series list without a context book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const series = await seedReadingSeries(accessToken);
+
+    const listed = await getOk(accessToken, `/api/series/${series.seriesId}/characters`);
+
+    expect(characterIdsOf(listed.body.items)).toEqual([series.lateCharacterId]);
+  });
+
+  it("answers 404 on its global details without leaking its name", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const series = await seedReadingSeries(accessToken);
+
+    const res = await authed("get", `/api/characters/${series.futureCharacterId}`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.body.code).toBe("character_not_found");
+    expect(JSON.stringify(res.body)).not.toContain(FUTURE_CHARACTER_NAME);
+  });
+
+  it("stays on the direct roster of its own book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const series = await seedReadingSeries(accessToken);
+
+    const roster = await getOk(accessToken, `/api/books/${series.secondBook}/characters`);
+
+    expect(characterIdsOf(roster.body.items)).toEqual([series.futureCharacterId]);
+    expect(roster.body.totalCount).toBe(1);
+  });
+
+  it("does not lend an alias from that book to the catalog or series search", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const series = await seedReadingSeries(accessToken);
+    const linked = await authed(
+      "post",
+      `/api/books/${series.secondBook}/characters`,
+      accessToken,
+    ).send({
+      bookProfile: { importance: "central" },
+      characterId: series.lateCharacterId,
+      mode: "existing",
+    });
+    expect(linked.status).toBe(HttpStatus.CREATED);
+    const aliased = await authed(
+      "patch",
+      `/api/books/${series.secondBook}/characters/${series.lateCharacterId}`,
+      accessToken,
+    ).send({ aliases: [{ isSpoiler: false, name: "Usul", type: "nickname" }] });
+    expect(aliased.status).toBe(HttpStatus.OK);
+
+    const byName = await getOk(accessToken, "/api/characters?q=alia");
+    const byAlias = await getOk(accessToken, "/api/characters?q=usul");
+    const seriesByAlias = await getOk(
+      accessToken,
+      `/api/series/${series.seriesId}/characters?q=usul`,
+    );
+
+    expect(idsOf(byName.body.items)).toEqual([series.lateCharacterId]);
+    expect(byAlias.body.items).toEqual([]);
+    expect(byAlias.body.totalCount).toBe(0);
+    expect(seriesByAlias.body.items).toEqual([]);
+  });
+});
+
+describe("a standalone character without any book", () => {
+  it("opens with no appearances and is listed in the catalog", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await authed("post", "/api/characters", accessToken).send({
+      character: { name: "Duncan Idaho" },
+    });
+    expect(created.status).toBe(HttpStatus.CREATED);
+
+    const details = await getOk(accessToken, `/api/characters/${created.body.id}`);
+    const listed = await getOk(accessToken, "/api/characters");
+
+    expect(details.body.name).toBe("Duncan Idaho");
+    expect(details.body.appearances).toEqual([]);
+    expect(idsOf(listed.body.items)).toEqual([created.body.id]);
   });
 });

@@ -16,6 +16,7 @@ import type { RelationshipScope } from "../model/relationship-scope";
 
 import {
   makeEditableRelationship,
+  makeMaskedRelationshipEdge,
   makeRelationshipBookState,
   makeRelationshipListItem,
   makeRelationshipPage,
@@ -314,5 +315,88 @@ describe("useRelationshipAuthoring orphaned draft guard entry", () => {
 
     expect(await screen.findByRole("button", { name: MENU_LABEL })).toBeInTheDocument();
     expect(historyBack).not.toHaveBeenCalled();
+  });
+});
+
+describe("useRelationshipAuthoring edit boundary", () => {
+  beforeEach(() => {
+    listItems = [makeRelationshipListItem({ relationship: makeMaskedRelationshipEdge() })];
+  });
+
+  it("W59 asks before the editor of a relationship with hidden values and reads nothing yet", async () => {
+    renderWithProviders(<RelationshipsPanel />);
+
+    await openCardAction(copy.card.actions.edit);
+
+    expect(
+      await screen.findByRole("alertdialog", { name: messages.common.spoiler.editBoundary.title }),
+    ).toHaveTextContent(messages.common.spoiler.editBoundary.description);
+    expect(screen.queryByRole("dialog", { name: editor.editTitle })).not.toBeInTheDocument();
+    expect(requestsTo(PATHS.editable)).toBe(0);
+  });
+
+  it("returns focus to the row's actions menu when the boundary is cancelled", async () => {
+    renderWithProviders(<RelationshipsPanel />);
+    await openCardAction(copy.card.actions.edit);
+    const boundary = await screen.findByRole("alertdialog", {
+      name: messages.common.spoiler.editBoundary.title,
+    });
+
+    await userEvent.click(
+      within(boundary).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: MENU_LABEL })).toHaveFocus());
+    expect(requestsTo(PATHS.editable)).toBe(0);
+  });
+
+  it("opens the editor and reads the authoring view only after the reader confirms", async () => {
+    renderWithProviders(<RelationshipsPanel />);
+    await openCardAction(copy.card.actions.edit);
+    const boundary = await screen.findByRole("alertdialog", {
+      name: messages.common.spoiler.editBoundary.title,
+    });
+
+    await userEvent.click(
+      within(boundary).getByRole("button", { name: messages.common.spoiler.editBoundary.confirm }),
+    );
+
+    expect(await screen.findByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
+    await waitFor(() => expect(requestsTo(PATHS.editable)).toBe(1));
+  });
+
+  it("returns focus to the row's actions menu when the editor opened past the boundary is cancelled", async () => {
+    renderWithProviders(<RelationshipsPanel />);
+    await openCardAction(copy.card.actions.edit);
+    const boundary = await screen.findByRole("alertdialog", {
+      name: messages.common.spoiler.editBoundary.title,
+    });
+    await userEvent.click(
+      within(boundary).getByRole("button", { name: messages.common.spoiler.editBoundary.confirm }),
+    );
+    const editDialog = await screen.findByRole("dialog", { name: editor.editTitle });
+
+    await userEvent.click(
+      await within(editDialog).findByRole("button", { name: editor.actions.cancel }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: MENU_LABEL })).toHaveFocus());
+  });
+});
+
+describe("useRelationshipAuthoring editor return focus", () => {
+  it("returns focus to the row's actions menu when the editor is cancelled clean", async () => {
+    renderWithProviders(<RelationshipsPanel />);
+    await openCardAction(copy.card.actions.edit);
+    const editDialog = await screen.findByRole("dialog", { name: editor.editTitle });
+
+    await userEvent.click(
+      await within(editDialog).findByRole("button", { name: editor.actions.cancel }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: MENU_LABEL })).toHaveFocus());
   });
 });

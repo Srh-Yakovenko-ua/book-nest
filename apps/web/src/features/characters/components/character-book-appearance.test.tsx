@@ -407,7 +407,7 @@ describe("CharacterBookAppearance profile", () => {
       importance: BOOK_CHARACTER_UNSPECIFIED.importance,
     });
 
-    const revealName = messages.characters.spoiler.revealAria.replace("{field}", nameField);
+    const revealName = messages.characters.spoiler.show.displayName;
 
     expect(await screen.findByRole("button", { name: revealName })).toBeInTheDocument();
     expect(screen.queryByText(books.profile.emptyTitle)).not.toBeInTheDocument();
@@ -418,10 +418,31 @@ describe("CharacterBookAppearance profile", () => {
 
     expect(
       await screen.findByRole("button", {
-        name: new RegExp(`^${messages.characters.spoiler.reveal}`, "u"),
+        name: messages.characters.spoiler.show.description,
       }),
     ).toBeInTheDocument();
     expect(screen.queryByText(page.bookDescription)).not.toBeInTheDocument();
+  });
+
+  it("V3p W94 keeps a hidden portrait out of the page and offers Show portrait", async () => {
+    showAppearanceWith({ hiddenFields: ["portrait"], portrait: null, portraitIsSpoiler: true });
+
+    expect(
+      await screen.findByRole("button", { name: messages.characters.spoiler.show.portrait }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Ґеральт/ })).not.toBeInTheDocument();
+  });
+
+  it("V3 labels a hidden narrator flag by its neutral name, never as unreliable", async () => {
+    showAppearanceWith({ hiddenFields: ["unreliableNarrator"] });
+
+    expect(
+      await screen.findByText(messages.characters.spoiler.narratorReliability),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(messages.characters.page.unreliableNarrator)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: messages.characters.spoiler.show.unreliableNarrator }),
+    ).toBeInTheDocument();
   });
 
   it("shows the compact empty state when the book has no own profile fields", async () => {

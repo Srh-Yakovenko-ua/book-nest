@@ -48,6 +48,7 @@ async function createBook(token: string, overrides: Record<string, unknown> = {}
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "George R. R. Martin" }],
     ownershipStatus: "owned",
+    readingStatus: "finished",
     title: "A Game of Thrones",
     ...overrides,
   });
@@ -542,6 +543,51 @@ describe("character group spoiler redaction", () => {
     const full = await authed("get", `/api/character-groups/${groupId}`, accessToken);
     expect(full.body.memberCount).toBe(1);
     expect(full.body.members[0].characterName).toBe("The Hidden Heir");
+  });
+});
+
+describe("character group list for the reader", () => {
+  it("leaves a spoiler-flagged group out of the list and its total", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await createGroup(accessToken, { name: "House Stark" });
+    await createGroup(accessToken, { isSpoiler: true, name: "The Faceless Men" });
+
+    const list = await authed("get", "/api/character-groups", accessToken);
+
+    expect(list.status).toBe(HttpStatus.OK);
+    expect(list.body.totalCount).toBe(1);
+    expect(list.body.items.map((group: { name: string }) => group.name)).toEqual(["House Stark"]);
+    expect(JSON.stringify(list.body)).not.toContain("The Faceless Men");
+  });
+
+  it("counts only unflagged members present in a started book or without one", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const finishedBook = await createBook(accessToken);
+    const unreadBook = await createBook(accessToken, {
+      readingStatus: "not_started",
+      title: "A Clash of Kings",
+    });
+    const bookless = await createCharacter(accessToken, "Jon Snow");
+    const flagged = await createCharacter(accessToken, "Jaqen H'ghar");
+    const unreadOnly = await createCharacterInBook(accessToken, unreadBook, "Stannis Baratheon");
+    const tiedToUnreadBook = await createCharacter(accessToken, "Melisandre");
+    const inFinishedBook = await createCharacterInBook(accessToken, finishedBook, "Arya Stark");
+    const created = await createGroup(accessToken, {
+      members: [
+        { characterId: bookless },
+        { characterId: flagged, isSpoiler: true },
+        { characterId: unreadOnly },
+        { bookId: unreadBook, characterId: tiedToUnreadBook },
+        { bookId: finishedBook, characterId: inFinishedBook },
+      ],
+    });
+    expect(created.status).toBe(HttpStatus.CREATED);
+
+    const list = await authed("get", "/api/character-groups", accessToken);
+
+    expect(list.body.items).toEqual([
+      expect.objectContaining({ id: created.body.id, memberCount: 2 }),
+    ]);
   });
 });
 

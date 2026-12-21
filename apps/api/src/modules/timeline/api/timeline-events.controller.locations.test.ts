@@ -14,12 +14,28 @@ import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { TimelineModule } from "../timeline.module.js";
 
+type BookOptions = TrashOption & { reader?: ReaderSeed; seriesId?: string };
+
+type EventSeed = {
+  isSpoiler?: boolean;
+  location: Nullable<string>;
+  pageNumber?: number;
+};
+
 type LocationUsageResult = {
   count: number;
   location: string;
 };
 
+type ReaderSeed = {
+  currentPage?: number;
+  pagesCount?: number;
+  readingStatus: string;
+};
+
 type TrashOption = { trashed?: boolean };
+
+const FINISHED_READER: ReaderSeed = { readingStatus: "finished" };
 
 const TRASH_STAMPS = {
   deletedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -57,18 +73,20 @@ afterAll(async () => {
   await context.close();
 });
 
-async function createBook(
-  userId: string,
-  options: TrashOption & { seriesId?: string } = {},
-): Promise<string> {
+async function createBook(userId: string, options: BookOptions = {}): Promise<string> {
+  const reader = options.reader ?? FINISHED_READER;
   const book = await prisma.book.create({
     data: {
       firstAuthorName: "",
-      readingStatus: "not_started",
+      pagesCount: reader.pagesCount ?? null,
+      readingStatus: reader.readingStatus,
       seriesId: options.seriesId ?? null,
       title: `Book ${randomUUID()}`,
       userId,
       ...trashStamps(options),
+      ...(reader.currentPage === undefined
+        ? {}
+        : { readingProgress: { create: { currentPage: reader.currentPage } } }),
     },
   });
   return book.id;
@@ -76,26 +94,29 @@ async function createBook(
 
 async function createBookWithEvents(
   userId: string,
-  locations: Nullable<string>[],
-  options: TrashOption & { seriesId?: string } = {},
+  events: (EventSeed | Nullable<string>)[],
+  options: BookOptions = {},
 ): Promise<string> {
   const bookId = await createBook(userId, options);
-  await createEvents(bookId, await createTimeline(bookId), locations);
+  await createEvents(bookId, await createTimeline(bookId), events);
   return bookId;
 }
 
 async function createEvents(
   bookId: string,
   timelineId: string,
-  locations: Nullable<string>[],
+  events: (EventSeed | Nullable<string>)[],
 ): Promise<void> {
-  for (const location of locations) {
+  for (const event of events) {
+    const seed = toEventSeed(event);
     eventOrder += 1;
     await prisma.bookTimelineEvent.create({
       data: {
         bookId,
         bookOrder: eventOrder,
-        location,
+        isSpoiler: seed.isSpoiler ?? false,
+        location: seed.location,
+        pageNumber: seed.pageNumber ?? null,
         timelineId,
         timelineOrder: eventOrder,
         title: `event ${eventOrder}`,
@@ -134,6 +155,10 @@ function getLocations(accessToken: string, bookId: string): request.Test {
 
 function registerStranger(): ReturnType<AuthTestContext["registerVerifyAndLogin"]> {
   return context.registerVerifyAndLogin({ email: "stranger@example.com", nickname: "stranger" });
+}
+
+function toEventSeed(event: EventSeed | Nullable<string>): EventSeed {
+  return event === null || typeof event === "string" ? { location: event } : event;
 }
 
 describe("GET /api/books/:bookId/timeline/locations access", () => {
@@ -337,5 +362,68 @@ describe("GET /api/books/:bookId/timeline/locations for a book in a series", () 
 
     expect(res.status).toBe(HttpStatus.OK);
     expect(res.body.locations).toEqual<LocationUsageResult[]>([{ count: 1, location: "Arrakis" }]);
+  });
+});
+
+describe("GET /api/books/:bookId/timeline/locations reader safety", () => {
+  it("omits the location of a spoiler-marked event", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const bookId = await createBookWithEvents(userId, [
+      "Arrakis",
+      { isSpoiler: true, location: "Sietch Tabr" },
+    ]);
+
+    const res = await getLocations(accessToken, bookId);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.locations).toEqual<LocationUsageResult[]>([{ count: 1, location: "Arrakis" }]);
+  });
+
+  it("omits the location of an event past the reading position of a book being read", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const bookId = await createBookWithEvents(
+      userId,
+      [
+        { location: "Arrakis", pageNumber: 20 },
+        { location: "Caladan", pageNumber: 80 },
+      ],
+      { reader: { currentPage: 50, pagesCount: 100, readingStatus: "reading" } },
+    );
+
+    const res = await getLocations(accessToken, bookId);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.locations).toEqual<LocationUsageResult[]>([{ count: 1, location: "Arrakis" }]);
+  });
+
+  it("suggests no location from a book that has not been started", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const bookId = await createBookWithEvents(userId, ["Arrakis", "Caladan"], {
+      reader: { readingStatus: "not_started" },
+    });
+
+    const res = await getLocations(accessToken, bookId);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body).toEqual({ locations: [] });
+  });
+
+  it("omits the locations of a sibling book that has not been started", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const seriesId = await createSeries(userId);
+    const bookId = await createBookWithEvents(userId, ["Arrakis"], { seriesId });
+    await createBookWithEvents(userId, ["Caladan"], {
+      reader: { readingStatus: "not_started" },
+      seriesId,
+    });
+    await createBookWithEvents(userId, ["Ix"], { seriesId });
+
+    const res = await getLocations(accessToken, bookId);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.locations).toEqual<LocationUsageResult[]>([
+      { count: 1, location: "Arrakis" },
+      { count: 1, location: "Ix" },
+    ]);
   });
 });

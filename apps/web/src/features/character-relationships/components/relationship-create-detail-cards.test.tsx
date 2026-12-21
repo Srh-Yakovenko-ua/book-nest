@@ -359,32 +359,53 @@ describe("relationship create positions card", () => {
     expect(endingField("textbox", editor.positions.chapter)).toHaveValue(ENDING_INPUT.chapter);
   });
 
-  it("S05 describes the beginning chapter with the advice to give a chapter number", async () => {
+  it("S05 shows no position warning while the beginning has no chapter or audio marker", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await openSection("positions");
 
-    expect(beginningField("textbox", editor.positions.chapter)).toHaveAccessibleDescription(
-      editor.positions.chapterHint,
+    expect(screen.queryByText(editor.positions.markerWarning)).not.toBeInTheDocument();
+    expect(beginningField("spinbutton", editor.positions.page)).not.toHaveAccessibleDescription();
+  });
+
+  it("S05 W63 W64 warns on the page field when the beginning has a chapter but no page", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await openSection("positions");
+    await userEvent.type(beginningField("textbox", editor.positions.chapter), ENDING_INPUT.chapter);
+
+    expect(beginningField("spinbutton", editor.positions.page)).toHaveAccessibleDescription(
+      `${editor.positions.markerWarning} ${editor.positions.markerConsequence}`,
     );
   });
 
-  it("S05 places the chapter advice inside «Поява зв’язку» under its fields and above «Додати позицію завершення»", async () => {
+  it("S05 W63 places the marker warning inside «Поява зв’язку» under its fields and above «Додати позицію завершення»", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await openSection("positions");
+    await userEvent.type(beginningField("textbox", editor.positions.chapter), ENDING_INPUT.chapter);
 
     const beginning = screen.getByRole("group", { name: editor.positions.introducedHeading });
-    const advice = within(beginning).getByText(editor.positions.chapterHint);
-    expect(beginningField("textbox", editor.positions.audio).compareDocumentPosition(advice)).toBe(
+    const warning = within(beginning).getByText(editor.positions.markerWarning);
+    expect(beginningField("textbox", editor.positions.audio).compareDocumentPosition(warning)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(advice.compareDocumentPosition(addEndingButton())).toBe(
+    expect(warning.compareDocumentPosition(addEndingButton())).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });
 
-  it("S05 R19 describes the beginning chapter the server rejected by the advice and the error", async () => {
+  it("S05 W63 drops the warning once the beginning also has a page", async () => {
+    renderCreate(CREATE_CONTEXTS.book);
+
+    await openSection("positions");
+    await userEvent.type(beginningField("textbox", editor.positions.chapter), ENDING_INPUT.chapter);
+    await userEvent.type(beginningField("spinbutton", editor.positions.page), "40");
+
+    expect(screen.queryByText(editor.positions.markerWarning)).not.toBeInTheDocument();
+  });
+
+  it("S05 R19 describes the beginning chapter the server rejected by the error", async () => {
     queueCreateReplies(
       jsonResponse(
         {
@@ -402,7 +423,7 @@ describe("relationship create positions card", () => {
 
     await waitFor(() => expect(beginningField("textbox", editor.positions.chapter)).toHaveFocus());
     expect(beginningField("textbox", editor.positions.chapter)).toHaveAccessibleDescription(
-      `${editor.positions.chapterHint} ${editor.errors.invalidValue}`,
+      editor.errors.invalidValue,
     );
     expect(onClose).not.toHaveBeenCalled();
   });

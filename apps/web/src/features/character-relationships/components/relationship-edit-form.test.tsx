@@ -819,6 +819,78 @@ describe("RelationshipEditorDialog edit: book details", () => {
   });
 });
 
+describe("RelationshipEditorDialog edit: spoiler protection", () => {
+  it("W69 W70 W72 W74 lists the whole, type and description switches in that order", async () => {
+    renderEditor();
+
+    await openSection(editor.spoilers.section);
+
+    const whole = screen.getByRole("switch", { name: editor.spoilers.relationship });
+    const type = screen.getByRole("switch", { name: editor.spoilers.hideType });
+    const description = screen.getByRole("switch", { name: editor.spoilers.hideDescription });
+    expect(whole.compareDocumentPosition(type)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(type.compareDocumentPosition(description)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(whole).toHaveAccessibleDescription(editor.spoilers.hideRelationshipHint);
+    expect(type).toHaveAccessibleDescription(editor.spoilers.hideTypeHint);
+    expect(description).toHaveAccessibleDescription(editor.spoilers.hideDescriptionHint);
+  });
+
+  it("W70 disables the type and description switches while keeping their values", async () => {
+    renderEditor();
+    await openSection(editor.spoilers.section);
+
+    await userEvent.click(screen.getByRole("switch", { name: editor.spoilers.relationship }));
+
+    expect(screen.getByRole("switch", { name: editor.spoilers.hideType })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: editor.spoilers.hideType })).toBeChecked();
+    expect(screen.getByRole("switch", { name: editor.spoilers.hideDescription })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: editor.spoilers.hideDescription })).not.toBeChecked();
+  });
+
+  it("W70 gives the type and description switches back unchanged when it is turned off", async () => {
+    renderEditor();
+    await openSection(editor.spoilers.section);
+    const whole = screen.getByRole("switch", { name: editor.spoilers.relationship });
+
+    await userEvent.click(whole);
+    await userEvent.click(whole);
+
+    expect(screen.getByRole("switch", { name: editor.spoilers.hideType })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: editor.spoilers.hideType })).toBeChecked();
+    expect(screen.getByRole("switch", { name: editor.spoilers.hideDescription })).toBeEnabled();
+    expect(screen.getByRole("switch", { name: editor.spoilers.hideDescription })).not.toBeChecked();
+  });
+
+  it("W70 saves the whole flag with the type and description flags it kept", async () => {
+    const { onClose } = renderEditor();
+    await openSection(editor.spoilers.section);
+
+    await userEvent.click(screen.getByRole("switch", { name: editor.spoilers.relationship }));
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests()).toEqual([
+      {
+        body: expect.objectContaining({
+          hideRelationshipAsSpoiler: true,
+          isDescriptionSpoiler: false,
+          isTypeSpoiler: true,
+        }),
+        method: "PUT",
+        path: PATHS.bookState,
+      },
+    ]);
+  });
+
+  it("W76 says a plot relationship needs a book state when the relationship has no book", async () => {
+    stored = makeEditableRelationship({ bookStates: [] });
+    renderCharacterEditor();
+
+    expect(await screen.findByText(editor.spoilers.bookless)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: editor.spoilers.section })).not.toBeInTheDocument();
+  });
+});
+
 describe("RelationshipEditorDialog edit: type", () => {
   it("T1 R03 opens a stored inverse member clean, with its group shown and its own side chosen", async () => {
     stored = makeEditableRelationship({ bookStates: [STORED_STATE], type: "ward_of" });

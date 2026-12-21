@@ -72,3 +72,46 @@ describe("groupEventsByChapter", () => {
     expect(groups).toHaveLength(2);
   });
 });
+
+describe("groupEventsByChapter with protected events", () => {
+  const isMasked = (event: { id: string }) => event.id.startsWith("masked");
+
+  it("puts a protected event into the group before it instead of its own chapter", () => {
+    const groups = groupEventsByChapter(
+      [
+        eventWithChapter("a", "Розділ 1"),
+        eventWithChapter("masked-1", "Смерть наставника"),
+        eventWithChapter("b", "Розділ 2"),
+      ],
+      { isProtected: isMasked },
+    );
+
+    expect(groups.map((group) => group.chapter)).toEqual(["Розділ 1", "Розділ 2"]);
+    expect(groups[0]?.events.map((event) => event.id)).toEqual(["a", "masked-1"]);
+  });
+
+  it("puts leading protected events into the first visible group", () => {
+    const groups = groupEventsByChapter(
+      [
+        eventWithChapter("masked-1", "Смерть наставника"),
+        eventWithChapter("masked-2", null),
+        eventWithChapter("a", "Розділ 1"),
+      ],
+      { isProtected: isMasked },
+    );
+
+    expect(groups.map((group) => group.chapter)).toEqual(["Розділ 1"]);
+    expect(groups[0]?.events.map((event) => event.id)).toEqual(["masked-1", "masked-2", "a"]);
+  });
+
+  it("keeps every protected event in one chapterless group when none is visible", () => {
+    const groups = groupEventsByChapter(
+      [eventWithChapter("masked-1", "Смерть наставника"), eventWithChapter("masked-2", "Зрада")],
+      { isProtected: isMasked },
+    );
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.chapter).toBeNull();
+    expect(groups[0]?.events.map((event) => event.id)).toEqual(["masked-1", "masked-2"]);
+  });
+});

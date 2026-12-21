@@ -7,9 +7,13 @@ import type {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
-import type { RelationshipAction, RelationshipActions } from "../model/relationship-adapter";
+import type {
+  RelationshipAction,
+  RelationshipActions,
+  RelationshipEditAction,
+} from "../model/relationship-adapter";
 import type { RelationshipScope } from "../model/relationship-scope";
 import type { RelationshipPanelParticipants } from "./relationship-panel-summary";
 
@@ -74,11 +78,6 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 
 let respondToDetails: DetailsReply;
 
-async function confirmReveal() {
-  const confirmation = await screen.findByRole("alertdialog");
-  await userEvent.click(within(confirmation).getByRole("button", { name: copy.reveal.confirm }));
-}
-
 function detailsParams(relationshipId: string): Record<string, string>[] {
   return fetchMock.mock.calls
     .map(([input]) => new URL(String(input), "http://localhost"))
@@ -141,7 +140,6 @@ function panelWithSideRoles() {
 
 async function revealType() {
   await userEvent.click(await screen.findByRole("button", { name: copy.details.type.reveal }));
-  await confirmReveal();
   await screen.findByRole("heading", { level: 3, name: GUARDIAN_AND_WARD });
 }
 
@@ -240,20 +238,52 @@ describe("RelationshipDetailsContent panel type reveal", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("titles the pair after the reader confirms the type reveal", async () => {
+  it("W14 titles the pair as soon as the reader shows the type, without a confirmation", async () => {
     renderWithProviders(panelFor(RELATIONSHIP_ID.first));
 
     await userEvent.click(await screen.findByRole("button", { name: copy.details.type.reveal }));
-    await confirmReveal();
 
     expect(
       await screen.findByRole("heading", { level: 3, name: GUARDIAN_AND_WARD }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(detailsParams(RELATIONSHIP_ID.first).at(-1)).toEqual({
       revealType: "true",
       scope: "book",
       scopeId: BOOK_ID,
     });
+  });
+
+  it("moves focus to Hide relationship type once the type shows and announces it", async () => {
+    renderWithProviders(panelFor(RELATIONSHIP_ID.first));
+
+    await revealType();
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.details.type.hide })).toHaveFocus(),
+    );
+    expect(await screen.findByText(messages.common.spoiler.revealed)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+  });
+
+  it("masks the pair again on Hide and moves focus back to Show", async () => {
+    renderWithProviders(panelFor(RELATIONSHIP_ID.first));
+    await revealType();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.details.type.hide }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.details.type.reveal })).toHaveFocus(),
+    );
+    expect(
+      screen.queryByRole("heading", { level: 3, name: GUARDIAN_AND_WARD }),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByText(messages.common.spoiler.concealed)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
   });
 
   it("opens the next relationship masked after a type reveal on the previous one", async () => {
@@ -435,7 +465,7 @@ describe("RelationshipDetailsContent panel history", () => {
     expect(screen.queryByText(history.empty)).not.toBeInTheDocument();
   });
 
-  it("reveals the description of the record the reader confirms", async () => {
+  it("W93 reveals the description of the record the reader shows, at once", async () => {
     const revealedRecord = {
       ...HIDDEN_RECORD,
       description: RELATIONSHIP_FIXTURE.description,
@@ -449,9 +479,9 @@ describe("RelationshipDetailsContent panel history", () => {
     renderWithProviders(panelFor(RELATIONSHIP_ID.first));
 
     await userEvent.click(await screen.findByRole("button", { name: history.revealDescription }));
-    await confirmReveal();
 
     expect(await screen.findByText(RELATIONSHIP_FIXTURE.description)).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(detailsParams(RELATIONSHIP_ID.first).at(-1)).toEqual({
       revealDescriptionBookStateId: HIDDEN_RECORD.id,
       scope: "book",
@@ -510,15 +540,42 @@ describe("RelationshipDetailsContent panel actions", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("hands edit and delete the id of the relationship on screen", async () => {
+  it("hands edit and delete the id of the relationship on screen, edit flagged as hidden", async () => {
     const onDelete = vi.fn<RelationshipAction>();
-    const onEdit = vi.fn<RelationshipAction>();
+    const onEdit = vi.fn<RelationshipEditAction>();
     renderWithProviders(panelFor(RELATIONSHIP_ID.second, { onDelete, onEdit }));
 
     await userEvent.click(await screen.findByRole("button", { name: copy.details.actions.edit }));
     await userEvent.click(screen.getByRole("button", { name: copy.details.actions.delete }));
 
-    expect(onEdit).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_ID.second);
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_ID.second, {
+      hasHiddenValues: true,
+    });
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_ID.second);
+  });
+
+  it("flags edit as hidden when only a book description is hidden", async () => {
+    respondToDetails = () =>
+      json(makeRelationshipDetails({ effectiveState: null, history: [HIDDEN_RECORD] }));
+    const onEdit = vi.fn<RelationshipEditAction>();
+    renderWithProviders(panelFor(RELATIONSHIP_ID.first, { onEdit }));
+
+    await userEvent.click(await screen.findByRole("button", { name: copy.details.actions.edit }));
+
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_ID.first, {
+      hasHiddenValues: true,
+    });
+  });
+
+  it("tells edit nothing is hidden when the type and every description are visible", async () => {
+    respondToDetails = () => json(makeRelationshipDetails());
+    const onEdit = vi.fn<RelationshipEditAction>();
+    renderWithProviders(panelFor(RELATIONSHIP_ID.first, { onEdit }));
+
+    await userEvent.click(await screen.findByRole("button", { name: copy.details.actions.edit }));
+
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_ID.first, {
+      hasHiddenValues: false,
+    });
   });
 });

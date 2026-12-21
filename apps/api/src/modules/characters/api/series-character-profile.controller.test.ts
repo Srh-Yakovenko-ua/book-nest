@@ -59,6 +59,7 @@ async function addSeriesBook(
     bookType: "series_part",
     ownershipStatus: "owned",
     partNumber,
+    readingStatus: "finished",
     seriesId,
     title,
   });
@@ -102,6 +103,7 @@ async function createSeriesFirstBook(
     newSeries: { name: seriesName },
     ownershipStatus: "owned",
     partNumber: 1,
+    readingStatus: "finished",
     title: "Dune",
   });
   expect(res.status).toBe(HttpStatus.CREATED);

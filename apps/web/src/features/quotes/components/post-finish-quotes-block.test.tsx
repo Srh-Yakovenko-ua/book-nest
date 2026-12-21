@@ -1,9 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import type { MediaView, PostFinishQuotesView, QuotesOverviewView } from "@app/shared";
-import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 
-import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -13,7 +11,7 @@ import { PostFinishQuotesBlock } from "./post-finish-quotes-block";
 
 const CTA_TIMINGS = {
   navigationDeadlineMs: 1500,
-  urlFlushMs: 100,
+  responseSettleMs: 100,
 } as const;
 
 const CYCLE_ID = "8f1c2b3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -203,45 +201,34 @@ describe("PostFinishQuotesBlock call to action", () => {
     expect(JSON.parse(reviewBodies[0] ?? "")).toEqual({ readingCycleId: STALE_CYCLE_ID });
   });
 
-  it("replaces every dataset filter with the recapped book and keeps the presentation", async () => {
+  it("hands the recapped book to the page instead of filtering by itself", async () => {
     freezeToday();
     mockOverview(overview(postFinish()));
-    const { events, onUrlUpdate } = trackUrl();
+    const onShowBookOnly = vi.fn();
 
-    renderBlock(
-      "?book=book-9&bookId=book-8&q=дюна&filter=favorites&author=author-1&createdFrom=2026-01-01&createdTo=2026-08-31&sort=oldest&view=list",
-      onUrlUpdate,
-    );
+    renderBlock({ onShowBookOnly });
     await clickCta();
 
-    await waitFor(() => expect(events.at(-1)?.searchParams.get("book")).toBe("book-1"));
-    const last = events.at(-1)?.searchParams;
-    expect(last?.get("bookId")).toBeNull();
-    expect(last?.get("q")).toBeNull();
-    expect(last?.get("filter")).toBeNull();
-    expect(last?.get("author")).toBeNull();
-    expect(last?.get("createdFrom")).toBeNull();
-    expect(last?.get("createdTo")).toBeNull();
-    expect(last?.get("sort")).toBe("oldest");
-    expect(last?.get("view")).toBe("list");
+    await waitFor(() => expect(onShowBookOnly).toHaveBeenCalledWith("book-1"));
+    expect(onShowBookOnly).toHaveBeenCalledTimes(1);
   });
 
   it("hands the navigation to the caller so a drawer can close first", async () => {
     freezeToday();
     mockOverview(overview(postFinish()));
-    const { events, onUrlUpdate } = trackUrl();
+    const onShowBookOnly = vi.fn();
     const deferred: (() => void)[] = [];
 
-    renderBlock("", onUrlUpdate, (action) => deferred.push(action));
+    renderBlock({ onShowBookOnly, runAction: (action) => deferred.push(action) });
     await clickCta();
 
     expect(deferred).toHaveLength(1);
     expect(reviewBodies).toHaveLength(0);
-    expect(events).toHaveLength(0);
+    expect(onShowBookOnly).not.toHaveBeenCalled();
 
     deferred[0]?.();
 
-    await waitFor(() => expect(events.at(-1)?.searchParams.get("book")).toBe("book-1"));
+    await waitFor(() => expect(onShowBookOnly).toHaveBeenCalledWith("book-1"));
   });
 });
 
@@ -249,12 +236,12 @@ describe("PostFinishQuotesBlock failure and races", () => {
   it("still opens the quotes when the review request fails", async () => {
     freezeToday();
     mockOverview(overview(postFinish()), { reviewStatus: 500 });
-    const { events, onUrlUpdate } = trackUrl();
+    const onShowBookOnly = vi.fn();
 
-    renderBlock("", onUrlUpdate);
+    renderBlock({ onShowBookOnly });
     await clickCta();
 
-    await waitFor(() => expect(events.at(-1)?.searchParams.get("book")).toBe("book-1"));
+    await waitFor(() => expect(onShowBookOnly).toHaveBeenCalledWith("book-1"));
     expect(reviewBodies).toHaveLength(1);
   });
 
@@ -272,37 +259,37 @@ describe("PostFinishQuotesBlock failure and races", () => {
   it("opens the quotes once the deadline passes on a review that never answers", async () => {
     freezeToday({ withTimers: true });
     mockOverview(overview(postFinish()), { reviewPending: true });
-    const { events, onUrlUpdate } = trackUrl();
+    const onShowBookOnly = vi.fn();
 
-    renderBlock("", onUrlUpdate);
+    renderBlock({ onShowBookOnly });
     await settle();
     await clickCtaUnderFakeTimers();
 
-    expect(events).toHaveLength(0);
+    expect(onShowBookOnly).not.toHaveBeenCalled();
     expect(reviewBodies).toHaveLength(1);
 
-    await settle(CTA_TIMINGS.navigationDeadlineMs + CTA_TIMINGS.urlFlushMs);
+    await settle(CTA_TIMINGS.navigationDeadlineMs + CTA_TIMINGS.responseSettleMs);
 
-    expect(events).toHaveLength(1);
-    expect(events.at(-1)?.searchParams.get("book")).toBe("book-1");
+    expect(onShowBookOnly).toHaveBeenCalledTimes(1);
+    expect(onShowBookOnly).toHaveBeenCalledWith("book-1");
   });
 
   it("opens the quotes exactly once when the review answers in time", async () => {
     freezeToday({ withTimers: true });
     mockOverview(overview(postFinish()));
-    const { events, onUrlUpdate } = trackUrl();
+    const onShowBookOnly = vi.fn();
 
-    renderBlock("", onUrlUpdate);
+    renderBlock({ onShowBookOnly });
     await settle();
     await clickCtaUnderFakeTimers();
-    await settle(CTA_TIMINGS.urlFlushMs);
+    await settle(CTA_TIMINGS.responseSettleMs);
 
-    expect(events).toHaveLength(1);
-    expect(events.at(-1)?.searchParams.get("book")).toBe("book-1");
+    expect(onShowBookOnly).toHaveBeenCalledTimes(1);
+    expect(onShowBookOnly).toHaveBeenCalledWith("book-1");
 
     await settle(CTA_TIMINGS.navigationDeadlineMs * 2);
 
-    expect(events).toHaveLength(1);
+    expect(onShowBookOnly).toHaveBeenCalledTimes(1);
   });
 
   it("asks the overview again once the review lands", async () => {
@@ -430,15 +417,15 @@ function postFinish(
   };
 }
 
-function renderBlock(
-  searchParams = "",
-  onUrlUpdate?: OnUrlUpdateFunction,
-  runAction?: (action: () => void) => void,
-) {
+function renderBlock({
+  onShowBookOnly = vi.fn(),
+  runAction,
+}: {
+  onShowBookOnly?: (bookId: string) => void;
+  runAction?: (action: () => void) => void;
+} = {}) {
   return renderWithProviders(
-    <NuqsTestingAdapter hasMemory onUrlUpdate={onUrlUpdate} searchParams={searchParams}>
-      <PostFinishQuotesBlock runAction={runAction} />
-    </NuqsTestingAdapter>,
+    <PostFinishQuotesBlock onShowBookOnly={onShowBookOnly} runAction={runAction} />,
   );
 }
 
@@ -446,12 +433,4 @@ async function settle(ms = 0) {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
-}
-
-function trackUrl() {
-  const events: UrlUpdateEvent[] = [];
-  const onUrlUpdate: OnUrlUpdateFunction = (event) => {
-    events.push(event);
-  };
-  return { events, onUrlUpdate };
 }

@@ -74,6 +74,21 @@ const BOOK_STATES = {
   want_to_read: { readingStatus: "want_to_read" },
 } satisfies Record<ReadingStatus, BookState>;
 
+const READING_STATE_GROUPS = {
+  aggregateSources: ["dnf", "finished", "paused", "reading", "rereading"],
+  unread: ["not_started", "want_to_read"],
+} as const satisfies Record<string, readonly ReadingStatus[]>;
+
+const POSITIONED_FACTS = {
+  seeds: [
+    { page: 50, title: "Within progress" },
+    { page: 101, title: "Past progress" },
+    { chapter: "Chapter 3", title: "Chapter only" },
+    { title: "No position" },
+  ],
+  titlesNewestFirst: ["No position", "Chapter only", "Past progress", "Within progress"],
+} as const satisfies { seeds: readonly SeedFact[]; titlesNewestFirst: readonly string[] };
+
 let context: AuthTestContext;
 let app: INestApplication;
 let prisma: PrismaService;
@@ -347,28 +362,71 @@ describe("GET /api/characters/:characterId/facts appearances", () => {
 });
 
 describe("GET /api/characters/:characterId/facts across reading states", () => {
-  it.each(ReadingStatusSchema.options)("lists every fact of a %s book", async (status) => {
+  it.each(READING_STATE_GROUPS.aggregateSources)(
+    "lists every fact of a %s book with a known page, past progress included",
+    async (status) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const ids = await seedAppearance(accessToken, { state: BOOK_STATES[status] });
+      await insertFacts(ids, POSITIONED_FACTS.seeds);
+
+      const page = await listAggregate(accessToken, ids.characterId);
+
+      expect(titlesOf(page.items)).toEqual(POSITIONED_FACTS.titlesNewestFirst);
+      expect(page.totalCount).toBe(4);
+    },
+  );
+
+  it.each(READING_STATE_GROUPS.unread)(
+    "leaves every fact of a %s book out of the aggregate list and its count",
+    async (status) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const ids = await seedAppearance(accessToken, { state: BOOK_STATES[status] });
+      await insertFacts(ids, POSITIONED_FACTS.seeds);
+
+      const page = await listAggregate(accessToken, ids.characterId);
+
+      expect(page.items).toEqual([]);
+      expect(page.totalCount).toBe(0);
+    },
+  );
+
+  it.each(ReadingStatusSchema.options)(
+    "lists every fact of a %s book picked by bookId, past progress included",
+    async (status) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const ids = await seedAppearance(accessToken, { state: BOOK_STATES[status] });
+      await insertFacts(ids, POSITIONED_FACTS.seeds);
+
+      const page = await listAggregate(accessToken, ids.characterId, { bookId: ids.bookId });
+
+      expect(titlesOf(page.items)).toEqual(POSITIONED_FACTS.titlesNewestFirst);
+      expect(page.totalCount).toBe(4);
+    },
+  );
+
+  it("keeps a begun book without a known page out of the aggregate but lists it by bookId", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const ids = await seedAppearance(accessToken, { state: BOOK_STATES[status] });
-    await insertFacts(ids, [
-      { page: 50, title: "Within progress" },
-      { page: 101, title: "Past progress" },
-      { chapter: "Chapter 3", title: "Chapter only" },
-      { title: "No position" },
+    const { bookIds, characterId } = await seedCharacterInBooks(accessToken, [
+      { state: BOOK_STATES.finished, title: "Philosopher's Stone" },
+      { state: { readingStatus: "reading" }, title: "Chamber of Secrets" },
     ]);
+    const [stone, chamber] = bookIds;
+    if (stone === undefined || chamber === undefined) {
+      throw new Error("expected two books");
+    }
+    await insertFacts({ bookId: stone, characterId }, [{ title: "Finished book fact" }]);
+    await insertFacts({ bookId: chamber, characterId }, [{ page: 1, title: "Unknown page fact" }]);
 
-    const page = await listAggregate(accessToken, ids.characterId);
+    const aggregate = await listAggregate(accessToken, characterId);
+    const picked = await listAggregate(accessToken, characterId, { bookId: chamber });
 
-    expect(titlesOf(page.items)).toEqual([
-      "No position",
-      "Chapter only",
-      "Past progress",
-      "Within progress",
-    ]);
-    expect(page.totalCount).toBe(4);
+    expect(titlesOf(aggregate.items)).toEqual(["Finished book fact"]);
+    expect(aggregate.totalCount).toBe(1);
+    expect(titlesOf(picked.items)).toEqual(["Unknown page fact"]);
+    expect(picked.totalCount).toBe(1);
   });
 
-  it("lists the facts of a later series part that is not started", async () => {
+  it("leaves out the facts of a later series part that is not started", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const [firstPartId, secondPartId] = await createSeriesParts(accessToken, [
       BOOK_STATES.reading,
@@ -388,8 +446,27 @@ describe("GET /api/characters/:characterId/facts across reading states", () => {
 
     const page = await listAggregate(accessToken, characterId);
 
-    expect(titlesOf(page.items)).toEqual(["Part 2 fact", "Part 1 fact"]);
-    expect(page.totalCount).toBe(2);
+    expect(titlesOf(page.items)).toEqual(["Part 1 fact"]);
+    expect(page.totalCount).toBe(1);
+  });
+
+  it("matches no fact of a not started book in the aggregate search", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookIds, characterId } = await seedCharacterInBooks(accessToken, [
+      { state: BOOK_STATES.finished, title: "Prisoner of Azkaban" },
+      { state: BOOK_STATES.not_started, title: "Deathly Hallows" },
+    ]);
+    const [prisoner, hallows] = bookIds;
+    if (prisoner === undefined || hallows === undefined) {
+      throw new Error("expected two books");
+    }
+    await insertFacts({ bookId: prisoner, characterId }, [{ title: "Patronus lesson" }]);
+    await insertFacts({ bookId: hallows, characterId }, [{ title: "Patronus doe" }]);
+
+    const page = await listAggregate(accessToken, characterId, { q: "patronus" });
+
+    expect(titlesOf(page.items)).toEqual(["Patronus lesson"]);
+    expect(page.totalCount).toBe(1);
   });
 
   it("returns the facts of eight appearances in one response", async () => {

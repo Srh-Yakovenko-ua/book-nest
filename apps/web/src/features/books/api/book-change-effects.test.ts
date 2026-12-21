@@ -11,9 +11,11 @@ import { deliveryKeys } from "@/features/delivery/api/delivery-keys";
 import { listKeys } from "@/features/lists/api/list-keys";
 import { loanKeys } from "@/features/loans/api/loan-keys";
 import { notesKeys } from "@/features/notes/api/notes-keys";
+import { quoteKeys } from "@/features/quotes/api/quote-keys";
 import { goalKeys } from "@/features/reading-goals/api/goal-keys";
 import { seriesKeys } from "@/features/series/api/series-keys";
 import { statisticsKeys } from "@/features/statistics/api/statistics-keys";
+import { timelineKeys } from "@/features/timeline/api/timeline-keys";
 import { cacheStatuses, seededClient, staleFlags, watchedQuery } from "@/test-query-cache";
 
 import { makeBookDetailsView, makeBookView } from "../components/book-details.fixtures";
@@ -67,6 +69,18 @@ describe("bookChangeEffects", () => {
     await bookChangeEffects.booksRemoved(client, ["book-1"]);
 
     expect(staleFlags(client, keys)).toEqual([true, false]);
+  });
+
+  it("refreshes the character group filter counts after books are deleted or restored", async () => {
+    const keys = [characterKeys.groupOptions({ pageSize: 100 }), KEYS.unrelated];
+    const removedClient = seededClient(keys);
+    const restoredClient = seededClient(keys);
+
+    await bookChangeEffects.booksRemoved(removedClient, ["book-1"]);
+    await bookChangeEffects.booksChanged(restoredClient, { changes: ["restored"] });
+
+    expect(staleFlags(removedClient, keys)).toEqual([true, false]);
+    expect(staleFlags(restoredClient, keys)).toEqual([true, false]);
   });
 
   it("refreshes the custom lists after books are deleted", async () => {
@@ -417,5 +431,56 @@ describe("bookChangeEffects.listRemoved", () => {
     watched.unsubscribe();
 
     expect(watched.queryFn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("bookChangeEffects.readerSourcesChanged", () => {
+  const RESET_KEYS = [
+    characterKeys.suggestions("book-1", { q: "" }),
+    seriesKeys.charactersScope("series-1"),
+    timelineKeys.summary("book-1"),
+    quoteKeys.overview,
+    notesKeys.bookOverview(),
+    notesKeys.characterPreview({ contextCharacterId: "char-1" }),
+    notesKeys.archiveList({
+      contextCharacterId: "char-1",
+      filter: "all",
+      pageSize: 20,
+      scope: "books",
+      sort: "newest",
+    }),
+  ] as const satisfies readonly QueryKey[];
+
+  const KEPT_KEYS = [
+    notesKeys.archiveList({ filter: "all", pageSize: 20, scope: "books", sort: "newest" }),
+    notesKeys.archiveList({
+      contextBookId: "book-1",
+      contextCharacterId: "char-1",
+      filter: "all",
+      pageSize: 20,
+      scope: "books",
+      sort: "newest",
+    }),
+    quoteKeys.list({ filter: "all", pageSize: 12, sort: "newest" }),
+    KEYS.bookList,
+    KEYS.unrelated,
+  ] as const satisfies readonly QueryKey[];
+
+  it("drops every view whose story context follows reading progress", async () => {
+    const client = seededClient([...RESET_KEYS, ...KEPT_KEYS]);
+
+    await bookChangeEffects.readerSourcesChanged(client);
+
+    expect(RESET_KEYS.map((key) => client.getQueryData(key))).toEqual(
+      RESET_KEYS.map(() => undefined),
+    );
+  });
+
+  it("keeps the archives and lists that do not depend on reading progress", async () => {
+    const client = seededClient([...RESET_KEYS, ...KEPT_KEYS]);
+
+    await bookChangeEffects.readerSourcesChanged(client);
+
+    expect(KEPT_KEYS.map((key) => client.getQueryData(key))).toEqual(KEPT_KEYS.map(() => ({})));
   });
 });

@@ -324,6 +324,15 @@ describe("CharacterFactsTab book scope", () => {
     ]);
   });
 
+  it("M08 W62 explains the book context right after the book select", async () => {
+    renderTab();
+
+    const select = await screen.findByRole("combobox", { name: hubCopy.bookContext.label });
+    const help = screen.getByText(copy.contextHelp);
+
+    expect(select.compareDocumentPosition(help)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("narrows the list to the picked book and writes it into the URL", async () => {
     const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
     renderTab({ onUrlUpdate });

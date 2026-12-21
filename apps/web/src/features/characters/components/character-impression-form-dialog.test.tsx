@@ -103,6 +103,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 function makeReveal() {
   return {
     conceal: vi.fn<CharacterRevealControl["conceal"]>(),
+    hide: vi.fn<CharacterRevealControl["hide"]>(),
     isRevealed: vi.fn<CharacterRevealControl["isRevealed"]>(() => false),
     onReveal: vi.fn<CharacterRevealControl["onReveal"]>(() => Promise.resolve(true)),
     pending: null,

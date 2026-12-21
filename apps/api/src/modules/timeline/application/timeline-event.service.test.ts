@@ -125,7 +125,7 @@ function makeEvent(overrides: Partial<EventScalarRow> = {}): EventScalarRow {
 }
 
 function makeEventViewRow(): EventViewRow {
-  return { ...makeEvent(), timeline: { colorKey: "parchment", name: "Main" } };
+  return { ...makeEvent(), resolvedBy: null, timeline: { colorKey: "parchment", name: "Main" } };
 }
 
 describe("TimelineEventService", () => {

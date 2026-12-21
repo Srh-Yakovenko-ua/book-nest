@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import type { TimelineEditorGuard } from "../model/editor-target-guard";
+
 import {
   makeEventsPage,
   makeReadingPosition,
@@ -23,6 +25,12 @@ vi.mock("sonner", () => ({
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 const sections = messages.timeline.form.sections;
+
+const FINISHED_EDITOR_GUARD: TimelineEditorGuard = {
+  bookId: "book-1",
+  progress: { currentPage: null, pagesCount: null, readingStatus: "finished" },
+  reader: { currentPage: null, state: "finished" },
+};
 
 function bodyOf(call: [string, RequestInit] | undefined) {
   if (call === undefined) throw new Error("no request captured");
@@ -75,6 +83,7 @@ function renderForm(props: Partial<Parameters<typeof EventFormDialog>[0]> = {}) 
     <EventFormDialog
       bookId="book-1"
       createTimelineId="line-1"
+      editorGuard={FINISHED_EDITOR_GUARD}
       onOpenChange={vi.fn()}
       open
       pagesCount={null}
@@ -217,6 +226,25 @@ describe("EventFormDialog create", () => {
 
     await waitFor(() => expect(createCall()).toBeDefined());
     expect(bodyOf(createCall())).toMatchObject({ isSpoiler: true });
+  });
+
+  it("names the spoiler switch after the whole-record mark and explains what it does", () => {
+    renderForm();
+
+    const spoilerSwitch = screen.getByRole("switch", { name: messages.timeline.spoiler.flag });
+    expect(spoilerSwitch).not.toBeChecked();
+    expect(spoilerSwitch).toHaveAccessibleDescription(messages.timeline.spoiler.help);
+  });
+
+  it("warns under an empty page that the position cannot be compared", async () => {
+    renderForm();
+
+    await toggleSection(/Місце в книзі/);
+
+    expect(screen.getByLabelText("Сторінка")).toHaveAccessibleDescription(
+      expect.stringContaining(messages.timeline.form.markerWarning),
+    );
+    expect(screen.getByText(messages.timeline.form.markerConsequence)).toBeInTheDocument();
   });
 
   it("normalizes the chapter to the spelling the book already uses", async () => {
@@ -411,6 +439,29 @@ describe("EventFormDialog edit", () => {
     expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Зберегти й додати ще" })).not.toBeInTheDocument();
     expect(await screen.findByText("Викриття зрадника")).toBeInTheDocument();
+  });
+
+  it("keeps a protected resolving event generic until the reader reveals it", async () => {
+    routeFetch({
+      detail: makeTimelineEventDetailView({
+        ...editedEvent,
+        resolvedBy: makeTimelineEventPreview({
+          id: "event-9",
+          isSpoiler: true,
+          title: "Викриття зрадника",
+        }),
+      }),
+    });
+    renderForm({ event: editedEvent });
+
+    expect(await screen.findByText(messages.common.spoiler.hidden)).toBeInTheDocument();
+    expect(screen.queryByText("Викриття зрадника")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.timeline.form.revealLinked }),
+    );
+
+    expect(screen.getByText("Викриття зрадника")).toBeInTheDocument();
   });
 
   it("presents the timeline as read-only information", () => {

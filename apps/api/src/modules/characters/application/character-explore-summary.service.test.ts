@@ -31,6 +31,7 @@ function createService(bookIds: string[]) {
     id: bookId,
     partNumber: null,
     readingProgress: null,
+    readingStatus: "finished",
     seriesId: null,
     title: bookId,
   }));

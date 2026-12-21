@@ -11,7 +11,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
-import type { RelationshipActions } from "../model/relationship-adapter";
+import type { RelationshipActions, RelationshipEditAction } from "../model/relationship-adapter";
 
 import {
   makeMaskedRelationshipEdge,
@@ -331,13 +331,51 @@ describe("RelationshipCard actions", () => {
   });
 
   it("offers only edit when only an edit callback is given and reports the relationship", async () => {
-    const onEdit = vi.fn<(relationshipId: string) => void>();
+    const onEdit = vi.fn<RelationshipEditAction>();
     renderCard({ actions: { onEdit } });
+    const trigger = screen.getByRole("button", { name: MENU_LABEL });
+
+    await userEvent.click(trigger);
+    await userEvent.click(await screen.findByRole("menuitem", { name: copy.card.actions.edit }));
+
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_FIXTURE.relationshipId, {
+      hasHiddenValues: false,
+      returnFocusTo: trigger,
+    });
+  });
+
+  it("flags the edit of a masked relationship as carrying hidden values", async () => {
+    const onEdit = vi.fn<RelationshipEditAction>();
+    renderCard({
+      actions: { onEdit },
+      item: makeRelationshipListItem({ relationship: makeMaskedRelationshipEdge() }),
+    });
 
     await userEvent.click(screen.getByRole("button", { name: MENU_LABEL }));
     await userEvent.click(await screen.findByRole("menuitem", { name: copy.card.actions.edit }));
 
-    expect(onEdit).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_FIXTURE.relationshipId);
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(
+      RELATIONSHIP_FIXTURE.relationshipId,
+      expect.objectContaining({ hasHiddenValues: true }),
+    );
+  });
+
+  it("flags the edit as carrying hidden values when only the description is hidden", async () => {
+    const onEdit = vi.fn<RelationshipEditAction>();
+    renderCard({
+      actions: { onEdit },
+      item: makeRelationshipListItem({
+        effectiveState: makeRelationshipBookState({ description: null, descriptionHidden: true }),
+      }),
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: MENU_LABEL }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: copy.card.actions.edit }));
+
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(
+      RELATIONSHIP_FIXTURE.relationshipId,
+      expect.objectContaining({ hasHiddenValues: true }),
+    );
   });
 
   it("lists no delete item without a delete callback", async () => {

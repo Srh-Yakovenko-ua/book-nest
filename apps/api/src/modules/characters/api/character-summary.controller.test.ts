@@ -58,6 +58,7 @@ async function addSeriesBook(
     bookType: "series_part",
     ownershipStatus: "owned",
     partNumber,
+    readingStatus: "finished",
     seriesId,
     title,
   });
@@ -69,6 +70,7 @@ async function createBook(token: string, overrides: Record<string, unknown> = {}
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
     ownershipStatus: "owned",
+    readingStatus: "finished",
     title: "Foundation",
     ...overrides,
   });
@@ -101,6 +103,7 @@ async function createSeriesFirstBook(
     newSeries: { name: seriesName },
     ownershipStatus: "owned",
     partNumber: 1,
+    readingStatus: "finished",
     title: "Dune",
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -234,7 +237,7 @@ describe("book character summary", () => {
 });
 
 describe("series character summary", () => {
-  it("aggregates the whole series when no context book is given", async () => {
+  it("aggregates every part up to the last finished one when no context book is given", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const { bookId: firstBook, seriesId } = await createSeriesFirstBook(accessToken, "Dune Saga");
     const secondBook = await addSeriesBook(accessToken, seriesId, 2, "Dune Messiah");

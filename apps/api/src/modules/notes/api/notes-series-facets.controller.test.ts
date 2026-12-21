@@ -251,3 +251,48 @@ describe("GET /api/notes/series/summary", () => {
     expect(withArchiveParams.body).toEqual(res.body);
   });
 });
+
+describe("GET /api/notes/series/facets spoiler-safe options", () => {
+  async function seedEarthsea(token: string): Promise<void> {
+    const seriesId = await createSeries(token, { name: "Earthsea" });
+    await createSeriesNote(token, seriesId, {
+      category: "other",
+      customCategory: "Quasar",
+      isSpoiler: true,
+      text: "The quasar burns",
+    });
+    await createSeriesNote(token, seriesId, {
+      category: "other",
+      customCategory: "Nebula",
+      text: "Open sky",
+    });
+  }
+
+  it("leaves a spoiler series note's custom category out of the options", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedEarthsea(accessToken);
+
+    const res = await authed("get", SERIES_FACETS_PATH, accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.customCategories).toEqual([{ count: 1, value: "Nebula" }]);
+  });
+
+  it("keeps quick counts in step with the list total under a hidden-term search", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedEarthsea(accessToken);
+
+    const facets = await authed("get", `${SERIES_FACETS_PATH}?search=quasar`, accessToken);
+    const list = await authed("get", "/api/notes/series?search=quasar", accessToken);
+    const optedIn = await authed(
+      "get",
+      `${SERIES_FACETS_PATH}?search=quasar&includeHiddenSearch=true`,
+      accessToken,
+    );
+
+    expect(facets.body.quickCounts.all).toBe(0);
+    expect(list.body.totalCount).toBe(0);
+    expect(optedIn.body.quickCounts.all).toBe(1);
+    expect(optedIn.body.customCategories).toEqual([]);
+  });
+});

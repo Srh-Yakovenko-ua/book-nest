@@ -112,26 +112,28 @@ afterEach(() => {
 });
 
 describe("DeleteRelationshipDialog", () => {
-  it("warns that the relationship goes from every book, naming both characters", async () => {
+  it("warns that the relationship goes from every book without naming either character", async () => {
     renderDialog();
 
     const dialog = await screen.findByRole("alertdialog", { name: deleteDialog.confirmTitle });
 
+    expect(within(dialog).getByText(deleteDialog.descriptionUnknown)).toBeInTheDocument();
+    expect(within(dialog).getByText(deleteDialog.irreversible)).toBeInTheDocument();
     expect(
-      await within(dialog).findByText(
-        deleteDialog.description
-          .replace("{source}", RELATIONSHIP_FIXTURE.geralt.name)
-          .replace("{target}", RELATIONSHIP_FIXTURE.ciri.name),
-      ),
-    ).toBeInTheDocument();
+      within(dialog).queryByText(RELATIONSHIP_FIXTURE.geralt.name, { exact: false }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(RELATIONSHIP_FIXTURE.ciri.name, { exact: false }),
+    ).not.toBeInTheDocument();
   });
 
-  it("says how many books lose their details along with it", async () => {
+  it("asks without reading the record or counting its books", async () => {
     renderDialog();
 
-    expect(
-      await screen.findByText("Разом із ним буде видалено подробиці для 2 книг."),
-    ).toBeInTheDocument();
+    const dialog = await screen.findByRole("alertdialog", { name: deleteDialog.confirmTitle });
+
+    expect(within(dialog).queryByText(/\d/)).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("deletes the whole relationship rather than one book's details", async () => {

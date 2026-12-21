@@ -356,7 +356,7 @@ describe("NoteFormDialog book create", () => {
 
     await pickBook(/Дюна/);
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
-    await userEvent.click(screen.getByRole("switch", { name: "Це спойлер" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Містить спойлер" }));
     await userEvent.click(screen.getByRole("switch", { name: "Закріпити нотатку" }));
     await submit(NAMES.submitCreate);
 

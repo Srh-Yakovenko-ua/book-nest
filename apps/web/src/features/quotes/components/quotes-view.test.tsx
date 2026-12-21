@@ -464,6 +464,151 @@ describe("QuotesView advanced filters", () => {
   });
 });
 
+describe("QuotesView hidden search", () => {
+  const HIDDEN_SEARCH = messages.common.spoiler.hiddenSearch;
+
+  async function openFilterSheet() {
+    await userEvent.click(screen.getByRole("button", { name: /Фільтри/ }));
+    return screen.findByRole("dialog", { name: FILTERS.title });
+  }
+
+  async function applyHiddenSearch() {
+    const sheet = await openFilterSheet();
+    await userEvent.click(within(sheet).getByRole("checkbox", { name: HIDDEN_SEARCH.label }));
+    await userEvent.click(within(sheet).getByRole("button", { name: FILTERS.apply }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  }
+
+  function hiddenSearchUrls(): string[] {
+    return requestedUrls.filter((url) => url.includes("includeHiddenSearch"));
+  }
+
+  it("offers the opt-in unchecked inside the filter sheet, described by its help", async () => {
+    mockQuotes(quotes(3));
+    renderQuotes("?q=дюна");
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    const sheet = await openFilterSheet();
+
+    const optIn = within(sheet).getByRole("checkbox", { name: HIDDEN_SEARCH.label });
+    expect(optIn).not.toBeChecked();
+    expect(optIn).toHaveAccessibleDescription(HIDDEN_SEARCH.help);
+  });
+
+  it("asks for hidden matches only once the opt-in is applied with a search", async () => {
+    mockQuotes(quotes(3));
+    renderQuotes("?q=дюна");
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    const sheet = await openFilterSheet();
+    await userEvent.click(within(sheet).getByRole("checkbox", { name: HIDDEN_SEARCH.label }));
+
+    expect(listUrls().filter((url) => url.includes("includeHiddenSearch"))).toEqual([]);
+
+    await userEvent.click(within(sheet).getByRole("button", { name: FILTERS.apply }));
+
+    await waitFor(() => expect(listUrls().at(-1)).toContain("includeHiddenSearch=true"));
+    expect(new URL(listUrls().at(-1) ?? "", "http://localhost").searchParams.get("q")).toBe("дюна");
+  });
+
+  it("does not commit an opt-in that was checked but never applied", async () => {
+    mockQuotes(quotes(3));
+    renderQuotes("?q=дюна");
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    const sheet = await openFilterSheet();
+    await userEvent.click(within(sheet).getByRole("checkbox", { name: HIDDEN_SEARCH.label }));
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(hiddenSearchUrls()).toEqual([]);
+    expect(screen.queryByText(HIDDEN_SEARCH.chip)).not.toBeInTheDocument();
+  });
+
+  it("names the applied opt-in as a chip, counts it on the trigger and drops it from the chip", async () => {
+    mockQuotes(quotes(3));
+    renderQuotes("?q=дюна");
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    await applyHiddenSearch();
+
+    const active = screen.getByRole("group", { name: FILTERS.activeLabel });
+    expect(within(active).getByText(HIDDEN_SEARCH.chip)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Фільтри/ })).toHaveTextContent("1");
+    await waitFor(() => expect(listUrls().at(-1)).toContain("includeHiddenSearch=true"));
+
+    await userEvent.click(
+      within(active).getByRole("button", { name: removeFilterName(HIDDEN_SEARCH.chip) }),
+    );
+
+    expect(screen.queryByText(HIDDEN_SEARCH.chip)).not.toBeInTheDocument();
+    await waitFor(() => expect(listUrls().at(-1)).not.toContain("includeHiddenSearch"));
+  });
+
+  it("waits for a typed search before asking for hidden matches", async () => {
+    mockQuotes(quotes(3));
+    renderQuotes();
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    await applyHiddenSearch();
+
+    expect(screen.getByText(HIDDEN_SEARCH.chip)).toBeInTheDocument();
+    expect(hiddenSearchUrls()).toEqual([]);
+
+    await userEvent.type(
+      screen.getByRole("textbox", { name: messages.quotes.toolbar.searchLabel }),
+      "дюна",
+    );
+
+    await waitFor(() => expect(listUrls().at(-1)).toContain("includeHiddenSearch=true"));
+  });
+
+  it("keeps the opt-in out of the URL", async () => {
+    const { events, onUrlUpdate } = trackUrl();
+    mockQuotes(quotes(3));
+    renderQuotes("?q=дюна", onUrlUpdate);
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    await applyHiddenSearch();
+    await waitFor(() => expect(listUrls().at(-1)).toContain("includeHiddenSearch=true"));
+
+    expect(events.map((event) => event.queryString).join("&")).not.toMatch(/hidden/i);
+  });
+
+  it("forgets the opt-in once the page is left and opened again", async () => {
+    mockQuotes(quotes(3));
+    const view = renderQuotes("?q=дюна");
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    await applyHiddenSearch();
+    await waitFor(() => expect(listUrls().at(-1)).toContain("includeHiddenSearch=true"));
+
+    view.unmount();
+    requestedUrls.length = 0;
+    renderQuotes("?q=дюна");
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    expect(screen.queryByText(HIDDEN_SEARCH.chip)).not.toBeInTheDocument();
+    expect(hiddenSearchUrls()).toEqual([]);
+  });
+
+  it("drops the previous results instead of keeping them while the opted-in search loads", async () => {
+    mockQuotes(quotes(3), {
+      listHeldUntil: (url) =>
+        url.includes("includeHiddenSearch")
+          ? new Promise<void>(() => undefined)
+          : Promise.resolve(),
+    });
+    renderQuotes("?q=дюна");
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    await applyHiddenSearch();
+
+    await waitFor(() => expect(screen.queryByText("Цитата 1")).not.toBeInTheDocument());
+    expect(hiddenSearchUrls().length).toBeGreaterThan(0);
+  });
+});
+
 describe("QuotesView overview cards", () => {
   it("keeps the four cards steady while the quick-filter counts follow the filters", async () => {
     mockQuotes(quotes(13), {
@@ -673,6 +818,49 @@ describe("QuotesView overview blocks", () => {
     ).toBeVisible();
     expect(sidebar().getByRole("heading", { level: 2, name: "Згадати цитату" })).toBeVisible();
     expect(overviewUrls()).toHaveLength(1);
+  });
+
+  it("replaces every dataset filter with the post-finish book and keeps the presentation", async () => {
+    const { events, onUrlUpdate } = trackUrl();
+    mockQuotes(quotes(3), { overview: { memoryQuote: null, postFinish: POST_FINISH } });
+
+    renderQuotes(
+      "?book=book-1&bookId=book-8&q=дюна&filter=favorites&author=author-1&createdFrom=2026-01-01&createdTo=2026-08-31&sort=oldest&view=list",
+      onUrlUpdate,
+    );
+    await userEvent.click(await sidebar().findByRole("button", { name: /Переглянути цитати/ }));
+
+    await waitFor(() => expect(events.at(-1)?.searchParams.get("book")).toBe("book-9"));
+    const last = events.at(-1)?.searchParams;
+    expect(last?.get("bookId")).toBeNull();
+    expect(last?.get("q")).toBeNull();
+    expect(last?.get("filter")).toBeNull();
+    expect(last?.get("author")).toBeNull();
+    expect(last?.get("createdFrom")).toBeNull();
+    expect(last?.get("createdTo")).toBeNull();
+    expect(last?.get("sort")).toBe("oldest");
+    expect(last?.get("view")).toBe("list");
+  });
+
+  it("clears the hidden-search chip when the post-finish block opens its book", async () => {
+    const { events, onUrlUpdate } = trackUrl();
+    mockQuotes(quotes(3), { overview: { memoryQuote: null, postFinish: POST_FINISH } });
+    renderQuotes("?q=дюна", onUrlUpdate);
+
+    expect(await screen.findByText("Цитата 1")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Фільтри/ }));
+    const sheet = await screen.findByRole("dialog", { name: FILTERS.title });
+    await userEvent.click(
+      within(sheet).getByRole("checkbox", { name: messages.common.spoiler.hiddenSearch.label }),
+    );
+    await userEvent.click(within(sheet).getByRole("button", { name: FILTERS.apply }));
+    expect(await screen.findByText(messages.common.spoiler.hiddenSearch.chip)).toBeInTheDocument();
+
+    await userEvent.click(await sidebar().findByRole("button", { name: /Переглянути цитати/ }));
+
+    await waitFor(() => expect(events.at(-1)?.searchParams.get("book")).toBe("book-9"));
+    expect(screen.queryByText(messages.common.spoiler.hiddenSearch.chip)).not.toBeInTheDocument();
+    await waitFor(() => expect(listUrls().at(-1)).not.toContain("includeHiddenSearch"));
   });
 });
 

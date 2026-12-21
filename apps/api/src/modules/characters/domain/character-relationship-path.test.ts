@@ -75,7 +75,6 @@ function find({
   nodes = [],
   partNumberById = new Map<string, Nullable<number>>(),
   readerPosition = { kind: "unknown" },
-  revealEdgeIds = new Set<string>(),
   toId,
   typeFilter = null,
 }: {
@@ -87,7 +86,6 @@ function find({
   nodes?: GraphNodeSource[];
   partNumberById?: Map<string, Nullable<number>>;
   readerPosition?: ReaderBookPosition;
-  revealEdgeIds?: Set<string>;
   toId: string;
   typeFilter?: Nullable<Set<RelationshipType>>;
 }) {
@@ -100,7 +98,6 @@ function find({
     nodes,
     partNumberById,
     readerContext: contextBookReaderContext(readerPosition),
-    revealEdgeIds,
     toId,
     typeFilter,
   });

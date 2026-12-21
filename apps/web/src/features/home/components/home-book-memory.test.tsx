@@ -30,6 +30,7 @@ vi.mock("sonner", () => ({
 const { enterViewport } = mockIntersectionObserver();
 
 const memory = messages.home.memory;
+const spoilerCopy = messages.common.spoiler;
 const QUOTE_TEXT = /убивця розуму/;
 const NOTE_TEXT = "Пол бачить усі можливі майбутні одночасно.";
 const NOTE_TITLE = "Видіння Пола";
@@ -128,7 +129,7 @@ describe("HomeBookMemory spoiler quote", () => {
       }),
     );
 
-    expect(screen.getByText(memory.spoiler.title)).toBeInTheDocument();
+    expect(screen.getByText(spoilerCopy.hidden)).toBeInTheDocument();
     expectNowhere(QUOTE_TEXT);
     expectNowhere(/Розділ IX/);
     expectNowhere(/412/);
@@ -140,7 +141,7 @@ describe("HomeBookMemory spoiler quote", () => {
   it("shows the quote after reveal without sending a request", async () => {
     showMemory(quoteSelection({ isSpoiler: true }));
 
-    await userEvent.click(screen.getByRole("button", { name: memory.spoiler.reveal }));
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showQuote }));
 
     expect(screen.getByText(QUOTE_TEXT)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -153,7 +154,7 @@ describe("HomeBookMemory spoiler quote", () => {
     await settle();
     expect(requestsTo(QUOTE_IMPRESSION_PATH)).toHaveLength(0);
 
-    await userEvent.click(screen.getByRole("button", { name: memory.spoiler.reveal }));
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showQuote }));
 
     await waitFor(() => expect(requestsTo(QUOTE_IMPRESSION_PATH)).toHaveLength(1));
   });
@@ -166,11 +167,92 @@ describe("HomeBookMemory spoiler note", () => {
     expectNowhere(NOTE_TITLE);
     expectNowhere(NOTE_TEXT);
 
-    await userEvent.click(screen.getByRole("button", { name: memory.spoiler.reveal }));
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showNote }));
 
     expect(screen.getByRole("heading", { name: NOTE_TITLE })).toBeInTheDocument();
     expect(screen.getByText(NOTE_TEXT)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("HomeBookMemory inline show and hide", () => {
+  it.each([
+    {
+      hide: spoilerCopy.hideQuote,
+      kind: "quote",
+      selection: quoteSelection({ isSpoiler: true }),
+      show: spoilerCopy.showQuote,
+      text: QUOTE_TEXT,
+    },
+    {
+      hide: spoilerCopy.hideNote,
+      kind: "note",
+      selection: noteSelection({ isSpoiler: true }),
+      show: spoilerCopy.showNote,
+      text: NOTE_TEXT,
+    },
+  ])(
+    "hides a revealed $kind again in place, with focus moving between show and hide",
+    async ({ hide, selection, show, text }) => {
+      showMemory(selection);
+
+      await userEvent.click(screen.getByRole("button", { name: show }));
+
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: hide })).toHaveFocus();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: hide }));
+
+      expectNowhere(text);
+      expect(screen.getByRole("button", { name: show })).toHaveFocus();
+      expect(screen.queryByRole("button", { name: hide })).not.toBeInTheDocument();
+    },
+  );
+
+  it("announces the reveal and the hide politely without the hidden text", async () => {
+    showMemory(quoteSelection({ isSpoiler: true }));
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showQuote }));
+
+    expect(status).toHaveTextContent(spoilerCopy.revealed);
+    expect(status).not.toHaveTextContent(QUOTE_TEXT);
+
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.hideQuote }));
+
+    expect(status).toHaveTextContent(spoilerCopy.concealed);
+  });
+
+  it("offers no hide button for an ordinary memory", () => {
+    showMemory(quoteSelection());
+
+    expect(screen.getByText(QUOTE_TEXT)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: spoilerCopy.hideQuote })).not.toBeInTheDocument();
+  });
+
+  it("masks again when another memory replaces the revealed one", async () => {
+    const view = showMemory(quoteSelection({ isSpoiler: true }));
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showQuote }));
+    expect(screen.getByText(QUOTE_TEXT)).toBeInTheDocument();
+
+    view.rerender(
+      <HomeBookMemory
+        isRetrying={false}
+        isStale={false}
+        onRetry={vi.fn()}
+        selection={quoteSelection({
+          id: "quote-2",
+          isSpoiler: true,
+          text: "Той, хто може знищити річ, контролює її.",
+        })}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: spoilerCopy.showQuote })).toBeInTheDocument();
+    expectNowhere(/контролює її/);
+    expectNowhere(QUOTE_TEXT);
   });
 });
 

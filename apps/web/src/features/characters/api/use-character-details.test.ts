@@ -85,3 +85,20 @@ describe("useCharacterDetails placeholder", () => {
     expect(result.current.data?.name).toBe(expected);
   });
 });
+
+describe("useCharacterDetails masked fallback", () => {
+  it("shows the masked fallback, not nothing, while a narrower reveal set loads", async () => {
+    const maskedFallback = makeCharacterDetails({ id: "char-1", name: "Ґеральт (захищено)" });
+    const { rerender, result } = renderHook((args: DetailsArgs) => useCharacterDetails(args), {
+      initialProps: { ...SHOWN, maskedFallback },
+      wrapper: queryClientWrapper(createTestQueryClient()),
+    });
+    await waitFor(() => expect(result.current.data?.name).toBe("Ґеральт"));
+
+    rerender({ ...SHOWN, maskedFallback, revealFieldIds: [] });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(result.current.data?.name).toBe("Ґеральт (захищено)");
+    expect(result.current.isPlaceholderData).toBe(true);
+  });
+});
