@@ -1,3 +1,5 @@
+import { compareAsc } from "date-fns";
+
 import type { TimelineRevealScope } from "./event-visibility.js";
 
 import { assertNever } from "../../../core/assert-never.js";
@@ -5,6 +7,7 @@ import { assertNever } from "../../../core/assert-never.js";
 export type TimelineLineProjection = ReadonlyMap<string, TimelineLinePresentation>;
 
 export type TimelineLineState = {
+  createdAt: Date;
   hasHiddenEvents: boolean;
   id: string;
   position: number;
@@ -43,6 +46,10 @@ export function projectTimelineLines({
 function compareSlotOrder(left: TimelineLineState, right: TimelineLineState): number {
   if (left.position !== right.position) {
     return left.position - right.position;
+  }
+  const byCreatedAt = compareAsc(left.createdAt, right.createdAt);
+  if (byCreatedAt !== 0) {
+    return byCreatedAt;
   }
   if (left.id === right.id) {
     return 0;

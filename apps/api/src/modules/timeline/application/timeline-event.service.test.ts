@@ -80,7 +80,9 @@ function createService(config: Config = {}): {
     findBookContext: vi.fn().mockResolvedValue(config.bookContext ?? null),
     listLineStates: vi
       .fn()
-      .mockResolvedValue([{ hasHiddenEvents: false, id: TIMELINE_ID, position: 1024 }]),
+      .mockResolvedValue([
+        { createdAt: new Date(), hasHiddenEvents: false, id: TIMELINE_ID, position: 1024 },
+      ]),
   } as unknown as TimelineRepository;
 
   const transactionRunner = {

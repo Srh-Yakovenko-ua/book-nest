@@ -242,12 +242,14 @@ export class TimelineRepository {
         _count: {
           select: { events: { where: hiddenEventWhere({ reader, reveal: NO_REVEAL }) } },
         },
+        createdAt: true,
         id: true,
         position: true,
       },
       where: { ...SOFT_DELETE_SCOPE.active, bookId },
     });
     return lines.map((line) => ({
+      createdAt: line.createdAt,
       hasHiddenEvents: line._count.events > 0,
       id: line.id,
       position: line.position,
@@ -278,7 +280,7 @@ export class TimelineRepository {
 
   listWithCounts(bookId: string): Promise<TimelineWithCount[]> {
     return this.prisma.bookTimeline.findMany({
-      orderBy: [{ position: "asc" }, { id: "asc" }],
+      orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       where: { ...SOFT_DELETE_SCOPE.active, bookId },
       ...timelineWithCountArgs,
     });
@@ -301,7 +303,7 @@ export class TimelineRepository {
   ): Promise<void> {
     await client.$executeRaw`
       WITH ordered AS (
-        SELECT id, row_number() OVER (ORDER BY position, id) AS rn
+        SELECT id, row_number() OVER (ORDER BY position, created_at, id) AS rn
         FROM book_timelines
         WHERE book_id = ${bookId}::uuid AND deleted_at IS NULL
       )
