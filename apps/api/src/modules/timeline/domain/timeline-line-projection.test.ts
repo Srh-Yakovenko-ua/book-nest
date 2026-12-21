@@ -2,15 +2,40 @@ import { describe, expect, it } from "vitest";
 
 import { exposedLineIds, projectTimelineLines } from "./timeline-line-projection.js";
 
+const CREATED_AT = {
+  earlier: new Date("2026-01-01T00:00:00.000Z"),
+  later: new Date("2026-01-02T00:00:00.000Z"),
+} as const;
+
 const LINES = {
-  clear: { hasHiddenEvents: false, id: "line-clear", position: 2048 },
-  first: { hasHiddenEvents: false, id: "line-first", position: 1024 },
-  hiddenA: { hasHiddenEvents: true, id: "line-hidden-a", position: 4096 },
-  hiddenB: { hasHiddenEvents: true, id: "line-hidden-b", position: 4096 },
+  clear: {
+    createdAt: CREATED_AT.earlier,
+    hasHiddenEvents: false,
+    id: "line-clear",
+    position: 2048,
+  },
+  first: {
+    createdAt: CREATED_AT.earlier,
+    hasHiddenEvents: false,
+    id: "line-first",
+    position: 1024,
+  },
+  hiddenA: {
+    createdAt: CREATED_AT.earlier,
+    hasHiddenEvents: true,
+    id: "line-hidden-a",
+    position: 4096,
+  },
+  hiddenB: {
+    createdAt: CREATED_AT.earlier,
+    hasHiddenEvents: true,
+    id: "line-hidden-b",
+    position: 4096,
+  },
 } as const;
 
 describe("projectTimelineLines", () => {
-  it("numbers slots from one by position, breaking position ties by id", () => {
+  it("numbers slots from one by position, breaking position and creation ties by id", () => {
     const projection = projectTimelineLines({
       lines: [LINES.hiddenB, LINES.clear, LINES.hiddenA, LINES.first],
       reveal: { kind: "none" },
@@ -22,6 +47,19 @@ describe("projectTimelineLines", () => {
       ["line-hidden-a", 3],
       ["line-hidden-b", 4],
     ]);
+  });
+
+  it("gives the later slot to the later created line on a position tie, whatever the ids", () => {
+    const projection = projectTimelineLines({
+      lines: [
+        { createdAt: CREATED_AT.later, hasHiddenEvents: false, id: "line-a", position: 1024 },
+        { createdAt: CREATED_AT.earlier, hasHiddenEvents: false, id: "line-b", position: 1024 },
+      ],
+      reveal: { kind: "none" },
+    });
+
+    expect(projection.get("line-b")?.slot).toBe(1);
+    expect(projection.get("line-a")?.slot).toBe(2);
   });
 
   it("exposes a line without hidden events and keeps a line with hidden events neutral", () => {
