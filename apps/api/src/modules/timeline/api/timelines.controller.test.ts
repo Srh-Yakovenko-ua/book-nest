@@ -79,6 +79,7 @@ describe("timeline lazy default", () => {
       eventsCount: 0,
       isDefault: true,
       name: DEFAULT_TIMELINE_NAME,
+      slot: 1,
     });
   });
 
@@ -111,6 +112,7 @@ describe("timeline creation", () => {
       description: "The heroine's past",
       isDefault: false,
       name: "Flashbacks",
+      slot: 2,
     });
 
     const list = await listTimelines(accessToken, bookId);
@@ -284,6 +286,10 @@ describe("timeline reorder", () => {
     expect(reorder.status).toBe(HttpStatus.OK);
     const names = reorder.body.timelines.map((line: { name: string }) => line.name);
     expect(names.indexOf("B")).toBeLessThan(names.indexOf("A"));
+    const slotsByName = Object.fromEntries(
+      reorder.body.timelines.map((line: { name: string; slot: number }) => [line.name, line.slot]),
+    );
+    expect(slotsByName).toMatchObject({ A: 3, B: 2 });
 
     const stale = await authed("post", `/api/books/${bookId}/timelines/reorder`, accessToken).send({
       beforeTimelineId: first.body.id,

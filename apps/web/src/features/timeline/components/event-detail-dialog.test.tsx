@@ -13,8 +13,9 @@ import type {
   TimelineReader,
   TimelineRevealGrants,
 } from "../model/event-guard";
+import type { TimelineProjection } from "../model/timeline-projection";
 
-import { NO_REVEAL_GRANTS } from "../model/event-guard";
+import { grantEventReveal, NO_REVEAL_GRANTS } from "../model/event-guard";
 import {
   makeTimelineEventDetailView,
   makeTimelineEventPreview,
@@ -29,6 +30,11 @@ const GUARDED = messages.timeline.guarded;
 
 const FINISHED_READER: TimelineReader = { currentPage: null, state: "finished" };
 
+const FINISHED_PROJECTION: TimelineProjection = {
+  bulk: null,
+  reader: { currentPage: null, pagesCount: 320, readingStatus: "finished" },
+};
+
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 function dialogProps(overrides: Partial<DialogProps> = {}): DialogProps {
@@ -37,8 +43,11 @@ function dialogProps(overrides: Partial<DialogProps> = {}): DialogProps {
     guard: guardOf(FINISHED_READER),
     onDelete: vi.fn(),
     onEdit: vi.fn(),
+    onHide: vi.fn(),
     onMove: vi.fn(),
     onOpenChange: vi.fn(),
+    projection: FINISHED_PROJECTION,
+    revealSession: 0,
     timelines: [],
     ...overrides,
   };
@@ -147,10 +156,14 @@ describe("EventDetailDialog", () => {
   });
 
   it("marks a spoiler event in the header once it is revealed", async () => {
-    respondWith(makeTimelineEventDetailView({ id: "event-1", isSpoiler: true }));
+    const event = makeTimelineEventDetailView({ id: "event-1", isSpoiler: true });
+    respondWith(event);
 
     renderDialog({
-      guard: guardOf(FINISHED_READER, { bulk: null, eventIds: new Set(["event-1"]) }),
+      guard: guardOf(FINISHED_READER, {
+        bulk: null,
+        events: grantEventReveal({ event, grants: NO_REVEAL_GRANTS.events }),
+      }),
     });
 
     expect(await screen.findByText(messages.timeline.spoiler.label)).toBeInTheDocument();
@@ -273,6 +286,43 @@ describe("EventDetailDialog guard", () => {
     expect(screen.queryByText("Смерть наставника")).not.toBeInTheDocument();
   });
 
+  it("forgets a reveal made inside the dialog once the reveal session restarts", async () => {
+    respondWith(markedEvent());
+    const view = renderDialog();
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    await screen.findByRole("heading", { name: "Смерть наставника" });
+
+    view.rerender(<EventDetailDialog {...dialogProps({ revealSession: 1 })} />);
+
+    expect(await screen.findByRole("dialog", { name: HIDDEN })).toBeInTheDocument();
+    expect(screen.queryByText("Смерть наставника")).not.toBeInTheDocument();
+  });
+
+  it("hides an event revealed in the dialog again and reports it to the block", async () => {
+    respondWith(markedEvent());
+    const onHide = vi.fn();
+    renderDialog({ onHide });
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    await screen.findByRole("heading", { name: "Смерть наставника" });
+
+    await userEvent.click(screen.getByRole("button", { name: GUARDED.hide }));
+
+    expect(onHide).toHaveBeenCalledWith("event-1");
+    expect(await screen.findByRole("dialog", { name: HIDDEN })).toBeInTheDocument();
+    expect(screen.queryByText("Смерть наставника")).not.toBeInTheDocument();
+  });
+
+  it("moves focus to the opposite control on reveal and on hide", async () => {
+    respondWith(markedEvent());
+    renderDialog();
+
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    await waitFor(() => expect(screen.getByRole("button", { name: GUARDED.hide })).toHaveFocus());
+
+    await userEvent.click(screen.getByRole("button", { name: GUARDED.hide }));
+    await waitFor(() => expect(screen.getByRole("button", { name: GUARDED.reveal })).toHaveFocus());
+  });
+
   it("keeps guarding an event reached through a relation", async () => {
     respondByEventId({
       "event-1": makeTimelineEventDetailView({
@@ -353,6 +403,7 @@ describe("EventDetailDialog guard", () => {
           isSpoiler: true,
           pageNumber: null,
           timelineId: "line-1",
+          updatedAt: "2026-01-01T00:00:00.000Z",
         },
         threadStatus: "resolved",
         title: "Хто вбив старосту",

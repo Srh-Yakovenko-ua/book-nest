@@ -26,7 +26,7 @@ type HubArchive = {
 
 type NoteSeed = Record<string, unknown>;
 
-type Query = Record<string, string>;
+type Query = Record<string, string | string[]>;
 
 const ROUTES = {
   archive: "/api/notes/books",
@@ -486,14 +486,28 @@ describe("GET /api/notes/books character scope source books", () => {
     expect(textsOf(page)).toEqual([ELIGIBILITY_TEXTS.unread]);
   });
 
-  it("lists an unread book's notes once that book is selected", async () => {
+  it("lists and counts no note of an unread book even when that book is selected", async () => {
+    const library = await seedEligibilityLibrary();
+    const scope = { book: library.books.unread, contextCharacterId: library.character };
+
+    const page = await archive(library.token, scope);
+    const counts = await facets(library.token, scope);
+
+    expect(page.items).toEqual([]);
+    expect(page.totalCount).toBe(0);
+    expect(counts.quickCounts.all).toBe(0);
+    expect(counts.books.map((book) => book.title).sort()).toEqual(["Book 1", "Book 2"]);
+  });
+
+  it("keeps only the source books of a selection that mixes a finished and an unread book", async () => {
     const library = await seedEligibilityLibrary();
 
     const page = await archive(library.token, {
-      book: library.books.unread,
+      book: [library.books.finished, library.books.unread],
       contextCharacterId: library.character,
     });
 
-    expect(textsOf(page)).toEqual([ELIGIBILITY_TEXTS.unread]);
+    expect(textsOf(page)).toEqual([ELIGIBILITY_TEXTS.finished]);
+    expect(page.totalCount).toBe(1);
   });
 });

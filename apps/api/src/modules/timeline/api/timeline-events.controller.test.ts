@@ -1,5 +1,17 @@
+import type {
+  Paginator,
+  TimelineEventDetailView,
+  TimelineEventView,
+  TimelineListView,
+} from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
+import {
+  PaginatedTimelineEventsSchema,
+  TimelineEventDetailViewSchema,
+  TimelineListViewSchema,
+  TimelineOverviewViewSchema,
+} from "@app/shared";
 import { HttpStatus } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -831,9 +843,9 @@ describe("overview", () => {
     expect(res.body.resolvedCount).toBe(1);
   });
 
-  it("reports a non-null palette color for every timeline", async () => {
+  it("reports the palette color of every line whose events the reader can all see", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const bookId = await createBook(accessToken);
+    const bookId = await createBook(accessToken, { readingStatus: "finished" });
     await authed("post", `/api/books/${bookId}/timelines`, accessToken).send({ name: "Future" });
     await createTitledEvent(accessToken, bookId, "one");
 
@@ -1222,6 +1234,8 @@ describe("reader-safe event detail", () => {
       pageNumber: 10,
       timelineId: fixture.mainLineId,
     });
+    const markedDetail = await getEventDetail(fixture.accessToken, fixture.markedId);
+    expect(detail.body.relations.outgoing[0].event.updatedAt).toBe(markedDetail.body.updatedAt);
   });
 
   it("carries the resolving event's guard on the resolved event in detail and list", async () => {
@@ -1237,15 +1251,18 @@ describe("reader-safe event detail", () => {
       isSpoiler: false,
       pageNumber: 80,
       timelineId: fixture.futureLineId,
+      updatedAt: expect.any(String),
     };
 
     const detail = await getEventDetail(fixture.accessToken, fixture.earlyId);
     const list = await listEvents(fixture.accessToken, fixture.bookId);
+    const resolverDetail = await getEventDetail(fixture.accessToken, fixture.aheadId);
 
     expect(detail.body.resolvedByGuard).toEqual(expectedGuard);
     expect(detail.body.resolvedBy).toMatchObject({ id: fixture.aheadId, ...expectedGuard });
     const listed = list.body.items.find((event: { id: string }) => event.id === fixture.earlyId);
     expect(listed.resolvedByGuard).toEqual(expectedGuard);
+    expect(detail.body.resolvedByGuard.updatedAt).toBe(resolverDetail.body.updatedAt);
   });
 
   it("reports no resolving guard for an event without a resolver", async () => {
@@ -1254,5 +1271,250 @@ describe("reader-safe event detail", () => {
     const detail = await getEventDetail(fixture.accessToken, fixture.earlyId);
 
     expect(detail.body.resolvedByGuard).toBeNull();
+  });
+});
+
+type EventLineLabel = Pick<
+  TimelineEventView,
+  "id" | "timelineColorKey" | "timelineName" | "timelineSlot"
+>;
+
+type LineLabelFixture = {
+  accessToken: string;
+  bookId: string;
+  harborEventId: string;
+  harborLineId: string;
+  shoreLineId: string;
+  shoreMarkedId: string;
+  shoreVisibleId: string;
+};
+
+const LINE_LABELS = {
+  harbor: { colorKey: "honey", description: "Arrivals", name: "Harbor" },
+  shore: { colorKey: "forest", description: "Exiles", name: "Far shore" },
+} as const;
+
+const LINE_SEARCH = {
+  harbor: `search=${encodeURIComponent(LINE_LABELS.harbor.name)}`,
+  shore: `search=${encodeURIComponent(LINE_LABELS.shore.name)}`,
+} as const;
+
+async function createLine(
+  accessToken: string,
+  bookId: string,
+  body: Record<string, unknown>,
+): Promise<string> {
+  const res = await authed("post", `/api/books/${bookId}/timelines`, accessToken).send(body);
+  expect(res.status).toBe(HttpStatus.CREATED);
+  return res.body.id;
+}
+
+async function createLineLabelFixture(): Promise<LineLabelFixture> {
+  const { accessToken } = await context.registerVerifyAndLogin();
+  const bookId = await createBook(accessToken, { pagesCount: 100 });
+  await setCurrentPage(accessToken, bookId, 50);
+  const harborLineId = await createLine(accessToken, bookId, LINE_LABELS.harbor);
+  const shoreLineId = await createLine(accessToken, bookId, LINE_LABELS.shore);
+  const harborEvent = await createTitledEvent(accessToken, bookId, "Arrival at dawn", {
+    pageNumber: 20,
+    timelineId: harborLineId,
+  });
+  const shoreVisible = await createTitledEvent(accessToken, bookId, "Quiet council", {
+    pageNumber: 30,
+    timelineId: shoreLineId,
+  });
+  const shoreMarked = await createTitledEvent(accessToken, bookId, "Hidden heir", {
+    isSpoiler: true,
+    pageNumber: 10,
+    timelineId: shoreLineId,
+  });
+  return {
+    accessToken,
+    bookId,
+    harborEventId: harborEvent.body.id,
+    harborLineId,
+    shoreLineId,
+    shoreMarkedId: shoreMarked.body.id,
+    shoreVisibleId: shoreVisible.body.id,
+  };
+}
+
+function lineLabelsOf(page: Paginator<TimelineEventView>): EventLineLabel[] {
+  return page.items.map(({ id, timelineColorKey, timelineName, timelineSlot }) => ({
+    id,
+    timelineColorKey,
+    timelineName,
+    timelineSlot,
+  }));
+}
+
+async function readEventDetail(
+  { accessToken }: Pick<LineLabelFixture, "accessToken">,
+  eventId: string,
+  queryString = "",
+): Promise<TimelineEventDetailView> {
+  const res = await authed("get", `/api/timeline-events/${eventId}${queryString}`, accessToken);
+  expect(res.status).toBe(HttpStatus.OK);
+  return TimelineEventDetailViewSchema.parse(res.body);
+}
+
+async function readEventPage(
+  { accessToken, bookId }: Pick<LineLabelFixture, "accessToken" | "bookId">,
+  queryString = "",
+): Promise<Paginator<TimelineEventView>> {
+  const res = await listEvents(accessToken, bookId, queryString);
+  expect(res.status).toBe(HttpStatus.OK);
+  return PaginatedTimelineEventsSchema.parse(res.body);
+}
+
+async function readTimelineList(
+  { accessToken, bookId }: Pick<LineLabelFixture, "accessToken" | "bookId">,
+  queryString = "",
+): Promise<TimelineListView> {
+  const res = await authed("get", `/api/books/${bookId}/timelines${queryString}`, accessToken);
+  expect(res.status).toBe(HttpStatus.OK);
+  return TimelineListViewSchema.parse(res.body);
+}
+
+describe("reader-safe line labels for a book read to page 50", () => {
+  it("names only the lines without hidden events in the timeline list, numbered by position", async () => {
+    const fixture = await createLineLabelFixture();
+
+    const list = await readTimelineList(fixture);
+
+    expect(list.timelines).toEqual([
+      expect.objectContaining({ eventsCount: 0, isDefault: true, slot: 1 }),
+      expect.objectContaining({
+        ...LINE_LABELS.harbor,
+        eventsCount: 1,
+        id: fixture.harborLineId,
+        slot: 2,
+      }),
+      expect.objectContaining({
+        colorKey: null,
+        description: null,
+        eventsCount: 2,
+        id: fixture.shoreLineId,
+        name: null,
+        slot: 3,
+      }),
+    ]);
+  });
+
+  it("drops the hidden line's name and color from every event on it in the event list", async () => {
+    const fixture = await createLineLabelFixture();
+
+    const page = await readEventPage(fixture);
+
+    expect(lineLabelsOf(page)).toEqual([
+      {
+        id: fixture.harborEventId,
+        timelineColorKey: LINE_LABELS.harbor.colorKey,
+        timelineName: LINE_LABELS.harbor.name,
+        timelineSlot: 2,
+      },
+      { id: fixture.shoreVisibleId, timelineColorKey: null, timelineName: null, timelineSlot: 3 },
+      { id: fixture.shoreMarkedId, timelineColorKey: null, timelineName: null, timelineSlot: 3 },
+    ]);
+  });
+
+  it("drops the hidden line's name and color from the detail of its visible event", async () => {
+    const fixture = await createLineLabelFixture();
+
+    const detail = await readEventDetail(fixture, fixture.shoreVisibleId);
+
+    expect(detail).toMatchObject({
+      id: fixture.shoreVisibleId,
+      timelineColorKey: null,
+      timelineId: fixture.shoreLineId,
+      timelineName: null,
+      timelineSlot: 3,
+    });
+  });
+
+  it("keeps the hidden line unnamed in the overview distribution", async () => {
+    const fixture = await createLineLabelFixture();
+
+    const res = await getOverview(fixture);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(TimelineOverviewViewSchema.parse(res.body).byTimeline).toEqual([
+      expect.objectContaining({ count: 0, slot: 1 }),
+      {
+        colorKey: LINE_LABELS.harbor.colorKey,
+        count: 1,
+        slot: 2,
+        timelineId: fixture.harborLineId,
+        timelineName: LINE_LABELS.harbor.name,
+      },
+      { colorKey: null, count: 2, slot: 3, timelineId: fixture.shoreLineId, timelineName: null },
+    ]);
+  });
+
+  it("matches a line name in search only for a line the reader may see", async () => {
+    const fixture = await createLineLabelFixture();
+
+    const hiddenLine = await readEventPage(fixture, `?${LINE_SEARCH.shore}`);
+    const shownLine = await readEventPage(fixture, `?${LINE_SEARCH.harbor}`);
+
+    expect(hiddenLine.totalCount).toBe(0);
+    expect(shownLine.items.map((event) => event.id)).toEqual([fixture.harborEventId]);
+  });
+
+  it("names the revealed line in the timeline list, the event detail and a line-name search", async () => {
+    const fixture = await createLineLabelFixture();
+    const reveal = `revealTimelineId=${fixture.shoreLineId}`;
+
+    const list = await readTimelineList(fixture, `?${reveal}`);
+    const detail = await readEventDetail(fixture, fixture.shoreVisibleId, `?${reveal}`);
+    const search = await readEventPage(fixture, `?${LINE_SEARCH.shore}&${reveal}`);
+
+    expect(list.timelines.find((line) => line.id === fixture.shoreLineId)).toMatchObject({
+      ...LINE_LABELS.shore,
+      slot: 3,
+    });
+    expect(detail).toMatchObject({
+      timelineColorKey: LINE_LABELS.shore.colorKey,
+      timelineName: LINE_LABELS.shore.name,
+      timelineSlot: 3,
+    });
+    expect(search.items.map((event) => event.id)).toEqual([
+      fixture.shoreVisibleId,
+      fixture.shoreMarkedId,
+    ]);
+  });
+
+  it("names every line once the whole book is revealed", async () => {
+    const fixture = await createLineLabelFixture();
+
+    const list = await readTimelineList(fixture, "?revealAll=true");
+    const page = await readEventPage(fixture, "?revealAll=true");
+
+    expect(list.timelines.map((line) => line.name)).toEqual([
+      expect.any(String),
+      LINE_LABELS.harbor.name,
+      LINE_LABELS.shore.name,
+    ]);
+    expect(lineLabelsOf(page)).toContainEqual({
+      id: fixture.shoreMarkedId,
+      timelineColorKey: LINE_LABELS.shore.colorKey,
+      timelineName: LINE_LABELS.shore.name,
+      timelineSlot: 3,
+    });
+  });
+
+  it("answers a new event on a line with hidden events without the line name", async () => {
+    const fixture = await createLineLabelFixture();
+
+    const created = await createTitledEvent(fixture.accessToken, fixture.bookId, "Second council", {
+      pageNumber: 40,
+      timelineId: fixture.shoreLineId,
+    });
+
+    expect(created.body).toMatchObject({
+      timelineColorKey: null,
+      timelineName: null,
+      timelineSlot: 3,
+    });
   });
 });

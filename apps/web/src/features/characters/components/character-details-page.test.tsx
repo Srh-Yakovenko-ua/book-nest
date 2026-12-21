@@ -811,10 +811,28 @@ describe("CharacterDetailsPage book overrides", () => {
 });
 
 describe("CharacterDetailsPage forms", () => {
+  const showForms = messages.characters.spoiler.show.forms;
+  const SPOILER_FORM = makeForm(1, { isSpoiler: true, name: "Справжня подоба" });
+
   function formHeadings(): string[] {
     return within(screen.getByRole("group", { name: "Форми та образи" }))
       .queryAllByRole("heading", { level: 3 })
       .map((heading) => heading.textContent ?? "");
+  }
+
+  async function refetchProfile(queryClient: QueryClient) {
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: characterKeys.detailsScope("char-1") }),
+    );
+  }
+
+  function serveSpoilerFormBehind(masked: { hiddenFields: string[] }) {
+    respondToDetails = (url) =>
+      jsonResponse(
+        url.includes("revealFieldIds=forms")
+          ? makeCharacterDetails({ forms: [makeForm(0), SPOILER_FORM] })
+          : makeCharacterDetails({ forms: [makeForm(0)], hiddenFields: masked.hiddenFields }),
+      );
   }
 
   it("shows four forms first and the rest on demand", async () => {
@@ -879,6 +897,46 @@ describe("CharacterDetailsPage forms", () => {
       screen.getByRole("button", { name: messages.characters.spoiler.show.forms }),
     ).toBeInTheDocument();
     expect(formHeadings()).toEqual(["Форма 0"]);
+  });
+
+  it("masks the revealed forms again once the profile comes back with other hidden fields", async () => {
+    const masked = { hiddenFields: ["forms"] };
+    serveSpoilerFormBehind(masked);
+    const { queryClient } = renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: showForms }));
+    await waitFor(() => expect(formHeadings()).toEqual(["Форма 0", SPOILER_FORM.name]));
+
+    masked.hiddenFields = ["forms", "description"];
+    await refetchProfile(queryClient);
+
+    expect(await screen.findByRole("button", { name: showForms })).toBeInTheDocument();
+    expect(formHeadings()).toEqual(["Форма 0"]);
+  });
+
+  it("ignores a reveal that answers after the hidden fields changed and changed back", async () => {
+    const masked = { hiddenFields: ["forms"] };
+    serveSpoilerFormBehind(masked);
+    let releaseReveal: () => void = () => undefined;
+    const revealHeld = new Promise<void>((resolve) => {
+      releaseReveal = resolve;
+    });
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("revealFieldIds")
+        ? revealHeld.then(() => respondToFetch(input, init))
+        : respondToFetch(input, init),
+    );
+    const { queryClient } = renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: showForms }));
+
+    masked.hiddenFields = ["forms", "description"];
+    await refetchProfile(queryClient);
+    masked.hiddenFields = ["forms"];
+    await refetchProfile(queryClient);
+    releaseReveal();
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(formHeadings()).toEqual(["Форма 0"]);
+    expect(screen.getByRole("button", { name: showForms })).not.toHaveAttribute("aria-busy");
   });
 
   it("opens a form portrait in the image viewer", async () => {

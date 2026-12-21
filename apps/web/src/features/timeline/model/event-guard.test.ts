@@ -8,6 +8,7 @@ import messages from "@/messages/uk.json";
 import type {
   EventGuardReason,
   GuardableEvent,
+  TimelineEventGrants,
   TimelineGuardScope,
   TimelineReader,
   TimelineRevealGrants,
@@ -16,11 +17,16 @@ import type {
 import {
   eventGuardReason,
   eventVisibility,
+  grantEventReveal,
   GUARD_REASON_LABEL_KEYS,
   NO_REVEAL_GRANTS,
   visibleThreadStatus,
 } from "./event-guard";
-import { makeReadingPosition, makeTimelineEventView } from "./timeline.fixtures";
+import {
+  makeReadingPosition,
+  makeTimelineEventPreview,
+  makeTimelineEventView,
+} from "./timeline.fixtures";
 
 type ResolvableEvent = Pick<
   TimelineEventView,
@@ -42,6 +48,10 @@ const READERS = {
   unknown: { currentPage: null, state: "unknown" },
 } as const satisfies Record<string, TimelineReader>;
 
+function grantFor(event: GuardableEvent): TimelineEventGrants {
+  return grantEventReveal({ event, grants: NO_REVEAL_GRANTS.events });
+}
+
 function guardable(overrides: Partial<GuardableEvent> = {}): GuardableEvent {
   return {
     bookId: BOOK_ID,
@@ -49,6 +59,7 @@ function guardable(overrides: Partial<GuardableEvent> = {}): GuardableEvent {
     isSpoiler: false,
     pageNumber: null,
     timelineId: "line-1",
+    updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };
 }
@@ -104,7 +115,7 @@ describe("eventGuardReason by reader state", () => {
 describe("eventVisibility book scope", () => {
   const everything: TimelineRevealGrants = {
     bulk: { kind: "all" },
-    eventIds: new Set(["event-1"]),
+    events: grantFor(guardable()),
   };
 
   it.each<[string, Nullable<string>]>([
@@ -124,16 +135,40 @@ describe("eventVisibility reveal grants", () => {
   const ahead = guardable({ id: "ahead", pageNumber: 90, timelineId: "line-2" });
 
   it("reveals exactly the event the reader named", () => {
-    const scope = scopeFor(READERS.at50, { bulk: null, eventIds: new Set(["marked"]) });
+    const scope = scopeFor(READERS.at50, { bulk: null, events: grantFor(marked) });
 
     expect(eventVisibility({ event: marked, scope })).toEqual({ grant: "event", kind: "revealed" });
     expect(eventVisibility({ event: ahead, scope })).toEqual({ kind: "masked", reason: "future" });
   });
 
+  it("keeps an event grant when the event comes back unchanged", () => {
+    const scope = scopeFor(READERS.at50, { bulk: null, events: grantFor(marked) });
+    const refetched = guardable({ id: "marked", isSpoiler: true, timelineId: "line-1" });
+
+    expect(eventVisibility({ event: refetched, scope })).toEqual({
+      grant: "event",
+      kind: "revealed",
+    });
+  });
+
+  it.each<[string, Partial<GuardableEvent>, EventGuardReason]>([
+    ["its spoiler mark changes", { isSpoiler: false }, "unknown"],
+    ["its page changes", { pageNumber: 90 }, "manual"],
+    ["it moves to another line", { timelineId: "line-2" }, "manual"],
+    ["it is edited", { updatedAt: "2026-01-02T00:00:00.000Z" }, "manual"],
+  ])("stops honouring an event grant once %s", (_case, change, reason) => {
+    const scope = scopeFor(READERS.at50, { bulk: null, events: grantFor(marked) });
+
+    expect(eventVisibility({ event: { ...marked, ...change }, scope })).toEqual({
+      kind: "masked",
+      reason,
+    });
+  });
+
   it("limits a bulk reveal of one line to the events of that line", () => {
     const scope = scopeFor(READERS.at50, {
       bulk: { kind: "line", timelineId: "line-1" },
-      eventIds: new Set(),
+      events: NO_REVEAL_GRANTS.events,
     });
 
     expect(eventVisibility({ event: marked, scope })).toEqual({ grant: "bulk", kind: "revealed" });
@@ -141,14 +176,41 @@ describe("eventVisibility reveal grants", () => {
   });
 
   it("reveals every protected event of the book under a bulk reveal of all lines", () => {
-    const scope = scopeFor(READERS.at50, { bulk: { kind: "all" }, eventIds: new Set() });
+    const scope = scopeFor(READERS.at50, {
+      bulk: { kind: "all" },
+      events: NO_REVEAL_GRANTS.events,
+    });
 
     expect(eventVisibility({ event: marked, scope })).toEqual({ grant: "bulk", kind: "revealed" });
     expect(eventVisibility({ event: ahead, scope })).toEqual({ grant: "bulk", kind: "revealed" });
   });
 
+  it("carries a grant made from the full event over to its preview only while the versions match", () => {
+    const full = makeTimelineEventView({ bookId: BOOK_ID, id: "marked", isSpoiler: true });
+    const scope = scopeFor(READERS.at50, { bulk: null, events: grantFor(full) });
+    const sameVersion = makeTimelineEventPreview({
+      bookId: BOOK_ID,
+      id: "marked",
+      isSpoiler: true,
+      updatedAt: full.updatedAt,
+    });
+    const editedSince = { ...sameVersion, updatedAt: "2026-01-02T00:00:00.000Z" };
+
+    expect(eventVisibility({ event: sameVersion, scope })).toEqual({
+      grant: "event",
+      kind: "revealed",
+    });
+    expect(eventVisibility({ event: editedSince, scope })).toEqual({
+      kind: "masked",
+      reason: "manual",
+    });
+  });
+
   it("leaves an unprotected event plainly visible whatever the grants", () => {
-    const scope = scopeFor(READERS.at50, { bulk: { kind: "all" }, eventIds: new Set() });
+    const scope = scopeFor(READERS.at50, {
+      bulk: { kind: "all" },
+      events: NO_REVEAL_GRANTS.events,
+    });
 
     expect(eventVisibility({ event: guardable({ pageNumber: 10 }), scope })).toEqual({
       kind: "visible",
@@ -166,6 +228,7 @@ describe("visibleThreadStatus", () => {
     isSpoiler: false,
     pageNumber: 10,
     timelineId: "line-1",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   };
 
   it("drops the resolved status when the resolver cannot be checked", () => {
@@ -205,9 +268,28 @@ describe("visibleThreadStatus", () => {
     expect(
       visibleThreadStatus({
         event: resolvedBy({ ...resolverOnPage10, isSpoiler: true }),
-        scope: scopeFor(READERS.finished, { bulk: null, eventIds: new Set(["resolver"]) }),
+        scope: scopeFor(READERS.finished, {
+          bulk: null,
+          events: grantFor(guardable({ id: "resolver", isSpoiler: true, pageNumber: 10 })),
+        }),
       }),
     ).toBe("resolved");
+  });
+
+  it("drops the resolved status once the resolver was edited after the reader revealed it", () => {
+    expect(
+      visibleThreadStatus({
+        event: resolvedBy({
+          ...resolverOnPage10,
+          isSpoiler: true,
+          updatedAt: "2026-01-02T00:00:00.000Z",
+        }),
+        scope: scopeFor(READERS.finished, {
+          bulk: null,
+          events: grantFor(guardable({ id: "resolver", isSpoiler: true, pageNumber: 10 })),
+        }),
+      }),
+    ).toBeNull();
   });
 
   it("keeps an open thread open", () => {

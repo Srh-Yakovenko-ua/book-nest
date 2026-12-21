@@ -3,7 +3,10 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
+
+import type { TimelineProjection } from "../model/timeline-projection";
 
 import { makeTimelineListView, makeTimelineView } from "../model/timeline.fixtures";
 import { ManageTimelinesDialog } from "./manage-timelines-dialog";
@@ -51,6 +54,11 @@ const AFTER_FIRST_MOVE = makeTimelineListView({
 
 const REORDER_REQUEST = z.object({ expectedUpdatedAt: z.string() });
 
+const READER_PROJECTION: TimelineProjection = {
+  bulk: null,
+  reader: { currentPage: 120, pagesCount: 320, readingStatus: "reading" },
+};
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
@@ -73,6 +81,7 @@ function mountDialog(handlers: Partial<Parameters<typeof ManageTimelinesDialog>[
     onCreate: vi.fn(),
     onDelete: vi.fn(),
     onEdit: vi.fn(),
+    projection: READER_PROJECTION,
     ...handlers,
   };
   renderWithProviders(<ManageTimelinesDialog {...props} />);
@@ -447,5 +456,78 @@ describe("ManageTimelinesDialog right after a reorder succeeds", () => {
     });
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2));
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("ManageTimelinesDialog with a line whose metadata is hidden", () => {
+  const HIDDEN_LINE = makeTimelineView({
+    colorKey: null,
+    description: null,
+    eventsCount: 2,
+    id: "line-2",
+    isDefault: false,
+    name: null,
+    position: 1,
+    slot: 2,
+  });
+
+  beforeEach(() => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse(makeTimelineListView({ timelines: [DEFAULT_LINE, HIDDEN_LINE] })),
+      ),
+    );
+  });
+
+  it("names the line by its slot in the row and in its control labels", async () => {
+    mountDialog();
+
+    expect(await screen.findByText("Часова лінія 2")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Перемістити «Часова лінія 2» вище" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Дії лінії «Часова лінія 2»" })).toBeInTheDocument();
+  });
+
+  it("disables editing the line and explains why", async () => {
+    const props = mountDialog();
+
+    expect(await screen.findByText(messages.timeline.manage.hiddenLineHint)).toBeInTheDocument();
+    const edit = within(await openRowMenu("Часова лінія 2")).getByRole("menuitem", {
+      name: "Редагувати",
+    });
+    expect(edit).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(edit);
+
+    expect(props.onEdit).not.toHaveBeenCalled();
+  });
+
+  it("drops the revealed line name from every label once the bulk reveal ends", async () => {
+    const bulkProjection: TimelineProjection = { ...READER_PROJECTION, bulk: { kind: "all" } };
+    const revealedLine = makeTimelineView({ ...HIDDEN_LINE, colorKey: "sky", name: "Флешбеки" });
+    fetchMock.mockImplementation((input) =>
+      String(input).includes("revealAll=true")
+        ? Promise.resolve(
+            jsonResponse(makeTimelineListView({ timelines: [DEFAULT_LINE, revealedLine] })),
+          )
+        : new Promise<Response>(() => {}),
+    );
+    const handlers = {
+      bookId: "book-1",
+      onClose: vi.fn(),
+      onCreate: vi.fn(),
+      onDelete: vi.fn(),
+      onEdit: vi.fn(),
+    };
+    const view = renderWithProviders(
+      <ManageTimelinesDialog {...handlers} projection={bulkProjection} />,
+    );
+    await screen.findByText("Флешбеки");
+
+    view.rerender(<ManageTimelinesDialog {...handlers} projection={READER_PROJECTION} />);
+
+    expect(await screen.findByText("Часова лінія 2")).toBeInTheDocument();
+    expect(screen.queryByText("Флешбеки")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Флешбеки/ })).not.toBeInTheDocument();
   });
 });

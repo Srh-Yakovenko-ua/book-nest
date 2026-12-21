@@ -8,15 +8,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bookKeys } from "@/features/books/api/book-keys";
 import { queryClientWrapper } from "@/test-query-cache";
 
+import type { TimelineProjection } from "../model/timeline-projection";
+
 import {
   makeTimelineEventPreview,
   makeTimelineEventView,
+  makeTimelineListView,
   makeTimelineView,
 } from "../model/timeline.fixtures";
 import { timelineKeys } from "./timeline-keys";
 import { useCreateEventRelation } from "./use-create-event-relation";
 import { useReorderTimelineEvent } from "./use-reorder-timeline-event";
+import { useReorderTimelines } from "./use-reorder-timelines";
 import { useUpdateTimeline } from "./use-update-timeline";
+import { useUpdateTimelineEvent } from "./use-update-timeline-event";
 
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -26,15 +31,31 @@ const EVENT_IDS = {
   unrelated: "33333333-3333-4333-8333-333333333333",
 } as const;
 
+const LINE_IDS = {
+  first: "55555555-5555-4555-8555-555555555555",
+  second: "66666666-6666-4666-8666-666666666666",
+} as const;
+
+const READER_PROGRESS: TimelineProjection["reader"] = {
+  currentPage: 120,
+  pagesCount: 320,
+  readingStatus: "reading",
+};
+
+const PROJECTIONS = {
+  hidden: { bulk: null, reader: READER_PROGRESS },
+  revealed: { bulk: { kind: "all" }, reader: READER_PROGRESS },
+} satisfies Record<string, TimelineProjection>;
+
 const SEEDED_KEYS = {
   bookDetail: bookKeys.detail(BOOK_ID),
   events: timelineKeys.events(BOOK_ID),
   overview: timelineKeys.overview(BOOK_ID),
-  sourceEvent: timelineKeys.event(EVENT_IDS.source),
+  sourceEvent: timelineKeys.eventView(EVENT_IDS.source, PROJECTIONS.hidden),
   summary: timelineKeys.summary(BOOK_ID),
-  targetEvent: timelineKeys.event(EVENT_IDS.target),
-  timelines: timelineKeys.timelines(BOOK_ID),
-  unrelatedEvent: timelineKeys.event(EVENT_IDS.unrelated),
+  targetEvent: timelineKeys.eventView(EVENT_IDS.target, PROJECTIONS.revealed),
+  timelines: timelineKeys.timelinesView(BOOK_ID, PROJECTIONS.hidden),
+  unrelatedEvent: timelineKeys.eventView(EVENT_IDS.unrelated, PROJECTIONS.hidden),
 } as const;
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
@@ -101,6 +122,32 @@ describe("timeline cache freshness after timeline mutations", () => {
     });
   });
 
+  it("refreshes the lines after an event edit, since its protection can hide a line name", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        makeTimelineEventView({ bookId: BOOK_ID, id: EVENT_IDS.source, isSpoiler: true }),
+      ),
+    );
+    const client = seededClient();
+    const { result } = renderHook(() => useUpdateTimelineEvent(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      result.current.mutateAsync({
+        bookId: BOOK_ID,
+        eventId: EVENT_IDS.source,
+        input: { isSpoiler: true },
+      }),
+    );
+
+    expect(invalidationByKey(client)).toMatchObject({
+      events: true,
+      overview: true,
+      timelines: true,
+    });
+  });
+
   it("invalidates only the two linked event details when a relation is created", async () => {
     const createdRelation = {
       createdAt: "2026-01-01T00:00:00.000Z",
@@ -134,6 +181,129 @@ describe("timeline cache freshness after timeline mutations", () => {
       timelines: false,
       unrelatedEvent: false,
     });
+  });
+});
+
+describe("timeline list cache after a line reorder", () => {
+  it("keeps names a revealed view knows and leaks none into the hidden view", async () => {
+    const hiddenKey = timelineKeys.timelinesView(BOOK_ID, PROJECTIONS.hidden);
+    const revealedKey = timelineKeys.timelinesView(BOOK_ID, PROJECTIONS.revealed);
+    const first = makeTimelineView({ id: LINE_IDS.first, position: 0 });
+    const hiddenSecond = makeTimelineView({
+      colorKey: null,
+      description: null,
+      id: LINE_IDS.second,
+      isDefault: false,
+      name: null,
+      position: 1,
+      slot: 2,
+    });
+    const revealedSecond = makeTimelineView({
+      ...hiddenSecond,
+      colorKey: "sky",
+      description: "Спогади героя",
+      name: "Флешбеки",
+    });
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        makeTimelineListView({
+          timelines: [
+            { ...hiddenSecond, position: 0 },
+            { ...first, position: 1 },
+          ],
+        }),
+      ),
+    );
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    client.setQueryData(hiddenKey, makeTimelineListView({ timelines: [first, hiddenSecond] }));
+    client.setQueryData(revealedKey, makeTimelineListView({ timelines: [first, revealedSecond] }));
+    const { result } = renderHook(() => useReorderTimelines(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      result.current.mutateAsync({
+        bookId: BOOK_ID,
+        input: {
+          beforeTimelineId: LINE_IDS.first,
+          expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
+          timelineId: LINE_IDS.second,
+        },
+      }),
+    );
+
+    expect(client.getQueryData(revealedKey)).toEqual({
+      timelines: [
+        { ...revealedSecond, position: 0 },
+        { ...first, position: 1 },
+      ],
+    });
+    expect(client.getQueryData(hiddenKey)).toEqual({
+      timelines: [
+        { ...hiddenSecond, position: 0 },
+        { ...first, position: 1 },
+      ],
+    });
+  });
+
+  it("drops a name the hidden view cached once the server hides it, and refreshes only the revealed view", async () => {
+    const hiddenKey = timelineKeys.timelinesView(BOOK_ID, PROJECTIONS.hidden);
+    const revealedKey = timelineKeys.timelinesView(BOOK_ID, PROJECTIONS.revealed);
+    const first = makeTimelineView({
+      description: "Головна історія",
+      id: LINE_IDS.first,
+      position: 0,
+    });
+    const second = makeTimelineView({
+      id: LINE_IDS.second,
+      isDefault: false,
+      name: "Флешбеки",
+      position: 1,
+      slot: 2,
+    });
+    const firstNowHidden = { ...first, colorKey: null, description: null, name: null };
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        makeTimelineListView({
+          timelines: [
+            { ...second, position: 0 },
+            { ...firstNowHidden, position: 1 },
+          ],
+        }),
+      ),
+    );
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    client.setQueryData(hiddenKey, makeTimelineListView({ timelines: [first, second] }));
+    client.setQueryData(revealedKey, makeTimelineListView({ timelines: [first, second] }));
+    const { result } = renderHook(() => useReorderTimelines(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      result.current.mutateAsync({
+        bookId: BOOK_ID,
+        input: {
+          beforeTimelineId: LINE_IDS.first,
+          expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
+          timelineId: LINE_IDS.second,
+        },
+      }),
+    );
+
+    expect(client.getQueryData(hiddenKey)).toEqual({
+      timelines: [
+        { ...second, position: 0 },
+        { ...firstNowHidden, position: 1 },
+      ],
+    });
+    expect(client.getQueryData(revealedKey)).toEqual({
+      timelines: [
+        { ...second, position: 0 },
+        { ...first, position: 1 },
+      ],
+    });
+    expect(isInvalidated(client, hiddenKey)).toBe(false);
+    expect(isInvalidated(client, revealedKey)).toBe(true);
   });
 });
 
