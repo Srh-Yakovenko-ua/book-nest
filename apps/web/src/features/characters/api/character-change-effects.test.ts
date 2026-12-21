@@ -1,11 +1,20 @@
 import type { QueryKey } from "@tanstack/react-query";
 
+import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import { bookKeys } from "@/features/books/api/book-keys";
+import { relationshipKeys } from "@/features/character-relationships/api/relationship-keys";
 import { notesKeys } from "@/features/notes/api/notes-keys";
+import { seriesKeys } from "@/features/series/api/series-keys";
 import { tagsKeys } from "@/features/tags/api/tags-keys";
-import { seededClient, staleFlags } from "@/test-query-cache";
+import {
+  cacheStatuses,
+  seededClient,
+  staleFlags,
+  stalledQuery,
+  watchedQuery,
+} from "@/test-query-cache";
 
 import { characterChangeEffects } from "./character-change-effects";
 import { characterKeys } from "./character-keys";
@@ -18,6 +27,45 @@ const KEYS = {
   overview: characterKeys.overview(),
   tagSummary: tagsKeys.summary,
 } as const satisfies Record<string, QueryKey>;
+
+describe("characterChangeEffects.characterRemoved", () => {
+  it("drops the unwatched views of the deleted character and refreshes the other ones", async () => {
+    const keys = [
+      characterKeys.details("char-1", {}),
+      characterKeys.books("char-1"),
+      characterKeys.exploreSummary("char-1"),
+      characterKeys.exploreSummary("char-2"),
+      KEYS.overview,
+    ];
+    const client = seededClient(keys);
+
+    await characterChangeEffects.characterRemoved(client, "char-1");
+
+    expect(cacheStatuses(client, keys)).toEqual([
+      "removed",
+      "removed",
+      "removed",
+      "stale",
+      "stale",
+    ]);
+  });
+
+  it("reads the open views once and neither the deleted character nor its preview", async () => {
+    const client = new QueryClient();
+    const overview = await watchedQuery(client, KEYS.overview);
+    const otherSummary = await watchedQuery(client, characterKeys.exploreSummary("char-2"));
+    const details = await watchedQuery(client, characterKeys.details("char-1", {}));
+    const preview = await watchedQuery(client, characterKeys.deletionPreview("char-1"));
+
+    await characterChangeEffects.characterRemoved(client, "char-1");
+
+    expect(overview.queryFn).toHaveBeenCalledTimes(2);
+    expect(otherSummary.queryFn).toHaveBeenCalledTimes(2);
+    expect(details.queryFn).toHaveBeenCalledTimes(1);
+    expect(preview.queryFn).toHaveBeenCalledTimes(1);
+    expect(client.getQueryData(characterKeys.details("char-1", {}))).toBeUndefined();
+  });
+});
 
 describe("characterChangeEffects", () => {
   it.each<Parameters<typeof characterChangeEffects.charactersChanged>[1]>([
@@ -88,6 +136,33 @@ describe("characterChangeEffects", () => {
       expect(staleFlags(client, keys)).toEqual([true, true, true, true, false]);
     },
   );
+
+  it.each<Parameters<typeof characterChangeEffects.charactersChanged>[1]>([
+    { change: "softDeleted" },
+    { bookId: "book-1", change: "unlinkedFromBook" },
+  ])("takes the relationship graph and series cast away at once after $change", (input) => {
+    const client = seededClient([KEYS.overview]);
+    const graph = stalledQuery(client, relationshipKeys.graphScope);
+    const cast = stalledQuery(client, seriesKeys.charactersScope("series-1"));
+
+    void characterChangeEffects.charactersChanged(client, input);
+
+    expect(client.getQueryData(relationshipKeys.graphScope)).toBeUndefined();
+    expect(client.getQueryData(seriesKeys.charactersScope("series-1"))).toBeUndefined();
+    expect(client.getQueryData(KEYS.overview)).toEqual({});
+    expect(graph.queryFn).toHaveBeenCalledTimes(1);
+    expect(cast.queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the relationship graph and series cast on screen after a rename", () => {
+    const keys = [relationshipKeys.graphScope, seriesKeys.charactersScope("series-1")];
+    const client = seededClient(keys);
+
+    void characterChangeEffects.charactersChanged(client, { change: "renamed" });
+
+    expect(keys.map((key) => client.getQueryData(key))).toEqual([{}, {}]);
+    expect(staleFlags(client, keys)).toEqual([true, true]);
+  });
 
   it("refreshes the character overview and the notes after a rename", async () => {
     const keys = [KEYS.overview, KEYS.notes];

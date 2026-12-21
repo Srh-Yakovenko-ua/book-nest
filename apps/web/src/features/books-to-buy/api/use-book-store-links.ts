@@ -9,8 +9,10 @@ import { storeLinkKeys } from "./store-link-keys";
 
 export function useBookStoreLinks(bookId: string) {
   return useQuery({
-    queryFn: async (): Promise<BookStoreLinksView> =>
-      BookStoreLinksViewSchema.parse(await bookStoreLinkControllerGetBookStoreLinks(bookId)),
+    queryFn: async ({ signal }): Promise<BookStoreLinksView> =>
+      BookStoreLinksViewSchema.parse(
+        await bookStoreLinkControllerGetBookStoreLinks(bookId, { signal }),
+      ),
     queryKey: storeLinkKeys.forBook(bookId),
   });
 }

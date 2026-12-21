@@ -2,6 +2,8 @@ import type { QueryKey } from "@tanstack/react-query";
 
 import { partialMatchKey } from "@tanstack/react-query";
 
+import { canonicalIdSet } from "@/lib/query-keys";
+
 import type { TagsCatalogParams, TagsFacetsParams } from "../model/tags-query";
 
 type TagFamily = "catalog" | "deletion-preview" | "facets" | "picker" | "selected" | "summary";
@@ -24,7 +26,7 @@ export const tagsKeys = {
   facets: (params: TagsFacetsParams) => [...family("facets"), params] as const,
   picker: (term: string) => [...family("picker"), term] as const,
   pickers: family("picker"),
-  selected: (ids: readonly string[]) => [...family("selected"), ids] as const,
+  selected: (ids: readonly string[]) => [...family("selected"), canonicalIdSet(ids)] as const,
   selections: family("selected"),
   summary: family("summary"),
 };

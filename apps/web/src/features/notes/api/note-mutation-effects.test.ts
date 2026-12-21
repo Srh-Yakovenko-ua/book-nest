@@ -374,6 +374,23 @@ describe("writeUpdatedNote character scopes", () => {
     expect(preview?.items).toEqual([before, updated, after]);
   });
 
+  it("leaves the row of a filtered list to the refetch when the note may have left the filter", () => {
+    const { queryClient } = seededClient();
+    const params = { pageSize: 20, scope: "books", sort: "newest" } as const;
+    const favorites = notesKeys.archiveList({ ...params, filter: "favorite" });
+    const everything = notesKeys.archiveList({ ...params, filter: "all" });
+    const favorite = { ...linkedTo(CHARACTER_A), isFavorite: true };
+    for (const key of [favorites, everything]) {
+      queryClient.setQueryData(key, { pageParams: [1], pages: [page([favorite])] });
+    }
+    const updated = { ...favorite, isFavorite: false };
+
+    writeUpdatedNote(queryClient, updated);
+
+    expect(queryClient.getQueryData(favorites)).toMatchObject({ pages: [{ items: [favorite] }] });
+    expect(queryClient.getQueryData(everything)).toMatchObject({ pages: [{ items: [updated] }] });
+  });
+
   it("drops a note that turned into a spoiler from a character filter", () => {
     const { keys, queryClient } = seededClient(linkedTo(CHARACTER_A));
 

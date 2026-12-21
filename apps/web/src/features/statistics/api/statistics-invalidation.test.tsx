@@ -61,8 +61,11 @@ describe("statistics cache freshness after mutations", () => {
     await waitFor(() => expect(isInvalidated(client, STATISTICS_KEY)).toBe(true));
   });
 
-  it("does not invalidate statistics when the reading mutation fails", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ message: "nope" }, 500));
+  it.each([
+    { outcome: "keeps statistics when the server rejects", refreshed: false, status: 422 },
+    { outcome: "refreshes statistics when nobody knows the fate of", refreshed: true, status: 500 },
+  ])("$outcome a reading-status change", async ({ refreshed, status }) => {
+    fetchMock.mockResolvedValue(jsonResponse({ message: "nope" }, status));
     const client = seededClient();
 
     const { result } = renderHook(() => useChangeReadingStatus(), {
@@ -71,7 +74,7 @@ describe("statistics cache freshness after mutations", () => {
     result.current.mutate({ id: makeBookView().id, payload: { status: "finished" } });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(isInvalidated(client, STATISTICS_KEY)).toBe(false);
+    expect(isInvalidated(client, STATISTICS_KEY)).toBe(refreshed);
   });
 
   it("invalidates statistics after a successful reading-goal mutation", async () => {

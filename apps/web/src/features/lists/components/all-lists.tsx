@@ -161,6 +161,7 @@ export function AllLists() {
                   <ListsOverviewPanel
                     activeAttention={lists.state.attention}
                     attentionCounts={attentionCounts}
+                    attentionTotal={summaryData?.attentionTotal}
                     onAttentionSelect={lists.toggleAttention}
                     summaryCards={summaryCards}
                   />

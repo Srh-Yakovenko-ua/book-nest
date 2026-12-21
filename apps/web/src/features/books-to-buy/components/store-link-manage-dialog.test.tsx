@@ -140,8 +140,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.reject(new Error("no refresh")),
   });
 });

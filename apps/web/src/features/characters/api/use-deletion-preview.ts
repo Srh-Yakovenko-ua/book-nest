@@ -17,8 +17,10 @@ export function useDeletionPreview({
   return useQuery({
     enabled,
     gcTime: 0,
-    queryFn: async (): Promise<CharacterDeletionPreview> =>
-      CharacterDeletionPreviewSchema.parse(await charactersControllerDeletionPreview(characterId)),
+    queryFn: async ({ signal }): Promise<CharacterDeletionPreview> =>
+      CharacterDeletionPreviewSchema.parse(
+        await charactersControllerDeletionPreview(characterId, { signal }),
+      ),
     queryKey: characterKeys.deletionPreview(characterId),
     refetchOnMount: "always",
     staleTime: 0,

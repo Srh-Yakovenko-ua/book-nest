@@ -2,23 +2,28 @@
 
 import type { BulkActionResult, Nullable } from "@app/shared";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { useRouter } from "@/i18n/navigation";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { ApiError } from "@/lib/http-client";
 import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
 
+import type { LibraryBooksPage } from "../api/use-books";
 import type { LibraryActions } from "../model/book-card-actions";
 import type { BookDeleteConsent, BulkDeleteOutcome } from "../model/book-delete";
+import type { IsBulkApplied } from "../model/bulk-result";
 
+import { bookKeys } from "../api/book-keys";
+import { findAppliedBooks } from "../api/find-applied-books";
 import {
   useBulkAddTags,
   useBulkAddToList,
@@ -31,12 +36,16 @@ import {
 } from "../api/use-book-actions";
 import { bulkActionOutcome } from "../model/book-card-actions";
 import { bulkDeleteReport } from "../model/book-delete";
+import { bulkApplied } from "../model/bulk-result";
 import { useLibrarySelectionStore } from "../model/selection-store";
 import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
+import { useBulkWrite } from "./use-bulk-write";
 import { useDeletedBooksFeedback } from "./use-deleted-books-feedback";
 
-type BulkFeedback = {
-  partial: (counts: { affected: number; total: number }) => string;
+type BulkRun = {
+  bookIds: readonly string[];
+  isApplied: IsBulkApplied;
+  run: (bookIds: readonly string[]) => Promise<BulkActionResult>;
   success: (count: number) => string;
 };
 
@@ -53,8 +62,10 @@ export function useLibraryActions({
   const tResult = useTranslations("books.library.bulkResult");
   const tCommon = useTranslations("common");
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const toggleFavorite = useToggleFavorite();
+  const showWriteFailure = useWriteFailureToast();
   const setFavorite = useBulkSetFavorite();
   const changeReadingStatus = useBulkReadingStatus();
   const changeOwnership = useBulkOwnershipStatus();
@@ -63,6 +74,7 @@ export function useLibraryActions({
   const addToQueue = useBulkAddToReadingQueue();
   const removeFromQueue = useRemoveFromQueueWithUndo();
   const deleteBooks = useBulkDeleteBooks();
+  const runBulkWrite = useBulkWrite();
   const { announceBooksDeleted } = useDeletedBooksFeedback();
   const heldBookIds = useRef(new Set<string>());
   const [pendingBookIds, setPendingBookIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -84,43 +96,52 @@ export function useLibraryActions({
     (({ isFavorite }: FavoriteToggle) =>
       toast.success(isFavorite ? t("toast.favoriteAdded") : t("toast.favoriteRemoved")));
 
-  const changedFeedback = (success: (count: number) => string): BulkFeedback => ({
-    partial: (counts) => tResult("partial", counts),
+  function announceCount({
+    result,
     success,
-  });
-
-  async function runBulk({
-    bookIds,
-    feedback,
-    run,
+    total,
   }: {
-    bookIds: readonly string[];
-    feedback: BulkFeedback;
-    run: () => Promise<BulkActionResult>;
-  }): Promise<BulkActionResult> {
-    const release = holdBooks(bookIds);
-    if (release === null) throw new Error("Another change to these books is still running");
-    const result = await run()
-      .catch((error: unknown) => {
-        toast.error(error instanceof ApiError ? tResult("rejected") : tResult("unknown"));
-        throw error;
-      })
-      .finally(release);
-    const total = new Set(bookIds).size;
+    result: BulkActionResult;
+    success: BulkRun["success"];
+    total: number;
+  }) {
     const outcome = bulkActionOutcome({ requested: total, result });
     switch (outcome) {
       case "all":
-        toast.success(feedback.success(result.affected));
-        return result;
+        toast.success(success(result.affected));
+        return;
       case "none":
         toast.info(tResult("none"));
-        return result;
+        return;
       case "partial":
-        toast.warning(feedback.partial({ affected: result.affected, total }));
-        return result;
+        toast.warning(tResult("partial", { affected: result.affected, total }));
+        return;
       default:
-        return assertNever(outcome);
+        assertNever(outcome);
     }
+  }
+
+  async function runBulk(bulk: BulkRun): Promise<BulkActionResult> {
+    const { bookIds, isApplied, run, success } = bulk;
+    const release = holdBooks(bookIds);
+    if (release === null) throw new Error("Another change to these books is still running");
+    const total = new Set(bookIds).size;
+    return runBulkWrite({
+      announceCount: (result) => announceCount({ result, success, total }),
+      bookIds,
+      deselect: useLibrarySelectionStore.getState().deselect,
+      findApplied: (requestedIds) =>
+        findAppliedBooks({
+          bookIds: requestedIds,
+          booksOf: (page: LibraryBooksPage) => page.items,
+          isApplied,
+          queryClient,
+          queryKey: bookKeys.lists,
+        }),
+      retry: (failedIds) => runBulk({ ...bulk, bookIds: failedIds }),
+      success,
+      write: () => run(bookIds),
+    }).finally(release);
   }
 
   async function deleteConsented(consent: BookDeleteConsent): Promise<BulkDeleteOutcome> {
@@ -152,32 +173,37 @@ export function useLibraryActions({
     onAddTags: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        feedback: changedFeedback((count) => tResult("tagsAdded", { count })),
-        run: () => addTags.mutateAsync(input),
+        isApplied: bulkApplied.tagged(input.tags),
+        run: (bookIds) => addTags.mutateAsync({ ...input, bookIds }),
+        success: (count) => tResult("tagsAdded", { count }),
       }),
     onAddToList: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        feedback: changedFeedback((count) => tResult("addedToList", { count })),
-        run: () => addToList.mutateAsync(input),
+        isApplied: bulkApplied.listed(input),
+        run: (bookIds) => addToList.mutateAsync({ ...input, bookIds }),
+        success: (count) => tResult("addedToList", { count }),
       }),
     onAddToQueue: (bookIds) =>
       runBulk({
         bookIds,
-        feedback: changedFeedback((count) => tResult("queueAdded", { count })),
-        run: () => addToQueue.mutateAsync(bookIds),
+        isApplied: bulkApplied.queued,
+        run: (requestedIds) => addToQueue.mutateAsync(requestedIds),
+        success: (count) => tResult("queueAdded", { count }),
       }),
     onChangeOwnership: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        feedback: changedFeedback((count) => tResult("ownershipChanged", { count })),
-        run: () => changeOwnership.mutateAsync(input),
+        isApplied: bulkApplied.ownership(input.ownershipStatus),
+        run: (bookIds) => changeOwnership.mutateAsync({ ...input, bookIds }),
+        success: (count) => tResult("ownershipChanged", { count }),
       }),
     onChangeReadingStatus: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        feedback: changedFeedback((count) => tResult("readingStatusChanged", { count })),
-        run: () => changeReadingStatus.mutateAsync(input),
+        isApplied: bulkApplied.readingStatus(input.readingStatus),
+        run: (bookIds) => changeReadingStatus.mutateAsync({ ...input, bookIds }),
+        success: (count) => tResult("readingStatusChanged", { count }),
       }),
     onDelete: deleteConsented,
     onEdit: (bookId) => router.push(`/books/${bookId}/edit`),
@@ -189,21 +215,22 @@ export function useLibraryActions({
     onSetFavorite: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        feedback: changedFeedback((count) =>
+        isApplied: bulkApplied.favorite(input.isFavorite),
+        run: (bookIds) => setFavorite.mutateAsync({ ...input, bookIds }),
+        success: (count) =>
           input.isFavorite
             ? tResult("favoriteAdded", { count })
             : tResult("favoriteRemoved", { count }),
-        ),
-        run: () => setFavorite.mutateAsync(input),
       }),
     onToggleFavorite: ({ id, isFavorite }) => {
+      if (toggleFavorite.isBookPending(id)) return;
       const release = holdBooks([id]);
       if (release === null) return;
       void toggleFavorite
         .mutateAsync({ id, isFavorite })
         .then(
           () => announceFavoriteToggled({ id, isFavorite }),
-          () => toast.error(t("toast.error")),
+          (error: unknown) => showWriteFailure({ error, rejected: t("toast.error") }),
         )
         .finally(release);
     },

@@ -17,11 +17,14 @@ export function useHistoryList(params: DeliveryHistoryListParams) {
     initialPageParam: 1,
     placeholderData: (previousData, previousQuery) =>
       previousQuery?.queryKey[2].tab === params.tab ? previousData : undefined,
-    queryFn: async ({ pageParam }): Promise<HistoryPage> => {
-      const response = await deliveryReadControllerHistoryList({
-        ...params,
-        pageNumber: pageParam,
-      });
+    queryFn: async ({ pageParam, signal }): Promise<HistoryPage> => {
+      const response = await deliveryReadControllerHistoryList(
+        {
+          ...params,
+          pageNumber: pageParam,
+        },
+        { signal },
+      );
       return PaginatedOrderHistoryGroupsSchema.parse(response);
     },
     queryKey: deliveryKeys.history.list(params),

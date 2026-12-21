@@ -4,7 +4,6 @@ import { CustomListCardSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { bookChangeEffects } from "@/features/books/api/book-change-effects";
-import { matchesApiRoot } from "@/lib/query-keys";
 import { listsControllerRestore } from "@/shared/api/generated/endpoints/lists/lists";
 
 export function useRestoreList() {
@@ -19,8 +18,7 @@ export function useRestoreList() {
         await listsControllerRestore(listId, { expectedDeletedAt: deletedAt }),
       ),
     onSettled: () => {
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["listed"] });
-      void queryClient.invalidateQueries({ predicate: matchesApiRoot("/api/trash") });
+      void bookChangeEffects.booksChanged(queryClient, { changes: ["listRestored"] });
     },
   });
 }

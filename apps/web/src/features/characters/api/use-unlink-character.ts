@@ -26,13 +26,13 @@ export function useUnlinkCharacter() {
       await bookCharactersControllerUnlink(bookId, characterId, { expectedImpact });
     },
     onError: (error, { bookId, characterId }, session) => {
+      if (session === undefined || !isFeedbackSessionCurrent(session)) return;
       const failure = classifyMutationError(error);
       if (failure.kind === "unknown") {
         void refreshAfterUnlink(queryClient, { bookId, characterId });
         return;
       }
       if (failure.error.code !== CHARACTER_ERROR_CODES.impactChanged) return;
-      if (session === undefined || !isFeedbackSessionCurrent(session)) return;
       const queryKey = characterKeys.unlinkPreview({ bookId, characterId });
       const details = BookCharacterUnlinkImpactChangedDetailsSchema.safeParse(
         failure.error.details,

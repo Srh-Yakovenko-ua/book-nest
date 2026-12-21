@@ -16,7 +16,6 @@ import type { UiIconName } from "@/components/icons";
 import { UiIcon } from "@/components/icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Link } from "@/i18n/navigation";
-import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type {
@@ -26,6 +25,7 @@ import type {
 import type { StatisticsDrilldownUnit } from "./statistics-drilldown-action";
 
 import { formatMoney } from "../../model/money-format";
+import { orderDayText } from "../../model/order-day-text";
 import { orderDrilldownLink, statisticsDrilldownLinks } from "../../model/statistics-drilldown";
 import { monthLabel } from "../../model/statistics-dynamics";
 import { formatDayLong, formatPeriodRange } from "../../model/statistics-format";
@@ -94,6 +94,7 @@ export function StatisticsRecords({
   records: BookOrderStatisticsRecords;
 }) {
   const t = useTranslations("delivery.statistics.records");
+  const tCard = useTranslations("delivery.card");
   const locale = useLocale();
 
   const { isTruncated, period } = records.scope;
@@ -103,7 +104,7 @@ export function StatisticsRecords({
       order.storeName,
       order.orderNumber,
       t("books", { count: order.booksCount }),
-      order.orderDate === null ? null : formatDate(order.orderDate, locale),
+      orderDayText({ addedOn: (date) => tCard("addedOn", { date }), locale, order }),
     ]
       .filter((part): part is string => part !== null && part !== "")
       .join(RECORDS.meta);

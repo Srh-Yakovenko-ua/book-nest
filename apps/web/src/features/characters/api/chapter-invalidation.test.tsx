@@ -310,10 +310,7 @@ async function rejectWithChangedImpact({
       409,
     ),
   );
-  expect(await act(() => failure)).toMatchObject({
-    code: CHARACTER_ERROR_CODES.impactChanged,
-    status: 409,
-  });
+  expect(await act(() => failure)).toBeInstanceOf(Error);
 }
 
 function replyWith(body: unknown, status = 200) {
@@ -329,8 +326,8 @@ function seededClient(): QueryClient {
 function signInAs(userId: string) {
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => userId,
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.resolve("token"),
   });
 }

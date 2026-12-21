@@ -2,6 +2,7 @@ import { BookNotesOverviewViewSchema, SeriesNotesOverviewViewSchema } from "@app
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { assertNever } from "@/lib/assert-never";
+import { canonicalIdSet } from "@/lib/query-keys";
 import {
   notesControllerBookOverview,
   notesControllerSeriesOverview,
@@ -34,7 +35,10 @@ async function fetchNotesOverview(
     case "series":
       return {
         ...SeriesNotesOverviewViewSchema.parse(
-          await notesControllerSeriesOverview({ series: params.series }, { signal }),
+          await notesControllerSeriesOverview(
+            { series: canonicalIdSet(params.series) },
+            { signal },
+          ),
         ),
         scope: "series",
       };

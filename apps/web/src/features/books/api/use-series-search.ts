@@ -23,13 +23,16 @@ export function useSeriesSearch({ authorIds, search }: UseSeriesSearchOptions) {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<SeriesSearchPage> => {
-      const response = await seriesControllerSearch({
-        ...(scopedAuthorIds ? { authorIds: scopedAuthorIds } : {}),
-        pageNumber: pageParam,
-        pageSize: SERIES_SEARCH_PAGE_SIZE,
-        search: trimmed.length > 0 ? trimmed : undefined,
-      });
+    queryFn: async ({ pageParam, signal }): Promise<SeriesSearchPage> => {
+      const response = await seriesControllerSearch(
+        {
+          ...(scopedAuthorIds ? { authorIds: scopedAuthorIds } : {}),
+          pageNumber: pageParam,
+          pageSize: SERIES_SEARCH_PAGE_SIZE,
+          search: trimmed.length > 0 ? trimmed : undefined,
+        },
+        { signal },
+      );
       return PaginatedSeriesSchema.parse(response);
     },
     queryKey: seriesKeys.search({ authorIds: scopedAuthorIds ?? [], search: trimmed }),

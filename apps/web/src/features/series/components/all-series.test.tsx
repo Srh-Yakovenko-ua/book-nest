@@ -359,6 +359,36 @@ describe("AllSeries results line", () => {
   });
 });
 
+describe("AllSeries attention badge", () => {
+  const { overviewPanel } = messages.series;
+
+  it("counts a series with two reasons once", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      addEventListener: vi.fn(),
+      matches: false,
+      removeEventListener: vi.fn(),
+    }));
+    replyToOverview = () => {
+      const overview = makeSeriesOverview();
+      return json({
+        ...overview,
+        attentionCounts: { ...overview.attentionCounts, incomplete_data: 1, unknown_status: 1 },
+        attentionTotal: 1,
+      });
+    };
+    renderAllSeries();
+    await screen.findByRole("heading", { level: 3, name: seriesName(1) });
+
+    await userEvent.click(screen.getByRole("button", { name: overviewPanel.trigger }));
+
+    expect(
+      await screen.findByRole("radio", {
+        name: new RegExp(`^${overviewPanel.tabs.attention}\\s*1$`),
+      }),
+    ).toBeInTheDocument();
+  });
+});
+
 function failSecondPage(request: SeriesPageRequest): Promise<Response> {
   return request.pageNumber === 2 ? serverError() : seriesPage(request);
 }

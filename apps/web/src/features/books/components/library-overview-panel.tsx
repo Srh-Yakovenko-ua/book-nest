@@ -27,6 +27,7 @@ import {
 } from "./library-overview-blocks";
 
 type LibraryOverviewPanelProps = {
+  genreAssignmentsTotal?: number;
   isLoading: boolean;
   recentlyAdded: LibraryOverviewBook[];
   summaryCards: SummaryCard[];
@@ -35,6 +36,7 @@ type LibraryOverviewPanelProps = {
 };
 
 export function LibraryOverviewPanel({
+  genreAssignmentsTotal,
   isLoading,
   recentlyAdded,
   summaryCards,
@@ -56,7 +58,11 @@ export function LibraryOverviewPanel({
       content: (
         <div className="flex flex-col gap-4">
           <OverviewSection title={tBlocks("topGenres")}>
-            <LibraryTopGenresBlock genres={topGenres} isLoading={isLoading} />
+            <LibraryTopGenresBlock
+              assignmentsTotal={genreAssignmentsTotal}
+              genres={topGenres}
+              isLoading={isLoading}
+            />
           </OverviewSection>
           <OverviewSection title={tBlocks("topTags")}>
             <LibraryTopTagsBlock isLoading={isLoading} tags={topTags} />

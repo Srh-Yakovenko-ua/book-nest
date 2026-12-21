@@ -32,14 +32,17 @@ export function useSoloBooks(search: string) {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<SoloBooksPage> => {
-      const response = await booksControllerList({
-        ...EMPTY_LIST_PARAMS,
-        bookType: BooksControllerListBookType.solo,
-        pageNumber: pageParam,
-        pageSize: SOLO_BOOKS_PAGE_SIZE,
-        ...(trimmed.length > 0 ? { q: trimmed } : {}),
-      });
+    queryFn: async ({ pageParam, signal }): Promise<SoloBooksPage> => {
+      const response = await booksControllerList(
+        {
+          ...EMPTY_LIST_PARAMS,
+          bookType: BooksControllerListBookType.solo,
+          pageNumber: pageParam,
+          pageSize: SOLO_BOOKS_PAGE_SIZE,
+          ...(trimmed.length > 0 ? { q: trimmed } : {}),
+        },
+        { signal },
+      );
       return PaginatedBooksSchema.parse(response);
     },
     queryKey: bookKeys.soloSearch(trimmed),

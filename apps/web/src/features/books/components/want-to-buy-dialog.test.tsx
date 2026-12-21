@@ -2,7 +2,7 @@ import { MAX_STORE_LINKS_PER_BOOK, STORE_LINK_ERROR_CODES } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { makeBookView } from "./book-details.fixtures";
 import { WantToBuyDialog } from "./want-to-buy-dialog";
@@ -45,6 +45,21 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe("WantToBuyDialog while the save is on its way", () => {
+  it("cannot be dismissed with Escape or the cancel button", async () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
+    const onOpenChange = vi.fn();
+    renderWithProviders(<WantToBuyDialog book={book} onOpenChange={onOpenChange} open />);
+
+    await userEvent.click(screen.getByRole("button", { name: buyDialog.submit }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true"));
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.getByRole("button", { name: messages.books.actions.cancel })).toBeDisabled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
 });
 
 describe("WantToBuyDialog server errors", () => {

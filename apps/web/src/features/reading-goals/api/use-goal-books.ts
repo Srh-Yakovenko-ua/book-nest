@@ -27,9 +27,9 @@ export function useGoalBooks({ goalId, scope }: UseGoalBooksParams) {
   >({
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       ReadingGoalBooksResponseSchema.parse(
-        await readingGoalsControllerListBooks(goalId, { ...params, cursor: pageParam }),
+        await readingGoalsControllerListBooks(goalId, { ...params, cursor: pageParam }, { signal }),
       ),
     queryKey: goalKeys.books(goalId, params),
   });

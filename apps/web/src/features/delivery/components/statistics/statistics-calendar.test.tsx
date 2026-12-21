@@ -294,9 +294,7 @@ describe("StatisticsCalendar", () => {
     renderCalendar({ period: { from: "2027-01-01", to: "2027-12-31" } });
 
     expect(screen.getByText("Немає покупок за вибраний період")).toBeInTheDocument();
-    expect(
-      screen.getByText("Замовлення з датою оформлення за цей період відсутні."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("За цей період замовлень немає.")).toBeInTheDocument();
   });
 
   it("keeps the grid but names the quiet year", () => {
@@ -312,7 +310,7 @@ describe("StatisticsCalendar", () => {
 });
 
 describe("StatisticsCalendar empty states", () => {
-  it("names a period that holds no dated purchase and skips the grid entirely", () => {
+  it("names a period that holds no purchase and skips the grid entirely", () => {
     renderCalendar({
       coverage: { ordersInScope: 0, ordersWithOrderDate: 0, ordersWithoutOrderDate: 0 },
       daily: [],
@@ -323,20 +321,18 @@ describe("StatisticsCalendar empty states", () => {
     expect(screen.queryByText("пн")).not.toBeInTheDocument();
   });
 
-  it("names the scope where nothing carries an order date and counts what it hid", () => {
-    renderCalendar({ coverage: DATELESS_COVERAGE, daily: [] });
+  it("draws orders without an order date and says they stand under the day they were added", () => {
+    renderCalendar({
+      coverage: DATELESS_COVERAGE,
+      daily: WINTER_DAILY,
+      period: { from: "2026-01-01", to: "2026-03-31" },
+    });
 
-    expect(screen.getByText("Немає покупок із датою оформлення")).toBeInTheDocument();
-    expect(
-      screen.getByText("6 замовлень без дати оформлення не показані в календарі."),
-    ).toBeInTheDocument();
-  });
-
-  it("tells a dateless scope apart from a period that simply had no purchases", () => {
-    renderCalendar({ coverage: DATELESS_COVERAGE, daily: [] });
-
+    expect(screen.getByRole("button", { name: /11 лютого 2026 р./ })).toBeInTheDocument();
     expect(screen.queryByText("Немає покупок за вибраний період")).not.toBeInTheDocument();
-    expect(screen.queryByText("пн")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("6 замовлень без дати оформлення показано за датою додавання."),
+    ).toBeInTheDocument();
   });
 
   it("stays on the quiet year instead of jumping to one that has purchases", () => {
@@ -357,7 +353,7 @@ describe("StatisticsCalendar coverage note", () => {
     });
 
     expect(
-      screen.getByText("2 замовлення без дати оформлення не показані в календарі."),
+      screen.getByText("2 замовлення без дати оформлення показано за датою додавання."),
     ).toBeInTheDocument();
   });
 

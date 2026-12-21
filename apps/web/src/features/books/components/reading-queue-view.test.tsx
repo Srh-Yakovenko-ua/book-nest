@@ -862,8 +862,8 @@ describe("ReadingQueueView removal", () => {
   beforeEach(() => {
     registerAuthBridge({
       getAccessToken: () => null,
+      getGeneration: () => 0,
       getUserId: () => "dddddddd-dddd-4ddd-8ddd-000000000001",
-      onRefreshFailed: () => undefined,
       refresh: () => Promise.reject(new Error("no refresh")),
     });
   });

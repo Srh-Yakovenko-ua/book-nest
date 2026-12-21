@@ -14,11 +14,12 @@ type Failure = { body: object; status: number };
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 const FAILURES = {
-  generic: { body: { message: "Internal server error" }, status: 500 },
+  lostAnswer: { body: { message: "Internal server error" }, status: 500 },
   notInWishlist: {
     body: { code: "NOT_IN_WISHLIST", message: "Book is not in the wishlist" },
     status: 409,
   },
+  refused: { body: { message: "Bad request" }, status: 400 },
 } as const;
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
@@ -40,10 +41,16 @@ describe("useMarkBought", () => {
     expect(client.getQueryState(bookKeys.detail(BOOK_ID))?.isInvalidated).toBe(true);
   });
 
-  it("leaves the wishlist fresh after a generic failure", async () => {
-    const client = await wishlistAfterFailedMarkBought(FAILURES.generic);
+  it("leaves the wishlist fresh after a refusal", async () => {
+    const client = await wishlistAfterFailedMarkBought(FAILURES.refused);
 
     expect(client.getQueryState(wishlistKeys.root)?.isInvalidated).toBe(false);
+  });
+
+  it("refreshes the wishlist when the purchase may have been saved", async () => {
+    const client = await wishlistAfterFailedMarkBought(FAILURES.lostAnswer);
+
+    expect(client.getQueryState(wishlistKeys.root)?.isInvalidated).toBe(true);
   });
 });
 
@@ -55,8 +62,8 @@ describe("useRemoveFromWishlist", () => {
     expect(client.getQueryState(bookKeys.detail(BOOK_ID))?.isInvalidated).toBe(true);
   });
 
-  it("leaves the wishlist fresh after a generic failure", async () => {
-    const client = await wishlistAfterFailedRemoval(FAILURES.generic);
+  it("leaves the wishlist fresh after a refusal", async () => {
+    const client = await wishlistAfterFailedRemoval(FAILURES.refused);
 
     expect(client.getQueryState(wishlistKeys.root)?.isInvalidated).toBe(false);
   });

@@ -17,8 +17,8 @@ const CANCELLED_FOLLOW_UP_STALE_TIME = milliseconds({ minutes: 1 });
 export function useCancelledFollowUp({ enabled }: { enabled: boolean }) {
   return useQuery({
     enabled,
-    queryFn: async (): Promise<CancelledFollowUpView> =>
-      CancelledFollowUpViewSchema.parse(await cancelledFollowUpControllerRead()),
+    queryFn: async ({ signal }): Promise<CancelledFollowUpView> =>
+      CancelledFollowUpViewSchema.parse(await cancelledFollowUpControllerRead({ signal })),
     queryKey: deliveryKeys.history.cancelledFollowUp,
     staleTime: CANCELLED_FOLLOW_UP_STALE_TIME,
   });

@@ -15,5 +15,6 @@ export function useSeriesOverview() {
       return SeriesOverviewViewSchema.parse(response);
     },
     queryKey: seriesKeys.overview,
+    refetchOnWindowFocus: true,
   });
 }

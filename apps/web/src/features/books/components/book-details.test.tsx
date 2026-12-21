@@ -12,6 +12,7 @@ import { makeQuote } from "@/features/quotes/model/quotes.fixtures";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { bookChangeEffects } from "../api/book-change-effects";
 import { bookKeys } from "../api/book-keys";
 import { BookDetails } from "./book-details";
 import { makeBookDetailsView } from "./book-details.fixtures";
@@ -54,6 +55,12 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 
 let detailStatus: number;
 let serverQuotes: QuoteView[];
+
+function bookReadCount(): number {
+  return fetchMock.mock.calls.filter(
+    ([input]) => new URL(String(input), "http://localhost").pathname === PATHS.detail,
+  ).length;
+}
 
 function json(body: unknown, status = 200): Promise<Response> {
   return Promise.resolve(
@@ -284,6 +291,18 @@ describe("BookDetails load and refresh errors", () => {
     expect(screen.getByRole("link", { name: backToLibrary })).toHaveAttribute("href", "/books");
     expect(screen.queryByRole("button", { name: common.retry })).not.toBeInTheDocument();
     expect(screen.queryByText(common.refetchError)).not.toBeInTheDocument();
+  });
+
+  it("replaces the open book with the not-found state once the book is deleted", async () => {
+    const { queryClient } = renderBookDetails();
+    await screen.findByRole("heading", { level: 1, name: BOOK_TITLE });
+    const readsBefore = bookReadCount();
+
+    await act(() => bookChangeEffects.booksRemoved(queryClient, [BOOK_ID]));
+
+    expect(await screen.findByRole("heading", { name: states.notFoundTitle })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: BOOK_TITLE })).not.toBeInTheDocument();
+    expect(bookReadCount()).toBe(readsBefore);
   });
 });
 

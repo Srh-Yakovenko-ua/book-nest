@@ -16,8 +16,11 @@ export function useLists(params: ListsListParams) {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<ListsPage> => {
-      const response = await listsControllerSearch({ ...params, pageNumber: pageParam });
+    queryFn: async ({ pageParam, signal }): Promise<ListsPage> => {
+      const response = await listsControllerSearch(
+        { ...params, pageNumber: pageParam },
+        { signal },
+      );
       return PaginatedCustomListsSchema.parse(response);
     },
     queryKey: listKeys.list(params),

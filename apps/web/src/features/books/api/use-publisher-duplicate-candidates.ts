@@ -47,10 +47,10 @@ export function publisherDuplicateCandidatesQueryOptions({
   return queryOptions({
     enabled: trimmedName.length >= PUBLISHER_LOOKUP.minNameLength,
     placeholderData: keepPreviousData,
-    queryFn: async (): Promise<PublisherDuplicateCandidate[]> =>
+    queryFn: async ({ signal }): Promise<PublisherDuplicateCandidate[]> =>
       z
         .array(PublisherDuplicateCandidateSchema)
-        .parse(await publishersControllerDuplicateCandidates(params)),
+        .parse(await publishersControllerDuplicateCandidates(params, { signal })),
     queryKey: publisherKeys.picker.duplicates(params),
   });
 }

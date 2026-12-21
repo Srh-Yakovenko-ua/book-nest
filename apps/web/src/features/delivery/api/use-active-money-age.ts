@@ -11,8 +11,10 @@ import { deliveryKeys } from "./delivery-keys";
 
 export function useActiveMoneyAge(params: BookOrdersControllerActiveMoneyAgeParams) {
   return useQuery({
-    queryFn: async (): Promise<ActiveMoneyAgeResponse> =>
-      ActiveMoneyAgeResponseSchema.parse(await bookOrdersControllerActiveMoneyAge(params)),
+    queryFn: async ({ signal }): Promise<ActiveMoneyAgeResponse> =>
+      ActiveMoneyAgeResponseSchema.parse(
+        await bookOrdersControllerActiveMoneyAge(params, { signal }),
+      ),
     queryKey: deliveryKeys.statistics.activeMoneyAge(params),
   });
 }

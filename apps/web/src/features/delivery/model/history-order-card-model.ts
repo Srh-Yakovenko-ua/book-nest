@@ -19,6 +19,7 @@ import type { DeliveryHistoryTab } from "./history-params";
 
 import { formatMoney } from "./money-format";
 import { ORDER_CARD_LAYOUT } from "./order-card-model";
+import { orderDayText } from "./order-day-text";
 
 export type HistoryBookModel = {
   authorName: string;
@@ -39,6 +40,7 @@ export type HistoryBookSeriesModel = {
 };
 
 export type HistoryCardLabels = {
+  addedOn: (date: string) => string;
   cancelledOn: (date: string) => string;
   expectedOn: (date: string) => string;
   receivedOn: (date: string) => string;
@@ -103,8 +105,11 @@ export function toHistoryOrderCards(
       booksCount: group.booksCount,
       id: group.order.id,
       note: group.order.note,
-      orderDateText:
-        group.order.orderDate === null ? null : formatDate(group.order.orderDate, options.locale),
+      orderDateText: orderDayText({
+        addedOn: options.labels.addedOn,
+        locale: options.locale,
+        order: group.order,
+      }),
       orderNumber: group.order.orderNumber,
       revealsSearchMatch: hidesSearchMatch({ search: options.search, shipments }),
       shipments,

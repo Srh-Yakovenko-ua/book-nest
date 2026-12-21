@@ -129,14 +129,10 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
 
   const finishedMicrofact = ((): ReactNode => {
     if (summary === undefined) return undefined;
-    const { finished, physicallyAvailable } = summary;
-    if (physicallyAvailable === undefined || physicallyAvailable === 0) return undefined;
-    const percent = Math.round((finished / physicallyAvailable) * 100);
-    return (
-      <span className="block truncate max-sm:whitespace-normal">
-        {t("summary.finishedPercent", { percent })}
-      </span>
-    );
+    const { finished, total } = summary;
+    if (total === 0) return undefined;
+    const percent = Math.round((finished / total) * 100);
+    return <span className="block">{t("summary.finishedPercent", { percent })}</span>;
   })();
 
   const favoritesMicrofact = ((): ReactNode => {
@@ -227,6 +223,7 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
 
   const sidebar = (
     <LibrarySummarySidebar
+      genreAssignmentsTotal={overview.data?.genreAssignmentsTotal}
       isLoading={overview.isPending}
       linkComponent={Link}
       recentlyAdded={recentlyAdded}
@@ -258,6 +255,7 @@ export function BooksLibrary({ scope }: { scope: BooksLibraryScope }) {
           summaryLoading={overview.isPending}
           summaryMobileAction={
             <LibraryOverviewPanel
+              genreAssignmentsTotal={overview.data?.genreAssignmentsTotal}
               isLoading={overview.isPending}
               recentlyAdded={recentlyAdded}
               summaryCards={summaryCards}

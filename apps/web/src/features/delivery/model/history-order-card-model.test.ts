@@ -14,6 +14,7 @@ import type { DeliveryHistoryTab } from "./history-params";
 import { toHistoryOrderCards } from "./history-order-card-model";
 
 const labels: HistoryCardLabels = {
+  addedOn: (date) => `Дата додавання: ${date}`,
   cancelledOn: (date) => `Скасовано ${date}`,
   expectedOn: (date) => `Очікувалось ${date}`,
   receivedOn: (date) => `Отримано ${date}`,
@@ -110,6 +111,17 @@ function toCards(
 }
 
 describe("toHistoryOrderCards", () => {
+  it("labels the added day of an order without an order date", () => {
+    const [card] = toCards([
+      historyGroup([{ books: [historyBook()], shipment: historyShipment() }], {
+        orderDate: null,
+        placedOn: "2026-07-20",
+      }),
+    ]);
+
+    expect(card?.orderDateText).toMatch(/^Дата додавання: 20.*2026/);
+  });
+
   it("takes the header total from the canonical order amount, not from the visible books", () => {
     const [card] = toCards([
       historyGroup([{ books: [historyBook({ price: 100 })], shipment: historyShipment() }]),

@@ -259,6 +259,7 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
         blocked={activity.update === "updating-criteria"}
         books={books}
         onOpenDialog={openDialog}
+        onRemovedWhileFocused={() => resultsHeadingRef.current?.focus({ preventScroll: true })}
       />
 
       <BookActionDialogs
@@ -722,11 +723,13 @@ function LibrarySelectionBar({
   blocked,
   books,
   onOpenDialog,
+  onRemovedWhileFocused,
 }: {
   actions: LibraryActions;
   blocked: boolean;
   books: LibraryBook[];
   onOpenDialog: (request: BookDialogRequest) => void;
+  onRemovedWhileFocused: () => void;
 }) {
   const t = useTranslations("books.library");
   const selectedIds = useLibrarySelectionStore((state) => state.selectedIds);
@@ -793,6 +796,7 @@ function LibrarySelectionBar({
           onChangeReadingStatus={openReadingDialog}
           onClear={clearSelection}
           onDelete={(opener) => openDialog({ opener, type: "delete" })}
+          onRemovedWhileFocused={onRemovedWhileFocused}
           onRemoveFavorite={() =>
             runNow((bookIds) => actions.onSetFavorite({ bookIds, isFavorite: false }))
           }

@@ -9,7 +9,7 @@ import { SummaryCards } from "./summary-cards";
 const cards: SummaryCard[] = [
   { icon: "library", iconTone: "primary", label: "Усього книг", unit: "книг", value: 128 },
   { icon: "book", iconTone: "info", label: "Читаю", unit: "книги", value: 4 },
-  { icon: "check-circle", iconTone: "success", label: "Прочитано", unit: "книг", value: 86 },
+  { icon: "check-circle", iconTone: "success", label: "Завершено", unit: "книг", value: 86 },
   {
     icon: "heart",
     iconTone: "favorite",
@@ -40,8 +40,8 @@ const favoritesCards: SummaryCard[] = [
   {
     icon: "check-circle",
     iconTone: "success",
-    label: "Прочитано",
-    microfact: "51% улюблених прочитано",
+    label: "Завершено",
+    microfact: "51% улюблених завершено",
     unit: "книг",
     value: 9,
   },

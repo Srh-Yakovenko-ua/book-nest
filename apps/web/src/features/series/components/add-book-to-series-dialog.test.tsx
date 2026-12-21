@@ -9,10 +9,15 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import {
+  makeBookDetailsView,
+  makeBookView,
+  makeEditGuard,
+} from "@/features/books/components/book-details.fixtures";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { makeSeriesView } from "../model/series.fixtures";
 import { AddBookToSeriesDialog } from "./add-book-to-series-dialog";
 
 const addBookDialog = messages.series.addBookDialog;
@@ -90,6 +95,94 @@ describe("AddBookToSeriesDialog", () => {
     expect(screen.queryByText("Too big")).not.toBeInTheDocument();
   });
 
+  it("sends only the series placement with the guard of the fresh details", async () => {
+    answerLinkWith(() => Promise.resolve(jsonResponse(makeBookView({ id: BOOK_ID }), 200)));
+    renderWithProviders(
+      <AddBookToSeriesDialog
+        defaultPartNumber={3}
+        onOpenChange={vi.fn()}
+        open
+        seriesId={SERIES_ID}
+      />,
+    );
+
+    await chooseBookAndSubmit();
+
+    await waitFor(() =>
+      expect(linkBodies()).toEqual([
+        {
+          bookType: "series_part",
+          expectedEdit: { seriesPlacement: "seriesPlacement-v1" },
+          partNumber: 4,
+          seriesId: SERIES_ID,
+        },
+      ]),
+    );
+  });
+
+  it("says the data changed when the book was edited elsewhere, without a resend", async () => {
+    answerLinkWith(() =>
+      Promise.resolve(
+        jsonResponse(
+          {
+            code: "book_edit_conflict",
+            details: { conflictKeys: ["seriesPlacement"] },
+            message: "The book was changed",
+          },
+          409,
+        ),
+      ),
+    );
+    renderWithProviders(
+      <AddBookToSeriesDialog
+        defaultPartNumber={3}
+        onOpenChange={vi.fn()}
+        open
+        seriesId={SERIES_ID}
+      />,
+    );
+
+    await chooseBookAndSubmit();
+
+    expect(await screen.findByText(messages.books.editConflict.title)).toBeInTheDocument();
+    expect(linkBodies()).toHaveLength(1);
+  });
+
+  it("closes as added when the answer was lost but the book is in the series", async () => {
+    let isLinked = false;
+    fetchMock.mockImplementation((input, init) => {
+      const url = String(input);
+      if (init?.method === "PATCH") {
+        isLinked = true;
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      if (url.includes(`/api/books/${BOOK_ID}`)) {
+        const series = isLinked ? makeSeriesView({ id: SERIES_ID }) : null;
+        return Promise.resolve(
+          jsonResponse(
+            makeBookDetailsView({ editGuard: makeEditGuard(), id: BOOK_ID, series }),
+            200,
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse(SOLO_BOOKS_PAGE, 200));
+    });
+    const onOpenChange = vi.fn();
+    renderWithProviders(
+      <AddBookToSeriesDialog
+        defaultPartNumber={3}
+        onOpenChange={onOpenChange}
+        open
+        seriesId={SERIES_ID}
+      />,
+    );
+
+    await chooseBookAndSubmit();
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(linkBodies()).toHaveLength(1);
+  });
+
   it("stays open on Escape while the book is being added", async () => {
     const onOpenChange = vi.fn();
     answerLinkWith(() => new Promise<Response>(() => undefined));
@@ -153,6 +246,11 @@ function answerLinkWith(respondToLink: () => Promise<Response>) {
   fetchMock.mockImplementation((input, init) => {
     const url = String(input);
     if (init?.method === "PATCH" && url.includes(`/api/books/${BOOK_ID}`)) return respondToLink();
+    if (url.includes(`/api/books/${BOOK_ID}`)) {
+      return Promise.resolve(
+        jsonResponse(makeBookDetailsView({ editGuard: makeEditGuard(), id: BOOK_ID }), 200),
+      );
+    }
     if ((init?.method ?? "GET") === "GET" && url.includes("/api/books")) {
       return Promise.resolve(jsonResponse(SOLO_BOOKS_PAGE, 200));
     }
@@ -176,6 +274,12 @@ function jsonResponse(body: unknown, status: number): Response {
     headers: { "Content-Type": "application/json" },
     status,
   });
+}
+
+function linkBodies(): unknown[] {
+  return fetchMock.mock.calls
+    .filter(([, init]) => init?.method === "PATCH")
+    .map(([, init]) => JSON.parse(String(init?.body)));
 }
 
 function searchOptionButton(): HTMLElement {

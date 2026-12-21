@@ -1,10 +1,5 @@
-import type {
-  BookDetailsView,
-  BulkActionResult,
-  OwnershipStatus,
-  ReadingStatus,
-} from "@app/shared";
-import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
+import type { BookView, BulkActionResult, OwnershipStatus, ReadingStatus } from "@app/shared";
+import type { MutateOptions, QueryClient } from "@tanstack/react-query";
 
 import {
   BookDeletionResultSchema,
@@ -14,8 +9,8 @@ import {
 } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { resetRelationshipReaderViews } from "@/features/character-relationships/api/relationship-mutation-effects";
 import { classifyMutationError } from "@/lib/api-errors";
+import { assertCurrentSession, captureSession } from "@/lib/auth-bridge";
 import {
   booksControllerDelete,
   booksControllerRestore,
@@ -31,19 +26,22 @@ import {
 
 import type { DeletedBookReceipt, RestoreOutcome } from "../model/book-delete";
 import type { ListDraft } from "../model/book-organization-fields";
-import type { LibraryBooksPage } from "./use-books";
+import type { BookChange } from "./book-change-families";
+import type { BookFavorite } from "./book-favorite-views";
 
 import { restoreFailureOf } from "../model/book-delete";
 import { bookChangeEffects } from "./book-change-effects";
-import { bookKeys, matchesBookDetail } from "./book-keys";
+import {
+  cancelBookFavoriteReads,
+  patchBookFavorite,
+  revertBookFavorite,
+} from "./book-favorite-views";
+import { bookWriteKeys, pendingBookWrites } from "./book-write-keys";
+import { queueWriteKeys } from "./reading-queue-write-keys";
 
 const RESTORE_BATCH_SIZE = 4;
 
-type FavoriteChange = { id: string; isFavorite: boolean };
-
-type FavoriteContext = {
-  previous: { isFavorite: boolean; queryKey: QueryKey }[];
-};
+type FavoriteContext = { patched: ReturnType<typeof patchBookFavorite> };
 
 export function useBulkAddTags() {
   const queryClient = useQueryClient();
@@ -53,9 +51,9 @@ export function useBulkAddTags() {
       BulkActionResultSchema.parse(
         await bulkBooksControllerTags({ bookIds: [...input.bookIds], tags: input.tags }),
       ),
-    onSettled: (result) => {
-      if (!mayHaveChanged(result)) return;
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["tagged"] });
+    mutationKey: bookWriteKeys.all,
+    onSettled: (result, _error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "tagged", queryClient, result });
     },
   });
 }
@@ -76,9 +74,9 @@ export function useBulkAddToList() {
           newLists: input.newLists,
         }),
       ),
-    onSettled: (result) => {
-      if (!mayHaveChanged(result)) return;
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["listed"] });
+    mutationKey: bookWriteKeys.all,
+    onSettled: (result, _error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "listed", queryClient, result });
     },
   });
 }
@@ -91,8 +89,12 @@ export function useBulkAddToReadingQueue() {
       BulkActionResultSchema.parse(
         await bulkBooksControllerReadingQueue({ bookIds: [...bookIds] }),
       ),
+    mutationKey: queueWriteKeys.all,
     onSettled: (result) => {
-      if (!mayHaveChanged(result)) return;
+      if (!mayHaveChanged(result)) {
+        void bookChangeEffects.queueWriteFailed(queryClient);
+        return;
+      }
       void bookChangeEffects.readingQueueChanged(queryClient, { change: "queueChanged" });
     },
   });
@@ -128,9 +130,9 @@ export function useBulkOwnershipStatus() {
           ownershipStatus: input.ownershipStatus,
         }),
       ),
-    onSettled: (result) => {
-      if (!mayHaveChanged(result)) return;
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["statusChanged"] });
+    mutationKey: bookWriteKeys.all,
+    onSettled: (result, _error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "statusChanged", queryClient, result });
     },
   });
 }
@@ -146,11 +148,9 @@ export function useBulkReadingStatus() {
           readingStatus: input.readingStatus,
         }),
       ),
-    onSettled: (result) => {
-      if (!mayHaveChanged(result)) return;
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["statusChanged"] });
-      void resetRelationshipReaderViews(queryClient);
-      void bookChangeEffects.readerSourcesChanged(queryClient);
+    mutationKey: bookWriteKeys.all,
+    onSettled: (result, _error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "readingChanged", queryClient, result });
     },
   });
 }
@@ -166,9 +166,9 @@ export function useBulkSetFavorite() {
           isFavorite: input.isFavorite,
         }),
       ),
-    onSettled: (result) => {
-      if (!mayHaveChanged(result)) return;
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["favorited"] });
+    mutationKey: bookWriteKeys.all,
+    onSettled: (result, _error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "favorited", queryClient, result });
     },
   });
 }
@@ -204,45 +204,45 @@ export function useRestoreBooks() {
 export function useToggleFavorite() {
   const queryClient = useQueryClient();
 
-  return useMutation<unknown, Error, FavoriteChange, FavoriteContext>({
-    mutationFn: ({ id, isFavorite }) => booksControllerUpdate(id, { isFavorite }),
-    onError: (_error, { id }, context) => {
-      for (const { isFavorite, queryKey } of context?.previous ?? []) {
-        queryClient.setQueryData<InfiniteData<LibraryBooksPage>>(queryKey, (data) =>
-          withBookFavorite(data, { id, isFavorite }),
-        );
-      }
+  const mutation = useMutation<BookView, Error, BookFavorite, FavoriteContext>({
+    mutationFn: async ({ id, isFavorite }) =>
+      BookViewSchema.parse(await booksControllerUpdate(id, { isFavorite })),
+    mutationKey: bookWriteKeys.favorite,
+    onError: (error, { id }, context) => {
+      if (classifyMutationError(error).kind === "unknown") return;
+      if (pendingBookWrites(queryClient, { bookId: id }).length > 1) return;
+      revertBookFavorite(context?.patched ?? []);
     },
     onMutate: async (change) => {
-      await queryClient.cancelQueries({ queryKey: bookKeys.lists });
-      const previous = queryClient
-        .getQueriesData<InfiniteData<LibraryBooksPage>>({ queryKey: bookKeys.lists })
-        .flatMap(([queryKey, data]) => {
-          const listed = data?.pages
-            .flatMap((page) => page.items)
-            .find((book) => book.id === change.id);
-          return listed === undefined ? [] : [{ isFavorite: listed.isFavorite, queryKey }];
-        });
-      queryClient.setQueriesData<InfiniteData<LibraryBooksPage>>(
-        { queryKey: bookKeys.lists },
-        (data) => withBookFavorite(data, change),
-      );
-      return { previous };
+      const scope = captureSession();
+      await cancelBookFavoriteReads(queryClient, change.id);
+      assertCurrentSession(scope);
+      return { patched: patchBookFavorite(queryClient, change) };
     },
-    onSettled: (_data, _error, { id }) => {
-      void bookChangeEffects.booksChanged(queryClient, {
-        changes: ["favorited"],
-        keep: [matchesBookDetail(id)],
-      });
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: bookWriteKeys.favorite }) > 1) return;
+      void bookChangeEffects.booksChanged(queryClient, { changes: ["favorited"] });
     },
-    onSuccess: (_data, { id, isFavorite }) => {
-      const detailKey = bookKeys.detail(id);
-      const cached = queryClient.getQueryData<BookDetailsView>(detailKey);
-      if (cached !== undefined) {
-        queryClient.setQueryData<BookDetailsView>(detailKey, { ...cached, isFavorite });
-      }
+    onSuccess: ({ isFavorite }, { id }) => {
+      if (pendingBookWrites(queryClient, { bookId: id }).length > 1) return;
+      patchBookFavorite(queryClient, { id, isFavorite });
     },
   });
+
+  function isBookPending(bookId: string): boolean {
+    const mutationKey = bookWriteKeys.favorite;
+    return pendingBookWrites(queryClient, { bookId, mutationKey }).length > 0;
+  }
+
+  function mutate(
+    change: BookFavorite,
+    options?: MutateOptions<BookView, Error, BookFavorite, FavoriteContext>,
+  ): void {
+    if (isBookPending(change.id)) return;
+    mutation.mutate(change, options);
+  }
+
+  return { ...mutation, isBookPending, mutate };
 }
 
 function mayHaveChanged(result: BulkActionResult | undefined): boolean {
@@ -269,6 +269,24 @@ async function restoreBook({ bookId, deletedAt }: DeletedBookReceipt): Promise<R
   }
 }
 
+function settleBulkWrite({
+  bookIds,
+  change,
+  queryClient,
+  result,
+}: {
+  bookIds: readonly string[];
+  change: BookChange;
+  queryClient: QueryClient;
+  result: BulkActionResult | undefined;
+}): void {
+  if (mayHaveChanged(result)) {
+    void bookChangeEffects.booksChanged(queryClient, { changes: [change] });
+    return;
+  }
+  for (const bookId of bookIds) void bookChangeEffects.bookWriteFailed(queryClient, { bookId });
+}
+
 async function settleInBatches<T, R>({
   items,
   run,
@@ -283,18 +301,4 @@ async function settleInBatches<T, R>({
     settled.push(...(await Promise.all(items.slice(start, start + size).map(run))));
   }
   return settled;
-}
-
-function withBookFavorite(
-  data: InfiniteData<LibraryBooksPage> | undefined,
-  { id, isFavorite }: FavoriteChange,
-): InfiniteData<LibraryBooksPage> | undefined {
-  if (data === undefined) return data;
-  return {
-    ...data,
-    pages: data.pages.map((page) => ({
-      ...page,
-      items: page.items.map((book) => (book.id === id ? { ...book, isFavorite } : book)),
-    })),
-  };
 }

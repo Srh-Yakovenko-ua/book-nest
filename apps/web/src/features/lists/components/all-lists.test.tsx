@@ -114,6 +114,44 @@ describe("AllLists summary", () => {
   });
 });
 
+describe("AllLists attention badge", () => {
+  const { overviewPanel } = catalog;
+  const twoReasonsOnOneList = { ...SUMMARY, emptyListCount: 1, noDescriptionListCount: 1 };
+
+  async function openOverviewPanel() {
+    vi.stubGlobal("matchMedia", () => ({
+      addEventListener: vi.fn(),
+      matches: false,
+      removeEventListener: vi.fn(),
+    }));
+    renderAllLists();
+    await screen.findByText(LARGEST_LIST_FACT);
+    await userEvent.click(screen.getByRole("button", { name: overviewPanel.trigger }));
+  }
+
+  function attentionTab(count: number) {
+    return screen.findByRole("radio", {
+      name: new RegExp(`^${overviewPanel.tabs.attention}\\s*${count}$`),
+    });
+  }
+
+  it("counts a list with two reasons once", async () => {
+    stubListsApi([200], [], { ...twoReasonsOnOneList, attentionTotal: 1 });
+
+    await openOverviewPanel();
+
+    expect(await attentionTab(1)).toBeInTheDocument();
+  });
+
+  it("adds the reasons up when the server sends no attention total", async () => {
+    stubListsApi([200], [], twoReasonsOnOneList);
+
+    await openOverviewPanel();
+
+    expect(await attentionTab(2)).toBeInTheDocument();
+  });
+});
+
 describe("AllLists toolbar", () => {
   it("names the search field after the lists it searches", async () => {
     stubListsApi([200]);
@@ -163,7 +201,11 @@ function renderAllLists(
   );
 }
 
-function stubListsApi(summaryStatuses: number[], listsStatuses: number[] = []) {
+function stubListsApi(
+  summaryStatuses: number[],
+  listsStatuses: number[] = [],
+  summary: ListsSummaryView = SUMMARY,
+) {
   const pendingStatuses = [...summaryStatuses];
   const pendingListsStatuses = [...listsStatuses];
 
@@ -176,7 +218,7 @@ function stubListsApi(summaryStatuses: number[], listsStatuses: number[] = []) {
 
       if (path === "/api/lists/summary") {
         const status = pendingStatuses.shift() ?? 200;
-        return Promise.resolve(status === 200 ? jsonResponse(SUMMARY) : jsonResponse({}, status));
+        return Promise.resolve(status === 200 ? jsonResponse(summary) : jsonResponse({}, status));
       }
       if (path === "/api/lists") {
         const status = pendingListsStatuses.shift() ?? 200;

@@ -28,13 +28,16 @@ export function useLoanContacts(search: string): LoanContactsSearchOptions {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<LoanContactsView> => {
-      const response = await loanContactsControllerList({
-        pageNumber: pageParam,
-        pageSize: LOAN_CONTACTS_SEARCH_PAGE_SIZE,
-        search: trimmed.length > 0 ? trimmed : undefined,
-        status: LoanContactsControllerListStatus.active,
-      });
+    queryFn: async ({ pageParam, signal }): Promise<LoanContactsView> => {
+      const response = await loanContactsControllerList(
+        {
+          pageNumber: pageParam,
+          pageSize: LOAN_CONTACTS_SEARCH_PAGE_SIZE,
+          search: trimmed.length > 0 ? trimmed : undefined,
+          status: LoanContactsControllerListStatus.active,
+        },
+        { signal },
+      );
       return LoanContactsViewSchema.parse(response);
     },
     queryKey: loanKeys.contacts.search(trimmed),

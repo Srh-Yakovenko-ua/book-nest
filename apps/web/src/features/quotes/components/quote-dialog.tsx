@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import type { BookSelectOption } from "@/features/books/model/book-select-option";
+import type { MutationErrorClass } from "@/lib/api-errors";
 import type { BookPageCeiling } from "@/lib/book-page-ceiling";
 
 import { UiIcon } from "@/components/icons";
@@ -43,6 +44,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  UnknownOutcomeNotice,
+  type UnknownOutcomeState,
+} from "@/components/unknown-outcome-notice";
 import { useBookPagesCount } from "@/features/books/api/use-book";
 import { useBookChapters } from "@/features/books/api/use-book-chapters";
 import { useLibraryPresence } from "@/features/books/api/use-library-presence";
@@ -53,13 +58,19 @@ import {
   BookSelectOptionSchema,
   toBookSelectOption,
 } from "@/features/books/model/book-select-option";
+import { classifyMutationError } from "@/lib/api-errors";
 import {
   blockNegativeNumberKeys,
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
+import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
+
+import type { QuoteDraft, QuoteSubmissionOutcome } from "../model/quote-submission";
 
 import { useCreateQuote, useUpdateQuote } from "../api/use-quote-mutations";
+import { quoteResubmission } from "../model/quote-submission";
+import { useQuoteSubmission } from "../model/use-quote-submission";
 
 type QuoteDialogProps = (
   | { book: BookSelectOption; mode: "create" }
@@ -92,6 +103,8 @@ type QuoteMessages = {
   textMax: string;
   textRequired: string;
 };
+
+type UpdateFailure = MutationErrorClass["kind"];
 
 const QUOTE_BOOK_FIELD = {
   addFirstBookHref: BOOK_CREATE_PATH,
@@ -131,6 +144,7 @@ export function QuoteDialog(props: QuoteDialogProps) {
       <DialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
         onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={keepFocusInDialogWhileDisabled}
       >
         {open ? (
           <>
@@ -206,6 +220,18 @@ function buildSchema(messages: QuoteMessages, pageCeiling: BookPageCeiling) {
         message: messages.textMax,
       }),
   });
+}
+
+function creationNotice({
+  onCheck,
+  outcome,
+}: {
+  onCheck: () => void;
+  outcome: Nullable<QuoteSubmissionOutcome>;
+}): Nullable<UnknownOutcomeState> {
+  if (outcome === null) return null;
+  if (outcome.kind !== "unresolved") return { kind: outcome.kind };
+  return { hasCheckFailed: outcome.hasCheckFailed, kind: outcome.kind, onCheck };
 }
 
 function DiscardQuoteDialog({
@@ -306,6 +332,11 @@ function QuoteBookField({
   );
 }
 
+function quoteDraftOf(values: QuoteFormValues): Nullable<QuoteDraft> {
+  if (values.book === null) return null;
+  return { bookId: values.book.id, input: buildPayload(values) };
+}
+
 function QuoteForm({
   book,
   createQuote,
@@ -326,7 +357,8 @@ function QuoteForm({
   const t = useTranslations("quotes.dialog");
   const tErrors = useTranslations("quotes.dialog.errors");
   const tActions = useTranslations("quotes.actions");
-  const [serverError, setServerError] = useState<null | string>(null);
+  const tContentState = useTranslations("common.contentState");
+  const [updateFailure, setUpdateFailure] = useState<Nullable<UpdateFailure>>(null);
 
   const isEdit = quote !== undefined;
   const pending = isEdit ? updateQuote.isPending : createQuote.isPending;
@@ -344,6 +376,12 @@ function QuoteForm({
     mode: "onTouched",
     resolver: (values, context, options) =>
       zodResolver(buildSchema(messages, pageCeiling))(values, context, options),
+  });
+
+  const creation = useQuoteSubmission({
+    createQuote,
+    onCreated: onDone,
+    readDraft: () => quoteDraftOf(getValues()),
   });
 
   const selectedBook = useWatch({ control, name: "book" });
@@ -371,17 +409,17 @@ function QuoteForm({
 
   const text = useWatch({ control, name: "text" });
   const comment = useWatch({ control, name: "comment" });
+  const draft = useWatch({ compute: quoteDraftOf, control });
+  const resubmission =
+    draft === null ? "new" : quoteResubmission({ draft, outcome: creation.outcome });
 
   const onSubmit = handleSubmit((values) => {
-    setServerError(null);
-    const payload = buildPayload(values);
-    const onError = () => setServerError(tErrors("generic"));
-
     if (quote !== undefined) {
+      setUpdateFailure(null);
       updateQuote.mutate(
-        { bookId: quote.bookId, input: payload, quoteId: quote.id },
+        { bookId: quote.bookId, input: buildPayload(values), quoteId: quote.id },
         {
-          onError,
+          onError: (error) => setUpdateFailure(classifyMutationError(error).kind),
           onSuccess: () => {
             toast.success(t("editSuccess"));
             onDone();
@@ -391,21 +429,13 @@ function QuoteForm({
       return;
     }
 
-    if (values.book === null) return;
-
-    createQuote.mutate(
-      { bookId: values.book.id, input: payload },
-      {
-        onError,
-        onSuccess: () => {
-          toast.success(t("addSuccess"));
-          onDone();
-        },
-      },
-    );
+    const submitted = quoteDraftOf(values);
+    if (submitted !== null) void creation.submit(submitted);
   });
 
-  const submitDisabled = text.trim().length === 0 || pending;
+  const createLabel = resubmission === "replay" ? tContentState("tryAgain") : t("addSubmit");
+  const isRejected = creation.isRejected || updateFailure === "rejected";
+  const submitDisabled = text.trim().length === 0 || pending || resubmission === "blocked";
 
   return (
     <form className="flex flex-col gap-5" noValidate onSubmit={onSubmit}>
@@ -568,11 +598,19 @@ function QuoteForm({
         />
       </div>
 
-      {serverError === null ? null : (
+      {isRejected ? (
         <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {serverError}
+          {tErrors("generic")}
         </p>
-      )}
+      ) : null}
+
+      <UnknownOutcomeNotice
+        state={
+          updateFailure === "unknown"
+            ? { hasCheckFailed: false, kind: "unresolved", onCheck: null }
+            : creationNotice({ onCheck: creation.recheck, outcome: creation.outcome })
+        }
+      />
 
       <DialogFooter>
         <Button disabled={pending} onClick={onCancel} type="button" variant="secondary">
@@ -580,7 +618,7 @@ function QuoteForm({
         </Button>
         <Button disabled={submitDisabled} loading={pending} type="submit">
           <UiIcon name="sprig" size={16} />
-          {isEdit ? t("editSubmit") : t("addSubmit")}
+          {isEdit ? t("editSubmit") : createLabel}
         </Button>
       </DialogFooter>
     </form>

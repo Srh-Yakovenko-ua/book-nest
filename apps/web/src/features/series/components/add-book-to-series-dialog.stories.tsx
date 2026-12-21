@@ -6,7 +6,11 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { getQueryClient } from "@/lib/query-client";
 
-import { makeBookView } from "../../books/components/book-details.fixtures";
+import {
+  makeBookDetailsView,
+  makeBookView,
+  makeEditGuard,
+} from "../../books/components/book-details.fixtures";
 import { AddBookToSeriesDialog } from "./add-book-to-series-dialog";
 
 type Mode = "empty" | "results" | "taken";
@@ -48,6 +52,11 @@ function mockFetch(mode: Mode) {
         );
       }
       return Promise.resolve(jsonResponse(200, makeBookView({ id: "book-1" })));
+    }
+    if (path.endsWith("/api/books/book-1")) {
+      return Promise.resolve(
+        jsonResponse(200, makeBookDetailsView({ editGuard: makeEditGuard(), id: "book-1" })),
+      );
     }
     if (path.includes("/api/books")) {
       return Promise.resolve(jsonResponse(200, paginated(mode === "empty" ? [] : soloBooks)));

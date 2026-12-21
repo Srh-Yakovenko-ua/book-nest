@@ -14,8 +14,8 @@ import { bookKeys } from "./book-keys";
 export function useBookLists(bookId: string, { enabled }: { enabled: boolean }) {
   return useQuery({
     enabled,
-    queryFn: async (): Promise<BookListsView> =>
-      BookListsViewSchema.parse(await bookListsControllerGetLists(bookId)),
+    queryFn: async ({ signal }): Promise<BookListsView> =>
+      BookListsViewSchema.parse(await bookListsControllerGetLists(bookId, { signal })),
     queryKey: bookListsKey(bookId),
   });
 }

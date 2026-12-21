@@ -17,13 +17,17 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { assertNever } from "@/lib/assert-never";
 import { ownershipStatuses } from "@/lib/book-status";
+import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { cn } from "@/lib/utils";
 
 import type { UnsetOwnershipTarget } from "../model/unset-ownership";
 
+import { useReadFreshBook } from "../api/use-book";
 import { useBulkOwnershipStatus } from "../api/use-book-actions";
 import { useLibraryBooks } from "../api/use-books";
 import { useMarkOwned, useWantToBuy } from "../api/use-ownership";
@@ -39,21 +43,34 @@ export function UnsetOwnershipDialog({
   open: boolean;
 }) {
   const t = useTranslations("books.unsetOwnership");
+  const [isSaving, setIsSaving] = useState(false);
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-3xl">
+    <Dialog onOpenChange={(next) => !isSaving && onOpenChange(next)} open={open}>
+      <DialogContent
+        aria-busy={isSaving}
+        className="sm:max-w-3xl"
+        onOpenAutoFocus={keepFocusInDialogWhileDisabled}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("subtitle")}</DialogDescription>
         </DialogHeader>
-        {open ? <UnsetOwnershipForm onDone={() => onOpenChange(false)} /> : null}
+        {open ? (
+          <UnsetOwnershipForm onDone={() => onOpenChange(false)} onPendingChange={setIsSaving} />
+        ) : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function UnsetOwnershipForm({ onDone }: { onDone: () => void }) {
+function UnsetOwnershipForm({
+  onDone,
+  onPendingChange,
+}: {
+  onDone: () => void;
+  onPendingChange: (isPending: boolean) => void;
+}) {
   const t = useTranslations("books.unsetOwnership");
   const tOptions = useTranslations("books.ownershipStatus.options");
   const tReading = useTranslations("books.readingStatus.options");
@@ -68,6 +85,8 @@ function UnsetOwnershipForm({ onDone }: { onDone: () => void }) {
   const setOwnership = useBulkOwnershipStatus();
   const markOwned = useMarkOwned();
   const wantToBuy = useWantToBuy();
+  const readFreshBook = useReadFreshBook();
+  const { isChecking, notice, submit } = useSubmissionOutcome();
   const isSaving = setOwnership.isPending || markOwned.isPending || wantToBuy.isPending;
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, isPlaceholderData } =
     useLibraryBooks(unsetOwnershipParams(debouncedSearch));
@@ -106,42 +125,47 @@ function UnsetOwnershipForm({ onDone }: { onDone: () => void }) {
     }
   }
 
-  function submit() {
+  function saveOwnership() {
     const [firstBook, ...otherBooks] = selected;
     if (firstBook === undefined || isSaving) return;
-    if (otherBooks.length === 0) {
-      submitSingle(firstBook.id);
-      return;
-    }
-    setOwnership.mutate(
-      { bookIds: selected.map((book) => book.id), ownershipStatus: status },
-      {
-        onError: () => toast.error(t("error")),
-        onSuccess: (result) => {
-          toast.success(t("toast", { count: result.affected }));
-          onDone();
-        },
+    onPendingChange(true);
+    let savedCount = 1;
+    void submit({
+      onRejected: () => toast.error(t("error")),
+      onSaved: ({ isMounted }) => {
+        toast.success(t("toast", { count: savedCount }));
+        if (isMounted) onDone();
       },
-    );
+      verify:
+        otherBooks.length === 0
+          ? async () => (await readFreshBook(firstBook.id)).ownershipStatus === status
+          : null,
+      write: async () => {
+        try {
+          savedCount = otherBooks.length === 0 ? await saveSingle(firstBook.id) : await saveMany();
+        } finally {
+          onPendingChange(false);
+        }
+      },
+    });
   }
 
-  function submitSingle(bookId: string) {
-    const callbacks = {
-      onError: () => toast.error(t("error")),
-      onSuccess: () => {
-        toast.success(t("toast", { count: 1 }));
-        onDone();
-      },
-    };
+  async function saveMany(): Promise<number> {
+    const bookIds = selected.map((book) => book.id);
+    const { affected } = await setOwnership.mutateAsync({ bookIds, ownershipStatus: status });
+    return affected;
+  }
+
+  async function saveSingle(bookId: string): Promise<number> {
     switch (status) {
       case "owned":
-        markOwned.mutate(bookId, callbacks);
-        return;
+        await markOwned.mutateAsync(bookId);
+        return 1;
       case "want_to_buy":
-        wantToBuy.mutate({ id: bookId, payload: {} }, callbacks);
-        return;
+        await wantToBuy.mutateAsync({ id: bookId, payload: {} });
+        return 1;
       default:
-        assertNever(status);
+        return assertNever(status);
     }
   }
 
@@ -231,7 +255,12 @@ function UnsetOwnershipForm({ onDone }: { onDone: () => void }) {
           options={statusOptions}
           value={status}
         />
-        <Button disabled={selected.length === 0 || isSaving} loading={isSaving} onClick={submit}>
+        <UnknownOutcomeNotice state={notice} />
+        <Button
+          disabled={selected.length === 0 || isSaving || isChecking}
+          loading={isSaving}
+          onClick={saveOwnership}
+        >
           {t("submit")}
         </Button>
       </section>

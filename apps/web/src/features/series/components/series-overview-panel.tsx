@@ -41,7 +41,9 @@ export function SeriesOverviewPanel({
   const tDetails = useTranslations("series.summary.mobile");
   const panel = useMobilePageOverviewPanel();
 
-  const attentionTotal = Object.values(attentionCounts).reduce((sum, count) => sum + count, 0);
+  const attentionTotal =
+    overview?.attentionTotal ??
+    Object.values(attentionCounts).reduce((sum, count) => sum + count, 0);
 
   const tabs: MobilePageOverviewTab[] = [
     {

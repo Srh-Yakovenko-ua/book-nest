@@ -15,12 +15,12 @@ import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Link } from "@/i18n/navigation";
-import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { StatisticsDrilldownContext } from "../../model/statistics-drilldown";
 
 import { formatMoney } from "../../model/money-format";
+import { orderDayText } from "../../model/order-day-text";
 import { toOrderStatusBadge } from "../../model/order-status-badge";
 import { orderDrilldownLink } from "../../model/statistics-drilldown";
 import { StatisticsCurrencyBadge } from "./statistics-display-currency";
@@ -187,11 +187,12 @@ function TopOrderRow({
 }) {
   const t = useTranslations("delivery.statistics.topOrders");
   const tStatus = useTranslations("delivery.statistics.orderStatus");
+  const tCard = useTranslations("delivery.card");
   const locale = useLocale();
 
   const meta = [
     order.storeName,
-    order.orderDate === null ? null : formatDate(order.orderDate, locale),
+    orderDayText({ addedOn: (date) => tCard("addedOn", { date }), locale, order }),
     t("books", { count: order.booksCount }),
   ]
     .filter((part): part is string => part !== null && part !== "")

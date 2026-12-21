@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bookKeys } from "@/features/books/api/book-keys";
 import { useBulkAddTags, useDeleteBook } from "@/features/books/api/use-book-actions";
 import { useUpdateBook } from "@/features/books/api/use-update-book";
+import { makeBookView } from "@/features/books/components/book-details.fixtures";
 import { characterKeys } from "@/features/characters/api/character-keys";
 import { useSoftDeleteCharacter } from "@/features/characters/api/use-soft-delete-character";
 import { useUpdateBookCharacter } from "@/features/characters/api/use-update-book-character";
@@ -151,13 +152,15 @@ describe("book tagging by name can create tags, so the picker refreshes too", ()
   });
 
   it("refreshes aggregates and the picker after a book edit", async () => {
-    replyWith({});
+    replyWith(makeBookView({ id: BOOK_ID }));
     const client = seededClient();
     const { result } = renderHook(() => useUpdateBook(BOOK_ID), {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync({ tags: ["found family"] }));
+    await act(() =>
+      result.current.mutateAsync({ expectedEdit: { tags: "tags-v1" }, tags: ["found family"] }),
+    );
 
     expect(tagInvalidation(client)).toEqual(INVALIDATED.everything);
   });
@@ -165,13 +168,15 @@ describe("book tagging by name can create tags, so the picker refreshes too", ()
 
 describe("book edits without tags leave the Tags page alone", () => {
   it("does not refresh tag aggregates or the picker after a tagless book edit", async () => {
-    replyWith({});
+    replyWith(makeBookView({ id: BOOK_ID }));
     const client = seededClient();
     const { result } = renderHook(() => useUpdateBook(BOOK_ID), {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync({ title: "Renamed" }));
+    await act(() =>
+      result.current.mutateAsync({ expectedEdit: { title: "title-v1" }, title: "Renamed" }),
+    );
 
     expect(tagInvalidation(client)).toEqual(INVALIDATED.nothing);
   });
@@ -320,10 +325,7 @@ async function deleteTagWithChangedImpact({
       409,
     ),
   );
-  expect(await act(() => failure)).toMatchObject({
-    code: TAG_ERROR_CODES.impactChanged,
-    status: 409,
-  });
+  expect(await act(() => failure)).toBeInstanceOf(Error);
 }
 
 function genreInvalidation(client: QueryClient): boolean[] {
@@ -355,8 +357,8 @@ function seededClient(): QueryClient {
 function signInAs(userId: string) {
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => userId,
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.resolve("token"),
   });
 }

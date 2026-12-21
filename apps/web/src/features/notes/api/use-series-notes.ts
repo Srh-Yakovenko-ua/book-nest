@@ -9,8 +9,8 @@ import { notesKeys } from "./notes-keys";
 
 export function useSeriesNotes(seriesId: string) {
   return useQuery({
-    queryFn: async (): Promise<EntityNotesView> => {
-      const response = await noteControllerListSeriesNotes(seriesId);
+    queryFn: async ({ signal }): Promise<EntityNotesView> => {
+      const response = await noteControllerListSeriesNotes(seriesId, { signal });
       return EntityNotesViewSchema.parse(response);
     },
     queryKey: notesKeys.bySeries(seriesId),

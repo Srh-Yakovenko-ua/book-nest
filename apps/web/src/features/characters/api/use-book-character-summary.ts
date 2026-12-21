@@ -14,9 +14,9 @@ export function useBookCharacterSummary(
 ) {
   return useQuery({
     enabled,
-    queryFn: async (): Promise<BookCharacterSummaryView> =>
+    queryFn: async ({ signal }): Promise<BookCharacterSummaryView> =>
       BookCharacterSummaryViewSchema.parse(
-        await bookCharacterSummaryControllerGet(bookId, bookContext),
+        await bookCharacterSummaryControllerGet(bookId, bookContext, { signal }),
       ),
     queryKey: characterKeys.bookSummary(bookId, bookContext),
   });

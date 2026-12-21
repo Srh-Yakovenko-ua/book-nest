@@ -7,7 +7,7 @@ import type {
   ReturnBooksToListResult,
   ReturnBookToListItem,
 } from "@app/shared";
-import type { InfiniteData, QueryKey } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 
 import {
   AddBooksToListResultSchema,
@@ -16,6 +16,7 @@ import {
 } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { assertCurrentSession, captureSession } from "@/lib/auth-bridge";
 import {
   listMembershipControllerAddBooks,
   listMembershipControllerMoveBook,
@@ -26,8 +27,15 @@ import {
 import { listKeys } from "./list-keys";
 import { useListCacheInvalidation } from "./use-list-cache";
 
-type MoveContext = {
-  snapshot: [QueryKey, InfiniteData<CustomListDetail> | undefined][];
+type ListMove = {
+  bookId: string;
+  direction: MoveListBookDirection;
+};
+
+type MovedListView = {
+  arranged: InfiniteData<CustomListDetail> | undefined;
+  confirmed: InfiniteData<CustomListDetail>;
+  queryKey: QueryKey;
 };
 
 export function useAddBooksToList(listId: string) {
@@ -44,42 +52,43 @@ export function useMoveListBook(listId: string) {
   const cache = useListCacheInvalidation(listId);
   const queryClient = useQueryClient();
 
-  return useMutation<
-    unknown,
-    Error,
-    { bookId: string; direction: MoveListBookDirection },
-    MoveContext
-  >({
+  return useMutation<unknown, Error, ListMove, readonly MovedListView[]>({
     mutationFn: ({ bookId, direction }) =>
       listMembershipControllerMoveBook(listId, bookId, { direction, kind: "step" }),
-    onError: (_error, _input, context) => {
-      context?.snapshot.forEach(([key, data]) => queryClient.setQueryData(key, data));
-    },
-    onMutate: async ({ bookId, direction }) => {
-      await queryClient.cancelQueries({ queryKey: listKeys.detail(listId) });
-      const snapshot = queryClient.getQueriesData<InfiniteData<CustomListDetail>>({
-        queryKey: listKeys.detail(listId),
-      });
-      for (const [key, data] of snapshot) {
-        if (data === undefined) continue;
-        queryClient.setQueryData<InfiniteData<CustomListDetail>>(
-          key,
-          moveBookInDetail(data, bookId, direction),
-        );
+    mutationKey: listKeys.move(listId),
+    onError: (_error, _move, movedViews) => {
+      if (hasOtherPendingMove(queryClient, listId)) return;
+      for (const { arranged, confirmed, queryKey } of movedViews ?? []) {
+        const view = queryClient.getQueryState<InfiniteData<CustomListDetail>>(queryKey);
+        if (view?.data !== arranged || view?.isInvalidated !== false) continue;
+        queryClient.setQueryData<InfiniteData<CustomListDetail>>(queryKey, confirmed);
       }
-      return { snapshot };
     },
-    onSettled: cache.positionChanged,
+    onMutate: async (move) => {
+      const scope = captureSession();
+      await queryClient.cancelQueries({ queryKey: listKeys.detail(listId) });
+      assertCurrentSession(scope);
+      return arrangeListViews(queryClient, { listId, move });
+    },
+    onSettled: () => {
+      if (hasOtherPendingMove(queryClient, listId)) return;
+      cache.positionChanged();
+    },
   });
 }
 
 export function useMoveListBookToPosition(listId: string) {
   const cache = useListCacheInvalidation(listId);
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: ({ bookId, position }: { bookId: string; position: number }) =>
       listMembershipControllerMoveBook(listId, bookId, { kind: "index", position }),
-    onSuccess: cache.positionChanged,
+    mutationKey: listKeys.move(listId),
+    onSettled: () => {
+      if (hasOtherPendingMove(queryClient, listId)) return;
+      cache.positionChanged();
+    },
   });
 }
 
@@ -107,10 +116,33 @@ export function useReturnBooksToList(listId: string) {
   });
 }
 
+function arrangeListViews(
+  queryClient: QueryClient,
+  { listId, move }: { listId: string; move: ListMove },
+): readonly MovedListView[] {
+  const followsAnotherMove = hasOtherPendingMove(queryClient, listId);
+  const views = queryClient.getQueriesData<InfiniteData<CustomListDetail>>({
+    queryKey: listKeys.detail(listId),
+  });
+  const movedViews = views.flatMap(([queryKey, confirmed]): MovedListView[] => {
+    if (confirmed === undefined) return [];
+    const arranged = queryClient.setQueryData<InfiniteData<CustomListDetail>>(
+      queryKey,
+      moveBookInDetail(confirmed, move),
+    );
+    return [{ arranged, confirmed, queryKey }];
+  });
+
+  return followsAnotherMove ? [] : movedViews;
+}
+
+function hasOtherPendingMove(queryClient: QueryClient, listId: string): boolean {
+  return queryClient.isMutating({ mutationKey: listKeys.move(listId) }) > 1;
+}
+
 function moveBookInDetail(
   data: InfiniteData<CustomListDetail>,
-  bookId: string,
-  direction: MoveListBookDirection,
+  { bookId, direction }: ListMove,
 ): InfiniteData<CustomListDetail> {
   const flat = data.pages.flatMap((page) => page.books.items);
   const index = flat.findIndex((book) => book.id === bookId);

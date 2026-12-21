@@ -1,5 +1,3 @@
-import type { Nullable } from "@app/shared";
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -11,8 +9,6 @@ import {
 } from "./book-form-draft";
 
 const STORAGE_KEY = "book-form-draft:edit:book-1";
-const BOOK_UPDATED_AT = "2026-11-10T08:00:00.000Z";
-const OLDER_BOOK_UPDATED_AT = "2026-11-09T08:00:00.000Z";
 
 const DRAFT_KEYS = {
   legacyCreate: "book-form-draft:create",
@@ -27,7 +23,7 @@ const UNRELATED_KEY = "theme";
 
 const ENGLISH_CREATE_DRAFT: Parameters<typeof writeBookFormDraft>[0]["draft"] = {
   authorSelections: [],
-  bookUpdatedAt: null,
+  baseline: null,
   loanContactSelection: null,
   locale: "en",
   publisherEdited: false,
@@ -50,11 +46,9 @@ function storedKeys(): Set<string> {
 }
 
 function storeDraft({
-  bookUpdatedAt,
   locale,
   values = { title: "Кобзар" },
 }: {
-  bookUpdatedAt: Nullable<string>;
   locale: string;
   values?: Record<string, unknown>;
 }) {
@@ -62,7 +56,6 @@ function storeDraft({
     STORAGE_KEY,
     JSON.stringify({
       authorSelections: [],
-      bookUpdatedAt,
       loanContactSelection: null,
       locale,
       publisherEdited: false,
@@ -84,44 +77,20 @@ afterEach(() => {
 });
 
 describe("readBookFormDraft", () => {
-  it("restores an edit draft saved against the current book version after a locale switch", () => {
-    storeDraft({ bookUpdatedAt: BOOK_UPDATED_AT, locale: "en" });
+  it("restores an edit draft after a locale switch", () => {
+    storeDraft({ locale: "en" });
 
-    const draft = readBookFormDraft({
-      bookUpdatedAt: BOOK_UPDATED_AT,
-      locale: "uk",
-      storageKey: STORAGE_KEY,
-    });
+    const draft = readBookFormDraft({ locale: "uk", storageKey: STORAGE_KEY });
 
-    expect(draft).toMatchObject({ bookUpdatedAt: BOOK_UPDATED_AT, values: { title: "Кобзар" } });
+    expect(draft).toMatchObject({ values: { title: "Кобзар" } });
   });
 
-  it("drops an edit draft saved against an older book version", () => {
-    storeDraft({ bookUpdatedAt: OLDER_BOOK_UPDATED_AT, locale: "en" });
+  it("restores a draft without its edit baseline as one that has none", () => {
+    storeDraft({ locale: "en" });
 
-    const draft = readBookFormDraft({
-      bookUpdatedAt: BOOK_UPDATED_AT,
-      locale: "uk",
-      storageKey: STORAGE_KEY,
-    });
+    const draft = readBookFormDraft({ locale: "uk", storageKey: STORAGE_KEY });
 
-    expect(draft).toBeNull();
-  });
-
-  it("removes the stale edit draft from session storage", () => {
-    storeDraft({ bookUpdatedAt: OLDER_BOOK_UPDATED_AT, locale: "en" });
-
-    readBookFormDraft({ bookUpdatedAt: BOOK_UPDATED_AT, locale: "uk", storageKey: STORAGE_KEY });
-
-    expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull();
-  });
-
-  it("restores a create draft, which carries no book version", () => {
-    storeDraft({ bookUpdatedAt: null, locale: "en" });
-
-    const draft = readBookFormDraft({ bookUpdatedAt: null, locale: "uk", storageKey: STORAGE_KEY });
-
-    expect(draft).toMatchObject({ bookUpdatedAt: null, values: { title: "Кобзар" } });
+    expect(draft).toMatchObject({ baseline: null, values: { title: "Кобзар" } });
   });
 
   it("restores partly typed input exactly as the user left it", () => {
@@ -130,27 +99,26 @@ describe("readBookFormDraft", () => {
       purchaseInfo: { currency: "UAH", expectedPrice: -5, storeUrl: "knyharnia" },
       title: "  Кобзар  ",
     };
-    storeDraft({ bookUpdatedAt: null, locale: "en", values: unfinishedValues });
+    storeDraft({ locale: "en", values: unfinishedValues });
 
-    const draft = readBookFormDraft({ bookUpdatedAt: null, locale: "uk", storageKey: STORAGE_KEY });
+    const draft = readBookFormDraft({ locale: "uk", storageKey: STORAGE_KEY });
 
     expect(draft?.values).toEqual(unfinishedValues);
   });
 
   it("drops only the fields whose stored value has the wrong shape for the form", () => {
     storeDraft({
-      bookUpdatedAt: null,
       locale: "en",
       values: { isbn: 978_617, notAFormField: "x", purchaseInfo: "UAH", title: "Кобзар" },
     });
 
-    const draft = readBookFormDraft({ bookUpdatedAt: null, locale: "uk", storageKey: STORAGE_KEY });
+    const draft = readBookFormDraft({ locale: "uk", storageKey: STORAGE_KEY });
 
     expect(draft?.values).toEqual({ title: "Кобзар" });
   });
 
   it("reads no draft instead of crashing when session storage refuses access", () => {
-    storeDraft({ bookUpdatedAt: BOOK_UPDATED_AT, locale: "en" });
+    storeDraft({ locale: "en" });
     vi.stubGlobal("sessionStorage", {
       getItem: () => {
         throw new DOMException("The operation is insecure.", "SecurityError");
@@ -159,11 +127,7 @@ describe("readBookFormDraft", () => {
       setItem: vi.fn(),
     });
 
-    const draft = readBookFormDraft({
-      bookUpdatedAt: BOOK_UPDATED_AT,
-      locale: "uk",
-      storageKey: STORAGE_KEY,
-    });
+    const draft = readBookFormDraft({ locale: "uk", storageKey: STORAGE_KEY });
 
     expect(draft).toBeNull();
   });
@@ -219,7 +183,7 @@ describe("book form draft without a storage key", () => {
       setItem: vi.fn(),
     });
 
-    const draft = readBookFormDraft({ bookUpdatedAt: null, locale: "uk", storageKey: null });
+    const draft = readBookFormDraft({ locale: "uk", storageKey: null });
 
     expect(draft).toBeNull();
   });

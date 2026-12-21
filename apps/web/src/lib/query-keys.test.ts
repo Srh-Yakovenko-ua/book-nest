@@ -1,7 +1,8 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
-import { matchesAnyKeyPrefix, matchesApiRoot, retireQueries } from "./query-keys";
+import { canonicalIdSet, matchesAnyKeyPrefix, matchesApiRoot, retireQueries } from "./query-keys";
+import { RetiredEntityError } from "./retired-entity-error";
 
 const matchesBooks = matchesApiRoot("/api/books");
 
@@ -9,6 +10,15 @@ const RETIRED_KEYS = {
   observed: ["/api/books", "detail", "observed-book"],
   unobserved: ["/api/books", "detail", "unobserved-book"],
 } as const;
+
+describe("canonicalIdSet", () => {
+  it("returns a sorted copy without repeats and keeps the source as it was", () => {
+    const ids = ["b", "a", "b"];
+
+    expect(canonicalIdSet(ids)).toEqual(["a", "b"]);
+    expect(ids).toEqual(["b", "a", "b"]);
+  });
+});
 
 describe("matchesApiRoot", () => {
   it("matches a key whose head is the root itself", () => {
@@ -33,7 +43,7 @@ describe("matchesApiRoot", () => {
 });
 
 describe("retireQueries", () => {
-  it("keeps the data of an observed match and marks it invalidated without refetching it", () => {
+  it("turns an observed match into an unavailable one without refetching it", () => {
     const client = new QueryClient();
     const queryFn = vi.fn(() => Promise.resolve("refetched"));
     client.setQueryData(RETIRED_KEYS.observed, "cached");
@@ -46,11 +56,55 @@ describe("retireQueries", () => {
 
     retireQueries(client, matchesAnyKeyPrefix(RETIRED_KEYS.observed));
 
-    expect(client.getQueryState(RETIRED_KEYS.observed)).toMatchObject({
-      data: "cached",
-      isInvalidated: true,
-    });
+    expect(observer.getCurrentResult().data).toBeUndefined();
+    expect(observer.getCurrentResult().error).toBeInstanceOf(RetiredEntityError);
+    expect(client.getQueryState(RETIRED_KEYS.observed)?.isInvalidated).toBe(true);
     expect(queryFn).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+
+  it("ignores a read of an observed match that answers after the retirement", async () => {
+    const client = new QueryClient();
+    let answer: (value: string) => void = () => undefined;
+    const queryFn = vi.fn(() => new Promise<string>((resolve) => (answer = resolve)));
+    client.setQueryData(RETIRED_KEYS.observed, "cached");
+    const observer = new QueryObserver(client, {
+      queryFn,
+      queryKey: RETIRED_KEYS.observed,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    void client.invalidateQueries({ queryKey: RETIRED_KEYS.observed });
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+
+    retireQueries(client, matchesAnyKeyPrefix(RETIRED_KEYS.observed));
+    answer("late");
+    await Promise.resolve();
+
+    expect(client.getQueryState(RETIRED_KEYS.observed)).toMatchObject({
+      data: undefined,
+      fetchStatus: "idle",
+      status: "error",
+    });
+    unsubscribe();
+  });
+
+  it("loads a retired match again once it is invalidated by an undo", async () => {
+    const client = new QueryClient();
+    const queryFn = vi.fn(() => Promise.resolve("restored"));
+    client.setQueryData(RETIRED_KEYS.observed, "cached");
+    const observer = new QueryObserver(client, {
+      queryFn,
+      queryKey: RETIRED_KEYS.observed,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    retireQueries(client, matchesAnyKeyPrefix(RETIRED_KEYS.observed));
+
+    await client.invalidateQueries({ queryKey: RETIRED_KEYS.observed });
+
+    expect(observer.getCurrentResult()).toMatchObject({ data: "restored", error: null });
+    expect(queryFn).toHaveBeenCalledTimes(1);
     unsubscribe();
   });
 

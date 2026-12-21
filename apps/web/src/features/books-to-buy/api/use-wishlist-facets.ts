@@ -9,8 +9,8 @@ import { wishlistKeys } from "./wishlist-keys";
 
 export function useWishlistFacets() {
   return useQuery({
-    queryFn: async (): Promise<WishlistFacetsView> => {
-      const response = await booksControllerWishlistFacets();
+    queryFn: async ({ signal }): Promise<WishlistFacetsView> => {
+      const response = await booksControllerWishlistFacets({ signal });
       return WishlistFacetsViewSchema.parse(response);
     },
     queryKey: wishlistKeys.facets,

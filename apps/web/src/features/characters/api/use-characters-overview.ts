@@ -9,8 +9,8 @@ import { characterKeys } from "./character-keys";
 
 export function useCharactersOverview() {
   return useQuery({
-    queryFn: async (): Promise<CharacterOverviewView> =>
-      CharacterOverviewViewSchema.parse(await charactersControllerOverview()),
+    queryFn: async ({ signal }): Promise<CharacterOverviewView> =>
+      CharacterOverviewViewSchema.parse(await charactersControllerOverview({ signal })),
     queryKey: characterKeys.overview(),
   });
 }

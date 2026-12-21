@@ -18,8 +18,10 @@ import {
   normalizeImageFile,
   useUploadMedia,
 } from "@/features/media";
+import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 
-import { useUpdateBook } from "../api/use-update-book";
+import { useFreshBookEdit } from "../api/use-update-book";
+import { isBookEditConflict } from "../model/book-edit-conflict";
 
 const ImageCropDialog = dynamic(
   () => import("@/features/media/components/image-crop-dialog").then((m) => m.ImageCropDialog),
@@ -35,11 +37,17 @@ type LibraryCoverViewerProps = {
 
 export function LibraryCoverViewer({ bookId, media, onClose, title }: LibraryCoverViewerProps) {
   const t = useTranslations("books.cover");
+  const tEditConflict = useTranslations("books.editConflict");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [isConverting, setIsConverting] = useState(false);
   const uploadMedia = useUploadMedia();
-  const updateBook = useUpdateBook(bookId);
+  const updateBook = useFreshBookEdit({
+    id: bookId,
+    isAsShown: (fresh) => fresh.cover?.id === media.id,
+  });
+
+  const showWriteFailure = useWriteFailureToast();
 
   const isBusy = uploadMedia.isPending || updateBook.isPending || isConverting;
 
@@ -76,14 +84,24 @@ export function LibraryCoverViewer({ bookId, media, onClose, title }: LibraryCov
   }
 
   async function handleCropped({ crop, file }: { crop: MediaCrop; file: File }) {
+    let coverMediaId: string;
     try {
-      const uploaded = await uploadMedia.mutateAsync({ crop, file });
-      await updateBook.mutateAsync({ coverMediaId: uploaded.id });
+      coverMediaId = (await uploadMedia.mutateAsync({ crop, file })).id;
+    } catch {
+      toast.error(t("errors.upload"));
+      setPendingFile(null);
+      return;
+    }
+    try {
+      await updateBook.mutateAsync({ coverMediaId });
       toast.success(t("replaceSuccess"));
       setPendingFile(null);
       onClose();
-    } catch {
-      toast.error(t("errors.upload"));
+    } catch (error) {
+      showWriteFailure({
+        error,
+        rejected: isBookEditConflict(error) ? tEditConflict("title") : t("errors.upload"),
+      });
       setPendingFile(null);
     }
   }

@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 
 import { tagsKeys } from "@/features/tags/api/tags-keys";
+import { canonicalIdSet } from "@/lib/query-keys";
 import { tagsControllerSearch } from "@/shared/api/generated/endpoints/tags/tags";
 
 type TagsSearchPage = z.infer<typeof PaginatedTagsSchema>;
@@ -37,15 +38,18 @@ export function useSelectedTagsLookup(ids: readonly string[]): {
   tags: ReadonlyMap<string, TagView>;
 } {
   const queryClient = useQueryClient();
-  const requestedIds = [...new Set(ids)].sort().slice(0, SELECTED_TAGS_MAX);
+  const requestedIds = canonicalIdSet(ids).slice(0, SELECTED_TAGS_MAX);
   const selected = useQuery({
     enabled: requestedIds.length > 0,
     placeholderData: keepPreviousData,
-    queryFn: async (): Promise<TagView[]> => {
-      const response = await tagsControllerSearch({
-        ids: requestedIds,
-        pageSize: requestedIds.length,
-      });
+    queryFn: async ({ signal }): Promise<TagView[]> => {
+      const response = await tagsControllerSearch(
+        {
+          ids: requestedIds,
+          pageSize: requestedIds.length,
+        },
+        { signal },
+      );
       return PaginatedTagsSchema.parse(response).items;
     },
     queryKey: tagsKeys.selected(requestedIds),
@@ -68,12 +72,15 @@ export function useTagsSearch(search: string) {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<TagsSearchPage> => {
-      const response = await tagsControllerSearch({
-        pageNumber: pageParam,
-        pageSize: TAGS_SEARCH_PAGE_SIZE,
-        search: trimmed.length > 0 ? trimmed : undefined,
-      });
+    queryFn: async ({ pageParam, signal }): Promise<TagsSearchPage> => {
+      const response = await tagsControllerSearch(
+        {
+          pageNumber: pageParam,
+          pageSize: TAGS_SEARCH_PAGE_SIZE,
+          search: trimmed.length > 0 ? trimmed : undefined,
+        },
+        { signal },
+      );
       return PaginatedTagsSchema.parse(response);
     },
     queryKey: tagsKeys.picker(trimmed),

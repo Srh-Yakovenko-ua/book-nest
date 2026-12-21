@@ -3,7 +3,7 @@
 import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
@@ -33,9 +33,18 @@ export function EditBookForm({ id }: EditBookFormProps) {
     isRefetchError,
     isRefetching,
     refetch,
-  } = useBook(id);
+  } = useBook(id, { refetchOnMount: "always" });
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const isGuardMissing = book !== undefined && book.editGuard === undefined;
+  const isAwaitingGuard = isGuardMissing && isRefetching;
 
-  if (isPending) {
+  if (book !== undefined && !isAwaitingGuard && !isFormOpen) setIsFormOpen(true);
+
+  useEffect(() => {
+    if (isGuardMissing) void refetch();
+  }, [isGuardMissing, refetch]);
+
+  if (isPending || (isAwaitingGuard && !isFormOpen)) {
     return (
       <output
         aria-busy="true"
@@ -97,7 +106,7 @@ export function EditBookForm({ id }: EditBookFormProps) {
       <RefetchErrorBanner
         state={isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null}
       />
-      <BookForm book={book} key={book.updatedAt} mode="edit" />
+      <BookForm book={book} key={book.id} mode="edit" />
     </div>
   );
 }

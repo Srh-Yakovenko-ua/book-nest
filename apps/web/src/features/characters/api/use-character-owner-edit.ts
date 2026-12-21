@@ -17,8 +17,10 @@ export function useCharacterOwnerEdit({
   return useQuery({
     enabled,
     gcTime: 0,
-    queryFn: async (): Promise<CharacterDetailsView> =>
-      CharacterDetailsViewSchema.parse(await charactersControllerGetForEdit(characterId)),
+    queryFn: async ({ signal }): Promise<CharacterDetailsView> =>
+      CharacterDetailsViewSchema.parse(
+        await charactersControllerGetForEdit(characterId, { signal }),
+      ),
     queryKey: characterKeys.ownerEdit(characterId),
   });
 }

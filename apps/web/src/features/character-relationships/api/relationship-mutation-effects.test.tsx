@@ -9,10 +9,7 @@ import { queryClientWrapper, stalledQuery } from "@/test-query-cache";
 import { toRelationshipScopeKey } from "../model/relationship-scope";
 import { makeEditableRelationship, RELATIONSHIP_FIXTURE } from "../model/relationships.fixtures";
 import { relationshipKeys } from "./relationship-keys";
-import {
-  refreshRelationships,
-  resetRelationshipReaderViews,
-} from "./relationship-mutation-effects";
+import { refreshRelationships } from "./relationship-mutation-effects";
 import { useCreateRelationship } from "./use-create-relationship";
 import { useUpdateRelationship } from "./use-update-relationship";
 
@@ -42,16 +39,6 @@ const AFTER_SAVE = {
   list: "invalidated",
   relatedExploreSummary: "invalidated",
   roleSuggestions: "cleared",
-  roster: "untouched",
-} as const satisfies Record<keyof typeof SEEDED_KEYS, CacheEntryState>;
-
-const AFTER_READER_RESET = {
-  bookSummary: "cleared",
-  customTypes: "untouched",
-  exploreSummary: "cleared",
-  list: "cleared",
-  relatedExploreSummary: "cleared",
-  roleSuggestions: "untouched",
   roster: "untouched",
 } as const satisfies Record<keyof typeof SEEDED_KEYS, CacheEntryState>;
 
@@ -179,15 +166,5 @@ describe("relationship changes and the explore summaries", () => {
     expect(summary.queryFn).toHaveBeenCalledOnce();
     expect(client.getQueryState(SEEDED_KEYS.exploreSummary)?.fetchStatus).toBe("fetching");
     summary.unsubscribe();
-  });
-});
-
-describe("reading progress moving backwards", () => {
-  it("drops the relationship views and the character counts of the old position and keeps the rest", async () => {
-    const client = seededClient();
-
-    await resetRelationshipReaderViews(client);
-
-    expect(cacheStates(client)).toEqual(AFTER_READER_RESET);
   });
 });

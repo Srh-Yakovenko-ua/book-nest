@@ -150,8 +150,8 @@ beforeEach(() => {
   session.userId = USERS.first;
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => session.userId,
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.reject(new Error("no refresh")),
   });
   vi.stubGlobal("fetch", fetchMock);

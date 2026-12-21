@@ -2,8 +2,15 @@ import { PUBLISHER_NAME_ERROR_CODES, TIMELINE_ERROR_CODES } from "@app/shared";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { classifyMutationError, HTTP_STATUS, isApiErrorCode, isApiErrorStatus } from "./api-errors";
-import { ApiError } from "./http-client";
+import {
+  classifyMutationError,
+  getErrorMessage,
+  HTTP_STATUS,
+  isApiErrorCode,
+  isApiErrorStatus,
+} from "./api-errors";
+import { SessionSupersededError } from "./auth-bridge";
+import { ApiError, RequestTimeoutError } from "./http-client";
 
 const duplicateNameError = new ApiError(
   409,
@@ -106,5 +113,22 @@ describe("classifyMutationError", () => {
 
   it("keeps a 409 that only looks like an API error unknown", () => {
     expect(classifyMutationError(lookalikeError).kind).toBe("unknown");
+  });
+});
+
+describe("a mutation cut off by its deadline", () => {
+  it("has an unknown outcome", () => {
+    const error = new RequestTimeoutError();
+
+    expect(classifyMutationError(error)).toEqual({ error, kind: "unknown" });
+  });
+});
+
+describe("getErrorMessage", () => {
+  it.each([
+    { error: new RequestTimeoutError(), kind: "a timeout" },
+    { error: new SessionSupersededError(), kind: "an ended session" },
+  ])("uses the caller's own text for $kind", ({ error }) => {
+    expect(getErrorMessage(error, "Could not save")).toBe("Could not save");
   });
 });

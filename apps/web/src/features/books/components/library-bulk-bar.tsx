@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 import { keepToastsAbove } from "@/lib/toast-clearance";
 
 type OpenFromBar = (opener: Nullable<HTMLElement>) => void;
@@ -36,6 +37,7 @@ type LibraryBulkBarProps = {
   onChangeReadingStatus: OpenFromBar;
   onClear: () => void;
   onDelete: OpenFromBar;
+  onRemovedWhileFocused: () => void;
   onRemoveFavorite: () => void;
 };
 
@@ -51,9 +53,11 @@ export function LibraryBulkBar({
   onChangeReadingStatus,
   onClear,
   onDelete,
+  onRemovedWhileFocused,
   onRemoveFavorite,
 }: LibraryBulkBarProps) {
   const t = useTranslations("books.library.bulk");
+  const regionRef = useRefocusWhenRemoved<HTMLDivElement>(onRemovedWhileFocused);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
   const dialogAfterMenuRef = useRef<Nullable<OpenFromBar>>(null);
 
@@ -85,6 +89,7 @@ export function LibraryBulkBar({
       <div
         aria-label={t("regionLabel")}
         className="flex flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-pop backdrop-blur-sm supports-[backdrop-filter]:bg-card/80 sm:flex-row sm:items-center sm:justify-between"
+        ref={regionRef}
         role="region"
       >
         <div className="flex items-center justify-between gap-2 sm:justify-start">

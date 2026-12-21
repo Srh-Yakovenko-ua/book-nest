@@ -30,9 +30,13 @@ import { Label } from "@/components/ui/label";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { useUpdateBook } from "@/features/books";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useFreshBookEdit } from "@/features/books";
+import { useReadFreshBook } from "@/features/books/api/use-book";
+import { isBookEditConflict } from "@/features/books/model/book-edit-conflict";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { Link } from "@/i18n/navigation";
 import { readingStatuses } from "@/lib/book-status";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
@@ -147,6 +151,7 @@ function AddBookForm({
   const t = useTranslations("series.addBookDialog");
   const tReading = useTranslations("books.readingStatus.options");
   const tToast = useTranslations("series.toast");
+  const tEditConflict = useTranslations("books.editConflict");
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, SEARCH_DEBOUNCE_MS);
@@ -171,7 +176,12 @@ function AddBookForm({
     isFetchingNextPage,
     isPending,
   } = useSoloBooks(debouncedSearch);
-  const linkBook = useUpdateBook(selectedBookId);
+  const linkBook = useFreshBookEdit({
+    id: selectedBookId,
+    isAsShown: (fresh) => fresh.series === null,
+  });
+  const readFreshBook = useReadFreshBook();
+  const { isChecking, notice, submit } = useSubmissionOutcome();
 
   const results = books ?? [];
   const createHref = `/books/new?seriesId=${seriesId}&partNumber=${partNumber}`;
@@ -193,24 +203,28 @@ function AddBookForm({
       setError("partNumber", { message: t("partNumberExceedsTotal") });
       return;
     }
-    setError("root.server", { message: t("genericError") });
+    setError("root.server", {
+      message: isBookEditConflict(error) ? tEditConflict("title") : t("genericError"),
+    });
   }
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = handleSubmit((values) => {
     onPendingChange(true);
-    try {
-      await linkBook.mutateAsync({
-        bookType: "series_part",
-        partNumber: values.partNumber,
-        seriesId,
-      });
-      toast.success(tToast("bookAdded"));
-      onDone();
-    } catch (error) {
-      reportLinkError(error);
-    } finally {
-      onPendingChange(false);
-    }
+    void submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) reportLinkError(error);
+        else toast.error(t("genericError"));
+      },
+      onSaved: ({ isMounted }) => {
+        toast.success(tToast("bookAdded"));
+        if (isMounted) onDone();
+      },
+      verify: async () => (await readFreshBook(values.selectedBookId)).series?.id === seriesId,
+      write: () =>
+        linkBook
+          .mutateAsync({ bookType: "series_part", partNumber: values.partNumber, seriesId })
+          .finally(() => onPendingChange(false)),
+    });
   });
 
   return (
@@ -297,12 +311,14 @@ function AddBookForm({
           </p>
         )}
 
+        <UnknownOutcomeNotice state={notice} />
+
         <DialogFooter>
           <Button disabled={linkBook.isPending} onClick={onDone} type="button" variant="secondary">
             {t("cancel")}
           </Button>
           <Button
-            disabled={selectedBookId === "" || linkBook.isPending}
+            disabled={selectedBookId === "" || linkBook.isPending || isChecking}
             loading={linkBook.isPending}
             type="submit"
           >

@@ -11,8 +11,8 @@ import { statisticsKeys } from "./statistics-keys";
 
 export function useReadingDayDetails(date: string) {
   return useQuery({
-    queryFn: async (): Promise<ReadingDayDetails> =>
-      ReadingDayDetailsSchema.parse(await statisticsControllerGetReadingDay(date)),
+    queryFn: async ({ signal }): Promise<ReadingDayDetails> =>
+      ReadingDayDetailsSchema.parse(await statisticsControllerGetReadingDay(date, { signal })),
     queryKey: statisticsKeys.readingDay(date),
   });
 }

@@ -1,11 +1,19 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import {
-  refreshRelationshipGraphs,
-  refreshRelationships,
-} from "@/features/character-relationships/api/relationship-mutation-effects";
+import type { QueryKeyMatcher } from "@/lib/query-keys";
+
+import { relationshipKeys } from "@/features/character-relationships/api/relationship-keys";
+import { refreshRelationshipGraphs } from "@/features/character-relationships/api/relationship-mutation-effects";
+import { seriesKeys } from "@/features/series/api/series-keys";
+import { matchesAnyKeyPrefix } from "@/lib/query-keys";
 
 import { characterKeys } from "./character-keys";
+
+const matchesIdentityView = matchesAnyKeyPrefix(
+  characterKeys.all,
+  relationshipKeys.all,
+  seriesKeys.allCharactersScope(),
+);
 
 export function invalidateCharacterFavoriteViews(
   queryClient: QueryClient,
@@ -20,7 +28,11 @@ export function invalidateCharacterFavoriteViews(
   void refreshRelationshipGraphs(queryClient);
 }
 
-export function invalidateCharacterIdentityViews(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: characterKeys.all });
-  void refreshRelationships(queryClient);
+export function invalidateCharacterIdentityViews(
+  queryClient: QueryClient,
+  { keep = [] }: { keep?: readonly QueryKeyMatcher[] } = {},
+): void {
+  void queryClient.invalidateQueries({
+    predicate: (query) => matchesIdentityView(query) && !keep.some((kept) => kept(query)),
+  });
 }

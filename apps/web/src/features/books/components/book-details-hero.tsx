@@ -18,6 +18,7 @@ import { StatusBadge, statusBadgeVariants } from "@/components/ui/status-badge";
 import { useDedicationActions } from "@/features/dedications";
 import { useGenres } from "@/features/genres";
 import { useAnimatedHeight } from "@/hooks/use-animated-height";
+import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { Link } from "@/i18n/navigation";
 import { readingStatuses } from "@/lib/book-status";
 import { cn } from "@/lib/utils";
@@ -59,6 +60,7 @@ const MOBILE_HERO_LIMITS = {
 export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
   const t = useTranslations("books");
   const favorite = useToggleFavorite();
+  const showWriteFailure = useWriteFailureToast();
   const [authorsExpanded, setAuthorsExpanded] = useState(false);
   const [tagsExpanded, setTagsExpanded] = useState(false);
 
@@ -102,7 +104,7 @@ export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
     favorite.mutate(
       { id: book.id, isFavorite: !isFavorite },
       {
-        onError: () => toast.error(t("library.toast.error")),
+        onError: (error) => showWriteFailure({ error, rejected: t("library.toast.error") }),
         onSuccess: () =>
           toast.success(
             isFavorite ? t("library.toast.favoriteRemoved") : t("library.toast.favoriteAdded"),

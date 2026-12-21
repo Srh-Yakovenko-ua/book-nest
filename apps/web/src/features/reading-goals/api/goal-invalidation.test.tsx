@@ -144,8 +144,11 @@ describe("goal cache freshness", () => {
     expect(isInvalidated(client, SEEDED_KEYS.catalog)).toBe(true);
   });
 
-  it("leaves goal views alone when the reading mutation fails", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ message: "nope" }, 500));
+  it.each([
+    { outcome: "leaves goal views alone when the server rejects", refreshed: false, status: 422 },
+    { outcome: "refreshes goal views when nobody knows the fate of", refreshed: true, status: 500 },
+  ])("$outcome a reading-status change", async ({ refreshed, status }) => {
+    fetchMock.mockResolvedValue(jsonResponse({ message: "nope" }, status));
     const client = seededClient();
 
     const { result } = renderHook(() => useChangeReadingStatus(), {
@@ -154,6 +157,6 @@ describe("goal cache freshness", () => {
     result.current.mutate({ id: makeBookView().id, payload: { status: "finished" } });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(isInvalidated(client, SEEDED_KEYS.forList)).toBe(false);
+    expect(isInvalidated(client, SEEDED_KEYS.forList)).toBe(refreshed);
   });
 });

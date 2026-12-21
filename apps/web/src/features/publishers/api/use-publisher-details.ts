@@ -12,8 +12,8 @@ export function usePublisherDetails(id: string) {
   const locale = CatalogLocaleSchema.catch("uk").parse(useLocale());
 
   return useQuery({
-    queryFn: async (): Promise<LibraryPublisherDetail> => {
-      const response = await publishersControllerLibraryDetail(id, { locale });
+    queryFn: async ({ signal }): Promise<LibraryPublisherDetail> => {
+      const response = await publishersControllerLibraryDetail(id, { locale }, { signal });
       return LibraryPublisherDetailSchema.parse(response);
     },
     queryKey: publisherKeys.detail(id),

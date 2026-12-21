@@ -53,6 +53,7 @@ export function DeliveryHistory() {
   const tLatestReceipt = useTranslations("delivery.history.latestReceipt");
   const tSidebar = useTranslations("delivery.history.sidebar");
   const tSummary = useTranslations("delivery.history.summary");
+  const tCard = useTranslations("delivery.card");
   const tHistoryCard = useTranslations("delivery.history.card");
   const tLibraryCard = useTranslations("books.library.card");
   const tBadge = useTranslations("delivery.badge");
@@ -76,6 +77,7 @@ export function DeliveryHistory() {
     pages.flatMap((page) => page.items),
     {
       labels: {
+        addedOn: (date) => tCard("addedOn", { date }),
         cancelledOn: (date) => tHistoryCard("cancelledOn", { date }),
         expectedOn: (date) => tHistoryCard("expectedOn", { date }),
         receivedOn: (date) => tHistoryCard("receivedOn", { date }),

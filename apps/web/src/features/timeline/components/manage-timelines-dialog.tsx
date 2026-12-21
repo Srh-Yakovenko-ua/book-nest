@@ -85,21 +85,18 @@ export function ManageTimelinesDialog({
     if (isBlocked()) return;
 
     const timeline = orderedTimelines[index];
-    const neighbor = orderedTimelines[direction === "up" ? index - 1 : index + 1];
-    if (timeline === undefined || neighbor === undefined) return;
+    const targetSlot = direction === "up" ? index - 1 : index + 2;
+    const previousLine = orderedTimelines[targetSlot - 1];
+    const nextLine = orderedTimelines[targetSlot];
+    const passedLine = direction === "up" ? nextLine : previousLine;
+    if (timeline === undefined || passedLine === undefined) return;
 
-    const input: ReorderTimelinesInput =
-      direction === "up"
-        ? {
-            beforeTimelineId: neighbor.id,
-            expectedUpdatedAt: timeline.updatedAt,
-            timelineId: timeline.id,
-          }
-        : {
-            afterTimelineId: neighbor.id,
-            expectedUpdatedAt: timeline.updatedAt,
-            timelineId: timeline.id,
-          };
+    const input: ReorderTimelinesInput = {
+      afterTimelineId: previousLine?.id,
+      beforeTimelineId: nextLine?.id,
+      expectedUpdatedAt: timeline.updatedAt,
+      timelineId: timeline.id,
+    };
 
     operationInFlightRef.current = true;
     reorderTimelines.mutate(

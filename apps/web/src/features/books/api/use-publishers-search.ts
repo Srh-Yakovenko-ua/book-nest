@@ -29,13 +29,16 @@ export function usePublishersSearch(search: string): PublisherSearchOptions {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<PublisherSearchPage> => {
-      const response = await publishersControllerSearch({
-        locale,
-        pageNumber: pageParam,
-        pageSize: PUBLISHER_SEARCH_PAGE_SIZE,
-        search: trimmed.length > 0 ? trimmed : undefined,
-      });
+    queryFn: async ({ pageParam, signal }): Promise<PublisherSearchPage> => {
+      const response = await publishersControllerSearch(
+        {
+          locale,
+          pageNumber: pageParam,
+          pageSize: PUBLISHER_SEARCH_PAGE_SIZE,
+          search: trimmed.length > 0 ? trimmed : undefined,
+        },
+        { signal },
+      );
       return PaginatedPublishersSchema.parse(response);
     },
     queryKey: publisherKeys.picker.search(trimmed, locale),

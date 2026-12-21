@@ -18,8 +18,8 @@ export function useLoanHistoryPeople({ enabled, params }: UseLoanHistoryPeopleOp
   return useQuery({
     enabled,
     placeholderData: keepPreviousData,
-    queryFn: async (): Promise<LoanHistoryPeopleView> =>
-      LoanHistoryPeopleViewSchema.parse(await loanHistoryControllerPeople(params)),
+    queryFn: async ({ signal }): Promise<LoanHistoryPeopleView> =>
+      LoanHistoryPeopleViewSchema.parse(await loanHistoryControllerPeople(params, { signal })),
     queryKey: loanKeys.history.people(params),
   });
 }

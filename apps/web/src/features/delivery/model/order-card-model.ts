@@ -18,6 +18,7 @@ import { deliveryStatuses } from "@/lib/book-status";
 import { formatDate } from "@/lib/format";
 import { isHttpsUrl } from "@/lib/is-https-url";
 
+import { orderDayText } from "./order-day-text";
 import { toOrderStatusBadge } from "./order-status-badge";
 
 export const ORDER_CARD_LAYOUT = { bookLimit: 3 } as const;
@@ -26,6 +27,7 @@ export type DeliveryBadgeKey =
   "arriving_soon" | "delayed" | "in_transit" | "no_delivery_date" | "ordered" | "ready_for_pickup";
 
 export type DeliveryCardLabels = {
+  addedOn: (date: string) => string;
   badge: (key: DeliveryBadgeKey) => string;
   free: string;
   orderStatus: (key: BookOrderItemRowOrderView["derivedStatus"]) => string;
@@ -137,8 +139,11 @@ export function toDeliveryOrderCards(
       isFree: group.order.isFree,
       note: group.order.note,
       orderDate: group.order.orderDate,
-      orderDateText:
-        group.order.orderDate === null ? null : formatDate(group.order.orderDate, options.locale),
+      orderDateText: orderDayText({
+        addedOn: options.labels.addedOn,
+        locale: options.locale,
+        order: group.order,
+      }),
       orderNumber: group.order.orderNumber,
       shipments: dispatchedFirst(group).map((shipment) =>
         toShipmentGroupModel(shipment, options, orderTotal),

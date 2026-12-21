@@ -22,14 +22,13 @@ import { deliveryCreateOrderHref } from "../../model/create-order-request";
 
 export type StatisticsDataQualityKind = "estimated" | "partial" | "truncated";
 
-export type StatisticsPeriodEmptyKind = "filters" | "period" | "undated";
+export type StatisticsPeriodEmptyKind = "filters" | "period";
 
 export type StatisticsSectionStateKind = "empty" | "error" | "insufficient" | "unavailable";
 
 const PERIOD_EMPTY_SCOPE = {
   filters: "filteredEmpty",
   period: "periodEmpty",
-  undated: "undatedEmpty",
 } as const satisfies Record<StatisticsPeriodEmptyKind, string>;
 
 const QUALITY_ICON: Record<StatisticsDataQualityKind, UiIconName> = {
@@ -153,18 +152,15 @@ export function StatisticsPeriodEmpty({
   kind,
   onChangePeriod,
   onResetFilters,
-  onShowAllTime,
 }: {
   kind: StatisticsPeriodEmptyKind;
   onChangePeriod?: () => void;
   onResetFilters: () => void;
-  onShowAllTime: () => void;
 }) {
   const t = useTranslations("delivery.statistics.states");
   const actionByKind = {
     filters: onResetFilters,
     period: onChangePeriod,
-    undated: onShowAllTime,
   } satisfies Record<StatisticsPeriodEmptyKind, (() => void) | undefined>;
   const scope = PERIOD_EMPTY_SCOPE[kind];
   const onAction = actionByKind[kind];

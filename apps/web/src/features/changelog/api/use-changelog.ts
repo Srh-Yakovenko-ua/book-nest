@@ -22,9 +22,12 @@ export function useChangelog(locale: ChangelogLocale) {
   >({
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       ChangelogListResponseSchema.parse(
-        await changelogControllerList({ cursor: pageParam, limit: CHANGELOG_LIMIT, locale }),
+        await changelogControllerList(
+          { cursor: pageParam, limit: CHANGELOG_LIMIT, locale },
+          { signal },
+        ),
       ),
     queryKey: [CHANGELOG_QUERY_PREFIX, { limit: CHANGELOG_LIMIT, locale }],
     staleTime: CHANGELOG_STALE_TIME,

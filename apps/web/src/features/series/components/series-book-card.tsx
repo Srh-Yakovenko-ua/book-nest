@@ -20,9 +20,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { useUpdateBook } from "@/features/books/api/use-update-book";
+import { useToggleFavorite } from "@/features/books/api/use-book-actions";
+import { useFreshBookEdit } from "@/features/books/api/use-update-book";
 import { BookRow } from "@/features/books/components/book-row";
+import { isBookEditConflict } from "@/features/books/model/book-edit-conflict";
 import { READING_INTENT_PRESENTATION } from "@/features/books/model/book-reading-action";
+import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { Link } from "@/i18n/navigation";
 import { formatDate, formatDateLong } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -58,6 +61,7 @@ type SeriesBookCardProps = {
   onStartReading: (target: SeriesStartTarget) => void;
   onUpdateProgress: (bookId: string) => void;
   seriesAuthors: SeriesDetailsView["authors"];
+  seriesId: string;
   seriesName: string;
   seriesPublishers: SeriesDetailsView["publishers"];
 };
@@ -70,6 +74,7 @@ export function SeriesBookCard({
   onStartReading,
   onUpdateProgress,
   seriesAuthors,
+  seriesId,
   seriesName,
   seriesPublishers,
 }: SeriesBookCardProps) {
@@ -80,10 +85,15 @@ export function SeriesBookCard({
   const tFormat = useTranslations("books.format.options");
   const tAge = useTranslations("books.classification.ageCategoryLabels");
   const tToast = useTranslations("series.toast");
+  const tEditConflict = useTranslations("books.editConflict");
 
   const [removeOpen, setRemoveOpen] = useState(false);
-  const removeFromSeries = useUpdateBook(book.id);
-  const toggleFavorite = useUpdateBook(book.id);
+  const removeFromSeries = useFreshBookEdit({
+    id: book.id,
+    isAsShown: (fresh) => fresh.series?.id === seriesId,
+  });
+  const toggleFavorite = useToggleFavorite();
+  const showWriteFailure = useWriteFailureToast();
 
   const labels: SeriesLibraryBookLabels = {
     ageBadge18Plus: tAge("18_plus"),
@@ -114,7 +124,11 @@ export function SeriesBookCard({
     removeFromSeries.mutate(
       { bookType: "solo" },
       {
-        onError: () => toast.error(tToast("error")),
+        onError: (error) =>
+          showWriteFailure({
+            error,
+            rejected: isBookEditConflict(error) ? tEditConflict("title") : tToast("error"),
+          }),
         onSuccess: () => {
           toast.success(tToast("bookRemoved"));
           setRemoveOpen(false);
@@ -160,8 +174,8 @@ export function SeriesBookCard({
                 disabled={toggleFavorite.isPending}
                 onClick={() =>
                   toggleFavorite.mutate(
-                    { isFavorite: !book.isFavorite },
-                    { onError: () => toast.error(tToast("error")) },
+                    { id: book.id, isFavorite: !book.isFavorite },
+                    { onError: (error) => showWriteFailure({ error, rejected: tToast("error") }) },
                   )
                 }
                 size="icon-sm"

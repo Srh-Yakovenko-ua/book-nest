@@ -64,9 +64,11 @@ export function LibraryRecentlyAddedBlock({
 }
 
 export function LibraryTopGenresBlock({
+  assignmentsTotal,
   genres,
   isLoading,
 }: {
+  assignmentsTotal: number | undefined;
   genres: LibraryOverviewGenre[];
   isLoading: boolean;
 }) {
@@ -76,7 +78,11 @@ export function LibraryTopGenresBlock({
   if (genres.length === 0) return <EmptyText>{t("topGenresEmpty")}</EmptyText>;
 
   return (
-    <LibraryGenresPie ariaLabel={t("topGenresChart")} genres={genres.slice(0, VISIBLE_LIMIT)} />
+    <LibraryGenresPie
+      ariaLabel={t("topGenresChart")}
+      assignmentsTotal={assignmentsTotal}
+      genres={genres.slice(0, VISIBLE_LIMIT)}
+    />
   );
 }
 

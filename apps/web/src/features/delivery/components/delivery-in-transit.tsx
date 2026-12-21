@@ -20,6 +20,7 @@ import { bookCreateHref } from "@/features/books/model/book-create-href";
 import { useProfileTimeZone } from "@/features/settings";
 import { useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { contentResultsStatus } from "@/lib/collection-results";
 import {
@@ -130,11 +131,12 @@ export function DeliveryInTransit() {
     }
 
     setPreparingOrderId(action.order.id);
+    const scope = captureSession();
     try {
       await queryClient.fetchQuery(bookOrderQueryOptions(action.order.id));
       setManageAction(action);
     } catch {
-      toast.error(t("states.error.title"));
+      if (isCurrentSession(scope)) toast.error(t("states.error.title"));
     } finally {
       setPreparingOrderId(null);
     }
@@ -145,6 +147,7 @@ export function DeliveryInTransit() {
   const loadedItems = pages.flatMap((page) => page.items);
   const orders = toDeliveryOrderCards(loadedItems, {
     labels: {
+      addedOn: (date) => t("card.addedOn", { date }),
       badge: (key) => tBadge(key),
       free: t("freeOrder"),
       orderStatus: (key) => t(`orderStatus.${key}`),

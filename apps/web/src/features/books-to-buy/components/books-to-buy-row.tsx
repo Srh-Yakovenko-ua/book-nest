@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { BookRow, useToggleFavorite } from "@/features/books";
+import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { Link } from "@/i18n/navigation";
 
 import type { WishlistViewMode } from "../model/books-to-buy-derive";
@@ -45,9 +46,10 @@ export function BooksToBuyRow({
   const [manageOpen, setManageOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const favorite = useToggleFavorite();
-  const isFavorite = favorite.isError
-    ? book.isFavorite
-    : (favorite.variables?.isFavorite ?? book.isFavorite);
+  const showWriteFailure = useWriteFailureToast();
+  const isFavorite = favorite.isPending
+    ? favorite.variables.isFavorite
+    : (favorite.data?.isFavorite ?? book.isFavorite);
   const canAddLink = book.storeLinks.length < MAX_STORE_LINKS_PER_BOOK;
   const hasStoreLinks = book.storeLinks.length > 0;
   const series =
@@ -67,7 +69,7 @@ export function BooksToBuyRow({
     favorite.mutate(
       { id: book.id, isFavorite: nextIsFavorite },
       {
-        onError: () => toast.error(tLibrary("toast.error")),
+        onError: (error) => showWriteFailure({ error, rejected: tLibrary("toast.error") }),
         onSuccess: () =>
           toast.success(
             nextIsFavorite ? tLibrary("toast.favoriteAdded") : tLibrary("toast.favoriteRemoved"),

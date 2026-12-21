@@ -9,9 +9,16 @@ import { useChangeReadingStatus } from "@/features/books/api/use-reading-progres
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
 import { characterKeys } from "@/features/characters/api/character-keys";
 import { genresKeys } from "@/features/genres/api/genres-keys";
-import { queryClientWrapper, staleFlags } from "@/test-query-cache";
+import { homeKeys } from "@/features/home/api/home-keys";
+import { trashKeys } from "@/features/trash/api/trash-keys";
+import { queryClientWrapper, staleFlags, watchedQuery } from "@/test-query-cache";
 
+import { makeCustomListCard } from "../model/lists.fixtures";
+import { listKeys } from "./list-keys";
+import { useDeleteList } from "./use-delete-list";
 import { useBulkAddListBooksToQueue } from "./use-list-bulk";
+import { useListCacheInvalidation } from "./use-list-cache";
+import { useRestoreList } from "./use-restore-list";
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ children }: { children: ReactNode }) => children,
@@ -19,8 +26,13 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-const LIST_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BOOK_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+const LIST_RECEIPT = {
+  deletedAt: "2026-12-19T10:00:00.000Z",
+  listId: "list-1",
+  purgeAt: "2027-01-18T10:00:00.000Z",
+};
 
 const GENRE_DERIVED_KEYS = [
   genresKeys.stats({ filter: "all", sort: "books_count_desc" }),
@@ -40,6 +52,56 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("list changes and the views that show the list", () => {
+  it("refreshes the list summary and the home attention block after a rename", async () => {
+    const client = new QueryClient();
+    const summary = await watchedQuery(client, listKeys.summary);
+    const attention = await watchedQuery(client, homeKeys.attention());
+    const overview = await watchedQuery(client, listKeys.overview("list-1"));
+    const { result } = renderHook(() => useListCacheInvalidation("list-1"), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    act(() => result.current.listEdited());
+
+    await vi.waitFor(() => expect(summary.queryFn).toHaveBeenCalledTimes(2));
+    expect(attention.queryFn).toHaveBeenCalledTimes(2);
+    expect(overview.queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the open lists and the trash once after a deletion and never its preview again", async () => {
+    replyWith(LIST_RECEIPT);
+    const client = new QueryClient();
+    const summary = await watchedQuery(client, listKeys.summary);
+    const trash = await watchedQuery(client, trashKeys.summary);
+    const preview = await watchedQuery(client, listKeys.deletionPreview("list-1"));
+    const detail = await watchedQuery(client, listKeys.detail("list-1"));
+    const { result } = renderHook(() => useDeleteList(), { wrapper: queryClientWrapper(client) });
+
+    await act(() => result.current.mutateAsync("list-1"));
+
+    expect(summary.queryFn).toHaveBeenCalledTimes(2);
+    expect(trash.queryFn).toHaveBeenCalledTimes(2);
+    expect(preview.queryFn).toHaveBeenCalledTimes(1);
+    expect(detail.queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the open lists, the home attention block and the trash once after a restore", async () => {
+    replyWith(makeCustomListCard());
+    const client = new QueryClient();
+    const summary = await watchedQuery(client, listKeys.summary);
+    const attention = await watchedQuery(client, homeKeys.attention());
+    const trash = await watchedQuery(client, trashKeys.summary);
+    const { result } = renderHook(() => useRestoreList(), { wrapper: queryClientWrapper(client) });
+
+    await act(() => result.current.mutateAsync(LIST_RECEIPT));
+
+    expect(summary.queryFn).toHaveBeenCalledTimes(2);
+    expect(attention.queryFn).toHaveBeenCalledTimes(2);
+    expect(trash.queryFn).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("list mutations and the Genres page", () => {
   it("refreshes Genre analytics after a reading-status change from a list", async () => {
     replyWith(makeBookView({ id: BOOK_ID }));
@@ -56,7 +118,7 @@ describe("list mutations and the Genres page", () => {
   it("refreshes Genre analytics after queueing list books", async () => {
     replyWith({ affected: 1 });
     const client = seededClient();
-    const { result } = renderHook(() => useBulkAddListBooksToQueue(LIST_ID), {
+    const { result } = renderHook(() => useBulkAddListBooksToQueue(), {
       wrapper: queryClientWrapper(client),
     });
 
@@ -71,7 +133,7 @@ describe("list mutations and the pages a book change feeds", () => {
     const queueKeys = [["/api/reading-queue"], ["/api/reading-queue/summary"]];
     replyWith({ affected: 1 });
     const client = seededClient(queueKeys);
-    const { result } = renderHook(() => useBulkAddListBooksToQueue(LIST_ID), {
+    const { result } = renderHook(() => useBulkAddListBooksToQueue(), {
       wrapper: queryClientWrapper(client),
     });
 

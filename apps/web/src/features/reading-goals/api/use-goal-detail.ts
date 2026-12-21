@@ -9,8 +9,8 @@ import { goalKeys } from "./goal-keys";
 
 export function useGoalDetail(goalId: string) {
   return useQuery({
-    queryFn: async (): Promise<ReadingGoalDetail> => {
-      const response = await readingGoalsControllerFindOne(goalId);
+    queryFn: async ({ signal }): Promise<ReadingGoalDetail> => {
+      const response = await readingGoalsControllerFindOne(goalId, { signal });
       return ReadingGoalDetailSchema.parse(response);
     },
     queryKey: goalKeys.detail(goalId),

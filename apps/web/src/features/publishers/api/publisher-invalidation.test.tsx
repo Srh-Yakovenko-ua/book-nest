@@ -101,7 +101,7 @@ describe("publisher cache freshness after related mutations", () => {
     const { result } = renderHook(() => useUpdateBook(makeBookView().id), {
       wrapper: queryClientWrapper(client),
     });
-    result.current.mutate({ title: "Renamed" });
+    result.current.mutate({ expectedEdit: { title: "title-v1" }, title: "Renamed" });
 
     await waitFor(() => expect(isInvalidated(client, CACHE_KEYS.detail)).toBe(true));
   });

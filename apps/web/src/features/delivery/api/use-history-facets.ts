@@ -10,8 +10,10 @@ import { deliveryKeys } from "./delivery-keys";
 export function useHistoryFacets({ enabled, tab }: { enabled: boolean; tab: DeliveryHistoryTab }) {
   return useQuery({
     enabled,
-    queryFn: async () =>
-      BookOrderHistoryFacetsViewSchema.parse(await deliveryReadControllerHistoryFacets({ tab })),
+    queryFn: async ({ signal }) =>
+      BookOrderHistoryFacetsViewSchema.parse(
+        await deliveryReadControllerHistoryFacets({ tab }, { signal }),
+      ),
     queryKey: deliveryKeys.history.facets(tab),
   });
 }

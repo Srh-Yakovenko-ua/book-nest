@@ -10,7 +10,7 @@ import { useAuthStore } from "@/features/auth";
 import { makeSeriesView } from "@/features/series/model/series.fixtures";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
-import { makeBookView } from "./book-details.fixtures";
+import { makeBookView, makeEditGuard } from "./book-details.fixtures";
 import { BookForm } from "./book-form";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -463,7 +463,9 @@ describe("BookForm publisher submit gate", () => {
   });
 
   it("guards the same way in edit mode, starting from the publisher of the edited book", async () => {
-    renderWithProviders(<BookForm book={makeBookView()} mode="edit" />);
+    renderWithProviders(
+      <BookForm book={{ ...makeBookView(), editGuard: makeEditGuard() }} mode="edit" />,
+    );
 
     expect(publisherInput()).toHaveValue("Клуб Сімейного Дозвілля");
 

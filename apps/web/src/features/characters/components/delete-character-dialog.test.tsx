@@ -116,8 +116,8 @@ function requestUrl(input: unknown): URL {
 function signInAs(userId: string) {
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => userId,
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.resolve("token"),
   });
 }

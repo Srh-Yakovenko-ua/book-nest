@@ -16,11 +16,14 @@ export function useInTransitList(params: DeliveryListParams) {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<DeliveriesPage> => {
-      const response = await deliveryReadControllerInTransitList({
-        ...params,
-        pageNumber: pageParam,
-      });
+    queryFn: async ({ pageParam, signal }): Promise<DeliveriesPage> => {
+      const response = await deliveryReadControllerInTransitList(
+        {
+          ...params,
+          pageNumber: pageParam,
+        },
+        { signal },
+      );
       return PaginatedBookOrderItemRowsSchema.parse(response);
     },
     queryKey: deliveryKeys.inTransit.list(params),

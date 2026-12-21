@@ -18,9 +18,9 @@ export function useGoalCreationPreview({ deadline, listId, today }: UseGoalCreat
   const query = toCreationPreviewQuery({ deadline, today });
 
   return useQuery({
-    queryFn: async (): Promise<ReadingGoalCreationPreview> =>
+    queryFn: async ({ signal }): Promise<ReadingGoalCreationPreview> =>
       ReadingGoalCreationPreviewSchema.parse(
-        await readingGoalsControllerPreviewCreation(listId, query),
+        await readingGoalsControllerPreviewCreation(listId, query, { signal }),
       ),
     queryKey: goalKeys.creationPreview(listId, query),
     staleTime: 0,

@@ -18,6 +18,7 @@ import {
 } from "./library-overview-blocks";
 
 type LibrarySummarySidebarProps = {
+  genreAssignmentsTotal?: number;
   isLoading: boolean;
   linkComponent?: LibraryBookLinkComponent;
   recentlyAdded: LibraryOverviewBook[];
@@ -26,6 +27,7 @@ type LibrarySummarySidebarProps = {
 };
 
 export function LibrarySummarySidebar({
+  genreAssignmentsTotal,
   isLoading,
   linkComponent,
   recentlyAdded,
@@ -40,7 +42,11 @@ export function LibrarySummarySidebar({
       className="flex flex-col gap-4 max-sm:hidden xl:sticky xl:top-6 xl:w-[19rem] xl:shrink-0"
     >
       <OverviewSection className="sidebar-card-leaf" title={t("topGenres")}>
-        <LibraryTopGenresBlock genres={topGenres} isLoading={isLoading} />
+        <LibraryTopGenresBlock
+          assignmentsTotal={genreAssignmentsTotal}
+          genres={topGenres}
+          isLoading={isLoading}
+        />
       </OverviewSection>
 
       <OverviewSection className="sidebar-card-leaf" title={t("topTags")}>

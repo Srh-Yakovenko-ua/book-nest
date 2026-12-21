@@ -66,7 +66,11 @@
     },
     "outcome": {
       "unknownTitle": "Couldn't confirm the result",
-      "unknownDescription": "Checking status…"
+      "unknownDescription": "Checking status…",
+      "checking": "Couldn't confirm the result. Checking changes…",
+      "unresolved": "The result is still unconfirmed. Check the changes before trying again.",
+      "check": "Check result",
+      "unavailable": "This item is no longer available."
     },
     "filters": {
       "title": "Filters",
@@ -559,7 +563,7 @@
       "coverage": "Counted {calculated} of {total} books",
       "cta": "Complete the data",
       "forecast": {
-        "label": "How long that is",
+        "label": "Queue estimate",
         "daysSingle": "about {count, plural, one {# day} other {# days}}",
         "daysRange": "about {min}–{max, plural, one {# day} other {# days}}",
         "weeksSingle": "about {count, plural, one {# week} other {# weeks}}",
@@ -1086,7 +1090,11 @@
     "session": {
       "accountMenu": "Account menu",
       "checking": "Checking your session…",
+      "expired": "Your session has ended. Sign in again.",
+      "refreshFailed": "Couldn't refresh your session. Try again.",
+      "retrySignOut": "Retry sign-out",
       "signOut": "Sign out",
+      "signOutUnconfirmed": "The server hasn't confirmed sign-out. You can try signing out again.",
       "signingOut": "Signing out…"
     },
     "social": {
@@ -1136,7 +1144,7 @@
         "unitSeries": "{count, plural, one {series} other {series}}",
         "unitAuthor": "{count, plural, one {author} other {authors}}",
         "favoritesPercent": "{percent}% of library",
-        "finishedPercent": "{percent}% of owned books",
+        "finishedPercent": "Share of finished books: {percent}%",
         "readingNone": "No active",
         "readingProgress": "{current} of {total} pp. · {percent}%",
         "readingPagesAhead": "{pagesAhead} pages ahead",
@@ -1145,13 +1153,13 @@
           "compact": {
             "total": "Total",
             "reading": "Reading",
-            "finished": "Read",
+            "finished": "Finished",
             "favorites": "Favorites"
           },
           "detailed": {
             "total": "Total books",
             "reading": "Currently reading",
-            "finished": "Read",
+            "finished": "Finished",
             "favorites": "Favorites"
           }
         }
@@ -1410,7 +1418,15 @@
         "partial": "Changed {affected} of {total}",
         "none": "No books were changed",
         "rejected": "Couldn't save the changes. Please try again",
-        "unknown": "Couldn't confirm the result. Refresh the data"
+        "unknown": "Couldn't confirm the result. Refresh the data",
+        "verifying": "Checking the operation result…",
+        "retryFailed": "Retry failed",
+        "items": {
+          "succeeded": "Completed: {count, number} of {total, number}",
+          "failed": "Failed: {count, number}",
+          "skipped": "Skipped: {count, number}",
+          "unknown": "Unconfirmed: {count, number}"
+        }
       },
       "singleBook": {
         "loading": "Loading the book…",
@@ -1491,7 +1507,9 @@
         "topTags": "Top tags",
         "topTagsEmpty": "No tags yet",
         "recentlyAdded": "Recently added",
-        "recentlyAddedEmpty": "No books yet"
+        "recentlyAddedEmpty": "No books yet",
+        "topGenresOther": "Other",
+        "topGenresShareHint": "Share of all genre assignments"
       },
       "overviewPanel": {
         "trigger": "Library overview",
@@ -1515,7 +1533,7 @@
       "consequences": {
         "trash": "{count, plural, one {The book moves to Trash, where you can restore it.} other {The books move to Trash, where you can restore them.}}",
         "related": "{count, plural, one {Its notes, quotes and other related data stay unavailable while it’s in Trash.} other {Their notes, quotes and other related data stay unavailable while they’re in Trash.}}",
-        "purge": "{count, plural, one {After the retention period, Trash deletes it permanently.} other {After the retention period, Trash deletes them permanently.}}",
+        "purge": "{count, plural, one {After the retention period, Trash deletes it permanently.} other {After the retention period, Trash deletes them permanently.}} Permanent deletion may also change reading history and statistics.",
         "queue": "{count, plural, one {It leaves the reading queue, and its queue position won’t be restored.} other {Books in the reading queue leave it, and their queue positions won’t be restored.}}"
       },
       "blocked": {
@@ -2082,6 +2100,18 @@
       "title": "Discard changes?",
       "description": "You have unsaved changes. If you leave now, they will be lost."
     },
+    "editConflict": {
+      "title": "Data changed while you were editing",
+      "description": "Review the latest values. Your unsaved changes are preserved.",
+      "currentValue": "Current value",
+      "myValue": "Your value",
+      "keepCurrent": "Keep current",
+      "useMine": "Use my value",
+      "review": "Review latest data",
+      "emptyValue": "Not set",
+      "yes": "Yes",
+      "no": "No"
+    },
     "editState": {
       "loading": "Loading the book…",
       "notFoundTitle": "Book not found",
@@ -2356,6 +2386,7 @@
           "editStatus": "Save"
         },
         "errors": {
+          "progressOutdated": "Check your current reading progress.",
           "pageBelowSaved": "Progress can’t go below {saved} pp.",
           "pageOverTotal": "No more than {total} pp.",
           "dateFuture": "The date can’t be in the future.",
@@ -3620,7 +3651,8 @@
       "pickupUntil": "Held until {date}",
       "note": "Shipment note",
       "orderNote": "Order note",
-      "selectShipmentAria": "Select: {title}"
+      "selectShipmentAria": "Select: {title}",
+      "addedOn": "Date added: {date}"
     },
     "manage": {
       "editOrder": "Edit order",
@@ -4401,14 +4433,13 @@
         },
         "legendMore": "More",
         "relativeHint": "Shading shows activity relative to the busiest day of the shown period.",
-        "coverageNote": "{count, plural, one {# order without an order date is not shown in the calendar.} other {# orders without an order date are not shown in the calendar.}}",
+        "coverageNote": "{count, plural, one {# order without an order date is shown under its date added.} other {# orders without an order date are shown under their date added.}}",
         "empty": {
           "period": {
             "title": "No purchases in the selected period",
-            "description": "There are no orders with an order date in this period."
+            "description": "There are no orders in this period."
           },
-          "year": "No purchases in {year}",
-          "noDates": "No purchases with an order date"
+          "year": "No purchases in {year}"
         },
         "truncated": {
           "title": "Calendar data may be incomplete",
@@ -4560,11 +4591,6 @@
           "description": "Pick a wider period to see the purchases.",
           "action": "Change the period"
         },
-        "undatedEmpty": {
-          "title": "No orders with a date in this period",
-          "description": "Orders without a date can be viewed under all time.",
-          "action": "Show all time"
-        },
         "filteredEmpty": {
           "title": "Nothing matches these filters",
           "description": "Try changing or resetting the filters.",
@@ -4621,8 +4647,8 @@
       "readingMicrofactActive": "{percentage}% of favorites in progress",
       "readingMicrofactPlanned": "{count, plural, one {# book planned to read} other {# books planned to read}}",
       "readingMicrofactNone": "No active reading",
-      "finishedMicrofactActive": "{percentage}% of favorites read",
-      "finishedMicrofactEmpty": "Nothing read yet",
+      "finishedMicrofactActive": "{percentage}% of favorites finished",
+      "finishedMicrofactEmpty": "Nothing finished yet",
       "ratingMicrofact": "Among rated favorites",
       "ratingMicrofactEmpty": "No ratings yet",
       "topGenre": "Top genre",
@@ -4640,7 +4666,7 @@
         "compact": {
           "total": "Total",
           "reading": "Reading",
-          "finished": "Read",
+          "finished": "Finished",
           "averageRating": "Rating",
           "topGenre": "Genre",
           "topTag": "Tag"
@@ -4982,7 +5008,7 @@
       "addBookInline": "Add a book to this series",
       "booksHeading": "Series books",
       "summary": {
-        "finished": "{count} read",
+        "finished": "{count} finished",
         "remaining": "{count} left",
         "notAdded": "{count} not added yet"
       },
@@ -5044,7 +5070,7 @@
         "title": "Series statistics",
         "totalBooks": "Total books",
         "inLibrary": "In library",
-        "finished": "Read",
+        "finished": "Finished",
         "pagesRead": "Pages read",
         "seriesPages": "Pages in series",
         "averageRating": "Average book rating",
@@ -10466,7 +10492,7 @@
       "lowerBoundValue": "≥ {value}",
       "lowerBoundHint": "Lowest known value",
       "completedReads": {
-        "label": "Finished reads",
+        "label": "Completed reads",
         "unit": "{count, plural, one {read} other {reads}}",
         "value": "{count, plural, one {# read} other {# reads}}",
         "unique": "{count, plural, one {# distinct book} other {# distinct books}}"
@@ -10896,15 +10922,15 @@
       "description": "The books you own right now. The period does not change it.",
       "currentTbr": "Unread right now",
       "currentTbrBooks": "<num>{unread}</num> of <num>{total}</num> {count, plural, one {book} other {books}}",
-      "readRatioHint": "Based on current statuses",
+      "readRatioHint": "Read books have at least one completed read",
       "readRatioEmpty": "No owned books in your library yet.",
       "readShareBadge": "{percent}% read",
       "readRatioProgressLabel": "{percent}% of owned books read",
       "legendRead": "Read: {count, plural, one {# book} other {# books}}",
       "legendUnread": "Unread: {count, plural, one {# book} other {# books}}",
       "forecastLabel": "Forecast",
-      "forecastEstimate": "≈ {months} mo · pace {rate}/mo",
-      "forecastBasis": "How many months your unread owned books would last at the current pace. Pace: owned books first finished in the last 12 months. Future purchases are not counted.",
+      "forecastEstimate": "≈ {months} mo · historical reading pace {rate}/mo",
+      "forecastBasis": "How many months your unread owned books would last at your historical reading pace. Historical reading pace: owned books first finished in the last 12 months. Future purchases are not counted.",
       "flow": "In {inflow} · out {outflow} · net {net}",
       "flowLabel": "Library flow"
     },

@@ -182,27 +182,15 @@ function CalendarContent({
 }) {
   const t = useTranslations("delivery.statistics.calendar");
   const locale = useLocale();
-  const coverageNote = <CalendarCoverageNote count={coverage.ordersWithoutOrderDate} />;
+  const hasPurchases = coverage.ordersInScope > 0 && hasDatedPurchases;
 
-  if (coverage.ordersInScope > 0 && coverage.ordersWithOrderDate === 0) {
+  if (scope === null || grid === null || year === null || !hasPurchases) {
     return (
-      <>
-        <StatisticsSectionState kind="empty" title={t("empty.noDates")} />
-        {coverageNote}
-      </>
-    );
-  }
-
-  if (scope === null || grid === null || year === null || !hasDatedPurchases) {
-    return (
-      <>
-        <StatisticsSectionState
-          description={t("empty.period.description")}
-          kind="empty"
-          title={t("empty.period.title")}
-        />
-        {coverageNote}
-      </>
+      <StatisticsSectionState
+        description={t("empty.period.description")}
+        kind="empty"
+        title={t("empty.period.title")}
+      />
     );
   }
 
@@ -316,7 +304,7 @@ function CalendarContent({
         <StatisticsSectionState kind="empty" title={t("empty.year", { year: String(year) })} />
       )}
 
-      {coverageNote}
+      <CalendarCoverageNote count={coverage.ordersWithoutOrderDate} />
     </>
   );
 }

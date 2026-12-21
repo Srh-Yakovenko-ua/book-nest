@@ -19,12 +19,15 @@ export function useNotifications({ enabled }: { enabled: boolean }) {
     enabled,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       NotificationListResponseSchema.parse(
-        await notificationsControllerList({
-          cursor: pageParam,
-          limit: NOTIFICATION_BOUNDS.pageSizeDefault,
-        }),
+        await notificationsControllerList(
+          {
+            cursor: pageParam,
+            limit: NOTIFICATION_BOUNDS.pageSizeDefault,
+          },
+          { signal },
+        ),
       ),
     queryKey: notificationKeys.list,
   });

@@ -3,6 +3,9 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import type { EditableBook } from "../model/book-edit-patch";
+
+import { makeEditGuard } from "./book-details.fixtures";
 import { BookForm } from "./book-form";
 import { EditBookForm } from "./edit-book-form";
 
@@ -40,7 +43,7 @@ function jsonResponse(status: number, body: unknown): Response {
   });
 }
 
-function makeBook(overrides: Partial<BookView> = {}): BookView {
+function makeBook(overrides: Partial<BookView> = {}): EditableBook {
   return {
     ageCategory: "16_plus",
     authors: [{ id: "11111111-1111-4111-8111-111111111111", name: "Ліна Костенко" }],
@@ -49,6 +52,7 @@ function makeBook(overrides: Partial<BookView> = {}): BookView {
     dedication: null,
     delivery: { active: null, latest: null, totalCount: 0 },
     description: "Роман у віршах.",
+    editGuard: makeEditGuard(),
     favoriteAddedAt: "2026-02-15T10:00:00.000Z",
     formats: ["paper"],
     genres: ["poetry", "historical_fiction"],
@@ -177,7 +181,7 @@ export const PrefilledFromBookView: Story = {
     await expect(
       canvas.getByRole("button", { name: "Видалити автора «Ліна Костенко»" }),
     ).toBeVisible();
-    await expect(canvas.getByRole("radio", { checked: true, name: "Прочитано" })).toBeVisible();
+    await expect(canvas.getByRole("radio", { checked: true, name: "Завершено" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: /Зберегти зміни/ })).toBeVisible();
     await expect(canvas.getByRole("switch", { name: "Додати до черги читання" })).toBeVisible();
   },
@@ -232,7 +236,7 @@ export const ChangingReadingStatusFiresConfirm: Story = {
       { timeout: 5000 },
     );
     await waitFor(async () => {
-      await expect(canvas.getByRole("radio", { checked: true, name: "Прочитано" })).toBeVisible();
+      await expect(canvas.getByRole("radio", { checked: true, name: "Завершено" })).toBeVisible();
     });
 
     await userEvent.click(canvas.getByRole("radio", { name: "Читаю" }));
@@ -271,10 +275,8 @@ export const EditSubmitSendsPatch: StoryObj<typeof BookForm> = {
 
     await waitFor(() => expect(patchPayload).not.toBeNull());
     await expect(patchUrl).toContain("/api/books/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
-    await expect(patchPayload).toMatchObject({
-      authors: [{ id: "11111111-1111-4111-8111-111111111111" }],
-      isFavorite: true,
-      readingStatus: "finished",
+    await expect(patchPayload).toEqual({
+      expectedEdit: { title: "title-v1" },
       title: "Маруся Чурай (виправлено)",
     });
   },

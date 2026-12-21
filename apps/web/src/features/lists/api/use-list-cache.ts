@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 
 import { bookChangeEffects } from "@/features/books/api/book-change-effects";
+import { matchesAnyKeyPrefix } from "@/lib/query-keys";
 
 import { listKeys } from "./list-keys";
 
@@ -12,17 +13,10 @@ export type ListCacheInvalidation = {
   listDuplicated: () => void;
   listEdited: () => void;
   positionChanged: () => void;
-  queueChanged: () => void;
 };
 
 export function useListCacheInvalidation(listId: string): ListCacheInvalidation {
   const queryClient = useQueryClient();
-
-  function invalidate(...keys: readonly (readonly unknown[])[]) {
-    for (const queryKey of keys) {
-      void queryClient.invalidateQueries({ queryKey });
-    }
-  }
 
   return {
     booksChanged: () => {
@@ -31,14 +25,17 @@ export function useListCacheInvalidation(listId: string): ListCacheInvalidation 
     favoriteChanged: () => {
       void bookChangeEffects.booksChanged(queryClient, { changes: ["favorited"] });
     },
-    listDuplicated: () => invalidate(listKeys.index, listKeys.summary),
-    listEdited: () => {
-      invalidate(listKeys.detail(listId), listKeys.index);
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["listEdited"] });
+    listDuplicated: () => {
+      void bookChangeEffects.booksChanged(queryClient, { changes: ["listDuplicated"] });
     },
-    positionChanged: () => invalidate(listKeys.detail(listId)),
-    queueChanged: () => {
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["queueChanged"] });
+    listEdited: () => {
+      void bookChangeEffects.booksChanged(queryClient, {
+        changes: ["listEdited"],
+        keep: [matchesAnyKeyPrefix(listKeys.facets(listId), listKeys.overview(listId))],
+      });
+    },
+    positionChanged: () => {
+      void queryClient.invalidateQueries({ queryKey: listKeys.detail(listId) });
     },
   };
 }

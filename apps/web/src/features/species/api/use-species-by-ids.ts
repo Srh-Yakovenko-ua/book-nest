@@ -7,6 +7,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import type { SpeciesControllerSearchParams } from "@/shared/api/generated/model";
 
+import { canonicalIdSet } from "@/lib/query-keys";
 import { speciesControllerSearch } from "@/shared/api/generated/endpoints/species/species";
 
 import { useSpeciesLocale } from "../model/use-species-locale";
@@ -18,7 +19,7 @@ type UseSpeciesByIdsOptions = {
 
 export function useSpeciesByIds(ids: readonly string[], { enabled }: UseSpeciesByIdsOptions) {
   const locale = useSpeciesLocale();
-  const params: SpeciesControllerSearchParams = { ids: [...new Set(ids)].sort(), locale };
+  const params: SpeciesControllerSearchParams = { ids: canonicalIdSet(ids), locale };
 
   return useQuery({
     enabled,

@@ -3,20 +3,20 @@ import type { BookView, ChangeReadingStatusInput, UpdateReadingProgressInput } f
 import { BookViewSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { resetRelationshipReaderViews } from "@/features/character-relationships/api/relationship-mutation-effects";
-import { ApiError } from "@/lib/http-client";
+import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import {
   bookReadingControllerChangeReadingStatus,
   bookReadingControllerUpdateReadingProgress,
 } from "@/shared/api/generated/endpoints/books/books";
 
-import { bookChangeEffects } from "./book-change-effects";
 import { bookKeys } from "./book-keys";
-import { useBookMutationSync } from "./use-book-mutation-sync";
+import { bookWriteKeys } from "./book-write-keys";
+import { useBookMutationSync, useBookWriteFailure } from "./use-book-mutation-sync";
 
 export function useChangeReadingStatus() {
   const queryClient = useQueryClient();
-  const sync = useBookMutationSync();
+  const sync = useBookMutationSync("readingChanged");
+  const readingWriteFailed = useBookWriteFailure("readingChanged");
 
   return useMutation({
     mutationFn: async (input: {
@@ -24,22 +24,21 @@ export function useChangeReadingStatus() {
       payload: ChangeReadingStatusInput;
     }): Promise<BookView> =>
       BookViewSchema.parse(await bookReadingControllerChangeReadingStatus(input.id, input.payload)),
-    onError: (error, input) => {
-      if (error instanceof ApiError && error.status === 409) {
-        void queryClient.invalidateQueries({ queryKey: bookKeys.detail(input.id) });
+    mutationKey: bookWriteKeys.all,
+    onError: (error, { id }) => {
+      if (isApiErrorStatus(error, HTTP_STATUS.conflict)) {
+        void queryClient.invalidateQueries({ queryKey: bookKeys.detail(id) });
+        return;
       }
+      readingWriteFailed({ error, id });
     },
-    onSuccess: (book) => {
-      sync(book);
-      void resetRelationshipReaderViews(queryClient);
-      void bookChangeEffects.readerSourcesChanged(queryClient);
-    },
+    onSuccess: sync,
   });
 }
 
 export function useUpdateReadingProgress() {
-  const queryClient = useQueryClient();
-  const sync = useBookMutationSync();
+  const sync = useBookMutationSync("readingChanged");
+  const readingWriteFailed = useBookWriteFailure("readingChanged");
 
   return useMutation({
     mutationFn: async (input: {
@@ -49,10 +48,8 @@ export function useUpdateReadingProgress() {
       BookViewSchema.parse(
         await bookReadingControllerUpdateReadingProgress(input.id, input.payload),
       ),
-    onSuccess: (book) => {
-      sync(book);
-      void resetRelationshipReaderViews(queryClient);
-      void bookChangeEffects.readerSourcesChanged(queryClient);
-    },
+    mutationKey: bookWriteKeys.all,
+    onError: (error, { id }) => readingWriteFailed({ error, id }),
+    onSuccess: sync,
   });
 }

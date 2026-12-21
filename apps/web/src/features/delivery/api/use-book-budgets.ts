@@ -14,8 +14,8 @@ import { deliveryKeys } from "./delivery-keys";
 
 export function useBookBudgets() {
   return useQuery({
-    queryFn: async (): Promise<BookBudgetOverview> =>
-      BookBudgetOverviewSchema.parse(await bookBudgetsControllerOverview()),
+    queryFn: async ({ signal }): Promise<BookBudgetOverview> =>
+      BookBudgetOverviewSchema.parse(await bookBudgetsControllerOverview({ signal })),
     queryKey: deliveryKeys.budgets,
   });
 }

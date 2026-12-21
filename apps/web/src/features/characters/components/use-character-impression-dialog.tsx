@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { SpoilerEditBoundaryDialog } from "@/components/spoiler-edit-boundary-dialog";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
 import type { CharacterImpressionFormTarget } from "../model/character-impression-form";
 
@@ -75,8 +76,10 @@ export function useCharacterImpressionDialog({
 
   async function confirmBoundary() {
     setBoundary("confirmed");
+    const scope = captureSession();
     const target = await loadHiddenImpressionTarget().catch(() => null);
     setBoundary("closed");
+    if (!isCurrentSession(scope)) return;
     if (target === null) {
       toast.error(tToast("revealError"));
       returnFocusRef.current?.focus();

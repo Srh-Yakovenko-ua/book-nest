@@ -1,6 +1,11 @@
 "use client";
 
-import type { BookView, ChangeReadingStatusInput, UpdateReadingProgressInput } from "@app/shared";
+import type {
+  BookView,
+  ChangeReadingStatusInput,
+  Nullable,
+  UpdateReadingProgressInput,
+} from "@app/shared";
 import type { FormEvent } from "react";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,6 +13,7 @@ import { isAfter, parseISO } from "date-fns";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { DateField } from "@/components/date-field";
@@ -26,15 +32,21 @@ import { Label } from "@/components/ui/label";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { Rating } from "@/components/ui/rating";
 import { Textarea } from "@/components/ui/textarea";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useProfileTimeZone } from "@/features/settings";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { ISO_DAY, todayIsoDay } from "@/lib/iso-day";
 
+import { useReadFreshBook } from "../api/use-book";
 import { useChangeReadingStatus, useUpdateReadingProgress } from "../api/use-reading-progress";
 import { READING_CURRENT_PAGE_CEILING } from "../model/reading-progress";
 
 const IMPRESSION_MAX = 5000;
 const RATING_MAX = 10;
+
+type SavedReading = Pick<BookView, "readingProgress" | "readingStatus">;
 
 type UpdateProgressValues = {
   currentPage: number;
@@ -68,7 +80,7 @@ export function UpdateReadingProgressDialog({
   const [isSaving, setIsSaving] = useState(false);
 
   function changeOpen(next: boolean) {
-    if (!next) setIsSaving(false);
+    if (isSaving) return;
     onOpenChange(next);
   }
 
@@ -88,8 +100,9 @@ export function UpdateReadingProgressDialog({
             onDone={() => changeOpen(false)}
             onPendingChange={setIsSaving}
             onSaved={() => {
+              setIsSaving(false);
               onSuccess?.();
-              changeOpen(false);
+              onOpenChange(false);
             }}
           />
         ) : null}
@@ -125,6 +138,20 @@ function buildSchema({
   });
 }
 
+function hasReading({
+  reading,
+  values,
+}: {
+  reading: SavedReading;
+  values: UpdateProgressValues;
+}): boolean {
+  if (values.markAsFinished) return reading.readingStatus === "finished";
+  return (
+    reading.readingProgress?.currentPage === values.currentPage &&
+    reading.readingProgress.lastProgressUpdateAt === values.updateDate
+  );
+}
+
 function UpdateProgressForm({
   book,
   onDone,
@@ -140,9 +167,14 @@ function UpdateProgressForm({
   const tFields = useTranslations("books.readingStatus.fields");
   const tActions = useTranslations("books.actions");
   const tCommon = useTranslations("common");
+  const tConflict = useTranslations("books.editConflict");
   const update = useUpdateReadingProgress();
   const change = useChangeReadingStatus();
+  const readFreshBook = useReadFreshBook();
+  const { isChecking, notice, submit } = useSubmissionOutcome();
   const [serverError, setServerError] = useState<null | string>(null);
+  const [checkedPage, setCheckedPage] = useState<Nullable<number>>(null);
+  const isRepeatUnsafe = isChecking || (notice?.kind === "unresolved" && notice.hasCheckFailed);
   const inFlight = useRef(false);
   const today = todayIsoDay(useProfileTimeZone());
 
@@ -189,6 +221,7 @@ function UpdateProgressForm({
     resetField("updateDate", { defaultValue: today });
   }, [getFieldState, getValues, resetField, today]);
 
+  const isSaving = update.isPending || change.isPending;
   const finished = useWatch({ control, name: "markAsFinished" });
   const currentPage = useWatch({ control, name: "currentPage" });
   const delta = currentPage - savedPage;
@@ -197,20 +230,54 @@ function UpdateProgressForm({
     void handleSubmit(saveValues)(event);
   }
 
+  function currentProgressText({ enteredPage, page }: { enteredPage: number; page: number }) {
+    const value = `${tConflict("currentValue")}: ${t("pagesOnly", { current: page })}`;
+    return page > enteredPage ? `${t("errors.progressOutdated")} ${value}` : value;
+  }
+
+  async function explainRefusal({ enteredPage, error }: { enteredPage: number; error: unknown }) {
+    const page = isApiErrorStatus(error, HTTP_STATUS.unprocessableEntity)
+      ? await readCurrentPage().catch(() => enteredPage)
+      : enteredPage;
+    setServerError(
+      page > enteredPage ? currentProgressText({ enteredPage, page }) : t("errors.generic"),
+    );
+  }
+
+  async function readCurrentPage(): Promise<number> {
+    const { readingProgress } = await readFreshBook(book.id);
+    return readingProgress?.currentPage ?? 0;
+  }
+
   function saveValues(values: UpdateProgressValues) {
-    if (inFlight.current) return;
+    if (inFlight.current || isRepeatUnsafe) return;
     inFlight.current = true;
     setServerError(null);
+    setCheckedPage(null);
     onPendingChange(true);
-    const handlers = {
-      onError: () => setServerError(t("errors.generic")),
-      onSettled: () => {
-        inFlight.current = false;
-        onPendingChange(false);
+    void submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) void explainRefusal({ enteredPage: values.currentPage, error });
+        else toast.error(t("errors.generic"));
       },
-      onSuccess: onSaved,
-    };
+      onSaved: ({ hasLaterInput, isMounted }) => {
+        if (isMounted && !hasLaterInput) onSaved();
+      },
+      readInput: getValues,
+      verify: async () => {
+        const reading = await readFreshBook(book.id);
+        setCheckedPage(reading.readingProgress?.currentPage ?? 0);
+        return hasReading({ reading, values }) && !hasReading({ reading: book, values });
+      },
+      write: () =>
+        writeReading(values).finally(() => {
+          inFlight.current = false;
+          onPendingChange(false);
+        }),
+    });
+  }
 
+  function writeReading(values: UpdateProgressValues): Promise<BookView> {
     if (values.markAsFinished) {
       const payload: ChangeReadingStatusInput = {
         date: values.updateDate,
@@ -218,8 +285,7 @@ function UpdateProgressForm({
       };
       if (values.rating > 0) payload.rating = values.rating;
       if (values.impression.trim().length > 0) payload.impression = values.impression.trim();
-      change.mutate({ id: book.id, payload }, handlers);
-      return;
+      return change.mutateAsync({ id: book.id, payload });
     }
 
     const payload: UpdateReadingProgressInput = {
@@ -227,7 +293,7 @@ function UpdateProgressForm({
       updateDate: values.updateDate,
     };
     if (pagesCount !== null) payload.markAsFinished = values.markAsFinished;
-    update.mutate({ id: book.id, payload }, handlers);
+    return update.mutateAsync({ id: book.id, payload });
   }
 
   return (
@@ -373,15 +439,17 @@ function UpdateProgressForm({
         </p>
       )}
 
+      <UnknownOutcomeNotice state={notice}>
+        {checkedPage === null ? null : (
+          <p>{currentProgressText({ enteredPage: currentPage, page: checkedPage })}</p>
+        )}
+      </UnknownOutcomeNotice>
+
       <DialogFooter>
-        <Button onClick={onDone} type="button" variant="secondary">
+        <Button disabled={isSaving} onClick={onDone} type="button" variant="secondary">
           {tActions("cancel")}
         </Button>
-        <Button
-          disabled={update.isPending || change.isPending}
-          loading={update.isPending || change.isPending}
-          type="submit"
-        >
+        <Button disabled={isSaving || isRepeatUnsafe} loading={isSaving} type="submit">
           {t("updateDialog.submit")}
         </Button>
       </DialogFooter>

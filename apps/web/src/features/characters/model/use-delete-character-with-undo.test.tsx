@@ -79,8 +79,8 @@ function setup() {
 beforeEach(() => {
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => "reader-a",
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.resolve("token"),
   });
   vi.stubGlobal("fetch", fetchMock);

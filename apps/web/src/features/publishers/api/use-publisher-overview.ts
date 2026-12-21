@@ -10,8 +10,8 @@ import { publisherKeys } from "./publisher-keys";
 export function usePublisherOverview(publisherId: string, { enabled }: { enabled: boolean }) {
   return useQuery({
     enabled,
-    queryFn: async (): Promise<LibraryPublisherOverview> => {
-      const response = await publishersControllerLibraryOverview(publisherId);
+    queryFn: async ({ signal }): Promise<LibraryPublisherOverview> => {
+      const response = await publishersControllerLibraryOverview(publisherId, { signal });
       return LibraryPublisherOverviewSchema.parse(response);
     },
     queryKey: publisherKeys.overview(publisherId),

@@ -27,7 +27,7 @@ const STORY = {
   quickFilters: [
     { count: 128, label: "Усі", value: "all" },
     { count: 12, label: "Читаю", value: "reading" },
-    { count: 64, label: "Прочитано", value: "finished" },
+    { count: 64, label: "Завершено", value: "finished" },
     { count: 40, label: "Хочу прочитати", value: "planned" },
     { count: 0, label: "Покинуто", value: "abandoned" },
     { count: 18, label: "Улюблені", value: "favorite" },

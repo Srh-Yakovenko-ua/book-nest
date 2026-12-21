@@ -32,7 +32,7 @@ export const Default: Story = {
     await expect(canvas.getByRole("heading", { name: "Останнє бажання" })).toBeVisible();
     await expect(canvas.getByText("Анджей Сапковський")).toBeVisible();
     await expect(canvas.getByText("Ostatnie życzenie")).toBeVisible();
-    await expect(canvas.getByText("Прочитано")).toBeVisible();
+    await expect(canvas.getByText("Завершено")).toBeVisible();
     await expect(canvas.getByText("У наявності")).toBeVisible();
     await expect(canvas.getByText("9/10")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Прибрати з улюблених" })).toBeVisible();

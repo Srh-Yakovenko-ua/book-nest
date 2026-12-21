@@ -30,16 +30,16 @@ import { classifyRestoreFailure, TrashRestoreTargetError } from "../model/restor
 import { trashKeys } from "./trash-keys";
 
 const RESTORE_FAILURE_REFRESH = {
-  alreadyActive: { entity: true, trash: true },
-  conflict: { entity: false, trash: false },
-  parentInactive: { entity: false, trash: false },
-  rejected: { entity: false, trash: false },
-  stale: { entity: false, trash: true },
-  unavailable: { entity: false, trash: true },
-  unknown: { entity: true, trash: true },
+  alreadyActive: "entity",
+  conflict: "none",
+  parentInactive: "none",
+  rejected: "none",
+  stale: "trash",
+  unavailable: "trash",
+  unknown: "entity",
 } as const satisfies Record<
   ReturnType<typeof classifyRestoreFailure>["kind"],
-  { entity: boolean; trash: boolean }
+  "entity" | "none" | "trash"
 >;
 
 export function useRestoreTrashItem() {
@@ -48,14 +48,17 @@ export function useRestoreTrashItem() {
   return useMutation({
     mutationFn: restoreTrashItem,
     onError: async (error, item) => {
-      const refresh = RESTORE_FAILURE_REFRESH[classifyRestoreFailure(error).kind];
-      if (refresh.entity) refreshRestoredEntity(queryClient, item);
-      if (refresh.trash) await refreshTrash(queryClient);
+      switch (RESTORE_FAILURE_REFRESH[classifyRestoreFailure(error).kind]) {
+        case "entity":
+          await refreshRestoredEntity(queryClient, item);
+          return;
+        case "none":
+          return;
+        case "trash":
+          await refreshTrash(queryClient);
+      }
     },
-    onSuccess: (_, item) => {
-      refreshRestoredEntity(queryClient, item);
-      return refreshTrash(queryClient);
-    },
+    onSuccess: (_, item) => refreshRestoredEntity(queryClient, item),
   });
 }
 
@@ -63,48 +66,54 @@ function parentBookId(item: TrashItemView): Nullable<string> {
   return item.parent?.type === "book" ? item.parent.id : null;
 }
 
-function refreshRestoredEntity(queryClient: QueryClient, item: TrashItemView): void {
+function refreshRestoredEntity(queryClient: QueryClient, item: TrashItemView): Promise<void> {
   const bookId = parentBookId(item);
 
   switch (item.entityType) {
     case "book":
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["created", "removed"] });
-      return;
+      return bookChangeEffects.booksChanged(queryClient, { changes: ["restored"] });
     case "book_list":
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["listed"] });
-      return;
+      return bookChangeEffects.booksChanged(queryClient, { changes: ["listRestored"] });
     case "character":
-      void characterChangeEffects.charactersChanged(queryClient, { change: "restored" });
-      return;
+      return characterChangeEffects.charactersChanged(queryClient, { change: "restored" });
     case "note": {
       const matchesParentBook = matchesAnyKeyPrefix(
         ...(bookId === null ? [] : [bookKeys.detail(bookId)]),
       );
-      void queryClient.invalidateQueries({
-        predicate: (query) => matchesNotesKey(query) || matchesParentBook(query),
-      });
-      return;
+      return refreshWithTrash(
+        queryClient,
+        queryClient.invalidateQueries({
+          predicate: (query) => matchesNotesKey(query) || matchesParentBook(query),
+        }),
+      );
     }
     case "quote":
-      void (bookId === null
-        ? queryClient.invalidateQueries({ queryKey: quoteKeys.root })
-        : quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "created" }));
-      return;
+      return refreshWithTrash(
+        queryClient,
+        bookId === null
+          ? queryClient.invalidateQueries({ queryKey: quoteKeys.root })
+          : quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "created" }),
+      );
     case "series":
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["seriesChanged"] });
-      return;
+      return bookChangeEffects.booksChanged(queryClient, { changes: ["seriesRestored"] });
     case "timeline":
-      void (bookId === null
-        ? queryClient.invalidateQueries({ queryKey: timelineKeys.root })
-        : invalidateTimelineLineQueries(queryClient, { bookId }));
-      return;
+      return refreshWithTrash(
+        queryClient,
+        bookId === null
+          ? queryClient.invalidateQueries({ queryKey: timelineKeys.root })
+          : invalidateTimelineLineQueries(queryClient, { bookId }),
+      );
     default:
-      assertNever(item.entityType);
+      return assertNever(item.entityType);
   }
 }
 
 function refreshTrash(queryClient: QueryClient): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: trashKeys.root });
+}
+
+async function refreshWithTrash(queryClient: QueryClient, refreshed: Promise<void>): Promise<void> {
+  await Promise.all([refreshed, refreshTrash(queryClient)]);
 }
 
 async function restoreTrashItem(item: TrashItemView): Promise<void> {

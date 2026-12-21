@@ -476,15 +476,15 @@ describe("NotesArchiveView series overview", () => {
     expect(sidebarRegionNames()).toEqual(["Перед продовженням серії", "Згадати нотатку"]);
   });
 
-  it("hands the series of the link to the overview in the order the link lists them", async () => {
+  it("hands the series of the link to the overview in one stable order", async () => {
     mockArchive("series", { overview: json(seriesOverview()) });
 
     renderArchive("series", `?series=${IDS.seriesB},${IDS.seriesA}`);
 
     await waitFor(() => expect(overviewRequests("series")).toHaveLength(1));
     expect(searchParamsOf(overviewRequests("series")[0]).getAll("series")).toEqual([
-      IDS.seriesB,
       IDS.seriesA,
+      IDS.seriesB,
     ]);
   });
 

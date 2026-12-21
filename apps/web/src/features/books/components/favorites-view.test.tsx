@@ -274,8 +274,8 @@ describe("FavoritesView quick filter counts", () => {
     renderFavorites();
     await waitFor(() => expect(within(chip("Усі")).getByText("6")).toBeInTheDocument());
 
-    await userEvent.click(chip("Прочитано"));
-    await waitFor(() => expect(chip("Прочитано")).toHaveAttribute("data-state", "on"));
+    await userEvent.click(chip("Завершено"));
+    await waitFor(() => expect(chip("Завершено")).toHaveAttribute("data-state", "on"));
 
     for (const url of quickCountRequests()) {
       expect(url.searchParams.has("status")).toBe(false);
@@ -401,7 +401,7 @@ describe("FavoritesView forced scope", () => {
 
 describe("FavoritesView unfavorite undo", () => {
   it("shows only the error toast when unfavoriting fails", async () => {
-    respondToBookUpdate = () => jsonResponse({ message: "boom" }, 500);
+    respondToBookUpdate = () => jsonResponse({ message: "Bad request" }, 400);
     mockApi();
     renderFavorites();
 

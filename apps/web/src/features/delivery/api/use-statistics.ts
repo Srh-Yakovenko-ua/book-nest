@@ -9,15 +9,11 @@ import { bookOrdersControllerStatistics } from "@/shared/api/generated/endpoints
 
 import { deliveryKeys } from "./delivery-keys";
 
-export function useStatistics(
-  params: BookOrdersControllerStatisticsParams,
-  options: { enabled?: boolean } = {},
-) {
+export function useStatistics(params: BookOrdersControllerStatisticsParams) {
   return useQuery({
-    enabled: options.enabled ?? true,
     placeholderData: keepPreviousData,
-    queryFn: async (): Promise<BookOrderStatisticsView> =>
-      BookOrderStatisticsViewSchema.parse(await bookOrdersControllerStatistics(params)),
+    queryFn: async ({ signal }): Promise<BookOrderStatisticsView> =>
+      BookOrderStatisticsViewSchema.parse(await bookOrdersControllerStatistics(params, { signal })),
     queryKey: deliveryKeys.statistics.overview(params),
   });
 }

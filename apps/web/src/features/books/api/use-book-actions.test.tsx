@@ -2,9 +2,13 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { queryClientWrapper } from "@/test-query-cache";
+import { listKeys } from "@/features/lists/api/list-keys";
+import { makeCustomListDetail, makeListBookView } from "@/features/lists/model/lists.fixtures";
+import { RetiredEntityError } from "@/lib/retired-entity-error";
+import { queryClientWrapper, watchedQuery } from "@/test-query-cache";
 
 import { makeBookDetailsView, makeBookView } from "../components/book-details.fixtures";
+import { bookChangeEffects } from "./book-change-effects";
 import { bookKeys } from "./book-keys";
 import { useBook } from "./use-book";
 import { useDeleteBook, useToggleFavorite } from "./use-book-actions";
@@ -13,6 +17,11 @@ import { LIBRARY_BOOKS_RETENTION } from "./use-books";
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BOOK_PATH = `/api/books/${BOOK_ID}`;
 const BOOK_TITLE = "The Last Wish";
+const DELETION_RECEIPT = {
+  bookId: BOOK_ID,
+  deletedAt: "2026-12-19T10:00:00.000Z",
+  purgeAt: "2027-01-18T10:00:00.000Z",
+};
 const OTHER_BOOK_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const OTHER_BOOK_PATH = `/api/books/${OTHER_BOOK_ID}`;
 
@@ -71,9 +80,7 @@ describe("useToggleFavorite", () => {
     let failFirstChange: () => void = () => undefined;
     const firstChangeResponse = new Promise<Response>((resolve) => {
       failFirstChange = () =>
-        resolve(
-          new Response(JSON.stringify({ message: "Internal server error" }), { status: 500 }),
-        );
+        resolve(new Response(JSON.stringify({ message: "Bad request" }), { status: 400 }));
     });
     fetchMock.mockImplementation((input) => {
       const url = String(input);
@@ -109,6 +116,146 @@ describe("useToggleFavorite", () => {
       ],
     });
   });
+
+  it("does not undo a change whose answer was lost", async () => {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    client.setQueryData(
+      bookKeys.detail(BOOK_ID),
+      makeBookDetailsView({ id: BOOK_ID, isFavorite: false }),
+    );
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError("Failed to fetch")));
+    const { result } = renderHook(() => useToggleFavorite(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      result.current.mutateAsync({ id: BOOK_ID, isFavorite: true }).catch(() => undefined),
+    );
+
+    expect(client.getQueryData(bookKeys.detail(BOOK_ID))).toMatchObject({ isFavorite: true });
+    expect(client.getQueryState(bookKeys.detail(BOOK_ID))?.isInvalidated).toBe(true);
+  });
+
+  it("sends one change when the same control is pressed twice at once", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(jsonResponse(makeBookView({ id: BOOK_ID, isFavorite: true }))),
+    );
+    const { result } = renderHook(() => useToggleFavorite(), {
+      wrapper: queryClientWrapper(new QueryClient()),
+    });
+
+    act(() => {
+      result.current.mutate({ id: BOOK_ID, isFavorite: true });
+      result.current.mutate({ id: BOOK_ID, isFavorite: true });
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(favoriteChanges()).toEqual([{ isFavorite: true }]);
+  });
+
+  it("ignores a second surface of the same book while the first one is saving", async () => {
+    const change = heldResponse();
+    fetchMock.mockImplementation(() => change.response);
+    const { result } = renderHook(
+      () => ({ card: useToggleFavorite(), page: useToggleFavorite() }),
+      { wrapper: queryClientWrapper(new QueryClient()) },
+    );
+
+    act(() => result.current.card.mutate({ id: BOOK_ID, isFavorite: true }));
+    act(() => result.current.page.mutate({ id: BOOK_ID, isFavorite: false }));
+
+    expect(result.current.page.isBookPending(BOOK_ID)).toBe(true);
+    expect(result.current.page.isBookPending(OTHER_BOOK_ID)).toBe(false);
+    change.answer(jsonResponse(makeBookView({ id: BOOK_ID, isFavorite: true })));
+    await waitFor(() => expect(result.current.card.isSuccess).toBe(true));
+    expect(result.current.page.isBookPending(BOOK_ID)).toBe(false);
+    expect(favoriteChanges()).toEqual([{ isFavorite: true }]);
+  });
+
+  it("reverts only the favorite of the failed book and keeps what arrived meanwhile", async () => {
+    const client = new QueryClient();
+    const detailKey = bookKeys.detail(BOOK_ID);
+    const cachedDetail = makeBookDetailsView({ id: BOOK_ID, isFavorite: false, notesCount: 5 });
+    client.setQueryData(detailKey, cachedDetail);
+    const change = heldResponse();
+    fetchMock.mockImplementation(() => change.response);
+    const { result } = renderHook(() => useToggleFavorite(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    act(() => result.current.mutate({ id: BOOK_ID, isFavorite: true }));
+    await waitFor(() => expect(client.getQueryData(detailKey)).toMatchObject({ isFavorite: true }));
+    client.setQueryData(detailKey, { ...cachedDetail, isFavorite: true, notesCount: 6 });
+    change.answer(new Response(JSON.stringify({ message: "Bad request" }), { status: 400 }));
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(client.getQueryData(detailKey)).toEqual({ ...cachedDetail, notesCount: 6 });
+  });
+
+  it("shows the change on the cards of a custom list at once", async () => {
+    const client = new QueryClient();
+    const listKey = listKeys.detail("list-1");
+    const items = [BOOK_ID, OTHER_BOOK_ID].map((id) => makeListBookView({ id, isFavorite: false }));
+    client.setQueryData(listKey, {
+      pageParams: [1],
+      pages: [makeCustomListDetail({ books: { items } })],
+    });
+    const change = heldResponse();
+    fetchMock.mockImplementation(() => change.response);
+    const { result } = renderHook(() => useToggleFavorite(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    act(() => result.current.mutate({ id: BOOK_ID, isFavorite: true }));
+
+    await waitFor(() =>
+      expect(client.getQueryData(listKey)).toMatchObject({
+        pages: [
+          {
+            books: {
+              items: [
+                { id: BOOK_ID, isFavorite: true },
+                { id: OTHER_BOOK_ID, isFavorite: false },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    change.answer(jsonResponse(makeBookView({ id: BOOK_ID, isFavorite: true })));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  });
+
+  it("ignores a book read that started before the change and answers after it", async () => {
+    let isFavorite = false;
+    let readCount = 0;
+    const lateRead = heldResponse();
+    fetchMock.mockImplementation((_input, init) => {
+      if (init?.method === "PATCH") {
+        isFavorite = true;
+        return Promise.resolve(jsonResponse(makeBookView({ id: BOOK_ID, isFavorite })));
+      }
+      readCount += 1;
+      return readCount === 2
+        ? lateRead.response
+        : Promise.resolve(jsonResponse(makeBookDetailsView({ id: BOOK_ID, isFavorite })));
+    });
+    const client = new QueryClient();
+    const { result } = renderHook(
+      () => ({ book: useBook(BOOK_ID), toggleFavorite: useToggleFavorite() }),
+      { wrapper: queryClientWrapper(client) },
+    );
+    await waitFor(() => expect(result.current.book.isSuccess).toBe(true));
+    act(() => void client.invalidateQueries({ queryKey: bookKeys.detail(BOOK_ID) }));
+    await waitFor(() => expect(readCount).toBe(2));
+
+    await act(() => result.current.toggleFavorite.mutateAsync({ id: BOOK_ID, isFavorite: true }));
+    lateRead.answer(jsonResponse(makeBookDetailsView({ id: BOOK_ID, isFavorite: false })));
+
+    await waitFor(() => expect(result.current.book.isFetching).toBe(false));
+    expect(result.current.book.data?.isFavorite).toBe(true);
+    expect(readCount).toBe(3);
+  });
 });
 
 describe("useDeleteBook from the book's own detail page", () => {
@@ -119,10 +266,47 @@ describe("useDeleteBook from the book's own detail page", () => {
     expect(bookDetailRequestCount()).toBe(1);
   });
 
-  it("keeps showing the book it just deleted", async () => {
+  it("reports the open book as no longer available", async () => {
     const { result } = await openBookThenDeleteIt();
 
-    expect(result.current.book.data).toMatchObject({ id: BOOK_ID, title: BOOK_TITLE });
+    await waitFor(() => expect(result.current.book.error).toBeInstanceOf(RetiredEntityError));
+    expect(result.current.book.data).toBeUndefined();
+  });
+
+  it("does not bring the deleted book back from the cache when its page opens again", async () => {
+    const { client, unmount } = await openBookThenDeleteIt();
+    unmount();
+
+    const { result } = renderHook(() => useBook(BOOK_ID), { wrapper: queryClientWrapper(client) });
+
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it("loads the open book again once the deletion is undone", async () => {
+    const { client, result } = await openBookThenDeleteIt();
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(jsonResponse(makeBookDetailsView({ id: BOOK_ID, title: BOOK_TITLE }))),
+    );
+
+    await act(() => bookChangeEffects.booksChanged(client, { changes: ["restored"] }));
+
+    await waitFor(() => expect(result.current.book.data).toMatchObject({ title: BOOK_TITLE }));
+    expect(bookDetailRequestCount()).toBe(2);
+  });
+
+  it("does not ask for the delete preview again after the deletion", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(DELETION_RECEIPT));
+    const client = new QueryClient();
+    const preview = await watchedQuery(client, bookKeys.deletePreview([BOOK_ID]));
+    const library = await watchedQuery(client, bookKeys.list({}, LIBRARY_BOOKS_RETENTION.paged));
+    const { result } = renderHook(() => useDeleteBook(), { wrapper: queryClientWrapper(client) });
+
+    await act(() => result.current.mutateAsync(BOOK_ID));
+
+    expect(library.queryFn).toHaveBeenCalledTimes(2);
+    expect(preview.queryFn).toHaveBeenCalledTimes(1);
+    library.unsubscribe();
+    preview.unsubscribe();
   });
 });
 
@@ -130,6 +314,20 @@ function bookDetailRequestCount(): number {
   return fetchMock.mock.calls.filter(
     ([input, init]) => String(input).includes(BOOK_PATH) && (init?.method ?? "GET") === "GET",
   ).length;
+}
+
+function favoriteChanges(): unknown[] {
+  return fetchMock.mock.calls.flatMap(([, init]) =>
+    init?.method === "PATCH" ? [JSON.parse(String(init.body))] : [],
+  );
+}
+
+function heldResponse() {
+  let answer: (response: Response) => void = () => undefined;
+  const response = new Promise<Response>((resolve) => {
+    answer = resolve;
+  });
+  return { answer: (body: Response) => answer(body), response };
 }
 
 function jsonResponse(body: unknown): Response {
@@ -147,13 +345,7 @@ async function openBookThenDeleteIt() {
     }
     if (init?.method === "DELETE") {
       isDeleted = true;
-      return Promise.resolve(
-        jsonResponse({
-          bookId: BOOK_ID,
-          deletedAt: "2026-12-19T10:00:00.000Z",
-          purgeAt: "2027-01-18T10:00:00.000Z",
-        }),
-      );
+      return Promise.resolve(jsonResponse(DELETION_RECEIPT));
     }
     if (isDeleted) {
       return Promise.resolve(
@@ -171,5 +363,5 @@ async function openBookThenDeleteIt() {
   await act(() => view.result.current.deleteBook.mutateAsync(BOOK_ID));
   await waitFor(() => expect(view.result.current.deleteBook.isSuccess).toBe(true));
 
-  return view;
+  return { ...view, client };
 }

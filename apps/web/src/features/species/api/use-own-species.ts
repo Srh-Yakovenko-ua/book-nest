@@ -17,8 +17,8 @@ export function useOwnSpecies() {
   const params: SpeciesControllerListOwnParams = { locale };
 
   return useQuery({
-    queryFn: async (): Promise<OwnSpeciesView[]> =>
-      OwnSpeciesListSchema.parse(await speciesControllerListOwn(params)).items,
+    queryFn: async ({ signal }): Promise<OwnSpeciesView[]> =>
+      OwnSpeciesListSchema.parse(await speciesControllerListOwn(params, { signal })).items,
     queryKey: speciesKeys.own(params),
   });
 }

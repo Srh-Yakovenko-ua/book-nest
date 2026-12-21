@@ -19,10 +19,12 @@ import {
 } from "@/shared/api/generated/endpoints/books/books";
 
 import { bookKeys } from "./book-keys";
-import { useBookMutationSync } from "./use-book-mutation-sync";
+import { bookWriteKeys } from "./book-write-keys";
+import { useBookMutationSync, useBookWriteFailure } from "./use-book-mutation-sync";
 
 export function useCancelDelivery() {
   const sync = useBookMutationSync();
+  const bookWriteFailed = useBookWriteFailure();
 
   return useMutation({
     mutationFn: async (input: {
@@ -33,16 +35,21 @@ export function useCancelDelivery() {
       BookViewSchema.parse(
         await bookDeliveryControllerCancel(input.id, input.deliveryId, input.payload),
       ),
+    mutationKey: bookWriteKeys.all,
+    onError: (error, { id }) => bookWriteFailed({ error, id }),
     onSuccess: sync,
   });
 }
 
 export function useCreateDelivery() {
   const sync = useBookMutationSync();
+  const bookWriteFailed = useBookWriteFailure();
 
   return useMutation({
     mutationFn: async (input: { id: string; payload: CreateDeliveryInput }): Promise<BookView> =>
       BookViewSchema.parse(await bookDeliveryControllerCreate(input.id, input.payload)),
+    mutationKey: bookWriteKeys.all,
+    onError: (error, { id }) => bookWriteFailed({ error, id }),
     onSuccess: sync,
   });
 }
@@ -50,24 +57,28 @@ export function useCreateDelivery() {
 export function useDeliveryHistory(id: string, enabled: boolean) {
   return useQuery({
     enabled,
-    queryFn: async (): Promise<DeliveryView[]> =>
-      z.array(DeliveryViewSchema).parse(await bookDeliveryControllerListHistory(id)),
+    queryFn: async ({ signal }): Promise<DeliveryView[]> =>
+      z.array(DeliveryViewSchema).parse(await bookDeliveryControllerListHistory(id, { signal })),
     queryKey: bookKeys.deliveryHistory(id),
   });
 }
 
 export function useReceiveDelivery() {
   const sync = useBookMutationSync();
+  const bookWriteFailed = useBookWriteFailure();
 
   return useMutation({
     mutationFn: async (input: { deliveryId: string; id: string }): Promise<BookView> =>
       BookViewSchema.parse(await bookDeliveryControllerReceive(input.id, input.deliveryId, {})),
+    mutationKey: bookWriteKeys.all,
+    onError: (error, { id }) => bookWriteFailed({ error, id }),
     onSuccess: sync,
   });
 }
 
 export function useUpdateDelivery() {
   const sync = useBookMutationSync();
+  const bookWriteFailed = useBookWriteFailure();
 
   return useMutation({
     mutationFn: async (input: {
@@ -78,6 +89,8 @@ export function useUpdateDelivery() {
       BookViewSchema.parse(
         await bookDeliveryControllerUpdate(input.id, input.deliveryId, input.payload),
       ),
+    mutationKey: bookWriteKeys.all,
+    onError: (error, { id }) => bookWriteFailed({ error, id }),
     onSuccess: sync,
   });
 }

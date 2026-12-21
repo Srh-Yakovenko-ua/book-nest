@@ -5,10 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { bookChangeEffects } from "@/features/books/api/book-change-effects";
 import { classifyMutationError } from "@/lib/api-errors";
-import { matchesApiRoot } from "@/lib/query-keys";
 import { listsControllerDelete } from "@/shared/api/generated/endpoints/lists/lists";
-
-import { listKeys } from "./list-keys";
 
 export function useDeleteList() {
   const queryClient = useQueryClient();
@@ -18,12 +15,10 @@ export function useDeleteList() {
       ListDeletionResultSchema.parse(await listsControllerDelete(listId)),
     onError: (error) => {
       if (classifyMutationError(error).kind === "rejected") return;
-      void queryClient.invalidateQueries({ queryKey: listKeys.root });
-      void queryClient.invalidateQueries({ predicate: matchesApiRoot("/api/trash") });
+      void bookChangeEffects.booksChanged(queryClient, { changes: ["listRemoved"] });
     },
     onSuccess: (_result, listId) => {
       void bookChangeEffects.listRemoved(queryClient, listId);
-      void queryClient.invalidateQueries({ predicate: matchesApiRoot("/api/trash") });
     },
   });
 }

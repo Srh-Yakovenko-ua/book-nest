@@ -18,8 +18,10 @@ export function useReadingHistory(
     enabled: options?.enabled ?? true,
     placeholderData: (previousData, previousQuery) =>
       previousQuery?.queryKey[0] === bookScope ? previousData : undefined,
-    queryFn: async () =>
-      ReadingHistoryViewSchema.parse(await bookReadingControllerGetReadingHistory(bookId, params)),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      ReadingHistoryViewSchema.parse(
+        await bookReadingControllerGetReadingHistory(bookId, params, { signal }),
+      ),
     queryKey: bookKeys.readingHistory(bookId, params),
   });
 }

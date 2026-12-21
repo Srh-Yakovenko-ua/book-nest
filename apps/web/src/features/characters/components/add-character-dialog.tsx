@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSpeciesLabel } from "@/features/species";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
 import { useBookCharacterLookup } from "../api/use-book-characters";
 import { useCharacterSuggestions } from "../api/use-character-suggestions";
@@ -192,6 +193,7 @@ function AddCharacterPicker({
 
   async function requestCreate(intent: CreateIntent) {
     setPendingIntent(intent);
+    const scope = captureSession();
     try {
       const { candidates } = await queryClient.fetchQuery({
         ...duplicateCandidatesQueryOptions({
@@ -214,7 +216,7 @@ function AddCharacterPicker({
       });
     } catch {
       setPendingIntent(null);
-      toast.error(tDuplicate("checkFailed"));
+      if (isCurrentSession(scope)) toast.error(tDuplicate("checkFailed"));
     }
   }
 

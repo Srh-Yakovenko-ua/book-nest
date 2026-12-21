@@ -1,0 +1,45 @@
+import type { Mutation, QueryClient } from "@tanstack/react-query";
+
+import { hashKey } from "@tanstack/react-query";
+import { z } from "zod";
+
+import { BOOKS_ROOT } from "./book-keys";
+
+const BOOK_WRITES = [BOOKS_ROOT, "write"] as const;
+
+const BOOK_EDITS = [...BOOK_WRITES, "edit"] as const;
+
+const WrittenBookIdsSchema = z.union([
+  z.string().transform((id) => [id]),
+  z.array(z.string()),
+  z.object({ id: z.string() }).transform(({ id }) => [id]),
+  z.object({ bookIds: z.array(z.string()) }).transform(({ bookIds }) => bookIds),
+]);
+
+export const bookWriteKeys = {
+  all: BOOK_WRITES,
+  edit: (bookId: string) => [...BOOK_EDITS, bookId] as const,
+  favorite: [...BOOK_WRITES, "favorite"] as const,
+};
+
+export function pendingBookWrites(
+  queryClient: QueryClient,
+  {
+    bookId,
+    mutationKey = bookWriteKeys.all,
+  }: { bookId: string; mutationKey?: typeof bookWriteKeys.all | typeof bookWriteKeys.favorite },
+): Mutation[] {
+  return queryClient.getMutationCache().findAll({
+    mutationKey,
+    predicate: ({ options, state }) =>
+      writtenBookIds(state.variables).includes(bookId) ||
+      (options.mutationKey !== undefined &&
+        hashKey(options.mutationKey) === hashKey(bookWriteKeys.edit(bookId))),
+    status: "pending",
+  });
+}
+
+function writtenBookIds(variables: unknown): readonly string[] {
+  const parsed = WrittenBookIdsSchema.safeParse(variables);
+  return parsed.success ? parsed.data : [];
+}

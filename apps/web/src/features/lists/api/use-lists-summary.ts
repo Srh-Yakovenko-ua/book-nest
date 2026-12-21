@@ -12,5 +12,6 @@ export function useListsSummary() {
     queryFn: async ({ signal }): Promise<ListsSummaryView> =>
       ListsSummaryViewSchema.parse(await listsControllerSummary({ signal })),
     queryKey: listKeys.summary,
+    refetchOnWindowFocus: true,
   });
 }

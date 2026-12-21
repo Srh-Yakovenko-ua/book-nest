@@ -6,7 +6,11 @@ import { useEffect } from "react";
 
 import { useAuthStore } from "@/features/auth";
 
-import { clearBookFormDraftsNotOwnedBy, clearLegacyBookFormDrafts } from "../model/book-form-draft";
+import {
+  clearBookFormDrafts,
+  clearBookFormDraftsNotOwnedBy,
+  clearLegacyBookFormDrafts,
+} from "../model/book-form-draft";
 
 export function useClearBookFormDraftsOnUserChange() {
   useEffect(() => {
@@ -15,6 +19,10 @@ export function useClearBookFormDraftsOnUserChange() {
 
     return useAuthStore.subscribe((state, previous) => {
       if (state.status === "loading") return;
+      if (state.status === "signing-out" || state.status === "sign-out-unconfirmed") {
+        clearBookFormDrafts();
+        return;
+      }
       const readerId = state.user?.id ?? null;
       if (readerId !== null && readerId === previous.user?.id) return;
       clearDraftsForeignTo(readerId);

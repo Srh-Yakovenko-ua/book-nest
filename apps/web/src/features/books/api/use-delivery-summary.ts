@@ -11,9 +11,10 @@ const DELIVERY_SUMMARY_STALE_TIME = milliseconds({ minutes: 1 });
 
 export function useDeliveryInTransitSummary() {
   return useQuery({
-    queryFn: async (): Promise<InTransitSummaryView> =>
-      InTransitSummaryViewSchema.parse(await deliveryReadControllerInTransitSummary()),
+    queryFn: async ({ signal }): Promise<InTransitSummaryView> =>
+      InTransitSummaryViewSchema.parse(await deliveryReadControllerInTransitSummary({ signal })),
     queryKey: deliveryKeys.inTransit.summary,
+    refetchOnWindowFocus: true,
     staleTime: DELIVERY_SUMMARY_STALE_TIME,
   });
 }

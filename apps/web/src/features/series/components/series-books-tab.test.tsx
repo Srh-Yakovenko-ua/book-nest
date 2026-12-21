@@ -3,9 +3,13 @@ import "@testing-library/jest-dom/vitest";
 import type { SeriesBookView, SeriesDetailsView } from "@app/shared";
 import type { ReactNode } from "react";
 
-import { describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { bookKeys } from "@/features/books/api/book-keys";
+import { makeBookDetailsView } from "@/features/books/components/book-details.fixtures";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import {
   makeDelivery,
@@ -67,6 +71,47 @@ function slotOf(index: number): HTMLElement {
   if (slot === null) throw new Error(`no series slot wrapping book row ${index}`);
   return slot;
 }
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("SeriesBooksTab progress dialog", () => {
+  it("stays open with the typed page when a background refresh of the book fails", async () => {
+    const book = makeBookDetailsView({ id: "a", pagesCount: 300, readingStatus: "reading" });
+    let isRefreshBroken = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify(isRefreshBroken ? { message: "boom" } : book), {
+            headers: { "Content-Type": "application/json" },
+            status: isRefreshBroken ? 400 : 200,
+          }),
+        ),
+      ),
+    );
+    const { queryClient } = renderTab({
+      books: [
+        makeSeriesBookView({ id: "a", pagesCount: 300, partNumber: 1, readingStatus: "reading" }),
+      ],
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.books.details.reading.updateCta }),
+    );
+    const page = await screen.findByRole("spinbutton");
+    await userEvent.clear(page);
+    await userEvent.type(page, "120");
+
+    isRefreshBroken = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: bookKeys.detail("a") }));
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(bookKeys.detail("a"))?.status).toBe("error"),
+    );
+    expect(screen.getByRole("spinbutton")).toHaveValue("120");
+  });
+});
 
 describe("SeriesBooksTab", () => {
   it("orders books by part number ascending and puts unnumbered books last", () => {
@@ -290,7 +335,7 @@ describe("SeriesBooksTab", () => {
 
     expect(within(rowAt(0)).getByText("Покинуто")).toBeInTheDocument();
     expect(within(rowAt(0)).getByText("Не дочитано")).toBeInTheDocument();
-    expect(within(rowAt(0)).queryByText("Прочитано")).not.toBeInTheDocument();
+    expect(within(rowAt(0)).queryByText("Завершено")).not.toBeInTheDocument();
     expect(within(rowAt(0)).queryByRole("progressbar")).not.toBeInTheDocument();
   });
 

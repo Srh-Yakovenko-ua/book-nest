@@ -38,6 +38,7 @@ const TOP_ORDERS: BookOrderStatisticsTopOrdersByCurrency = [
         id: "uah-2",
         orderDate: null,
         orderNumber: null,
+        placedOn: "2026-07-20",
         storeName: "Комора",
         totalAmount: 1250,
       },
@@ -97,6 +98,13 @@ describe("StatisticsTopOrders", () => {
     renderTopOrders();
 
     expect(screen.getByText("3 670 UAH")).toBeInTheDocument();
+  });
+
+  it("labels the day an undated order was added instead of calling it a purchase date", () => {
+    renderTopOrders();
+
+    expect(screen.getByText(/Дата додавання: 20.*2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/Дата додавання: 11/)).not.toBeInTheDocument();
   });
 
   it("shows the page currency as context rather than as its own control", () => {

@@ -1,7 +1,8 @@
 import type { ValueOf } from "@app/shared";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 
-import { ApiError } from "@/lib/http-client";
+import { SessionSupersededError } from "@/lib/auth-bridge";
+import { ApiError, RequestTimeoutError } from "@/lib/http-client";
 
 export const HTTP_STATUS = {
   badRequest: 400,
@@ -50,6 +51,7 @@ export function classifyMutationError(error: unknown): MutationErrorClass {
 }
 
 export function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof RequestTimeoutError || err instanceof SessionSupersededError) return fallback;
   if (err instanceof ApiError) {
     const first = err.fieldErrors?.[0]?.message;
     if (first) return first;

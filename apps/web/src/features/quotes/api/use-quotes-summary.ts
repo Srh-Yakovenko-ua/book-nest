@@ -9,8 +9,8 @@ import { quoteKeys } from "./quote-keys";
 
 export function useQuotesSummary() {
   return useQuery({
-    queryFn: async (): Promise<QuotesSummaryView> =>
-      QuotesSummaryViewSchema.parse(await quotesControllerSummary()),
+    queryFn: async ({ signal }): Promise<QuotesSummaryView> =>
+      QuotesSummaryViewSchema.parse(await quotesControllerSummary({ signal })),
     queryKey: quoteKeys.summary,
   });
 }

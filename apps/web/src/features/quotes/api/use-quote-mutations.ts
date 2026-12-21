@@ -1,11 +1,16 @@
 import type {
   CreateQuoteInput,
+  QuoteCreateIntentStatus,
   QuoteDeletionResult,
   QuoteView,
   UpdateQuoteInput,
 } from "@app/shared";
 
-import { QuoteDeletionResultSchema, QuoteViewSchema } from "@app/shared";
+import {
+  QuoteCreateIntentStatusSchema,
+  QuoteDeletionResultSchema,
+  QuoteViewSchema,
+} from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { classifyMutationError } from "@/lib/api-errors";
@@ -13,11 +18,17 @@ import { matchesApiRoot } from "@/lib/query-keys";
 import {
   bookQuotesControllerCreateQuote,
   bookQuotesControllerDeleteQuote,
+  bookQuotesControllerGetQuoteCreateIntent,
   bookQuotesControllerRestoreQuote,
   bookQuotesControllerUpdateQuote,
 } from "@/shared/api/generated/endpoints/quotes/quotes";
 
 import { quoteChangeEffects } from "./quote-change-effects";
+
+type CheckQuoteIntentVariables = {
+  bookId: string;
+  intentId: string;
+};
 
 type CreateQuoteVariables = {
   bookId: string;
@@ -39,6 +50,23 @@ type UpdateQuoteVariables = {
   input: UpdateQuoteInput;
   quoteId: string;
 };
+
+export function useCheckQuoteIntent() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      bookId,
+      intentId,
+    }: CheckQuoteIntentVariables): Promise<QuoteCreateIntentStatus> =>
+      QuoteCreateIntentStatusSchema.parse(
+        await bookQuotesControllerGetQuoteCreateIntent(bookId, intentId),
+      ),
+    onSettled: (_status, _error, { bookId }) => {
+      void quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "created" });
+    },
+  });
+}
 
 export function useCreateQuote() {
   const queryClient = useQueryClient();
@@ -91,6 +119,10 @@ export function useUpdateQuote() {
   return useMutation({
     mutationFn: async ({ bookId, input, quoteId }: UpdateQuoteVariables): Promise<QuoteView> =>
       QuoteViewSchema.parse(await bookQuotesControllerUpdateQuote(bookId, quoteId, input)),
+    onError: (error, { bookId }) => {
+      if (classifyMutationError(error).kind === "rejected") return;
+      void quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "updated" });
+    },
     onSuccess: (_quote, { bookId }) => {
       void quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "updated" });
     },

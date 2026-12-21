@@ -25,6 +25,7 @@ import { BOOK_CREATE_PATH, useLibraryPresence } from "@/features/books";
 import { useLists } from "@/features/lists";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { toContentRequest } from "@/lib/content-state";
 import { cn } from "@/lib/utils";
 
@@ -79,12 +80,13 @@ export function GoalListPicker({
     if (pendingListId !== null) return;
     setPendingListId(list.id);
 
+    const scope = captureSession();
     let goal: Nullable<ReadingGoalView>;
     try {
       goal = await queryClient.fetchQuery({ ...listGoalQueryOptions(list.id), staleTime: 0 });
     } catch {
       setPendingListId(null);
-      toast.error(t("lookupError"));
+      if (isCurrentSession(scope)) toast.error(t("lookupError"));
       return;
     }
 

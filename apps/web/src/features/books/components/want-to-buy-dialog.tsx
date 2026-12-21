@@ -11,6 +11,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -32,15 +33,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import {
   blockNegativeNumberKeys,
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
-import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
+import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { formatNumber } from "@/lib/format";
 import { ApiError } from "@/lib/http-client";
 import { isHttpsUrl } from "@/lib/is-https-url";
 
+import { useReadFreshBook } from "../api/use-book";
 import { useWantToBuy } from "../api/use-ownership";
 
 const CURRENCY_OPTIONS = ["UAH", "EUR", "USD"] as const satisfies readonly Currency[];
@@ -73,13 +77,23 @@ type WantToBuyValues = {
 };
 
 export function WantToBuyDialog({ book, onOpenChange, onSuccess, open }: WantToBuyDialogProps) {
+  const [isSaving, setIsSaving] = useState(false);
+
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md" onOpenAutoFocus={focusFirstDialogField}>
+    <Dialog onOpenChange={(next) => !isSaving && onOpenChange(next)} open={open}>
+      <DialogContent
+        aria-busy={isSaving}
+        className="sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          keepFocusInDialogWhileDisabled(event);
+          focusFirstDialogField(event);
+        }}
+      >
         {open ? (
           <WantToBuyForm
             book={book}
             onDone={() => onOpenChange(false)}
+            onPendingChange={setIsSaving}
             onSaved={() => {
               onSuccess?.();
               onOpenChange(false);
@@ -167,13 +181,26 @@ function isStoreLinkLimitReached(error: unknown): boolean {
   return error instanceof ApiError && error.code === STORE_LINK_ERROR_CODES.MAX_LINKS_REACHED;
 }
 
+function isWantedAs({
+  book,
+  payload,
+}: {
+  book: Pick<BookView, "ownershipStatus" | "purchaseInfo">;
+  payload: WantToBuyInput;
+}): boolean {
+  if (book.ownershipStatus !== "want_to_buy") return false;
+  return payload.storeLink == null || book.purchaseInfo?.storeUrl === payload.storeLink.url;
+}
+
 function WantToBuyForm({
   book,
   onDone,
+  onPendingChange,
   onSaved,
 }: {
   book: WantToBuyBook;
   onDone: () => void;
+  onPendingChange: (isPending: boolean) => void;
   onSaved: () => void;
 }) {
   const locale = useLocale();
@@ -181,11 +208,14 @@ function WantToBuyForm({
   const tErrors = useTranslations("books.details.ownership.errors");
   const tActions = useTranslations("books.actions");
   const wantToBuy = useWantToBuy();
+  const readFreshBook = useReadFreshBook();
+  const { isChecking, notice, submit } = useSubmissionOutcome();
   const [serverError, setServerError] = useState<null | string>(null);
 
   const {
     control,
     formState: { errors },
+    getValues,
     handleSubmit,
     register,
   } = useForm<WantToBuyValues>({
@@ -208,19 +238,26 @@ function WantToBuyForm({
   });
 
   const onSubmit = handleSubmit((values) => {
+    if (wantToBuy.isPending) return;
     setServerError(null);
-    wantToBuy.mutate(
-      { id: book.id, payload: buildPayload(values) },
-      {
-        onError: (error) =>
-          setServerError(
-            isStoreLinkLimitReached(error)
-              ? tErrors("maxLinks", { max: MAX_STORE_LINKS_PER_BOOK })
-              : tErrors("generic"),
-          ),
-        onSuccess: onSaved,
+    onPendingChange(true);
+    const payload = buildPayload(values);
+    void submit({
+      onRejected: ({ error, isMounted }) => {
+        const message = isStoreLinkLimitReached(error)
+          ? tErrors("maxLinks", { max: MAX_STORE_LINKS_PER_BOOK })
+          : tErrors("generic");
+        if (isMounted) setServerError(message);
+        else toast.error(message);
       },
-    );
+      onSaved: ({ hasLaterInput, isMounted }) => {
+        if (isMounted && !hasLaterInput) onSaved();
+      },
+      readInput: getValues,
+      verify: async () => isWantedAs({ book: await readFreshBook(book.id), payload }),
+      write: () =>
+        wantToBuy.mutateAsync({ id: book.id, payload }).finally(() => onPendingChange(false)),
+    });
   });
 
   return (
@@ -318,11 +355,17 @@ function WantToBuyForm({
         </p>
       )}
 
+      <UnknownOutcomeNotice state={notice} />
+
       <DialogFooter>
-        <Button onClick={onDone} type="button" variant="secondary">
+        <Button disabled={wantToBuy.isPending} onClick={onDone} type="button" variant="secondary">
           {tActions("cancel")}
         </Button>
-        <Button disabled={wantToBuy.isPending} loading={wantToBuy.isPending} type="submit">
+        <Button
+          disabled={wantToBuy.isPending || isChecking}
+          loading={wantToBuy.isPending}
+          type="submit"
+        >
           {t("submit")}
         </Button>
       </DialogFooter>

@@ -32,8 +32,9 @@ export function useSoftDeleteCharacter() {
         await charactersControllerSoftDelete(characterId, { confirm: "true", expectedImpact }),
       ),
     onError: (error, { characterId }, session) => {
+      if (session === undefined || !isFeedbackSessionCurrent(session)) return;
       if (isApiErrorCode(error, CHARACTER_ERROR_CODES.notFound)) {
-        void characterChangeEffects.charactersChanged(queryClient, { change: "softDeleted" });
+        void characterChangeEffects.characterRemoved(queryClient, characterId);
         return;
       }
       void characterChangeEffects.charactersChangedWhenOutcomeUnknown(queryClient, {
@@ -42,7 +43,6 @@ export function useSoftDeleteCharacter() {
       });
       if (!(error instanceof ApiError) || error.code !== CHARACTER_ERROR_CODES.impactChanged)
         return;
-      if (session === undefined || !isFeedbackSessionCurrent(session)) return;
       const queryKey = characterKeys.deletionPreview(characterId);
       const details = CharacterImpactChangedDetailsSchema.safeParse(error.details);
       if (details.success) {
@@ -52,8 +52,8 @@ export function useSoftDeleteCharacter() {
       void queryClient.invalidateQueries({ queryKey });
     },
     onMutate: () => captureFeedbackSession(),
-    onSuccess: () => {
-      void characterChangeEffects.charactersChanged(queryClient, { change: "softDeleted" });
+    onSuccess: (_result, { characterId }) => {
+      void characterChangeEffects.characterRemoved(queryClient, characterId);
     },
   });
 }

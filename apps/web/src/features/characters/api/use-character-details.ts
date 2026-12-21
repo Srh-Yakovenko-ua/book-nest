@@ -34,8 +34,10 @@ export function characterDetailsQueryOptions({
   };
 
   return queryOptions({
-    queryFn: async (): Promise<CharacterDetailsView> =>
-      CharacterDetailsViewSchema.parse(await charactersControllerGetById(characterId, params)),
+    queryFn: async ({ signal }): Promise<CharacterDetailsView> =>
+      CharacterDetailsViewSchema.parse(
+        await charactersControllerGetById(characterId, params, { signal }),
+      ),
     queryKey: characterKeys.details(characterId, params),
   });
 }

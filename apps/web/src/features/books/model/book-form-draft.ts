@@ -7,6 +7,7 @@ import {
   BookLanguageSchema,
   BookTypeSchema,
   CurrencySchema,
+  ExpectedBookEditSchema,
   OwnershipStatusSchema,
   QueuePriorityReasonSchema,
   QueuePrioritySchema,
@@ -17,6 +18,7 @@ import { z } from "zod";
 
 import type { LoanContactSelection } from "@/features/loans";
 
+import type { BookEditBaseline } from "./book-edit-patch";
 import type {
   AuthorSelection,
   CreateBookFormValues,
@@ -24,9 +26,9 @@ import type {
   SeriesSelection,
 } from "./create-book-form";
 
-type BookFormDraft = {
+export type BookFormDraft = {
   authorSelections: AuthorSelection[];
-  bookUpdatedAt: Nullable<string>;
+  baseline: Nullable<BookEditBaseline>;
   loanContactSelection: LoanContactSelection | null;
   locale: string;
   publisherEdited: boolean;
@@ -90,7 +92,7 @@ const seriesSelectionSchema = z.union([
 
 const draftSchema = z.object({
   authorSelections: z.array(authorSelectionSchema),
-  bookUpdatedAt: z.string().nullable().default(null),
+  baseline: z.unknown().optional(),
   loanContactSelection: loanContactSelectionSchema.nullable().default(null),
   locale: z.string(),
   publisherEdited: z.boolean().default(false),
@@ -196,6 +198,11 @@ const draftValueFieldSchemas: Record<string, undefined | z.ZodType> = draftValue
 
 type DraftValueField = keyof typeof draftValuesSchema.shape;
 
+const draftBaselineSchema = z.object({
+  guard: ExpectedBookEditSchema,
+  values: draftValuesSchema,
+}) satisfies z.ZodType<BookEditBaseline>;
+
 const DRAFT_STORAGE = {
   prefix: "book-form-draft:",
   userScopePrefix: "book-form-draft:user:",
@@ -222,6 +229,10 @@ export function clearBookFormDraft(storageKey: Nullable<string>) {
   }
 }
 
+export function clearBookFormDrafts() {
+  removeStoredDrafts(() => true);
+}
+
 export function clearBookFormDraftsNotOwnedBy(userId: string) {
   const ownPrefix = ownedDraftPrefix(userId);
   removeStoredDrafts((draftKey) => !draftKey.startsWith(ownPrefix));
@@ -232,23 +243,16 @@ export function clearLegacyBookFormDrafts() {
 }
 
 export function readBookFormDraft({
-  bookUpdatedAt,
   locale,
   storageKey,
 }: {
-  bookUpdatedAt: Nullable<string>;
   locale: string;
   storageKey: Nullable<string>;
 }): BookFormDraft | null {
   const raw = readStoredDraft(storageKey);
   if (raw === null) return null;
   const draft = parseBookFormDraft(raw);
-  if (draft === null) return null;
-  if (draft.bookUpdatedAt !== bookUpdatedAt) {
-    clearBookFormDraft(storageKey);
-    return null;
-  }
-  if (draft.locale === locale) return null;
+  if (draft === null || draft.locale === locale) return null;
   return draft;
 }
 
@@ -285,10 +289,11 @@ function parseBookFormDraft(raw: string): BookFormDraft | null {
 
   const parsed = draftSchema.safeParse(json);
   if (!parsed.success) return null;
+  const baseline = draftBaselineSchema.safeParse(parsed.data.baseline);
 
   return {
     authorSelections: parsed.data.authorSelections,
-    bookUpdatedAt: parsed.data.bookUpdatedAt,
+    baseline: baseline.success ? baseline.data : null,
     loanContactSelection: parsed.data.loanContactSelection,
     locale: parsed.data.locale,
     publisherEdited: parsed.data.publisherEdited,

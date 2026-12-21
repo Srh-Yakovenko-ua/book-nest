@@ -12,5 +12,6 @@ export function useHomeNextRead() {
     queryFn: async ({ signal }): Promise<HomeNextReadView> =>
       HomeNextReadViewSchema.parse(await homeControllerGetNextRead({ signal })),
     queryKey: homeKeys.nextRead(),
+    refetchOnWindowFocus: true,
   });
 }

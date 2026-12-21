@@ -34,8 +34,8 @@ export function useLibraryBooks(params: LibraryListParams, options?: LibraryBook
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<LibraryBooksPage> => {
-      const response = await booksControllerList({ ...params, pageNumber: pageParam });
+    queryFn: async ({ pageParam, signal }): Promise<LibraryBooksPage> => {
+      const response = await booksControllerList({ ...params, pageNumber: pageParam }, { signal });
       return PaginatedBooksSchema.parse(response);
     },
     queryKey: bookKeys.list(params, retention),

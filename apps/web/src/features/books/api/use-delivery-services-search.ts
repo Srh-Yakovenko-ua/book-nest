@@ -14,11 +14,14 @@ export function useDeliveryServicesSearch(search: string) {
 
   return useQuery({
     placeholderData: keepPreviousData,
-    queryFn: async (): Promise<DeliveryServiceView[]> => {
-      const response = await deliveryServicesControllerSearch({
-        pageSize: DELIVERY_SERVICE_SEARCH_PAGE_SIZE,
-        search: trimmed.length > 0 ? trimmed : undefined,
-      });
+    queryFn: async ({ signal }): Promise<DeliveryServiceView[]> => {
+      const response = await deliveryServicesControllerSearch(
+        {
+          pageSize: DELIVERY_SERVICE_SEARCH_PAGE_SIZE,
+          search: trimmed.length > 0 ? trimmed : undefined,
+        },
+        { signal },
+      );
       const parsed = PaginatedDeliveryServicesSchema.parse(response);
       return parsed.items;
     },

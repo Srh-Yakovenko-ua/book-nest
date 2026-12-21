@@ -9,8 +9,8 @@ import { timelineKeys } from "./timeline-keys";
 
 export function useTimelineSummary(bookId: string) {
   return useQuery({
-    queryFn: async (): Promise<TimelineSummaryView> => {
-      const response = await timelinesControllerSummary(bookId);
+    queryFn: async ({ signal }): Promise<TimelineSummaryView> => {
+      const response = await timelinesControllerSummary(bookId, { signal });
       return TimelineSummaryViewSchema.parse(response);
     },
     queryKey: timelineKeys.summary(bookId),
