@@ -67,7 +67,7 @@ function buildBookNotesDatasetWhere({
   if (contextCharacterId !== undefined) {
     conditions.push(linksActiveCharacter({ characterId: contextCharacterId, userId }));
   }
-  if (drawsFromReaderAggregate({ bookIds, contextBookId, contextCharacterId })) {
+  if (drawsFromReaderAggregate({ contextBookId, contextCharacterId })) {
     conditions.push({ book: READER_AGGREGATE_SOURCE_BOOK_WHERE });
   }
 
@@ -154,11 +154,10 @@ function buildNoteCategoryDimension({
 }
 
 function drawsFromReaderAggregate({
-  bookIds,
   contextBookId,
   contextCharacterId,
-}: Pick<BookNotesDataset, "bookIds" | "contextBookId" | "contextCharacterId">): boolean {
-  return contextCharacterId !== undefined && contextBookId === undefined && !hasValues(bookIds);
+}: Pick<BookNotesDataset, "contextBookId" | "contextCharacterId">): boolean {
+  return contextCharacterId !== undefined && contextBookId === undefined;
 }
 
 function linksActiveCharacter({

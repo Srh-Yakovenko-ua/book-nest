@@ -3,7 +3,7 @@ import type { Nullable } from "@app/shared";
 import type { GuardableEvent, TimelineReader } from "./event-guard";
 import type { TimelineReaderProgress } from "./timeline-projection";
 
-import { isEventShown } from "./event-guard";
+import { isEventShown, NO_REVEAL_GRANTS } from "./event-guard";
 
 export type TimelineEditorGuard = {
   bookId: string;
@@ -20,13 +20,11 @@ export function isEditorTargetShown({
   revealedIds: ReadonlySet<string>;
   target: GuardableEvent;
 }): boolean {
-  if (guard.reader === null) return target.bookId === guard.bookId && revealedIds.has(target.id);
+  if (target.bookId !== guard.bookId) return false;
+  if (revealedIds.has(target.id)) return true;
+  if (guard.reader === null) return false;
   return isEventShown({
     event: target,
-    scope: {
-      bookId: guard.bookId,
-      grants: { bulk: null, eventIds: revealedIds },
-      reader: guard.reader,
-    },
+    scope: { bookId: guard.bookId, grants: NO_REVEAL_GRANTS, reader: guard.reader },
   });
 }

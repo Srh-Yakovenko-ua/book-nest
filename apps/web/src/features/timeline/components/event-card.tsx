@@ -7,6 +7,7 @@ import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 
 import { eventTypeMeta } from "../model/event-type-meta";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 import { TimelineImportanceChip } from "./timeline-importance-chip";
 import { TimelineLineChip } from "./timeline-line-chip";
 
@@ -41,6 +42,7 @@ export function EventCard({
   threadStatus,
 }: EventCardProps) {
   const t = useTranslations("timeline");
+  const lineLabel = useTimelineLineLabel();
   const typeMeta = eventTypeMeta(event.eventType);
   const context = buildContextParts(event, contextMode);
 
@@ -104,7 +106,7 @@ export function EventCard({
                   <TimelineLineChip
                     className="min-w-0"
                     colorKey={event.timelineColorKey}
-                    name={event.timelineName}
+                    name={lineLabel.ofEvent(event)}
                     size="compact"
                   />
                 ) : null}

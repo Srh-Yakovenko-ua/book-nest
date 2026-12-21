@@ -122,6 +122,7 @@ function TimelineForm({
   const tStates = useTranslations("timeline.states");
   const tErrors = useTranslations("timeline.errors");
   const tToast = useTranslations("timeline.toast");
+  const usedColors = timelines.flatMap((line) => (line.colorKey === null ? [] : [line.colorKey]));
 
   const {
     control,
@@ -132,8 +133,7 @@ function TimelineForm({
     setFocus,
   } = useForm<TimelineFormValues>({
     defaultValues: {
-      colorKey:
-        timeline?.colorKey ?? pickAvailablePaletteColor(timelines.map((line) => line.colorKey)),
+      colorKey: timeline?.colorKey ?? pickAvailablePaletteColor(usedColors),
       description: timeline?.description ?? "",
       name: timeline?.name ?? "",
     },

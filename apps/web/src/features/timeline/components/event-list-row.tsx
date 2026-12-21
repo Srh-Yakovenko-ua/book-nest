@@ -21,6 +21,7 @@ import type { EventRevealHandlers } from "./event-reveal-controls";
 import { markerStyle } from "../model/color-key";
 import { GUARD_REASON_LABEL_KEYS } from "../model/event-guard";
 import { eventTypeMeta } from "../model/event-type-meta";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 import { EventHideButton } from "./event-reveal-controls";
 import { TimelineImportanceChip } from "./timeline-importance-chip";
 import { TimelineLineChip } from "./timeline-line-chip";
@@ -62,6 +63,7 @@ export function EventListRow({
 }: EventListRowProps) {
   const t = useTranslations("timeline");
   const tRoot = useTranslations();
+  const lineName = useTimelineLineLabel().ofEvent(event);
   const typeMeta = eventTypeMeta(event.eventType);
   const toggleRef = (element: Nullable<HTMLButtonElement>) =>
     revealHandlers.focusToggled(event.id, element);
@@ -121,7 +123,7 @@ export function EventListRow({
           <TimelineMarker
             className={LIST_ROW_STYLES.markerOffset}
             colorKey={event.timelineColorKey}
-            name={event.timelineName}
+            name={lineName}
           />
         ) : null}
         <div className={LIST_ROW_STYLES.eventCell}>
@@ -142,13 +144,13 @@ export function EventListRow({
                       <TimelineLineChip
                         className="min-w-0"
                         colorKey={event.timelineColorKey}
-                        name={event.timelineName}
+                        name={lineName}
                         size="compact"
                         withMarker={false}
                       />
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent>{event.timelineName}</TooltipContent>
+                  <TooltipContent>{lineName}</TooltipContent>
                 </Tooltip>
               ) : null}
             </div>
@@ -187,7 +189,7 @@ export function EventListRow({
               <TimelineLineChip
                 className="min-w-0"
                 colorKey={event.timelineColorKey}
-                name={event.timelineName}
+                name={lineName}
                 size="compact"
               />
             ) : null}
@@ -234,7 +236,7 @@ function TimelineMarker({
   name,
 }: {
   className?: string;
-  colorKey: TimelineColorKey;
+  colorKey: Nullable<TimelineColorKey>;
   name: string;
 }) {
   return (

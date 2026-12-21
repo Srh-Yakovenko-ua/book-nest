@@ -27,6 +27,7 @@ import {
 import { useMoveTimelineEvent } from "../api/use-move-timeline-event";
 import { markerStyle } from "../model/color-key";
 import { eventMoveTargets } from "../model/event-move-targets";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 import { TimelineLineChip } from "./timeline-line-chip";
 
 type MoveEventDialogProps = {
@@ -73,6 +74,7 @@ function MoveEventForm({
   const t = useTranslations("timeline.moveDialog");
   const tToast = useTranslations("timeline.toast");
   const moveEvent = useMoveTimelineEvent();
+  const lineLabel = useTimelineLineLabel();
 
   const otherLines = eventMoveTargets({ event, timelines });
   const [targetTimelineId, setTargetTimelineId] = useState("");
@@ -115,7 +117,7 @@ function MoveEventForm({
         </span>
         <TimelineLineChip
           colorKey={event.timelineColorKey}
-          name={event.timelineName}
+          name={lineLabel.ofEvent(event)}
           size="compact"
         />
       </div>
@@ -137,7 +139,7 @@ function MoveEventForm({
                   className="size-2 shrink-0 rounded-full"
                   style={markerStyle(timeline.colorKey)}
                 />
-                <span className="line-clamp-2 min-w-0">{timeline.name}</span>
+                <span className="line-clamp-2 min-w-0">{lineLabel.ofLine(timeline)}</span>
               </SelectItem>
             ))}
           </SelectContent>

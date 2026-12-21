@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
+import type { TimelineEventView } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { describe, expect, it, vi } from "vitest";
@@ -13,7 +14,7 @@ import type {
   TimelineRevealGrants,
 } from "../model/event-guard";
 
-import { NO_REVEAL_GRANTS } from "../model/event-guard";
+import { grantEventReveal, NO_REVEAL_GRANTS } from "../model/event-guard";
 import { makeTimelineEventView } from "../model/timeline.fixtures";
 import { EventListView } from "./event-list-view";
 
@@ -22,6 +23,10 @@ type ListProps = ComponentProps<typeof EventListView>;
 const GUARDED = messages.timeline.guarded;
 
 const FINISHED_READER: TimelineReader = { currentPage: null, state: "finished" };
+
+function grantsRevealing(event: TimelineEventView): TimelineRevealGrants {
+  return { bulk: null, events: grantEventReveal({ event, grants: NO_REVEAL_GRANTS.events }) };
+}
 
 function guardOf(
   reader: TimelineReader,
@@ -162,9 +167,10 @@ describe("EventListView", () => {
   });
 
   it("shows a revealed row in full", () => {
+    const ahead = makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" });
     renderList({
-      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" })],
-      guard: readingAt(20, { bulk: null, eventIds: new Set(["ahead"]) }),
+      events: [ahead],
+      guard: readingAt(20, grantsRevealing(ahead)),
       renderActions: () => <button type="button">Дії події</button>,
     });
 
@@ -173,9 +179,10 @@ describe("EventListView", () => {
   });
 
   it("hides a revealed row again through its own hide control", async () => {
+    const ahead = makeTimelineEventView({ id: "ahead", pageNumber: 90 });
     const { props } = renderList({
-      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90 })],
-      guard: readingAt(20, { bulk: null, eventIds: new Set(["ahead"]) }),
+      events: [ahead],
+      guard: readingAt(20, grantsRevealing(ahead)),
     });
 
     await userEvent.click(screen.getByRole("button", { name: GUARDED.hide }));

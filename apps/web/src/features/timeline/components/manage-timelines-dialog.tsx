@@ -19,6 +19,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiErrorCode } from "@/lib/api-errors";
 
+import type { TimelineProjection } from "../model/timeline-projection";
+
 import { useBookTimelines } from "../api/use-book-timelines";
 import { useReorderTimelines } from "../api/use-reorder-timelines";
 import { useSetDefaultTimeline } from "../api/use-set-default-timeline";
@@ -32,6 +34,7 @@ type ManageTimelinesDialogProps = {
   onCreate: () => void;
   onDelete: (timeline: TimelineView) => void;
   onEdit: (timeline: TimelineView) => void;
+  projection: TimelineProjection;
 };
 
 type MoveTimelineOptions = {
@@ -45,12 +48,13 @@ export function ManageTimelinesDialog({
   onCreate,
   onDelete,
   onEdit,
+  projection,
 }: ManageTimelinesDialogProps) {
   const t = useTranslations("timeline.manage");
   const tRoot = useTranslations("timeline");
   const tToast = useTranslations("timeline.toast");
 
-  const timelinesQuery = useBookTimelines(bookId);
+  const timelinesQuery = useBookTimelines(bookId, projection);
   const reorderTimelines = useReorderTimelines();
   const setDefaultTimeline = useSetDefaultTimeline();
   const operationInFlightRef = useRef(false);

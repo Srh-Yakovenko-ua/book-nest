@@ -22,6 +22,7 @@ import type { TimelineDeletionOutcome } from "../model/use-timeline-deletion-fee
 import type { TimelineDeleteChoice } from "./delete-timeline-strategy-fields";
 
 import { useDeleteTimeline } from "../api/use-delete-timeline";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 import { useTimelineDeletionFeedback } from "../model/use-timeline-deletion-feedback";
 import { DeleteTimelineStrategyFields } from "./delete-timeline-strategy-fields";
 
@@ -57,6 +58,8 @@ export function DeleteTimelineDialog({
   const tCommon = useTranslations("common");
   const deleteTimeline = useDeleteTimeline();
   const { announceTimelineDeleted } = useTimelineDeletionFeedback();
+  const lineLabel = useTimelineLineLabel();
+  const timelineName = lineLabel.ofLine(timeline);
   const [eventCount, setEventCount] = useState(timeline.eventsCount);
   const [choice, setChoice] = useState<TimelineDeleteChoice>(NO_CHOICE);
   const [submitState, setSubmitState] = useState<SubmitState>(IDLE);
@@ -98,7 +101,7 @@ export function DeleteTimelineDialog({
   function deletionOutcome(): TimelineDeletionOutcome {
     if (choice.kind !== "move") return { kind: "deleted" };
     const target = otherLines.find((line) => line.id === choice.targetTimelineId);
-    return { kind: "moved", targetName: target?.name ?? "" };
+    return { kind: "moved", targetName: target === undefined ? "" : lineLabel.ofLine(target) };
   }
 
   function changeChoice(next: TimelineDeleteChoice) {
@@ -159,13 +162,13 @@ export function DeleteTimelineDialog({
       return;
     }
     onDeleted(timeline.id);
-    announceTimelineDeleted({ bookId, name: timeline.name, outcome, receipt, session });
+    announceTimelineDeleted({ bookId, name: timelineName, outcome, receipt, session });
   }
 
   function description(): string {
-    if (blocked) return t("blockedDescription", { name: timeline.name });
-    if (eventCount === 0) return t("emptyDescription", { name: timeline.name });
-    return t("eventsDescription", { count: eventCount, name: timeline.name });
+    if (blocked) return t("blockedDescription", { name: timelineName });
+    if (eventCount === 0) return t("emptyDescription", { name: timelineName });
+    return t("eventsDescription", { count: eventCount, name: timelineName });
   }
 
   const showsStrategies = !blocked && eventCount > 0;

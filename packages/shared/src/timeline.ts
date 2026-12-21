@@ -273,15 +273,20 @@ export const TimelineOverviewQuerySchema = z.object(timelineRevealQueryFields);
 
 export type TimelineOverviewQuery = z.infer<typeof TimelineOverviewQuerySchema>;
 
+export const TimelineRevealQuerySchema = z.object(timelineRevealQueryFields);
+
+export type TimelineRevealQuery = z.infer<typeof TimelineRevealQuerySchema>;
+
 export const TimelineViewSchema = z.object({
-  colorKey: TimelineColorKeySchema,
+  colorKey: TimelineColorKeySchema.nullable(),
   createdAt: z.string(),
   description: z.string().nullable(),
   eventsCount: z.number().int().nonnegative(),
   id: z.string(),
   isDefault: z.boolean(),
-  name: z.string(),
+  name: z.string().nullable(),
   position: z.number().int(),
+  slot: z.number().int().positive(),
   updatedAt: z.string(),
 });
 
@@ -301,8 +306,10 @@ export const TimelineEventPreviewSchema = z.object({
   isSpoiler: z.boolean().default(true),
   pageNumber: z.number().int().nullable(),
   timelineId: z.string(),
-  timelineName: z.string(),
+  timelineName: z.string().nullable(),
+  timelineSlot: z.number().int().positive(),
   title: z.string(),
+  updatedAt: z.string(),
 });
 
 export type TimelineEventPreview = z.infer<typeof TimelineEventPreviewSchema>;
@@ -312,6 +319,7 @@ export const TimelineEventGuardSchema = z.object({
   isSpoiler: z.boolean(),
   pageNumber: z.number().int().nullable(),
   timelineId: z.string(),
+  updatedAt: z.string(),
 });
 
 export type TimelineEventGuard = z.infer<typeof TimelineEventGuardSchema>;
@@ -334,10 +342,11 @@ export const TimelineEventViewSchema = z.object({
   storyTime: z.string().nullable(),
   summary: z.string().nullable(),
   threadStatus: TimelineThreadStatusSchema.nullable(),
-  timelineColorKey: TimelineColorKeySchema,
+  timelineColorKey: TimelineColorKeySchema.nullable(),
   timelineId: z.string(),
-  timelineName: z.string(),
+  timelineName: z.string().nullable(),
   timelineOrder: z.number().int(),
+  timelineSlot: z.number().int().positive(),
   title: z.string(),
   updatedAt: z.string(),
 });
@@ -406,10 +415,11 @@ export const TimelineImportanceDistributionSchema = z.object({
 });
 
 export const TimelineLineDistributionSchema = z.object({
-  colorKey: TimelineColorKeySchema,
+  colorKey: TimelineColorKeySchema.nullable(),
   count: z.number().int().nonnegative(),
+  slot: z.number().int().positive(),
   timelineId: z.string(),
-  timelineName: z.string(),
+  timelineName: z.string().nullable(),
 });
 
 export const TimelineChapterDensitySchema = z.object({

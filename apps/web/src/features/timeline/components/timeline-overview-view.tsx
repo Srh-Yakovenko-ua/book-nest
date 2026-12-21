@@ -1,6 +1,7 @@
 "use client";
 
 import type {
+  Nullable,
   TimelineColorKey,
   TimelineEventType,
   TimelineImportance,
@@ -12,13 +13,13 @@ import { TIMELINE_EVENT_TYPES } from "@app/shared";
 import { useLocale, useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
-import { PALETTE_COLOR_STYLES } from "@/components/ui/palette-color";
 import { StatCard } from "@/components/ui/stat-card";
 import { formatNumber } from "@/lib/format";
 
-import { markerStyle } from "../model/color-key";
+import { lineMarkerColor, markerStyle } from "../model/color-key";
 import { EVENT_TYPE_META } from "../model/event-type-meta";
 import { IMPORTANCE_META } from "../model/importance-meta";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 import { TimelineOverviewCard, TimelineOverviewRow } from "./timeline-overview-card";
 import { TimelineOverviewPagination, useOverviewPage } from "./timeline-overview-pagination";
 
@@ -40,7 +41,7 @@ type ImportanceRow = {
 };
 
 type LineRow = {
-  colorKey: TimelineColorKey;
+  colorKey: Nullable<TimelineColorKey>;
   count: number;
   id: string;
   name: string;
@@ -70,6 +71,7 @@ export function TimelineOverviewView({
 }: TimelineOverviewViewProps) {
   const t = useTranslations("timeline.overview");
   const locale = useLocale();
+  const lineLabel = useTimelineLineLabel();
 
   const namedChapters = toNamedChapters(overview.chapterDensity);
   const noChapterCount = overview.chapterDensity.find((item) => item.chapter === null)?.count ?? 0;
@@ -97,7 +99,7 @@ export function TimelineOverviewView({
       colorKey: line.colorKey,
       count: line.eventsCount,
       id: line.id,
-      name: line.name,
+      name: lineLabel.ofLine(line),
     }));
 
   return (
@@ -227,6 +229,7 @@ function ChapterCard({
 
 function DefaultLineFact({ line }: { line: TimelineView }) {
   const t = useTranslations("timeline.overview");
+  const lineLabel = useTimelineLineLabel();
 
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
@@ -235,7 +238,7 @@ function DefaultLineFact({ line }: { line: TimelineView }) {
         className="size-2 shrink-0 rounded-full"
         style={markerStyle(line.colorKey)}
       />
-      <span className="truncate">{line.name}</span>
+      <span className="truncate">{lineLabel.ofLine(line)}</span>
       <span className="shrink-0">{` · ${t("lineEvents", { count: line.eventsCount })}`}</span>
     </span>
   );
@@ -306,7 +309,7 @@ function TimelinesCard({
       ) : (
         page.items.map((row) => (
           <TimelineOverviewRow
-            barColor={PALETTE_COLOR_STYLES[row.colorKey].marker}
+            barColor={lineMarkerColor(row.colorKey)}
             count={row.count}
             icon={
               <span

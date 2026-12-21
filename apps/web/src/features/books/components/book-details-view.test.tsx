@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { NoteView, QuoteView } from "@app/shared";
+import type { NoteView, QuoteView, ReadingStatus } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { QueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookNote } from "@/features/notes/model/notes.fixtures";
 import { makeQuote } from "@/features/quotes/model/quotes.fixtures";
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { BookDetailsView } from "./book-details-view";
@@ -29,9 +30,10 @@ type DetailsRender = {
   search?: string;
 };
 
-type TabCounts = {
+type ViewBook = {
   notesCount?: number;
   quotesCount?: number;
+  readingStatus?: ReadingStatus;
 };
 
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -155,10 +157,16 @@ function quotesTab(): HTMLElement {
   return screen.getByRole("tab", { name: new RegExp(`^${TABS.quotes}`) });
 }
 
-function renderView({ notesCount = 0, quotesCount = 0 }: TabCounts = {}) {
+function renderView({
+  notesCount = 0,
+  quotesCount = 0,
+  readingStatus = "finished",
+}: ViewBook = {}) {
   return renderWithProviders(
     <NuqsTestingAdapter hasMemory>
-      <BookDetailsView book={makeBookDetailsView({ id: BOOK_ID, notesCount, quotesCount })} />
+      <BookDetailsView
+        book={makeBookDetailsView({ id: BOOK_ID, notesCount, quotesCount, readingStatus })}
+      />
     </NuqsTestingAdapter>,
   );
 }
@@ -321,6 +329,84 @@ describe("BookDetailsView overview", () => {
     await waitFor(() => expect(requestedPaths()).toContain(QUOTES_PATHS.list));
     expect(requestedPaths()).toContain(QUOTES_PATHS.facets);
     expect(requestedPaths()).not.toContain(QUOTES_PATHS.bookQuotes);
+  });
+});
+
+describe("BookDetailsView unread book", () => {
+  const widerContext = messages.common.spoiler.widerContext;
+
+  async function confirmWiderContext() {
+    await userEvent.click(await screen.findByRole("button", { name: widerContext.confirm }));
+    const consent = await screen.findByRole("alertdialog", { name: widerContext.title });
+    await userEvent.click(within(consent).getByRole("button", { name: widerContext.confirm }));
+  }
+
+  it("shows no story counts on the tabs of a book the reader wants to read", async () => {
+    visibleCharacters = 3;
+    timelineEvents = 4;
+
+    renderView({ notesCount: 11, quotesCount: 7, readingStatus: "want_to_read" });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    expect(notesTab()).toHaveTextContent(new RegExp(`^${TABS.notes}$`));
+    expect(quotesTab()).toHaveTextContent(new RegExp(`^${TABS.quotes}$`));
+    expect(screen.getByRole("tab", { name: TABS.characters })).toHaveTextContent(
+      new RegExp(`^${TABS.characters}$`),
+    );
+    expect(screen.getByRole("tab", { name: TABS.timeline })).toHaveTextContent(/^Хронологія$/);
+  });
+
+  it("asks nothing about the timeline of a book the reader wants to read", async () => {
+    timelineEvents = 4;
+    renderView({ readingStatus: "want_to_read" });
+
+    await userEvent.click(screen.getByRole("tab", { name: TABS.timeline }));
+    await screen.findByRole("heading", { name: widerContext.unavailable });
+
+    expect(requestedPaths().filter((path) => path.includes("timeline"))).toEqual([]);
+  });
+
+  it.each([
+    { name: new RegExp(`^${TABS.notes}`), tab: "notes" },
+    { name: new RegExp(`^${TABS.quotes}`), tab: "quotes" },
+    { name: TABS.timeline, tab: "timeline" },
+  ])("keeps the $tab tab of an unread book behind the wider-context question", async ({ name }) => {
+    renderView({ readingStatus: "want_to_read" });
+
+    await userEvent.click(screen.getByRole("tab", { name }));
+
+    expect(
+      await screen.findByRole("heading", { name: widerContext.unavailable }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: widerContext.confirm })).toBeInTheDocument();
+  });
+
+  it("opens the notes of an unread book once the reader agrees to the wider context", async () => {
+    respondToList = () => notesPage(TWENTY_NOTES);
+    renderView({ readingStatus: "want_to_read" });
+    await userEvent.click(notesTab());
+
+    await confirmWiderContext();
+
+    expect(await screen.findByText("Нотатка номер 1")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: widerContext.unavailable }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("locks the notes of an unread book again and focuses the open-context button", async () => {
+    respondToList = () => notesPage(TWENTY_NOTES);
+    renderView({ readingStatus: "want_to_read" });
+    await userEvent.click(notesTab());
+    await confirmWiderContext();
+    await screen.findByText("Нотатка номер 1");
+
+    await userEvent.click(screen.getByRole("button", { name: widerContext.returnProtected }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: widerContext.confirm })).toHaveFocus(),
+    );
+    expect(screen.queryByText("Нотатка номер 1")).not.toBeInTheDocument();
   });
 });
 

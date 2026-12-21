@@ -712,7 +712,10 @@ async function scrollTypePortion() {
   await scrollListBy(LIST_METRICS.rowHeight * STANDARD_CATALOG.portionRows);
 }
 
-function serveOwnedLookup(items: ReturnType<typeof makeEditableRelationship>[]): URL[] {
+function serveOwnedLookup(
+  items: ReturnType<typeof makeEditableRelationship>[],
+  status = 200,
+): URL[] {
   const lookups: URL[] = [];
   const fixtureFetch = globalThis.fetch;
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
@@ -720,13 +723,16 @@ function serveOwnedLookup(items: ReturnType<typeof makeEditableRelationship>[]):
     if (url.pathname !== `${CREATE_API.relationships}/owned`) return fixtureFetch(input, init);
     lookups.push(url);
     return Promise.resolve(
-      jsonResponse({
-        items,
-        page: 1,
-        pagesCount: items.length === 0 ? 0 : 1,
-        pageSize: 100,
-        totalCount: items.length,
-      }),
+      jsonResponse(
+        {
+          items,
+          page: 1,
+          pagesCount: items.length === 0 ? 0 : 1,
+          pageSize: 100,
+          totalCount: items.length,
+        },
+        status,
+      ),
     );
   });
   return lookups;
@@ -2892,22 +2898,24 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     ).toBeInTheDocument();
   });
 
-  it("M14 W47 asks before looking up the owned record and looks nothing up on cancel", async () => {
-    const lookups = serveOwnedLookup([]);
+  it("M14 W47 looks up the owned record first, asks before opening it and opens nothing on cancel", async () => {
+    const lookups = serveOwnedLookup([makeEditableRelationship({ id: EXISTING_IDS.conflict })]);
     const openOwned = await reachOwnedDuplicate();
 
     await userEvent.click(openOwned);
     const consent = await screen.findByRole("alertdialog", { name: copy.owner.manage });
+    expect(lookups).toHaveLength(1);
     expect(consent).toHaveTextContent(copy.owner.consent);
     await userEvent.click(
       within(consent).getByRole("button", { name: messages.common.confirmation.cancel }),
     );
 
     await waitFor(() => expect(openOwned).toHaveFocus());
-    expect(lookups).toEqual([]);
+    expect(screen.queryByRole("dialog", { name: editor.editTitle })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: editor.createTitle })).toBeInTheDocument();
   });
 
-  it("M14 looks up the owned record by pair and type after consent and opens it in the editor", async () => {
+  it("M14 looks up the owned record by pair and type and opens it in the editor after consent", async () => {
     respondToEditable(makeEditableRelationship({ id: EXISTING_IDS.conflict }));
     const lookups = serveOwnedLookup([makeEditableRelationship({ id: EXISTING_IDS.conflict })]);
     const openOwned = await reachOwnedDuplicate();
@@ -2928,19 +2936,32 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     expect(lookup?.searchParams.getAll("relationshipTypes")).toContain("guardian_of");
   });
 
-  it("M14 W100 keeps the editor and the draft when no owned record matches", async () => {
+  it("M14 W100 keeps the editor and the draft and asks nothing when no owned record matches", async () => {
     const lookups = serveOwnedLookup([]);
     const openOwned = await reachOwnedDuplicate();
 
     await userEvent.click(openOwned);
-    const consent = await screen.findByRole("alertdialog", { name: copy.owner.manage });
-    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
 
     expect(await screen.findByText(copy.owner.lookupError)).toBeInTheDocument();
     expect(lookups).toHaveLength(1);
+    expect(screen.queryByRole("alertdialog", { name: copy.owner.manage })).not.toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: editor.createTitle })).toBeInTheDocument();
     expect(combobox(editor.participants.target)).toHaveTextContent(CIRI.name);
     expect(createBodies()).toHaveLength(1);
+  });
+
+  it("M14 keeps the editor, says the lookup failed and focuses the button again when the lookup errors", async () => {
+    const lookups = serveOwnedLookup([], 500);
+    const openOwned = await reachOwnedDuplicate();
+
+    await userEvent.click(openOwned);
+
+    expect(await screen.findByText(copy.owner.lookupError)).toBeInTheDocument();
+    expect(lookups).toHaveLength(1);
+    await waitFor(() => expect(openOwned).toHaveFocus());
+    expect(screen.queryByRole("alertdialog", { name: copy.owner.manage })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: editor.createTitle })).toBeInTheDocument();
+    expect(combobox(editor.participants.target)).toHaveTextContent(CIRI.name);
   });
 
   it("D2 shows the duplicate message with an action that opens the match once the role matches", async () => {

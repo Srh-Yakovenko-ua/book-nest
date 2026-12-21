@@ -77,6 +77,8 @@ const OWNED_MENU = copy.card.actions.menu
 
 const OWNED_PAIR = copy.owner.pair.replace("{source}", GERALT.name).replace("{target}", CIRI.name);
 
+const OWNER_VIEW_CREATE = "Create beside the owner records";
+
 const PATHS = {
   createdDetails: `/api/character-relationships/${ITEMS.created.relationship.id}`,
   customTypes: "/api/character-relationship-custom-types",
@@ -90,6 +92,23 @@ const PATHS = {
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let pairMatches: CharacterRelationshipListItemView[] = [];
+
+function answerDuplicateWithoutOwnedMatch() {
+  fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost");
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (method === "POST" && url.pathname === PATHS.relationships) {
+      return jsonResponse(
+        { code: "relationship_duplicate", message: "This relationship already exists" },
+        409,
+      );
+    }
+    if (method === "GET" && url.pathname === PATHS.owned) {
+      return jsonResponse({ items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 });
+    }
+    return respond(input, init);
+  });
+}
 
 async function confirmEditBoundary() {
   const boundary = await screen.findByRole("alertdialog", {
@@ -180,6 +199,20 @@ function ownedRequests(): Record<string, string>[] {
   });
 }
 
+function OwnerViewWithCreate() {
+  const authoring = useRelationshipListAuthoring({ bookOptions: [BOOK], scope: BOOK_SCOPE });
+
+  return (
+    <>
+      <RelationshipList scope={BOOK_SCOPE} {...authoring.actions} />
+      <button onClick={authoring.actions.onCreate} type="button">
+        {OWNER_VIEW_CREATE}
+      </button>
+      {authoring.dialogs}
+    </>
+  );
+}
+
 async function pickGuardian(name: string) {
   const roles = await screen.findByRole("radiogroup", {
     name: editor.role.types.guardian_of.question,
@@ -190,6 +223,17 @@ async function pickGuardian(name: string) {
 async function pickParticipant({ name, slot }: { name: string; slot: string }) {
   await userEvent.click(screen.getByRole("combobox", { name: slot }));
   await userEvent.click(await screen.findByRole("option", { name: new RegExp(`${name}$`) }));
+}
+
+async function reachOwnedDuplicate(createLabel: string): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole("button", { name: createLabel }));
+  await screen.findByRole("dialog", { name: editor.createTitle });
+  await pickParticipant({ name: GERALT.name, slot: editor.participants.source });
+  await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+  await pickType(CREATE_TYPES.guardianship);
+  await pickGuardian(GERALT.name);
+  await userEvent.click(screen.getByRole("button", { name: editor.actions.create }));
+  return screen.findByRole("button", { name: editor.existing.actions.editOwned });
 }
 
 function RelationshipsTab({ scope = BOOK_SCOPE }: { scope?: RelationshipScope }) {
@@ -573,40 +617,41 @@ describe("useRelationshipListAuthoring owner records", () => {
     expect(screen.queryByText(OWNED_PAIR)).not.toBeInTheDocument();
   });
 
-  it("M14 opens the owner records when a duplicate has no owned match after consent", async () => {
-    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = new URL(String(input), "http://localhost");
-      const method = (init?.method ?? "GET").toUpperCase();
-      if (method === "POST" && url.pathname === PATHS.relationships) {
-        return jsonResponse(
-          { code: "relationship_duplicate", message: "This relationship already exists" },
-          409,
-        );
-      }
-      if (method === "GET" && url.pathname === PATHS.owned) {
-        return jsonResponse({ items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 });
-      }
-      return respond(input, init);
-    });
+  it("M14 looks for an owned match first and asks exactly once, from the list, when there is none", async () => {
+    answerDuplicateWithoutOwnedMatch();
     renderTab({ search: "" });
-    await userEvent.click(await screen.findByRole("button", { name: copy.toolbar.create }));
-    await screen.findByRole("dialog", { name: editor.createTitle });
-    await pickParticipant({ name: GERALT.name, slot: editor.participants.source });
-    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
-    await pickType(CREATE_TYPES.guardianship);
-    await pickGuardian(GERALT.name);
-    await userEvent.click(screen.getByRole("button", { name: editor.actions.create }));
 
-    await userEvent.click(
-      await screen.findByRole("button", { name: editor.existing.actions.editOwned }),
-    );
+    await userEvent.click(await reachOwnedDuplicate(copy.toolbar.create));
     const consent = await screen.findByRole("alertdialog", { name: copy.owner.manage });
-    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
 
+    expect(ownedRequests()).toHaveLength(1);
+    expect(screen.getAllByRole("alertdialog", { hidden: true })).toHaveLength(1);
+    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
     expect(await screen.findByRole("heading", { name: copy.owner.heading })).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: editor.createTitle })).not.toBeInTheDocument(),
     );
+    expect(screen.queryByRole("alertdialog", { hidden: true })).not.toBeInTheDocument();
+  });
+
+  it("M14 opens no question when a duplicate has no owned match while the owner records are open", async () => {
+    answerDuplicateWithoutOwnedMatch();
+    renderWithProviders(
+      <NuqsTestingAdapter hasMemory>
+        <OwnerViewWithCreate />
+      </NuqsTestingAdapter>,
+    );
+    const consent = await openConsent();
+    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
+    await screen.findByRole("heading", { name: copy.owner.heading });
+
+    await userEvent.click(await reachOwnedDuplicate(OWNER_VIEW_CREATE));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: editor.createTitle })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("alertdialog", { hidden: true })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: copy.owner.heading })).toBeInTheDocument();
   });
 
   it("opens an owned record straight in the editor, without the edit boundary", async () => {

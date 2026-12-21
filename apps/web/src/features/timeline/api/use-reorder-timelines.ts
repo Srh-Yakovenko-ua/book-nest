@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { timelinesControllerReorderTimelines } from "@/shared/api/generated/endpoints/timelines/timelines";
 
-import { invalidateTimelineEventQueries, timelineKeys } from "./timeline-keys";
+import { invalidateTimelineEventQueries, timelineKeys, writeTimelineList } from "./timeline-keys";
 
 type ReorderTimelinesVariables = {
   bookId: string;
@@ -21,8 +21,8 @@ export function useReorderTimelines() {
       return TimelineListViewSchema.parse(response);
     },
     onSuccess: (list, { bookId }) => {
-      queryClient.setQueryData(timelineKeys.timelines(bookId), list);
       void Promise.all([
+        writeTimelineList(queryClient, { bookId, list }),
         queryClient.invalidateQueries({ queryKey: timelineKeys.summary(bookId) }),
         queryClient.invalidateQueries({ queryKey: timelineKeys.overview(bookId) }),
         invalidateTimelineEventQueries(queryClient, { bookId }),

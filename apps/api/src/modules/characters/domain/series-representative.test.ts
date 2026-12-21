@@ -104,13 +104,13 @@ describe("resolveAsOfSourceBookIds", () => {
     expect(ids.sort()).toEqual([BOOK_ONE, BOOK_TWO, BOOK_THREE]);
   });
 
-  it("excludes books without a part number conservatively", () => {
+  it("narrows the window to the context book when a series book has no part number", () => {
     const ids = resolveAsOfSourceBookIds({
       anchor: { id: BOOK_TWO, partNumber: 2 },
       seriesBooks: [...finishedSeriesBooks, unnumberedBook],
     });
 
-    expect(ids.sort()).toEqual([BOOK_ONE, BOOK_TWO]);
+    expect(ids).toEqual([BOOK_TWO]);
   });
 
   it("falls back to only the context book when its part number is unknown", () => {

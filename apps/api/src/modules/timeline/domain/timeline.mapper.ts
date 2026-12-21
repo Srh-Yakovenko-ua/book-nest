@@ -17,6 +17,8 @@ import {
   TimelineThreadStatusSchema,
 } from "@app/shared";
 
+import type { TimelineLineProjection } from "./timeline-line-projection.js";
+
 type CreatedRelationRow = {
   createdAt: Date;
   id: string;
@@ -38,6 +40,7 @@ type EventGuardRow = {
   isSpoiler: boolean;
   pageNumber: Nullable<number>;
   timelineId: string;
+  updatedAt: Date;
 };
 
 type EventPreviewRow = EventGuardRow & {
@@ -89,48 +92,78 @@ type TimelineRow = {
   updatedAt: Date;
 };
 
-export function toCreatedRelationView(row: CreatedRelationRow): CreatedEventRelationView {
+export function toCreatedRelationView({
+  projection,
+  row,
+}: {
+  projection: TimelineLineProjection;
+  row: CreatedRelationRow;
+}): Nullable<CreatedEventRelationView> {
+  const target = toEventPreview({ projection, row: row.targetEvent });
+  if (target === null) {
+    return null;
+  }
   return {
     createdAt: row.createdAt.toISOString(),
     id: row.id,
     relationType: TimelineRelationTypeSchema.parse(row.relationType),
     sourceEventId: row.sourceEventId,
-    target: toEventPreview(row.targetEvent),
+    target,
     targetEventId: row.targetEventId,
   };
 }
 
-export function toEventDetailView(row: EventDetailRow): TimelineEventDetailView {
+export function toEventDetailView({
+  projection,
+  row,
+}: {
+  projection: TimelineLineProjection;
+  row: EventDetailRow;
+}): Nullable<TimelineEventDetailView> {
+  const event = toEventView({ projection, row });
+  if (event === null) {
+    return null;
+  }
   return {
-    ...toEventView(row),
+    ...event,
     relations: {
-      incoming: row.incomingRelations.map((relation) =>
-        toRelationEntry(relation, relation.sourceEvent, "incoming"),
+      incoming: row.incomingRelations.flatMap((relation) =>
+        toRelationEntries({
+          direction: "incoming",
+          event: relation.sourceEvent,
+          projection,
+          relation,
+        }),
       ),
-      outgoing: row.outgoingRelations.map((relation) =>
-        toRelationEntry(relation, relation.targetEvent, "outgoing"),
+      outgoing: row.outgoingRelations.flatMap((relation) =>
+        toRelationEntries({
+          direction: "outgoing",
+          event: relation.targetEvent,
+          projection,
+          relation,
+        }),
       ),
     },
-    resolvedBy: row.resolvedBy === null ? null : toEventPreview(row.resolvedBy),
-    resolves: row.resolves.map(toEventPreview),
+    resolvedBy:
+      row.resolvedBy === null ? null : toEventPreview({ projection, row: row.resolvedBy }),
+    resolves: row.resolves.flatMap((resolved) => {
+      const preview = toEventPreview({ projection, row: resolved });
+      return preview === null ? [] : [preview];
+    }),
   };
 }
 
-export function toEventPreview(row: EventPreviewRow): TimelineEventPreview {
-  return {
-    bookId: row.bookId,
-    bookOrder: row.bookOrder,
-    chapter: row.chapter,
-    id: row.id,
-    isSpoiler: row.isSpoiler,
-    pageNumber: row.pageNumber,
-    timelineId: row.timelineId,
-    timelineName: row.timeline.name,
-    title: row.title,
-  };
-}
-
-export function toEventView(row: EventRow): TimelineEventView {
+export function toEventView({
+  projection,
+  row,
+}: {
+  projection: TimelineLineProjection;
+  row: EventRow;
+}): Nullable<TimelineEventView> {
+  const line = projection.get(row.timelineId);
+  if (line === undefined) {
+    return null;
+  }
   return {
     bookId: row.bookId,
     bookOrder: row.bookOrder,
@@ -150,25 +183,39 @@ export function toEventView(row: EventRow): TimelineEventView {
     summary: row.summary,
     threadStatus:
       row.threadStatus === null ? null : TimelineThreadStatusSchema.parse(row.threadStatus),
-    timelineColorKey: TimelineColorKeySchema.parse(row.timeline.colorKey),
+    timelineColorKey: line.exposed ? TimelineColorKeySchema.parse(row.timeline.colorKey) : null,
     timelineId: row.timelineId,
-    timelineName: row.timeline.name,
+    timelineName: line.exposed ? row.timeline.name : null,
     timelineOrder: row.timelineOrder,
+    timelineSlot: line.slot,
     title: row.title,
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-export function toTimelineView(timeline: TimelineRow, eventsCount: number): TimelineView {
+export function toTimelineView({
+  eventsCount,
+  projection,
+  timeline,
+}: {
+  eventsCount: number;
+  projection: TimelineLineProjection;
+  timeline: TimelineRow;
+}): Nullable<TimelineView> {
+  const line = projection.get(timeline.id);
+  if (line === undefined) {
+    return null;
+  }
   return {
-    colorKey: TimelineColorKeySchema.parse(timeline.colorKey),
+    colorKey: line.exposed ? TimelineColorKeySchema.parse(timeline.colorKey) : null,
     createdAt: timeline.createdAt.toISOString(),
-    description: timeline.description,
+    description: line.exposed ? timeline.description : null,
     eventsCount,
     id: timeline.id,
     isDefault: timeline.isDefault,
-    name: timeline.name,
+    name: line.exposed ? timeline.name : null,
     position: timeline.position,
+    slot: line.slot,
     updatedAt: timeline.updatedAt.toISOString(),
   };
 }
@@ -179,18 +226,57 @@ function toEventGuard(row: EventGuardRow): TimelineEventGuard {
     isSpoiler: row.isSpoiler,
     pageNumber: row.pageNumber,
     timelineId: row.timelineId,
+    updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-function toRelationEntry(
-  relation: RelationRow,
-  event: EventPreviewRow,
-  direction: TimelineEventRelationEntry["direction"],
-): TimelineEventRelationEntry {
+function toEventPreview({
+  projection,
+  row,
+}: {
+  projection: TimelineLineProjection;
+  row: EventPreviewRow;
+}): Nullable<TimelineEventPreview> {
+  const line = projection.get(row.timelineId);
+  if (line === undefined) {
+    return null;
+  }
   return {
-    direction,
-    event: toEventPreview(event),
-    id: relation.id,
-    relationType: TimelineRelationTypeSchema.parse(relation.relationType),
+    bookId: row.bookId,
+    bookOrder: row.bookOrder,
+    chapter: row.chapter,
+    id: row.id,
+    isSpoiler: row.isSpoiler,
+    pageNumber: row.pageNumber,
+    timelineId: row.timelineId,
+    timelineName: line.exposed ? row.timeline.name : null,
+    timelineSlot: line.slot,
+    title: row.title,
+    updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+function toRelationEntries({
+  direction,
+  event,
+  projection,
+  relation,
+}: {
+  direction: TimelineEventRelationEntry["direction"];
+  event: EventPreviewRow;
+  projection: TimelineLineProjection;
+  relation: RelationRow;
+}): TimelineEventRelationEntry[] {
+  const preview = toEventPreview({ projection, row: event });
+  if (preview === null) {
+    return [];
+  }
+  return [
+    {
+      direction,
+      event: preview,
+      id: relation.id,
+      relationType: TimelineRelationTypeSchema.parse(relation.relationType),
+    },
+  ];
 }

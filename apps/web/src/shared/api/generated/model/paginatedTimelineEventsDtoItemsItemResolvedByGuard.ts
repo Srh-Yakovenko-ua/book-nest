@@ -19,4 +19,5 @@ export type PaginatedTimelineEventsDtoItemsItemResolvedByGuard = {
    */
   pageNumber: number | null;
   timelineId: string;
+  updatedAt: string;
 } | null;

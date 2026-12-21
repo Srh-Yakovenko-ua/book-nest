@@ -11,6 +11,11 @@ type EventWhere = Prisma.BookTimelineEventWhereInput;
 
 const MATCH_NO_EVENT: EventWhere = { id: { in: [] } };
 
+export function hiddenEventWhere(visibility: EventVisibility): EventWhere {
+  const visible = visibleEventWhere(visibility);
+  return visible.kind === "every" ? MATCH_NO_EVENT : { NOT: visible.where };
+}
+
 export function restrictToVisible({
   visibility,
   where,

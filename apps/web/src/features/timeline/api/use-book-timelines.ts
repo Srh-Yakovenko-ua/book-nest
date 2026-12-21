@@ -1,18 +1,53 @@
 import type { TimelineListView } from "@app/shared";
 
 import { TimelineListViewSchema } from "@app/shared";
-import { useQuery } from "@tanstack/react-query";
+import { hashKey, useQuery } from "@tanstack/react-query";
 
 import { timelinesControllerListTimelines } from "@/shared/api/generated/endpoints/timelines/timelines";
 
+import type { TimelineProjection } from "../model/timeline-projection";
+
+import { toRevealParams } from "../model/timeline-projection";
 import { timelineKeys } from "./timeline-keys";
 
-export function useBookTimelines(bookId: string) {
+export function useBookTimelines(bookId: string, projection: TimelineProjection) {
   return useQuery({
+    placeholderData: (previousData, previousQuery) => {
+      if (previousData === undefined || previousQuery === undefined) return undefined;
+      const [, , previousBookId, previousProjection] = previousQuery.queryKey;
+      if (previousBookId !== bookId) return undefined;
+      return revealsNoMoreThan({ next: projection, previous: previousProjection })
+        ? previousData
+        : withoutLineMetadata(previousData);
+    },
     queryFn: async (): Promise<TimelineListView> => {
-      const response = await timelinesControllerListTimelines(bookId);
+      const response = await timelinesControllerListTimelines(
+        bookId,
+        toRevealParams(projection.bulk),
+      );
       return TimelineListViewSchema.parse(response);
     },
-    queryKey: timelineKeys.timelines(bookId),
+    queryKey: timelineKeys.timelinesView(bookId, projection),
   });
+}
+
+function revealsNoMoreThan({
+  next,
+  previous,
+}: {
+  next: TimelineProjection;
+  previous: TimelineProjection;
+}): boolean {
+  return previous.bulk === null && hashKey([previous.reader]) === hashKey([next.reader]);
+}
+
+function withoutLineMetadata(list: TimelineListView): TimelineListView {
+  return {
+    timelines: list.timelines.map((line) => ({
+      ...line,
+      colorKey: null,
+      description: null,
+      name: null,
+    })),
+  };
 }

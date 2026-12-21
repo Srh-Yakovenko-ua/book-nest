@@ -12,6 +12,7 @@ import {
   ReorderTimelinesInputSchema,
   RestoreTrashItemQuerySchema,
   SetDefaultTimelineInputSchema,
+  TimelineRevealQuerySchema,
   TrashedTimelinesQuerySchema,
   UpdateTimelineInputSchema,
 } from "@app/shared";
@@ -57,6 +58,7 @@ import { CreateTimelineInputDto } from "./input-dto/create-timeline.input-dto.js
 import { DeleteTimelineQueryDto } from "./input-dto/delete-timeline-query.input-dto.js";
 import { ReorderTimelinesInputDto } from "./input-dto/reorder-timelines.input-dto.js";
 import { SetDefaultTimelineInputDto } from "./input-dto/set-default-timeline.input-dto.js";
+import { TimelineRevealQueryDto } from "./input-dto/timeline-reveal-query.input-dto.js";
 import { TrashedTimelinesQueryDto } from "./input-dto/trashed-timelines-query.input-dto.js";
 import { UpdateTimelineInputDto } from "./input-dto/update-timeline.input-dto.js";
 import { PaginatedTrashedTimelinesDto } from "./view-dto/paginated-trashed-timelines.view-dto.js";
@@ -81,12 +83,15 @@ export class TimelinesController {
   })
   @ApiOperation({ summary: "List the timelines of a book" })
   @ApiParam({ description: "Book id", name: "bookId" })
+  @ApiQuery({ name: "revealAll", required: false })
+  @ApiQuery({ name: "revealTimelineId", required: false })
   @Get("api/books/:bookId/timelines")
   listTimelines(
     @CurrentUser() user: AuthenticatedUser,
     @Param("bookId", ParseUUIDPipe) bookId: string,
+    @Query(new ZodQueryPipe(TimelineRevealQuerySchema)) query: TimelineRevealQueryDto,
   ): Promise<TimelineListView> {
-    return this.timelineService.listTimelines(user.id, bookId);
+    return this.timelineService.listTimelines({ bookId, query, userId: user.id });
   }
 
   @ApiNotFoundResponse({ description: "Book not found" })

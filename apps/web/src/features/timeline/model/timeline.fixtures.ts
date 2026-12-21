@@ -62,7 +62,9 @@ export function makeTimelineEventPreview(
     pageNumber: null,
     timelineId: "line-1",
     timelineName: "Основна лінія",
+    timelineSlot: 1,
     title: "Пов’язана подія",
+    updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };
 }
@@ -104,6 +106,7 @@ export function makeTimelineEventView(
     timelineId: "line-1",
     timelineName: "Основна лінія",
     timelineOrder: 0,
+    timelineSlot: 1,
     title: "Геральт прибуває до Визими",
     updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
@@ -123,7 +126,7 @@ export function makeTimelineOverview(
   return {
     byImportance: [{ count: 3, importance: "medium" }],
     byTimeline: [
-      { colorKey: "sky", count: 3, timelineId: "line-1", timelineName: "Основна лінія" },
+      { colorKey: "sky", count: 3, slot: 1, timelineId: "line-1", timelineName: "Основна лінія" },
     ],
     byType: [{ count: 3, eventType: "main" }],
     chapterDensity: [{ chapter: null, count: 3 }],
@@ -158,6 +161,7 @@ export function makeTimelineView(overrides: Partial<TimelineView> = {}): Timelin
     isDefault: true,
     name: "Основна лінія",
     position: 0,
+    slot: 1,
     updatedAt: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };

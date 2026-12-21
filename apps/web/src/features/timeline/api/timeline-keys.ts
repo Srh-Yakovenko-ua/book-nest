@@ -1,5 +1,5 @@
-import type { Nullable } from "@app/shared";
-import type { QueryClient } from "@tanstack/react-query";
+import type { Nullable, TimelineListView, TimelineView } from "@app/shared";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import type { TimelineEventsFilterState } from "../model/timeline-events-query";
 import type { TimelineProjection } from "../model/timeline-projection";
@@ -15,6 +15,8 @@ export const timelineKeys = {
     filters: TimelineEventsFilterState,
     projection: TimelineProjection,
   ) => [TIMELINE_ROOT, "events", bookId, filters, projection] as const,
+  eventView: (eventId: string, projection: Nullable<TimelineProjection>) =>
+    [...timelineKeys.event(eventId), projection] as const,
   locations: (bookId: string) => [...timelineKeys.locationsRoot, bookId] as const,
   locationsRoot: [TIMELINE_ROOT, "locations"] as const,
   overview: (bookId: string) => [TIMELINE_ROOT, "overview", bookId] as const,
@@ -23,6 +25,8 @@ export const timelineKeys = {
   root: [TIMELINE_ROOT] as const,
   summary: (bookId: string) => [TIMELINE_ROOT, "summary", bookId] as const,
   timelines: (bookId: string) => [TIMELINE_ROOT, "lines", bookId] as const,
+  timelinesView: (bookId: string, projection: TimelineProjection) =>
+    [...timelineKeys.timelines(bookId), projection] as const,
 };
 
 type TimelineBookScope = {
@@ -77,4 +81,48 @@ export function invalidateTimelineLocations(
   { bookId }: TimelineBookScope,
 ): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: timelineKeys.locations(bookId) });
+}
+
+export function writeTimelineList(
+  queryClient: QueryClient,
+  { bookId, list }: TimelineBookScope & { list: TimelineListView },
+): Promise<void> {
+  const linesKey = timelineKeys.timelines(bookId);
+  const cachedViews = queryClient.getQueriesData<TimelineListView>({ queryKey: linesKey });
+  for (const [queryKey, cached] of cachedViews) {
+    if (cached === undefined) continue;
+    queryClient.setQueryData<TimelineListView>(
+      queryKey,
+      isRevealedLinesView(queryKey)
+        ? { timelines: list.timelines.map((line) => withKnownMetadata({ cached, line })) }
+        : list,
+    );
+  }
+  return queryClient.invalidateQueries({
+    predicate: (query) => isRevealedLinesView(query.queryKey),
+    queryKey: linesKey,
+  });
+}
+
+function isRevealedLinesView(queryKey: QueryKey): boolean {
+  const [, , , projection] = queryKey;
+  return (
+    typeof projection === "object" &&
+    projection !== null &&
+    "bulk" in projection &&
+    projection.bulk !== null
+  );
+}
+
+function withKnownMetadata({
+  cached,
+  line,
+}: {
+  cached: TimelineListView;
+  line: TimelineView;
+}): TimelineView {
+  if (line.name !== null) return line;
+  const known = cached.timelines.find((candidate) => candidate.id === line.id);
+  if (known === undefined) return line;
+  return { ...line, colorKey: known.colorKey, description: known.description, name: known.name };
 }

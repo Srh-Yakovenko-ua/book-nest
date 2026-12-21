@@ -24,4 +24,8 @@ describe("markerStyle", () => {
       backgroundColor: "var(--tag-terracotta-foreground)",
     });
   });
+
+  it("paints a line whose color is hidden in the neutral muted tone", () => {
+    expect(markerStyle(null)).toEqual({ backgroundColor: "var(--muted-foreground)" });
+  });
 });

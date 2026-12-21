@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { BookView } from "@app/shared";
+import type { BookView, TimelineEventView } from "@app/shared";
 import type { OnUrlUpdateFunction, UrlUpdateEvent } from "nuqs/adapters/testing";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -1110,6 +1110,89 @@ describe("BookTimelineBlock spoiler protection", () => {
     expect(screen.queryByRole("button", { name: "Таємне вбивство" })).not.toBeInTheDocument();
   });
 
+  it("masks a revealed event again after switching to another line and back", async () => {
+    timelinesResponder = () => jsonResponse(TWO_LINES);
+    eventsResponder = (params) =>
+      jsonResponse(
+        makeEventsPage(
+          params.get("timelineId") === "line-2"
+            ? [
+                makeTimelineEventView({
+                  id: "other",
+                  pageNumber: 20,
+                  timelineId: "line-2",
+                  title: "Подія лінії Б",
+                }),
+              ]
+            : [
+                makeTimelineEventView({ id: "read", pageNumber: 10, title: "Уже прочитане" }),
+                makeTimelineEventView({ id: "ahead", pageNumber: 30, title: "Таємне вбивство" }),
+              ],
+        ),
+      );
+
+    renderBlock("?timelineId=line-1");
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    await screen.findByRole("button", { name: "Таємне вбивство" });
+    await openLinePicker();
+    await userEvent.click(screen.getByRole("option", { name: "Лінія Б 3" }));
+    await screen.findByRole("button", { name: "Подія лінії Б" });
+    await openLinePicker();
+    await userEvent.click(screen.getByRole("option", { name: "Лінія А 3" }));
+
+    expect(await screen.findByRole("button", { name: "Уже прочитане" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: GUARDED.reveal })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Таємне вбивство" })).not.toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<TimelineEventView>]>([
+    ["edited", { updatedAt: "2026-02-01T00:00:00.000Z" }],
+    ["marked as a spoiler", { isSpoiler: true }],
+  ])("masks a revealed event again once a refetch brings it back %s", async (_case, change) => {
+    let refetchedChange: Partial<TimelineEventView> = {};
+    eventsResponder = () =>
+      jsonResponse(
+        makeEventsPage([
+          makeTimelineEventView({ id: "read", pageNumber: 10, title: "Уже прочитане" }),
+          makeTimelineEventView({
+            id: "ahead",
+            pageNumber: 30,
+            title: "Таємне вбивство",
+            ...refetchedChange,
+          }),
+        ]),
+      );
+    const { queryClient } = renderBlock();
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    await screen.findByRole("button", { name: "Таємне вбивство" });
+
+    refetchedChange = change;
+    await act(() => queryClient.invalidateQueries({ queryKey: timelineKeys.events("book-1") }));
+
+    expect(await screen.findByRole("button", { name: GUARDED.reveal })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Таємне вбивство" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a reveal through a refetch that brings the event back unchanged", async () => {
+    let readTitle = "Уже прочитане";
+    eventsResponder = () =>
+      jsonResponse(
+        makeEventsPage([
+          makeTimelineEventView({ id: "read", pageNumber: 10, title: readTitle }),
+          makeTimelineEventView({ id: "ahead", pageNumber: 30, title: "Таємне вбивство" }),
+        ]),
+      );
+    const { queryClient } = renderBlock();
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    await screen.findByRole("button", { name: "Таємне вбивство" });
+
+    readTitle = "Уже прочитане вдруге";
+    await act(() => queryClient.invalidateQueries({ queryKey: timelineKeys.events("book-1") }));
+
+    expect(await screen.findByRole("button", { name: "Уже прочитане вдруге" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
+  });
+
   it("requests every line revealed once the reader confirms the bulk reveal", async () => {
     renderBlock();
     await screen.findByText(GUARDED.future);
@@ -1125,6 +1208,21 @@ describe("BookTimelineBlock spoiler protection", () => {
     expect(lastEventsParams().has("revealTimelineId")).toBe(false);
     expect(await screen.findByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
     expect(screen.getByText(BULK.active)).toBeInTheDocument();
+  });
+
+  it("asks for the lines with every line revealed while the bulk reveal is active", async () => {
+    renderBlock();
+    await screen.findByText(GUARDED.future);
+
+    await confirmBulkReveal();
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).endsWith("/books/book-1/timelines?revealAll=true"),
+        ),
+      ).toBe(true),
+    );
   });
 
   it("requests only the selected line revealed in bulk", async () => {

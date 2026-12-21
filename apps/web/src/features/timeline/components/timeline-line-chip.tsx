@@ -1,6 +1,6 @@
 "use client";
 
-import type { TimelineColorKey } from "@app/shared";
+import type { Nullable, TimelineColorKey } from "@app/shared";
 
 import { chipVariants } from "@/components/ui/chip-group";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,7 @@ const LINE_CHIP_SIZES = {
 
 type TimelineLineChipProps = {
   className?: string;
-  colorKey: TimelineColorKey;
+  colorKey: Nullable<TimelineColorKey>;
   count?: number;
   name: string;
   selected?: boolean;

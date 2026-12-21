@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { timelinesControllerSetDefault } from "@/shared/api/generated/endpoints/timelines/timelines";
 
-import { timelineKeys } from "./timeline-keys";
+import { writeTimelineList } from "./timeline-keys";
 
 type SetDefaultTimelineVariables = {
   bookId: string;
@@ -25,7 +25,7 @@ export function useSetDefaultTimeline() {
       return TimelineListViewSchema.parse(response);
     },
     onSuccess: (list, { bookId }) => {
-      queryClient.setQueryData(timelineKeys.timelines(bookId), list);
+      void writeTimelineList(queryClient, { bookId, list });
     },
   });
 }

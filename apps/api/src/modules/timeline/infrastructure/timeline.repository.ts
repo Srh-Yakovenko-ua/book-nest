@@ -1,16 +1,19 @@
-import type { Nullable, ReadingStatus } from "@app/shared";
+import type { Nullable, ReadingStatus, TimelineReadingPosition } from "@app/shared";
 
 import { pickAvailablePaletteColor, ReadingStatusSchema } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { TrashStamp } from "../../../core/trash-retention.js";
 import type { Prisma } from "../../../generated/prisma/client.js";
+import type { TimelineLineState } from "../domain/timeline-line-projection.js";
 
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { isTrashed, SOFT_DELETE_SCOPE, type Trashed } from "../../../core/database/soft-delete.js";
+import { NO_REVEAL } from "../domain/event-visibility.js";
 import { TIMELINE_POSITION_STEP } from "../domain/sparse-position.js";
 import { DEFAULT_TIMELINE_NAME } from "../domain/timeline-fields.js";
+import { hiddenEventWhere } from "./timeline-event-visibility.js";
 
 const trashedTimelineSelect = {
   _count: { select: { events: true } },
@@ -227,6 +230,30 @@ export class TimelineRepository {
     return rows.map((row) => row.colorKey);
   }
 
+  async listLineStates({
+    bookId,
+    reader,
+  }: {
+    bookId: string;
+    reader: TimelineReadingPosition;
+  }): Promise<TimelineLineState[]> {
+    const lines = await this.prisma.bookTimeline.findMany({
+      select: {
+        _count: {
+          select: { events: { where: hiddenEventWhere({ reader, reveal: NO_REVEAL }) } },
+        },
+        id: true,
+        position: true,
+      },
+      where: { ...SOFT_DELETE_SCOPE.active, bookId },
+    });
+    return lines.map((line) => ({
+      hasHiddenEvents: line._count.events > 0,
+      id: line.id,
+      position: line.position,
+    }));
+  }
+
   async listTrashed({
     skip,
     take,
@@ -251,7 +278,7 @@ export class TimelineRepository {
 
   listWithCounts(bookId: string): Promise<TimelineWithCount[]> {
     return this.prisma.bookTimeline.findMany({
-      orderBy: [{ position: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      orderBy: [{ position: "asc" }, { id: "asc" }],
       where: { ...SOFT_DELETE_SCOPE.active, bookId },
       ...timelineWithCountArgs,
     });

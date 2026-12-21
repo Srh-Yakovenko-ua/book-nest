@@ -79,6 +79,7 @@ import {
 } from "../model/event-form-schema";
 import { eventTypeMeta } from "../model/event-type-meta";
 import { importanceMeta } from "../model/importance-meta";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 import { EventRelationEditor } from "./event-relation-editor";
 import { ResolvedByField } from "./resolved-by-field";
 
@@ -222,9 +223,10 @@ function EventForm({
   const tErrors = useTranslations("timeline.errors");
   const tToast = useTranslations("timeline.toast");
   const tType = useTranslations("timeline.eventType");
+  const lineLabel = useTimelineLineLabel();
 
   const isEdit = event !== undefined;
-  const detailQuery = useTimelineEvent(isEdit ? event.id : null);
+  const detailQuery = useTimelineEvent(isEdit ? event.id : null, null);
 
   const messages: EventFormMessages = {
     chapterTooLong: tErrors("tooLong", { max: EVENT_CHAPTER_MAX }),
@@ -418,7 +420,7 @@ function EventForm({
                   className="size-2 shrink-0 rounded-full"
                   style={markerStyle(event.timelineColorKey)}
                 />
-                {event.timelineName}
+                {lineLabel.ofEvent(event)}
               </span>
               <p className="text-xs text-muted-foreground">{t("timelineEditHint")}</p>
             </div>
@@ -444,7 +446,7 @@ function EventForm({
                             className="size-2 rounded-full"
                             style={markerStyle(timeline.colorKey)}
                           />
-                          {timeline.name}
+                          {lineLabel.ofLine(timeline)}
                         </SelectItem>
                       ))}
                     </SelectContent>

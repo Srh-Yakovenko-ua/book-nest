@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
+import type { TimelineEventView } from "@app/shared";
 import type { ComponentProps } from "react";
 
 import { describe, expect, it, vi } from "vitest";
@@ -13,7 +14,7 @@ import type {
   TimelineRevealGrants,
 } from "../model/event-guard";
 
-import { NO_REVEAL_GRANTS } from "../model/event-guard";
+import { grantEventReveal, NO_REVEAL_GRANTS } from "../model/event-guard";
 import { makeTimelineEventView } from "../model/timeline.fixtures";
 import { EventStreamView } from "./event-stream-view";
 
@@ -22,6 +23,10 @@ type StreamProps = ComponentProps<typeof EventStreamView>;
 const GUARDED = messages.timeline.guarded;
 
 const FINISHED_READER: TimelineReader = { currentPage: null, state: "finished" };
+
+function grantsRevealing(event: TimelineEventView): TimelineRevealGrants {
+  return { bulk: null, events: grantEventReveal({ event, grants: NO_REVEAL_GRANTS.events }) };
+}
 
 function guardOf(
   reader: TimelineReader,
@@ -285,12 +290,13 @@ describe("EventStreamView spoiler protection", () => {
   });
 
   it("shows exactly the event revealed by name and keeps its neighbour gated", () => {
+    const ahead = makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" });
     renderStream({
       events: [
-        makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" }),
+        ahead,
         makeTimelineEventView({ id: "later", pageNumber: 95, title: "Зрада короля" }),
       ],
-      guard: readingAt(20, { bulk: null, eventIds: new Set(["ahead"]) }),
+      guard: readingAt(20, grantsRevealing(ahead)),
     });
 
     expect(screen.getByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
@@ -299,9 +305,10 @@ describe("EventStreamView spoiler protection", () => {
   });
 
   it("hides a revealed event again through its own hide control", async () => {
+    const ahead = makeTimelineEventView({ id: "ahead", pageNumber: 90 });
     const { props } = renderStream({
-      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90 })],
-      guard: readingAt(20, { bulk: null, eventIds: new Set(["ahead"]) }),
+      events: [ahead],
+      guard: readingAt(20, grantsRevealing(ahead)),
     });
 
     await userEvent.click(screen.getByRole("button", { name: GUARDED.hide }));
@@ -310,9 +317,10 @@ describe("EventStreamView spoiler protection", () => {
   });
 
   it("offers no per-event hide while every event is revealed in bulk", () => {
+    const ahead = makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" });
     renderStream({
-      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" })],
-      guard: readingAt(20, { bulk: { kind: "all" }, eventIds: new Set(["ahead"]) }),
+      events: [ahead],
+      guard: readingAt(20, { ...grantsRevealing(ahead), bulk: { kind: "all" } }),
     });
 
     expect(screen.getByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
@@ -329,6 +337,7 @@ describe("EventStreamView spoiler protection", () => {
             isSpoiler: true,
             pageNumber: 5,
             timelineId: "line-1",
+            updatedAt: "2026-01-01T00:00:00.000Z",
           },
           threadStatus: "resolved",
           title: "Хто вбив старосту",

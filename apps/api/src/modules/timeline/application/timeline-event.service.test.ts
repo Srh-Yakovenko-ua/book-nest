@@ -24,6 +24,7 @@ const BOOK_ID = "22222222-2222-2222-2222-222222222222";
 const EVENT_ID = "33333333-3333-3333-3333-333333333333";
 const OTHER_ID = "44444444-4444-4444-4444-444444444444";
 const RELATION_ID = "55555555-5555-5555-5555-555555555555";
+const TIMELINE_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
 type Config = {
   bookContext?: Nullable<BookReadingContext>;
@@ -54,7 +55,7 @@ function createService(config: Config = {}): {
           id: OTHER_ID,
           pageNumber: null,
           timeline: { name: "Main" },
-          timelineId: "t",
+          timelineId: TIMELINE_ID,
           title: "Target",
         },
         targetEventId: OTHER_ID,
@@ -77,6 +78,9 @@ function createService(config: Config = {}): {
 
   const timelineRepository = {
     findBookContext: vi.fn().mockResolvedValue(config.bookContext ?? null),
+    listLineStates: vi
+      .fn()
+      .mockResolvedValue([{ hasHiddenEvents: false, id: TIMELINE_ID, position: 1024 }]),
   } as unknown as TimelineRepository;
 
   const transactionRunner = {
@@ -88,7 +92,7 @@ function createService(config: Config = {}): {
     timelineEventRepository,
     transactionRunner,
   );
-  const relationService = new TimelineRelationService(timelineEventRepository);
+  const relationService = new TimelineRelationService(timelineRepository, timelineEventRepository);
 
   return { countEvents, createRelation, listEvents, relationService, service, update };
 }
@@ -116,7 +120,7 @@ function makeEvent(overrides: Partial<EventScalarRow> = {}): EventScalarRow {
     storyTime: null,
     summary: null,
     threadStatus: null,
-    timelineId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    timelineId: TIMELINE_ID,
     timelineOrder: 1024,
     title: "Event",
     updatedAt: new Date(),
@@ -143,7 +147,9 @@ describe("TimelineEventService", () => {
 
   it("rejects reading a missing event", async () => {
     const { service } = createService({ ownedEvent: null });
-    await expect(service.getEvent(USER_ID, EVENT_ID)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      service.getEvent({ eventId: EVENT_ID, query: {}, userId: USER_ID }),
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("rejects a self relation", async () => {

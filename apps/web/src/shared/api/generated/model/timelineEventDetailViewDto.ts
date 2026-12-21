@@ -50,14 +50,21 @@ export interface TimelineEventDetailViewDto {
   summary: string | null;
   /** @nullable */
   threadStatus: TimelineEventDetailViewDtoThreadStatus;
+  /** @nullable */
   timelineColorKey: TimelineEventDetailViewDtoTimelineColorKey;
   timelineId: string;
-  timelineName: string;
+  /** @nullable */
+  timelineName: string | null;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991
    */
   timelineOrder: number;
+  /**
+   * @maximum 9007199254740991
+   * @exclusiveMinimum 0
+   */
+  timelineSlot: number;
   title: string;
   updatedAt: string;
   relations: TimelineEventDetailViewDtoRelations;

@@ -6,8 +6,12 @@
  * OpenAPI spec version: 1.0
  */
 
+/**
+ * @nullable
+ */
 export type PaginatedTimelineEventsDtoItemsItemTimelineColorKey =
-  (typeof PaginatedTimelineEventsDtoItemsItemTimelineColorKey)[keyof typeof PaginatedTimelineEventsDtoItemsItemTimelineColorKey];
+  | (typeof PaginatedTimelineEventsDtoItemsItemTimelineColorKey)[keyof typeof PaginatedTimelineEventsDtoItemsItemTimelineColorKey]
+  | null;
 
 export const PaginatedTimelineEventsDtoItemsItemTimelineColorKey = {
   parchment: "parchment",

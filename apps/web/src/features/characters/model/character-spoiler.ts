@@ -1,4 +1,4 @@
-import type { CharacterRevealFieldKey, Nullable } from "@app/shared";
+import type { CharacterDetailsView, CharacterRevealFieldKey, Nullable } from "@app/shared";
 
 import { CharacterRevealFieldKeySchema } from "@app/shared";
 
@@ -29,6 +29,23 @@ export function addRevealKey(
   key: CharacterRevealFieldKey,
 ): CharacterRevealFieldKey[] {
   return current.includes(key) ? [...current] : [...current, key];
+}
+
+export function characterContentStamp(details: CharacterDetailsView): string {
+  return JSON.stringify([
+    details.updatedAt,
+    details.appearances.map((appearance) => [appearance.id, appearance.updatedAt]),
+  ]);
+}
+
+export function characterProtectionSignature(details: CharacterDetailsView): string {
+  return JSON.stringify([
+    characterContentStamp(details),
+    details.hiddenFields,
+    details.appearances.map((appearance) => appearance.hiddenFields),
+    details.aliases.map((alias) => [alias.id, alias.isSpoiler]),
+    details.forms.map((form) => [form.id, form.updatedAt]),
+  ]);
 }
 
 export function findRevealFocusTarget(

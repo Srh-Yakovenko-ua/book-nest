@@ -1,8 +1,8 @@
 "use client";
 
-import type { CharacterRevealFieldKey, Nullable } from "@app/shared";
+import type { CharacterDetailsView, CharacterRevealFieldKey, Nullable } from "@app/shared";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -10,9 +10,16 @@ import { toast } from "sonner";
 import { characterDetailsQueryOptions, useCharacterDetails } from "../api/use-character-details";
 import {
   addRevealKey,
+  characterContentStamp,
+  characterProtectionSignature,
   type CharacterRevealControl,
   findRevealFocusTarget,
 } from "../model/character-spoiler";
+
+type PendingReveal = {
+  field: CharacterRevealFieldKey;
+  token: number;
+};
 
 type RevealAnnouncement = "concealed" | "revealed";
 
@@ -24,7 +31,7 @@ type RevealFocusRequest = {
 type RevealState = {
   announcement: Nullable<RevealAnnouncement>;
   confirmed: CharacterRevealFieldKey[];
-  pending: Nullable<CharacterRevealFieldKey>;
+  pending: Nullable<PendingReveal>;
   scope: string;
 };
 
@@ -42,13 +49,19 @@ export function useRevealedCharacterDetails({
   const tToast = useTranslations("characters.toast");
   const tSpoiler = useTranslations("common.spoiler");
   const queryClient = useQueryClient();
-  const scope = `${characterId}:${contextBookId ?? ""}`;
   const focusRequest = useRef<Nullable<RevealFocusRequest>>(null);
+  const revealRequestCount = useRef(0);
+
+  const maskedDetails = useCharacterDetails({ characterId, contextBookId });
+  const scope = JSON.stringify([
+    characterId,
+    contextBookId ?? null,
+    protectionSignatureOf(maskedDetails.data),
+  ]);
   const [storedState, setRevealState] = useState<RevealState>(() => emptyRevealState(scope));
   if (storedState.scope !== scope) setRevealState(emptyRevealState(scope));
   const revealState = storedState.scope === scope ? storedState : emptyRevealState(scope);
 
-  const maskedDetails = useCharacterDetails({ characterId, contextBookId, enabled: false });
   const details = useCharacterDetails({
     characterId,
     contextBookId,
@@ -56,6 +69,13 @@ export function useRevealedCharacterDetails({
     maskedFallback: maskedDetails.data,
     revealFieldIds: revealState.confirmed,
   });
+
+  if (
+    revealState.confirmed.length > 0 &&
+    !isRevealedDataCurrent({ masked: maskedDetails.data, revealed: details })
+  ) {
+    setRevealState(emptyRevealState(scope));
+  }
 
   useEffect(() => {
     const request = focusRequest.current;
@@ -70,28 +90,56 @@ export function useRevealedCharacterDetails({
 
   async function revealField(field: CharacterRevealFieldKey): Promise<boolean> {
     if (revealState.pending !== null || revealState.confirmed.includes(field)) return false;
-    const requestScope = scope;
-    focusRequest.current = { field, scope: requestScope };
-    setRevealState({ ...revealState, pending: field });
-    try {
-      await queryClient.fetchQuery(
-        characterDetailsQueryOptions({
+    revealRequestCount.current += 1;
+    const token = revealRequestCount.current;
+    const expectedStamp =
+      maskedDetails.data === undefined ? null : characterContentStamp(maskedDetails.data);
+    const maskedOptions = characterDetailsQueryOptions({ characterId, contextBookId });
+    const maskedQueryHash = hashKey(maskedOptions.queryKey);
+    const requestedSignature = protectionSignatureOf(maskedDetails.data);
+    let hasMaskedChanged = false;
+    focusRequest.current = { field, scope };
+    setRevealState({ ...revealState, pending: { field, token } });
+
+    const stopWatchingMasked = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.query.queryHash !== maskedQueryHash) return;
+      const maskedSignature = protectionSignatureOf(
+        queryClient.getQueryData(maskedOptions.queryKey),
+      );
+      if (maskedSignature !== requestedSignature) hasMaskedChanged = true;
+    });
+
+    const revealed = await queryClient
+      .fetchQuery({
+        ...characterDetailsQueryOptions({
           characterId,
           contextBookId,
           revealFieldIds: addRevealKey(revealState.confirmed, field),
         }),
-      );
-    } catch {
+        staleTime: 0,
+      })
+      .catch(() => null)
+      .finally(stopWatchingMasked);
+
+    if (revealed === null) {
       toast.error(tToast("revealError"));
-      setRevealState((current) =>
-        isPendingReveal({ current, field, scope: requestScope })
-          ? { ...current, pending: null }
-          : current,
-      );
+      setRevealState((current) => withoutPending({ current, token }));
       return false;
     }
+
+    if (hasMaskedChanged) {
+      setRevealState((current) => withoutPending({ current, token }));
+      return false;
+    }
+
+    if (characterContentStamp(revealed) !== expectedStamp) {
+      setRevealState((current) => withoutPending({ current, token }));
+      void queryClient.invalidateQueries({ exact: true, queryKey: maskedOptions.queryKey });
+      return false;
+    }
+
     setRevealState((current) =>
-      isPendingReveal({ current, field, scope: requestScope })
+      current.pending?.token === token
         ? {
             ...current,
             announcement: "revealed",
@@ -126,7 +174,7 @@ export function useRevealedCharacterDetails({
     hide: hideField,
     isRevealed: (field) => revealState.confirmed.includes(field),
     onReveal: revealField,
-    pending: revealState.pending,
+    pending: revealState.pending?.field ?? null,
   };
 
   const announcement = revealState.announcement === null ? "" : tSpoiler(revealState.announcement);
@@ -138,14 +186,22 @@ function emptyRevealState(scope: string): RevealState {
   return { announcement: null, confirmed: [], pending: null, scope };
 }
 
-function isPendingReveal({
-  current,
-  field,
-  scope,
+function isRevealedDataCurrent({
+  masked,
+  revealed,
 }: {
-  current: RevealState;
-  field: CharacterRevealFieldKey;
-  scope: string;
+  masked: CharacterDetailsView | undefined;
+  revealed: { data: CharacterDetailsView | undefined; isPlaceholderData: boolean };
 }): boolean {
-  return current.scope === scope && current.pending === field;
+  if (masked === undefined || revealed.data === undefined || revealed.isPlaceholderData)
+    return true;
+  return characterContentStamp(revealed.data) === characterContentStamp(masked);
+}
+
+function protectionSignatureOf(details: CharacterDetailsView | undefined): Nullable<string> {
+  return details === undefined ? null : characterProtectionSignature(details);
+}
+
+function withoutPending({ current, token }: { current: RevealState; token: number }): RevealState {
+  return current.pending?.token === token ? { ...current, pending: null } : current;
 }

@@ -22,9 +22,17 @@ export type GuardableEvent = {
   isSpoiler: boolean;
   pageNumber: Nullable<number>;
   timelineId: string;
+  updatedAt: string;
 };
 
 export type TimelineBulkReveal = { kind: "all" } | { kind: "line"; timelineId: string };
+
+export type TimelineEventGrant = Pick<
+  GuardableEvent,
+  "isSpoiler" | "pageNumber" | "timelineId" | "updatedAt"
+>;
+
+export type TimelineEventGrants = ReadonlyMap<string, TimelineEventGrant>;
 
 export type TimelineGuardScope = {
   bookId: string;
@@ -36,7 +44,7 @@ export type TimelineReader = Pick<TimelineReadingPosition, "currentPage" | "stat
 
 export type TimelineRevealGrants = {
   bulk: Nullable<TimelineBulkReveal>;
-  eventIds: ReadonlySet<string>;
+  events: TimelineEventGrants;
 };
 
 type EventGuardInput = {
@@ -44,7 +52,7 @@ type EventGuardInput = {
   scope: TimelineGuardScope;
 };
 
-export const NO_REVEAL_GRANTS: TimelineRevealGrants = { bulk: null, eventIds: new Set() };
+export const NO_REVEAL_GRANTS: TimelineRevealGrants = { bulk: null, events: new Map() };
 
 export const GUARD_REASON_LABEL_KEYS = {
   future: "timeline.guarded.future",
@@ -64,12 +72,34 @@ export function eventVisibility({ event, scope }: EventGuardInput): EventVisibil
   if (reason === null) return { kind: "visible" };
   if (isCoveredByBulk({ bulk: scope.grants.bulk, event }))
     return { grant: "bulk", kind: "revealed" };
-  if (scope.grants.eventIds.has(event.id)) return { grant: "event", kind: "revealed" };
+  if (isEventGrantCurrent({ event, grant: scope.grants.events.get(event.id) }))
+    return { grant: "event", kind: "revealed" };
   return { kind: "masked", reason };
+}
+
+export function grantEventReveal({
+  event,
+  grants,
+}: {
+  event: GuardableEvent;
+  grants: TimelineEventGrants;
+}): TimelineEventGrants {
+  const { isSpoiler, pageNumber, timelineId, updatedAt } = event;
+  return new Map(grants).set(event.id, { isSpoiler, pageNumber, timelineId, updatedAt });
 }
 
 export function isEventShown(input: EventGuardInput): boolean {
   return eventGuardReason(input) === null;
+}
+
+export function revokeEventReveals({
+  eventIds,
+  grants,
+}: {
+  eventIds: ReadonlySet<string>;
+  grants: TimelineEventGrants;
+}): TimelineEventGrants {
+  return new Map([...grants].filter(([eventId]) => !eventIds.has(eventId)));
 }
 
 export function visibleThreadStatus({
@@ -97,6 +127,21 @@ function isCoveredByBulk({
   if (bulk === null) return false;
   if (bulk.kind === "all") return true;
   return bulk.timelineId === event.timelineId;
+}
+
+function isEventGrantCurrent({
+  event,
+  grant,
+}: {
+  event: GuardableEvent;
+  grant: TimelineEventGrant | undefined;
+}): boolean {
+  if (grant === undefined) return false;
+  const protectionMatches =
+    grant.isSpoiler === event.isSpoiler &&
+    grant.pageNumber === event.pageNumber &&
+    grant.timelineId === event.timelineId;
+  return protectionMatches && event.updatedAt === grant.updatedAt;
 }
 
 function protectionReason({

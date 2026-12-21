@@ -88,6 +88,11 @@ const INELIGIBLE_SOURCE_ROWS = [
 ] satisfies AggregateSourceRow[];
 
 const SERIES = {
+  allEarlierPartsFinished: [
+    sourceBook({ id: BOOK.first, partNumber: 1, readingStatus: "finished" }),
+    sourceBook({ id: BOOK.second, partNumber: 2, readingStatus: "finished" }),
+    sourceBook({ currentPage: 30, id: BOOK.third, partNumber: 3, readingStatus: "reading" }),
+  ],
   duplicateParts: [
     sourceBook({ id: BOOK.first, partNumber: 1, readingStatus: "finished" }),
     sourceBook({ id: BOOK.second, partNumber: 1, readingStatus: "finished" }),
@@ -115,6 +120,11 @@ const SERIES = {
     sourceBook({ id: BOOK.first, partNumber: 1, readingStatus: "finished" }),
     sourceBook({ currentPage: null, id: BOOK.second, partNumber: 2, readingStatus: "reading" }),
   ],
+  sharedEarlierPart: [
+    sourceBook({ id: BOOK.first, partNumber: 1, readingStatus: "finished" }),
+    sourceBook({ id: BOOK.second, partNumber: 1, readingStatus: "finished" }),
+    sourceBook({ currentPage: 30, id: BOOK.third, partNumber: 3, readingStatus: "reading" }),
+  ],
   twoActive: [
     sourceBook({ currentPage: 10, id: BOOK.first, partNumber: 1, readingStatus: "reading" }),
     sourceBook({ currentPage: 20, id: BOOK.second, partNumber: 2, readingStatus: "paused" }),
@@ -122,6 +132,11 @@ const SERIES = {
   unnumberedParts: [
     sourceBook({ id: BOOK.first, partNumber: null, readingStatus: "finished" }),
     sourceBook({ id: BOOK.second, partNumber: null, readingStatus: "finished" }),
+  ],
+  unnumberedSibling: [
+    sourceBook({ id: BOOK.first, partNumber: 1, readingStatus: "finished" }),
+    sourceBook({ id: BOOK.second, partNumber: null, readingStatus: "not_started" }),
+    sourceBook({ currentPage: 30, id: BOOK.third, partNumber: 3, readingStatus: "reading" }),
   ],
 };
 
@@ -272,6 +287,24 @@ describe("resolveAsOfSourceBookIds", () => {
     const ids = asOfWindow({ anchorId: BOOK.third, seriesBooks: SERIES.finishedThenReading });
 
     expect(ids).toEqual([BOOK.first, BOOK.third]);
+  });
+
+  it("adds every finished earlier part when the part numbers up to the anchor are unique", () => {
+    const ids = asOfWindow({ anchorId: BOOK.third, seriesBooks: SERIES.allEarlierPartsFinished });
+
+    expect(ids).toEqual([BOOK.first, BOOK.second, BOOK.third]);
+  });
+
+  it("narrows the window to the anchor when two earlier parts share a part number", () => {
+    const ids = asOfWindow({ anchorId: BOOK.third, seriesBooks: SERIES.sharedEarlierPart });
+
+    expect(ids).toEqual([BOOK.third]);
+  });
+
+  it("narrows the window to the anchor when another series book has no part number", () => {
+    const ids = asOfWindow({ anchorId: BOOK.third, seriesBooks: SERIES.unnumberedSibling });
+
+    expect(ids).toEqual([BOOK.third]);
   });
 });
 

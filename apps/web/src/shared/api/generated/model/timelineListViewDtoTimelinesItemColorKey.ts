@@ -6,8 +6,12 @@
  * OpenAPI spec version: 1.0
  */
 
+/**
+ * @nullable
+ */
 export type TimelineListViewDtoTimelinesItemColorKey =
-  (typeof TimelineListViewDtoTimelinesItemColorKey)[keyof typeof TimelineListViewDtoTimelinesItemColorKey];
+  | (typeof TimelineListViewDtoTimelinesItemColorKey)[keyof typeof TimelineListViewDtoTimelinesItemColorKey]
+  | null;
 
 export const TimelineListViewDtoTimelinesItemColorKey = {
   parchment: "parchment",
