@@ -5,6 +5,7 @@ import type { BookView } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { copyText } from "@/lib/copy-text";
 
 import { useToggleFavoriteDedication } from "../api/use-toggle-favorite-dedication";
@@ -37,6 +38,7 @@ export function useDedicationActions({
     },
     isTogglingFavorite: favorite.isPending,
     toggleFavorite: (book) => {
+      const scope = captureSession();
       void favorite
         .mutateAsync({ id: book.id, isFavoriteDedication: !book.isFavoriteDedication })
         .then(
@@ -46,7 +48,9 @@ export function useDedicationActions({
               updated.isFavoriteDedication ? t("favorite.added") : t("favorite.removed"),
             );
           },
-          () => toast.error(t("favorite.error")),
+          () => {
+            if (isCurrentSession(scope)) toast.error(t("favorite.error"));
+          },
         );
     },
   };

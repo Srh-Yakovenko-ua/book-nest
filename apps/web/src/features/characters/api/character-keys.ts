@@ -1,5 +1,6 @@
 import type { BookCharacterSummaryQuery, Nullable } from "@app/shared";
 
+import type { QueryKeyMatcher } from "@/lib/query-keys";
 import type {
   BookCharactersControllerListParams,
   BookCharacterSuggestionsControllerListParams,
@@ -9,6 +10,8 @@ import type {
   CharactersControllerGetByIdParams,
   CharactersControllerListParams,
 } from "@/shared/api/generated/model";
+
+import { matchesAnyKeyPrefix } from "@/lib/query-keys";
 
 export type CharacterAggregateFactsFilters = {
   bookId: Nullable<string>;
@@ -38,7 +41,10 @@ const FACTS = {
 export const characterKeys = {
   all: [CHARACTERS_ROOT] as const,
   allBookRostersScope: () => [CHARACTERS_ROOT, BOOK_ROSTER.root] as const,
+  allBooksScope: () => [CHARACTERS_ROOT, "books"] as const,
   allBookSummariesScope: () => [CHARACTERS_ROOT, "book-summary"] as const,
+  allDetailsScope: () => [CHARACTERS_ROOT, "details"] as const,
+  allFactsScope: () => [CHARACTERS_ROOT, FACTS.root] as const,
   bookRoster: (bookId: string, params: BookCharactersControllerListParams) =>
     [CHARACTERS_ROOT, BOOK_ROSTER.root, bookId, BOOK_ROSTER.finite, params] as const,
   bookRosterFiniteScope: (bookId: string) =>
@@ -48,7 +54,7 @@ export const characterKeys = {
   bookRosterInfiniteScope: (bookId: string) =>
     [CHARACTERS_ROOT, BOOK_ROSTER.root, bookId, BOOK_ROSTER.infinite] as const,
   bookRosterScope: (bookId: string) => [CHARACTERS_ROOT, BOOK_ROSTER.root, bookId] as const,
-  books: (characterId: string) => [CHARACTERS_ROOT, "books", characterId] as const,
+  books: (characterId: string) => [...characterKeys.allBooksScope(), characterId] as const,
   bookSummary: (bookId: string, bookContext: BookCharacterSummaryQuery) =>
     [...characterKeys.bookSummaryScope(bookId), bookContext] as const,
   bookSummaryScope: (bookId: string) => [...characterKeys.allBookSummariesScope(), bookId] as const,
@@ -56,8 +62,8 @@ export const characterKeys = {
   deletionPreview: (characterId: string) =>
     [CHARACTERS_ROOT, "deletion-preview", characterId] as const,
   details: (characterId: string, params: CharactersControllerGetByIdParams) =>
-    [CHARACTERS_ROOT, "details", characterId, params] as const,
-  detailsScope: (characterId: string) => [CHARACTERS_ROOT, "details", characterId] as const,
+    [...characterKeys.detailsScope(characterId), params] as const,
+  detailsScope: (characterId: string) => [...characterKeys.allDetailsScope(), characterId] as const,
   duplicates: (params: CharactersControllerDuplicateCandidatesParams) =>
     [CHARACTERS_ROOT, "duplicates", params] as const,
   exploreSummary: (characterId: string) =>
@@ -68,7 +74,8 @@ export const characterKeys = {
   facetsScope: () => [CHARACTERS_ROOT, "facets"] as const,
   factsAggregate: (characterId: string, filters: CharacterAggregateFactsFilters) =>
     [CHARACTERS_ROOT, FACTS.root, characterId, FACTS.aggregate, filters] as const,
-  factsCharacterScope: (characterId: string) => [CHARACTERS_ROOT, FACTS.root, characterId] as const,
+  factsCharacterScope: (characterId: string) =>
+    [...characterKeys.allFactsScope(), characterId] as const,
   factsTotal: ({ bookId, characterId }: CharacterFactsScope) =>
     [...characterKeys.factsTotalCharacterScope(characterId), bookId] as const,
   factsTotalCharacterScope: (characterId: string) =>
@@ -86,3 +93,10 @@ export const characterKeys = {
   unlinkPreview: ({ bookId, characterId }: CharacterFactsScope) =>
     [CHARACTERS_ROOT, "unlink-preview", bookId, characterId] as const,
 };
+
+const matchesCharacterKey = matchesAnyKeyPrefix(characterKeys.all);
+
+const matchesBookSummaryKey = matchesAnyKeyPrefix(characterKeys.allBookSummariesScope());
+
+export const matchesTitledCharacterKey: QueryKeyMatcher = (query) =>
+  matchesCharacterKey(query) && !matchesBookSummaryKey(query);

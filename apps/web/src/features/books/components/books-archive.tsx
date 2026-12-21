@@ -26,6 +26,7 @@ import { useLibraryBooks } from "../api/use-books";
 import { useLibraryOverview } from "../api/use-library-overview";
 import { useLibraryQuickCounts } from "../api/use-library-quick-counts";
 import { useSelectedTagsLookup } from "../api/use-tags-search";
+import { useUnreadBookSave } from "../api/use-unread-book-save";
 import { useLibraryActions } from "../hooks/use-library-actions";
 import { useLibraryBookLabels } from "../hooks/use-library-book-labels";
 import { toLibraryBook } from "../model/library-book";
@@ -70,7 +71,8 @@ export function BooksArchive({
 
   const library = useLibraryQuery(scope, publisherContext);
   const booksQuery = useLibraryBooks(library.listParams);
-  const { data, fetchNextPage, refetch } = booksQuery;
+  const hasUnreadSave = useUnreadBookSave({ read: booksQuery });
+  const { data, fetchNextPage } = booksQuery;
   const quickCounts = useLibraryQuickCounts(toLibraryQuickCountsParams(library.listParams, scope));
   const overview = useLibraryOverview(scope, publisherContext);
   const genres = useGenres();
@@ -129,7 +131,7 @@ export function BooksArchive({
   });
 
   function retryList() {
-    void refetch();
+    retryFailedQueries([booksQuery, quickCounts, facets]);
   }
 
   function retryInitialError() {
@@ -165,6 +167,7 @@ export function BooksArchive({
       filteredTotal={pages[0]?.totalCount}
       hasActiveFilters={library.hasActiveFilters}
       hasActiveSearch={library.hasActiveSearch}
+      hasUnreadSave={hasUnreadSave}
       header={renderHeader?.(summaryOwner)}
       invalidRange={library.invalidRange}
       linkComponent={Link}

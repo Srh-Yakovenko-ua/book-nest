@@ -210,6 +210,16 @@ describe("AuthGuard", () => {
     expect(screen.getByRole("status")).toHaveFocus();
   });
 
+  it("replaces the page with the sign-out progress at once", () => {
+    mountGuardedProbe();
+    act(() => useAuthStore.getState().setSession("token-a", readers.first));
+
+    act(() => useAuthStore.getState().clearSession("signing-out"));
+
+    expect(screen.queryByLabelText("Draft")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(messages.auth.session.signingOut);
+  });
+
   it.each(["expired", "sign-out-unconfirmed", "signing-out"] as const)(
     "hides the page and leaves for the login page when the session is %s",
     (status) => {

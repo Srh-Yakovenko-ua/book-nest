@@ -54,13 +54,17 @@ export function resolveCachedNote({
   cached: NoteView;
   params: unknown;
   updated: NoteView;
-}): NoteView[] {
-  const parsed = NoteListParamsSchema.safeParse(params ?? {});
-  if (!parsed.success) return [cached];
-  if (!keepsNoteInCharacterScope(parsed.data, updated)) return [];
+}): NoteView {
+  const becameSpoiler = updated.isSpoiler && !cached.isSpoiler;
+  if (becameSpoiler) return updated;
 
-  const mayMove = placementFields(parsed.data).some((field) => cached[field] !== updated[field]);
-  return [mayMove ? cached : updated];
+  const parsed = NoteListParamsSchema.safeParse(params ?? {});
+  if (!parsed.success) return cached;
+
+  const mayMove =
+    !keepsNoteInCharacterScope(parsed.data, updated) ||
+    placementFields(parsed.data).some((field) => cached[field] !== updated[field]);
+  return mayMove ? cached : updated;
 }
 
 function keepsNoteInCharacterScope(

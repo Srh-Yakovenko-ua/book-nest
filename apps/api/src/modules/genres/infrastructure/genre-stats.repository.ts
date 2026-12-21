@@ -9,6 +9,7 @@ import type { GenreAggregate } from "../domain/genre-aggregate.js";
 import type { GenreLibraryCounts } from "../domain/genre-summary.js";
 import type { GenreOverviewAggregate } from "../domain/genres-overview.js";
 
+import { completedBookSql } from "../../../core/database/completed-book.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 
@@ -17,7 +18,7 @@ export type GenreCoverPreviewRow = {
   genreKey: string;
 };
 
-const READ_STATUS: ReadingStatus = "finished";
+const FINISHED_STATUS: ReadingStatus = "finished";
 const WANT_TO_BUY_STATUS: OwnershipStatus = "want_to_buy";
 const READING_EXPERIENCE_STATUSES: ReadingStatus[] = [
   "reading",
@@ -89,6 +90,7 @@ export class GenreStatsRepository {
         SELECT
           book.genres,
           book.reading_status,
+          ${completedBookSql("book")} AS has_been_read,
           book.created_at,
           progress.rating,
           progress.finished_at,
@@ -111,17 +113,17 @@ export class GenreStatsRepository {
         genre.name AS "label",
         genre.normalized_name AS "normalizedName",
         count(*)::int AS "booksCount",
-        (count(*) FILTER (WHERE activity.reading_status = ${READ_STATUS}))::int AS "readCount",
+        (count(*) FILTER (WHERE activity.has_been_read))::int AS "readCount",
         (count(*) FILTER (
           WHERE activity.reading_status IN (${Prisma.join(READING_EXPERIENCE_STATUSES)})
         ))::int AS "startedBooksCount",
         min(activity.created_at) AS "firstAddedAt",
         max(activity.last_activity) AS "lastReadingActivityAt",
         (count(*) FILTER (
-          WHERE activity.reading_status = ${READ_STATUS} AND activity.rating IS NULL
+          WHERE activity.reading_status = ${FINISHED_STATUS} AND activity.rating IS NULL
         ))::int AS "unratedFinishedCount",
         (max(activity.finished_at) FILTER (
-          WHERE activity.reading_status = ${READ_STATUS} AND activity.rating IS NULL
+          WHERE activity.reading_status = ${FINISHED_STATUS} AND activity.rating IS NULL
         )) AS "latestUnratedFinishedAt"
       FROM book_activity activity
       CROSS JOIN unnest(activity.genres) AS book_genre(key)
@@ -141,7 +143,7 @@ export class GenreStatsRepository {
         genre.group_name AS "groupName",
         genre.sort_order AS "sortOrder",
         count(*)::int AS "booksCount",
-        (count(*) FILTER (WHERE book.reading_status = ${READ_STATUS}))::int AS "readCount",
+        (count(*) FILTER (WHERE ${completedBookSql("book")}))::int AS "readCount",
         (count(*) FILTER (WHERE book.queue_position IS NOT NULL))::int AS "readingQueueCount",
         (count(*) FILTER (WHERE book.ownership_status = ${WANT_TO_BUY_STATUS}))::int AS "wantToBuyCount",
         round(avg(progress.rating)::numeric, ${AVERAGE_RATING_FRACTION_DIGITS})::float8 AS "averageRating",
@@ -161,7 +163,7 @@ export class GenreStatsRepository {
     const rows = await this.prisma.$queryRaw(Prisma.sql`
       WITH library_book AS (
         SELECT
-          book.reading_status,
+          ${completedBookSql("book")} AS has_been_read,
           book.ownership_status,
           book.queue_position,
           progress.rating,
@@ -180,10 +182,8 @@ export class GenreStatsRepository {
         (count(*) FILTER (WHERE has_genre))::int AS "booksWithGenresCount",
         (count(*) FILTER (WHERE rating IS NOT NULL))::int AS "ratedBooksCount",
         (count(*) FILTER (WHERE rating IS NOT NULL AND has_genre))::int AS "ratedBooksWithGenresCount",
-        (count(*) FILTER (WHERE reading_status = ${READ_STATUS}))::int AS "finishedBooksCount",
-        (count(*) FILTER (
-          WHERE reading_status = ${READ_STATUS} AND has_genre
-        ))::int AS "finishedBooksWithGenresCount",
+        (count(*) FILTER (WHERE has_been_read))::int AS "finishedBooksCount",
+        (count(*) FILTER (WHERE has_been_read AND has_genre))::int AS "finishedBooksWithGenresCount",
         (count(*) FILTER (WHERE queue_position IS NOT NULL))::int AS "queuedBooksCount",
         (count(*) FILTER (
           WHERE queue_position IS NOT NULL AND has_genre

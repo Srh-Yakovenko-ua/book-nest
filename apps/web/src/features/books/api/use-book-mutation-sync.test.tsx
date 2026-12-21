@@ -4,28 +4,32 @@ import { describe, expect, it } from "vitest";
 
 import { queryClientWrapper } from "@/test-query-cache";
 
-import { makeBookDetailsView, makeBookView } from "../components/book-details.fixtures";
+import {
+  makeBookDetailsView,
+  makeBookView,
+  makeEditGuard,
+} from "../components/book-details.fixtures";
 import { bookKeys } from "./book-keys";
 import { useBookMutationSync } from "./use-book-mutation-sync";
 
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 describe("useBookMutationSync", () => {
-  it("keeps the cached notes and quotes counts when a mutation answers with a plain book", () => {
+  it("keeps the last full detail, edit guard included, until the book is read again", () => {
     const client = new QueryClient();
-    client.setQueryData(
-      bookKeys.detail(BOOK_ID),
-      makeBookDetailsView({ id: BOOK_ID, notesCount: 7, quotesCount: 3, title: "До правки" }),
-    );
-    const mutated = makeBookView({ id: BOOK_ID, title: "Після правки" });
-
-    syncWith(client)(mutated);
-
-    expect(client.getQueryData(bookKeys.detail(BOOK_ID))).toEqual({
-      ...mutated,
+    const lastRead = makeBookDetailsView({
+      editGuard: makeEditGuard(),
+      id: BOOK_ID,
       notesCount: 7,
       quotesCount: 3,
+      title: "До правки",
     });
+    client.setQueryData(bookKeys.detail(BOOK_ID), lastRead);
+
+    syncWith(client)(makeBookView({ id: BOOK_ID, title: "Після правки" }));
+
+    expect(client.getQueryData(bookKeys.detail(BOOK_ID))).toEqual(lastRead);
+    expect(client.getQueryState(bookKeys.detail(BOOK_ID))?.isInvalidated).toBe(true);
   });
 
   it("does not cache a book without a notes count when no detail was cached", () => {

@@ -33,7 +33,10 @@ export function useToggleFavoriteDedication() {
     onSuccess: (book) => {
       const isOnlyWrite = pendingBookWrites(queryClient, { bookId: book.id }).length === 1;
       if (isOnlyWrite) writeDedicationListRow(queryClient, book);
-      void bookChangeEffects.bookSaved(queryClient, { book, change: "dedicationFavorited" });
+      void bookChangeEffects.bookSaved(queryClient, {
+        bookId: book.id,
+        change: "dedicationFavorited",
+      });
     },
   });
 }

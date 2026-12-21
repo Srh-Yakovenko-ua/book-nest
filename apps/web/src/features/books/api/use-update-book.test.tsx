@@ -5,10 +5,11 @@ import { renderHook } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { genresKeys } from "@/features/genres/api/genres-keys";
 import { notesKeys } from "@/features/notes/api/notes-keys";
 import { quoteKeys } from "@/features/quotes/api/quote-keys";
 import { timelineKeys } from "@/features/timeline/api/timeline-keys";
-import { queryClientWrapper, seededClient } from "@/test-query-cache";
+import { queryClientWrapper, seededClient, staleFlags } from "@/test-query-cache";
 
 import {
   makeBookDetailsView,
@@ -102,6 +103,35 @@ describe("useFreshBookEdit", () => {
 
     expect(isBookEditConflict(failure)).toBe(true);
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toEqual([]);
+  });
+});
+
+describe("useUpdateBook and the views that only count books", () => {
+  const COUNTING_KEYS = [
+    genresKeys.recent,
+    ["/api/publishers", "list", {}],
+    bookKeys.readingHistory(BOOK_ID, { page: 1 }),
+  ] as const satisfies readonly QueryKey[];
+
+  async function staleAfterSaving(input: UpdateBookInput) {
+    const client = seededClient([bookKeys.detail(BOOK_ID), quoteKeys.overview, ...COUNTING_KEYS]);
+    const { result } = renderHook(() => useUpdateBook(BOOK_ID), {
+      wrapper: queryClientWrapper(client),
+    });
+    await act(() => result.current.mutateAsync({ ...input, expectedEdit: {} }));
+    return staleFlags(client, [bookKeys.detail(BOOK_ID), quoteKeys.overview, ...COUNTING_KEYS]);
+  }
+
+  it("leaves them alone when only the title changed", async () => {
+    expect(await staleAfterSaving({ title: "Dune" })).toEqual([true, true, false, false, false]);
+  });
+
+  it.each<[string, UpdateBookInput]>([
+    ["the genres", { genres: ["cozy-fantasy"], title: "Dune" }],
+    ["the publisher", { publisherId: null }],
+    ["the favorite mark", { isFavorite: true, title: "Dune" }],
+  ])("refreshes them when %s changed too", async (_, input) => {
+    expect(await staleAfterSaving(input)).toEqual([true, true, true, true, true]);
   });
 });
 

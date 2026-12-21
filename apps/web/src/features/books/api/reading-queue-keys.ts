@@ -7,7 +7,7 @@ import type {
   SeriesOrderCheckControllerListIssuesParams,
 } from "@/shared/api/generated/model";
 
-import { matchesApiRoot } from "@/lib/query-keys";
+import { matchesAnyKeyPrefix, matchesApiRoot } from "@/lib/query-keys";
 
 const READING_QUEUE_ROOTS = {
   queue: "/api/reading-queue",
@@ -39,6 +39,14 @@ const matchesVersionPinnedFixPreview = matchesApiRoot(READING_QUEUE_ROOTS.series
 
 export const matchesReadingQueueKey: QueryKeyMatcher = (query) =>
   matchesReadingQueueRoot(query) && !matchesVersionPinnedFixPreview(query);
+
+const matchesQueueTotalsKey = matchesAnyKeyPrefix(
+  readingQueueKeys.summary,
+  readingQueueKeys.volumeSummary,
+);
+
+export const matchesTitledReadingQueueKey: QueryKeyMatcher = (query) =>
+  matchesReadingQueueKey(query) && !matchesQueueTotalsKey(query);
 
 export function matchesUnfilteredReadingQueueKey({ queryKey }: { queryKey: QueryKey }): boolean {
   const [root, params, ...rest] = queryKey;

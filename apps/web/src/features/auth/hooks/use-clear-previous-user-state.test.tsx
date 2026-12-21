@@ -1,5 +1,6 @@
 import type { UserView } from "@app/shared";
 
+import { onlineManager } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +19,8 @@ import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 import { authKeys } from "../api/auth-keys";
 import { useAuthStore } from "../model/auth-store";
 import { useClearPreviousUserState } from "./use-clear-previous-user-state";
+
+const NETWORK_LOSS = new TypeError("Failed to fetch");
 
 type PendingAnswer = ReturnType<typeof deferred<string>>;
 
@@ -88,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   clearRecoveryFeedback();
   signOut();
 });
@@ -140,16 +144,21 @@ describe("useClearPreviousUserState", () => {
 });
 
 describe("useClearPreviousUserState and pending mutations", () => {
-  function startMutation(mutationKey?: readonly unknown[]) {
+  function startMutation({
+    mutationKey,
+    onSuccess,
+  }: { mutationKey?: readonly unknown[]; onSuccess?: () => Promise<string> } = {}) {
     const { queryClient } = renderWithProviders(<SessionWatcher />);
     const answer = deferred<string>();
-    const callbacks = { onError: vi.fn(), onSettled: vi.fn(), onSuccess: vi.fn() };
+    const callbacks = { onError: vi.fn(), onSettled: vi.fn(), onSuccess: vi.fn(onSuccess) };
     const continued = vi.fn();
+    const failed = vi.fn();
+    const finished = vi.fn();
     const mutation = queryClient
       .getMutationCache()
       .build(queryClient, { mutationFn: () => answer.promise, mutationKey, ...callbacks });
-    void mutation.execute(undefined).then(continued, continued);
-    return { answer, callbacks, continued };
+    void mutation.execute(undefined).then(continued, failed).finally(finished);
+    return { answer, callbacks, continued, failed, finished, queryClient };
   }
 
   it.each([
@@ -158,18 +167,138 @@ describe("useClearPreviousUserState and pending mutations", () => {
       outcome: "fails",
       settle: (answer: PendingAnswer) => answer.reject(new SessionSupersededError()),
     },
-  ])("runs nothing for a save that $outcome after a new sign-in", async ({ settle }) => {
-    const { answer, callbacks, continued } = startMutation();
+    { outcome: "loses its answer", settle: (answer: PendingAnswer) => answer.reject(NETWORK_LOSS) },
+  ])(
+    "ends a save that $outcome after a new sign-in without its old effects",
+    async ({ settle }) => {
+      const { answer, callbacks, continued, finished } = startMutation();
+      await flushCallbacks();
+
+      signIn();
+      settle(answer);
+      await flushCallbacks();
+
+      expect(callbacks.onSuccess).not.toHaveBeenCalled();
+      expect(callbacks.onError).not.toHaveBeenCalled();
+      expect(callbacks.onSettled).not.toHaveBeenCalled();
+      expect(continued).not.toHaveBeenCalled();
+      expect(finished).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("rejects the awaiting code of an old save with the superseded session", async () => {
+    const { answer, failed } = startMutation();
+    await flushCallbacks();
+
+    signOut();
+    answer.resolve("saved");
+    await flushCallbacks();
+
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.any(SessionSupersededError));
+  });
+
+  it("stops a save whose success callback was already waiting", async () => {
+    const refreshed = deferred<string>();
+    const { answer, callbacks, continued, failed } = startMutation({
+      onSuccess: () => refreshed.promise,
+    });
+    answer.resolve("saved");
     await flushCallbacks();
 
     signIn();
-    settle(answer);
+    refreshed.resolve("read again");
     await flushCallbacks();
 
-    expect(callbacks.onSuccess).not.toHaveBeenCalled();
-    expect(callbacks.onError).not.toHaveBeenCalled();
     expect(callbacks.onSettled).not.toHaveBeenCalled();
     expect(continued).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.any(SessionSupersededError));
+  });
+
+  it("does not hold back a save of the next reader", async () => {
+    const { answer, queryClient } = startMutation();
+    signIn();
+    const onSuccess = vi.fn();
+    const saved = queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn: () => Promise.resolve("next"), onSuccess })
+      .execute(undefined);
+    answer.resolve("previous");
+
+    await expect(act(() => saved)).resolves.toBe("next");
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the queued saves of the previous reader and sends the next reader's at once", async () => {
+    const { queryClient } = renderWithProviders(<SessionWatcher />);
+    const running = deferred<string>();
+    const sendQueued = vi.fn(() => Promise.resolve("queued"));
+    const sendNext = vi.fn(() => Promise.resolve("next"));
+    const failed = vi.fn();
+    const save = (mutationFn: () => Promise<string>) =>
+      queryClient
+        .getMutationCache()
+        .build(queryClient, { mutationFn, scope: { id: "queue-order" } })
+        .execute(undefined);
+    save(() => running.promise).catch(failed);
+    save(sendQueued).catch(failed);
+    await flushCallbacks();
+
+    signIn();
+    const saved = save(sendNext);
+    await flushCallbacks();
+
+    expect(sendNext).toHaveBeenCalledTimes(1);
+    await expect(saved).resolves.toBe("next");
+    expect(sendQueued).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.any(SessionSupersededError));
+
+    running.resolve("saved");
+    await flushCallbacks();
+
+    expect(sendQueued).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledTimes(2);
+  });
+
+  it("never sends a save that waited offline for the previous reader", async () => {
+    onlineManager.setOnline(false);
+    const send = vi.fn(() => Promise.resolve("saved"));
+    const { queryClient } = renderWithProviders(<SessionWatcher />);
+    const failed = vi.fn();
+    void queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn: send })
+      .execute(undefined)
+      .catch(failed);
+    await flushCallbacks();
+
+    signIn();
+    onlineManager.setOnline(true);
+    await act(() => queryClient.resumePausedMutations());
+    await flushCallbacks();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.any(SessionSupersededError));
+  });
+
+  it("never sends a sign-in that waited offline once another reader has signed in", async () => {
+    onlineManager.setOnline(false);
+    const send = vi.fn(() => Promise.resolve("signed in"));
+    const { queryClient } = renderWithProviders(<SessionWatcher />);
+    const failed = vi.fn();
+    void queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn: send, mutationKey: authKeys.sessionChange })
+      .execute(undefined)
+      .catch(failed);
+    await flushCallbacks();
+
+    signIn();
+    onlineManager.setOnline(true);
+    await act(() => queryClient.resumePausedMutations());
+    await flushCallbacks();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(expect.any(SessionSupersededError));
   });
 
   it("keeps the callbacks of a save when only the token is renewed", async () => {
@@ -187,7 +316,7 @@ describe("useClearPreviousUserState and pending mutations", () => {
   });
 
   it("lets the mutation that changes the session finish", async () => {
-    const { answer, continued } = startMutation(authKeys.sessionChange);
+    const { answer, continued } = startMutation({ mutationKey: authKeys.sessionChange });
     await flushCallbacks();
 
     signIn();

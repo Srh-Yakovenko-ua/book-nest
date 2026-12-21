@@ -9,6 +9,7 @@ import type {
 
 const GOALS_ROOT = "/api/goals";
 const GOALS_CATALOG_INDEX = [GOALS_ROOT, "catalog"] as const;
+const GOALS_SCOPE = [GOALS_ROOT, "goal"] as const;
 
 export const goalKeys = {
   activity: (goalId: string, params: Omit<ReadingGoalsControllerListActivityParams, "cursor">) =>
@@ -21,6 +22,7 @@ export const goalKeys = {
     [GOALS_ROOT, "creation-preview", listId, query] as const,
   detail: (goalId: string) => [...goalScope(goalId), "detail"] as const,
   forList: (listId: string) => [GOALS_ROOT, "for-list", listId] as const,
+  goals: GOALS_SCOPE,
   overview: [GOALS_ROOT, "overview"] as const,
   root: [GOALS_ROOT] as const,
   scope: goalScope,
@@ -31,5 +33,5 @@ export function invalidateGoalQueries(queryClient: QueryClient): Promise<void> {
 }
 
 function goalScope(goalId: string) {
-  return [GOALS_ROOT, "goal", goalId] as const;
+  return [...GOALS_SCOPE, goalId] as const;
 }

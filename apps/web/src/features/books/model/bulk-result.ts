@@ -3,6 +3,7 @@ import type { BookView, BulkActionItemResult, BulkActionResult, Nullable } from 
 import type { ListDraft } from "./book-organization-fields";
 
 export type BulkItemCounts = {
+  alreadyAsRequested: number;
   failed: number;
   skipped: number;
   succeeded: number;
@@ -16,29 +17,29 @@ export type BulkItemsReport = {
   settledIds: string[];
 };
 
-export type IsBulkApplied = (book: BookView) => boolean;
+export type IsAsRequested = (book: BookView) => boolean;
 
-export const bulkApplied = {
+export const bulkAsRequested = {
   favorite:
-    (isFavorite: boolean): IsBulkApplied =>
+    (isFavorite: boolean): IsAsRequested =>
     (book) =>
       book.isFavorite === isFavorite,
   listed:
-    ({ listIds, newLists }: { listIds: string[]; newLists: ListDraft[] }): IsBulkApplied =>
+    ({ listIds, newLists }: { listIds: string[]; newLists: ListDraft[] }): IsAsRequested =>
     ({ lists }) =>
       listIds.every((listId) => lists.some(({ id }) => id === listId)) &&
       newLists.every((draft) => lists.some(({ name }) => name === draft.name)),
   ownership:
-    (ownershipStatus: BookView["ownershipStatus"]): IsBulkApplied =>
+    (ownershipStatus: BookView["ownershipStatus"]): IsAsRequested =>
     (book) =>
       book.ownershipStatus === ownershipStatus,
   queued: (book: BookView) => book.isInReadingQueue,
   readingStatus:
-    (readingStatus: BookView["readingStatus"]): IsBulkApplied =>
+    (readingStatus: BookView["readingStatus"]): IsAsRequested =>
     (book) =>
       book.readingStatus === readingStatus,
   tagged:
-    (tagNames: string[]): IsBulkApplied =>
+    (tagNames: string[]): IsAsRequested =>
     ({ tags }) =>
       tagNames.every((tagName) => tags.some(({ name }) => name === tagName)),
 } as const;
@@ -66,6 +67,7 @@ export function bulkItemsReport({
 
   return {
     counts: {
+      alreadyAsRequested: 0,
       failed: failedIds.length,
       skipped: skippedIds.length,
       succeeded: succeededIds.length,
@@ -77,18 +79,35 @@ export function bulkItemsReport({
   };
 }
 
-export function verifiedBulkResult({
-  appliedIds,
+export function unconfirmedBulkReport({
+  asRequestedIds,
   bookIds,
 }: {
-  appliedIds: readonly string[];
+  asRequestedIds: readonly string[];
   bookIds: readonly string[];
-}): BulkActionResult {
+}): BulkItemsReport {
+  const requestedIds = uniqueIds(bookIds);
+  const settledIds = requestedIds.filter((bookId) => asRequestedIds.includes(bookId));
   return {
-    affected: appliedIds.length,
+    counts: {
+      alreadyAsRequested: settledIds.length,
+      failed: 0,
+      skipped: 0,
+      succeeded: 0,
+      total: requestedIds.length,
+      unknown: requestedIds.length - settledIds.length,
+    },
+    failedIds: [],
+    settledIds,
+  };
+}
+
+export function unconfirmedBulkResult(bookIds: readonly string[]): BulkActionResult {
+  return {
+    affected: 0,
     items: uniqueIds(bookIds).map((bookId): BulkActionItemResult => ({
       bookId,
-      outcome: appliedIds.includes(bookId) ? "succeeded" : "unknown",
+      outcome: "unknown",
     })),
   };
 }

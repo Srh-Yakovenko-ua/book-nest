@@ -15,6 +15,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { assertNever } from "@/lib/assert-never";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import {
   findStatusDefinition,
   ownershipStatuses,
@@ -172,15 +173,17 @@ function ContinuationRow({
   const cta = resolveCta(rankReason, nextBook.queue !== null, bookHref);
 
   const handleAddToQueue = () => {
-    void addToQueue
-      .mutateAsync({ bookId: nextBook.id, placement: "end" })
-      .catch(() => toast.error(tQueueAdd("errorToast")));
+    const scope = captureSession();
+    void addToQueue.mutateAsync({ bookId: nextBook.id, placement: "end" }).catch(() => {
+      if (isCurrentSession(scope)) toast.error(tQueueAdd("errorToast"));
+    });
   };
 
   const handleWantToBuy = () => {
-    void wantToBuy
-      .mutateAsync({ id: nextBook.id, payload: {} })
-      .catch(() => toast.error(tLibraryToast("error")));
+    const scope = captureSession();
+    void wantToBuy.mutateAsync({ id: nextBook.id, payload: {} }).catch(() => {
+      if (isCurrentSession(scope)) toast.error(tLibraryToast("error"));
+    });
   };
 
   return (

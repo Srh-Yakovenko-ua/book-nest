@@ -4,8 +4,11 @@ import { useTranslations } from "next-intl";
 
 import { Spinner } from "@/components/spinner";
 
+import { useAuthStore } from "../model/auth-store";
+
 export function GuardFallback() {
   const t = useTranslations("auth.session");
+  const isSigningOut = useAuthStore((state) => state.status === "signing-out");
 
   return (
     <div
@@ -15,7 +18,7 @@ export function GuardFallback() {
       role="status"
     >
       <Spinner className="text-primary" size="lg" />
-      <span className="text-sm">{t("checking")}</span>
+      <span className="text-sm">{t(isSigningOut ? "signingOut" : "checking")}</span>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { entityAvailabilityOf } from "@/lib/content-state";
 import { focusOnMount } from "@/lib/focus-on-mount";
 
 import { useBook } from "../api/use-book";
+import { useUnreadBookSave } from "../api/use-unread-book-save";
 import { BookDetailsView } from "./book-details-view";
 
 type BookDetailsProps = {
@@ -27,6 +28,7 @@ export function BookDetails({ id }: BookDetailsProps) {
   const [retriedFirstLoad, setRetriedFirstLoad] = useState(false);
   const {
     data: book,
+    dataUpdatedAt,
     error,
     isLoadingError,
     isPending,
@@ -34,6 +36,7 @@ export function BookDetails({ id }: BookDetailsProps) {
     isRefetching,
     refetch,
   } = useBook(id);
+  const hasUnreadSave = useUnreadBookSave({ bookId: id, read: { dataUpdatedAt, isRefetchError } });
 
   if (isPending) {
     return (
@@ -107,7 +110,11 @@ export function BookDetails({ id }: BookDetailsProps) {
   return (
     <div className="flex flex-col gap-6">
       <RefetchErrorBanner
-        state={isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null}
+        state={
+          isRefetchError
+            ? { hasUnreadSave, isRetrying: isRefetching, onRetry: () => void refetch() }
+            : null
+        }
       />
       <BookDetailsView book={book} titleRef={retriedFirstLoad ? focusOnMount : undefined} />
     </div>

@@ -12,7 +12,7 @@ import messages from "@/messages/uk.json";
 import { createTestQueryClient, waitFor } from "@/test-utils";
 
 import { useLibraryBooks } from "../api/use-books";
-import { makeBookView } from "../components/book-details.fixtures";
+import { makeBookDetailsView, makeBookView } from "../components/book-details.fixtures";
 import { LIBRARY_PAGE_SIZE, libraryListParams } from "../model/library-query";
 import { useLibrarySelectionStore } from "../model/selection-store";
 import { useLibraryActions } from "./use-library-actions";
@@ -191,15 +191,22 @@ describe("useLibraryActions bulk results", () => {
   const { bulkResult } = messages.books.library;
 
   let favoriteIds: ReadonlySet<string>;
+  let listedIds: readonly string[];
   let respondToBulk: () => Promise<Response>;
 
   beforeEach(() => {
     favoriteIds = new Set();
+    listedIds = bookIds;
     useLibrarySelectionStore.getState().selectAll(bookIds);
     fetchMock.mockImplementation((input) => {
       const { pathname } = new URL(String(input), "http://localhost");
       if (pathname === BULK_FAVORITE_PATH) return respondToBulk();
       if (pathname === "/api/books") return Promise.resolve(jsonResponse(libraryPage()));
+      const readId = bookIds.find((id) => pathname === `/api/books/${id}`);
+      if (readId !== undefined) {
+        const isFavorite = favoriteIds.has(readId);
+        return Promise.resolve(jsonResponse(makeBookDetailsView({ id: readId, isFavorite })));
+      }
       return Promise.reject(new Error(`unexpected ${pathname}`));
     });
   });
@@ -212,12 +219,19 @@ describe("useLibraryActions bulk results", () => {
 
   function libraryPage() {
     return {
-      items: bookIds.map((id) => makeBookView({ id, isFavorite: favoriteIds.has(id) })),
+      items: listedIds.map((id) => makeBookView({ id, isFavorite: favoriteIds.has(id) })),
       page: 1,
       pagesCount: 1,
       pageSize: LIBRARY_PAGE_SIZE,
-      totalCount: bookIds.length,
+      totalCount: listedIds.length,
     };
+  }
+
+  function bookReads() {
+    return fetchMock.mock.calls.filter(([input]) => {
+      const { pathname } = new URL(String(input), "http://localhost");
+      return bookIds.some((id) => pathname === `/api/books/${id}`);
+    });
   }
 
   function listReads() {
@@ -282,8 +296,12 @@ describe("useLibraryActions bulk results", () => {
 
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
       bulkResult.unknown,
-      expect.objectContaining({ description: "Не підтверджено: 3" }),
+      expect.objectContaining({
+        description: "Не підтверджено: 3",
+        duration: Number.POSITIVE_INFINITY,
+      }),
     );
+    expect(selectedIds()).toEqual(bookIds);
     expect(bulkFavoriteRequests()).toHaveLength(1);
   });
 
@@ -299,11 +317,56 @@ describe("useLibraryActions bulk results", () => {
 
     expect(toast.loading).toHaveBeenCalledExactlyOnceWith(bulkResult.verifying);
     expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
-      "Виконано: 1 із 3 · Не підтверджено: 2",
-      expect.objectContaining({ action: undefined, id: "verification-toast" }),
+      bulkResult.unknown,
+      expect.objectContaining({
+        description: "Уже в потрібному стані: 1 із 3 · Не підтверджено: 2",
+        id: "verification-toast",
+      }),
     );
+    expect(toast.success).not.toHaveBeenCalled();
     expect(listReads()).toHaveLength(2);
+    expect(bookReads()).toHaveLength(0);
     expect(bulkFavoriteRequests()).toHaveLength(1);
     expect(selectedIds()).toEqual([OTHER_BOOK_ID, THIRD_BOOK_ID]);
+  });
+
+  it("reads the exact books the filtered page no longer shows", async () => {
+    respondToBulk = () => {
+      favoriteIds = new Set(bookIds);
+      listedIds = [];
+      return Promise.reject(new TypeError("Failed to fetch"));
+    };
+    const view = await renderWithVisibleLibrary();
+
+    let result: BulkActionResult | undefined;
+    await act(async () => {
+      result = await view.current.actions.onSetFavorite({ bookIds, isFavorite: true });
+    });
+
+    expect(bookReads()).toHaveLength(3);
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+      bulkResult.alreadyAsRequested,
+      expect.objectContaining({ description: "Уже в потрібному стані: 3 із 3" }),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(result?.affected).toBe(0);
+    expect(bulkFavoriteRequests()).toHaveLength(1);
+    expect(selectedIds()).toEqual([]);
+  });
+
+  it("closes the previous unconfirmed message when the next change starts", async () => {
+    respondToBulk = () => Promise.reject(new TypeError("Failed to fetch"));
+    const view = await renderWithVisibleLibrary();
+    const change = () =>
+      view.current.actions
+        .onSetFavorite({ bookIds, isFavorite: true })
+        .then(() => undefined)
+        .catch(() => undefined);
+
+    await act(change);
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    await act(change);
+
+    expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith("verification-toast");
   });
 });

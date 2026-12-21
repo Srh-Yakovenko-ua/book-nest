@@ -5,6 +5,7 @@ import { BookViewSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { classifyMutationError } from "@/lib/api-errors";
+import { assertCurrentSession, captureSession } from "@/lib/auth-bridge";
 import { booksControllerUpdate } from "@/shared/api/generated/endpoints/books/books";
 
 import type { GuardedBookEdit } from "../model/book-edit-patch";
@@ -25,6 +26,11 @@ const SERIES_PLACEMENT_FIELDS = [
   "seriesId",
 ] as const satisfies readonly (keyof UpdateBookInput)[];
 
+const TITLE_EDIT_FIELDS: ReadonlySet<string> = new Set<keyof GuardedBookEdit>([
+  "expectedEdit",
+  "title",
+]);
+
 export function useFreshBookEdit({
   id,
   isAsShown,
@@ -36,7 +42,10 @@ export function useFreshBookEdit({
 
   return useMutation({
     mutationFn: async (input: UpdateBookInput) => {
-      const details = await queryClient.fetchQuery({ ...bookQueryOptions(id), staleTime: 0 });
+      const scope = captureSession();
+      const details = await queryClient
+        .fetchQuery({ ...bookQueryOptions(id), staleTime: 0 })
+        .finally(() => assertCurrentSession(scope));
       if (!isAsShown(details)) throw outdatedBookEdit();
       const expectedEdit = expectedBookEdit({ guard: details.editGuard, input });
       if (expectedEdit === null) throw new Error(MISSING_GUARD_MESSAGE);
@@ -72,7 +81,7 @@ function applyBookEditEffects({
   input: UpdateBookInput;
   queryClient: QueryClient;
 }): void {
-  const changes: BookChange[] = ["edited"];
+  const changes: BookChange[] = [isTitleOnlyEdit(input) ? "retitled" : "edited"];
   if (input.tags !== undefined) changes.push("tagged");
   if (input.readingStatus !== undefined || input.readingProgress !== undefined) {
     changes.push("readingChanged");
@@ -81,6 +90,13 @@ function applyBookEditEffects({
     changes.push("seriesPlacementChanged");
   }
   void bookChangeEffects.booksChanged(queryClient, { changes });
+}
+
+function isTitleOnlyEdit(input: UpdateBookInput): boolean {
+  if (input.title === undefined) return false;
+  return Object.entries(input).every(
+    ([field, value]) => value === undefined || TITLE_EDIT_FIELDS.has(field),
+  );
 }
 
 function settleFailedEdit({

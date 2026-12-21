@@ -4,6 +4,8 @@ import type { CharacterAttitude, Nullable } from "@app/shared";
 
 import { useRef, useState } from "react";
 
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+
 type AttitudeChoice = { attitude: Nullable<CharacterAttitude> };
 
 type QueuedAttitude = AttitudeChoice & { save: SaveAttitude };
@@ -23,10 +25,11 @@ export function useLatestAttitudeSave({
   const attitude = chosen === undefined ? saved : chosen.attitude;
 
   async function saveUntilLatest(first: QueuedAttitude) {
+    const scope = captureSession();
     isSaving.current = true;
     let sending: QueuedAttitude | undefined = first;
     try {
-      while (sending !== undefined) {
+      while (sending !== undefined && isCurrentSession(scope)) {
         await sending.save(sending.attitude);
         const latest = latestChoice.current;
         const hasNewerChoice: boolean =

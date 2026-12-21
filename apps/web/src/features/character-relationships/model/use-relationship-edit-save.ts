@@ -6,6 +6,10 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import type { SessionScope } from "@/lib/auth-bridge";
+
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+
 import type { RelationshipFormValues } from "./relationship-form-schema";
 
 import { useUpdateRelationship } from "../api/use-update-relationship";
@@ -45,8 +49,12 @@ export function useRelationshipEditSave({
 
   async function saveEdge({
     confirmWarnings,
+    scope,
     values,
-  }: SaveOptions & { values: RelationshipFormValues }): Promise<EdgeSaveResult> {
+  }: SaveOptions & {
+    scope: SessionScope;
+    values: RelationshipFormValues;
+  }): Promise<EdgeSaveResult> {
     try {
       const update = toUpdateRelationshipInput({
         confirmWarnings,
@@ -63,7 +71,7 @@ export function useRelationshipEditSave({
       onEdgeSaved();
       return { edge, kind: "saved" };
     } catch (error) {
-      reportSaveError(error);
+      if (isCurrentSession(scope)) reportSaveError(error);
       return { kind: "failed" };
     }
   }
@@ -78,7 +86,8 @@ export function useRelationshipEditSave({
   }
 
   async function save(values: RelationshipFormValues, { confirmWarnings }: SaveOptions) {
-    const edgeSave = await saveEdge({ confirmWarnings, values });
+    const scope = captureSession();
+    const edgeSave = await saveEdge({ confirmWarnings, scope, values });
     if (edgeSave.kind === "failed") return;
     try {
       const bookStateChange = toRelationshipBookStateChange({ relationship, values });
@@ -86,7 +95,7 @@ export function useRelationshipEditSave({
         await upsertBookState.mutateAsync({ ...bookStateChange, relationshipId: relationship.id });
       }
     } catch (error) {
-      reportBookStateError({ edgeSave, error });
+      if (isCurrentSession(scope)) reportBookStateError({ edgeSave, error });
       return;
     }
     toast.success(tToast("updated"));

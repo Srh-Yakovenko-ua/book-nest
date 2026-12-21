@@ -444,6 +444,38 @@ describe("BooksLibrary summary error", () => {
     expect(screen.queryByText(messages.common.summaryError.title)).not.toBeInTheDocument();
   });
 
+  it("reads the quick filter counts again together with the list after a failed refresh", async () => {
+    let isFailing = false;
+    let total = 2;
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const { pathname } = new URL(String(input), "http://localhost");
+      const isListPart = pathname === "/api/books" || pathname === "/api/books/quick-counts";
+      if (isListPart && isFailing) {
+        return Promise.resolve(jsonResponse({ message: "boom" }, 400));
+      }
+      if (pathname === "/api/books/overview") return Promise.resolve(jsonResponse(OVERVIEW));
+      if (pathname === "/api/books/quick-counts") {
+        return Promise.resolve(jsonResponse(quickCounts({ all: total })));
+      }
+      if (pathname === "/api/books") return Promise.resolve(jsonResponse(booksPage()));
+      return Promise.resolve(jsonResponse([]));
+    });
+    const { queryClient } = renderLibrary("all");
+    const allChip = () =>
+      screen.getByRole("radio", { name: new RegExp(`^${library.quickFilters.all}`) });
+    await waitFor(() => expect(allChip()).toHaveTextContent(/2$/));
+
+    isFailing = true;
+    await act(() => queryClient.invalidateQueries());
+    await screen.findByText(messages.common.refetchError);
+    isFailing = false;
+    total = 1;
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    await waitFor(() => expect(allChip()).toHaveTextContent(/1$/));
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+  });
+
   it("shows one library error and retries the list and the overview when both fail to load", async () => {
     const requestCounts = mockFailedListAndOverview();
     renderLibrary("all");

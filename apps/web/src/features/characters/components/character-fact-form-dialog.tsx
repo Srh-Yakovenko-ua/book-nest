@@ -23,6 +23,7 @@ import {
 import { useBookPagesCount } from "@/features/books/api/use-book";
 import { useCloseGuard } from "@/hooks/use-close-guard";
 import { applyFieldErrors } from "@/lib/api-errors";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 import { ApiError } from "@/lib/http-client";
 
@@ -138,6 +139,7 @@ export function CharacterFactFormDialog({
 
   const submit = handleSubmit(async (values) => {
     if (bookId === null) return;
+    const scope = captureSession();
     try {
       if (target.mode === "create") {
         await createFact.mutateAsync({
@@ -156,7 +158,7 @@ export function CharacterFactFormDialog({
       }
       onClose();
     } catch (error) {
-      reportSaveError(error);
+      if (isCurrentSession(scope)) reportSaveError(error);
     }
   });
 

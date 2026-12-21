@@ -1,5 +1,5 @@
 import type { BookDetailsView, CustomListDetail } from "@app/shared";
-import type { InfiniteData, QueryClient } from "@tanstack/react-query";
+import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { listKeys } from "@/features/lists/api/list-keys";
 import { matchesAnyKeyPrefix } from "@/lib/query-keys";
@@ -51,8 +51,10 @@ function detailFavoriteView(queryClient: QueryClient, id: string): FavoriteView 
   return {
     read: () => queryClient.getQueryData<BookDetailsView>(queryKey)?.isFavorite,
     write: (isFavorite: boolean) => {
-      queryClient.setQueryData<BookDetailsView>(queryKey, (book) =>
-        book === undefined ? book : { ...book, isFavorite },
+      queryClient.setQueryData<BookDetailsView>(
+        queryKey,
+        (book) => (book === undefined ? book : { ...book, isFavorite }),
+        keepReadTime(queryClient, queryKey),
       );
     },
   };
@@ -66,6 +68,10 @@ function favoriteViewsOf(queryClient: QueryClient, id: string): FavoriteView[] {
   ];
 }
 
+function keepReadTime(queryClient: QueryClient, queryKey: QueryKey) {
+  return { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt };
+}
+
 function libraryFavoriteViews(queryClient: QueryClient, id: string): FavoriteView[] {
   return queryClient
     .getQueriesData<InfiniteData<LibraryBooksPage>>({ queryKey: bookKeys.lists })
@@ -76,16 +82,19 @@ function libraryFavoriteViews(queryClient: QueryClient, id: string): FavoriteVie
           ?.pages.flatMap((page) => page.items)
           .find((book) => book.id === id)?.isFavorite,
       write: (isFavorite: boolean) => {
-        queryClient.setQueryData<InfiniteData<LibraryBooksPage>>(queryKey, (data) =>
-          data === undefined
-            ? data
-            : {
-                ...data,
-                pages: data.pages.map((page) => ({
-                  ...page,
-                  items: withFavorite(page.items, { id, isFavorite }),
-                })),
-              },
+        queryClient.setQueryData<InfiniteData<LibraryBooksPage>>(
+          queryKey,
+          (data) =>
+            data === undefined
+              ? data
+              : {
+                  ...data,
+                  pages: data.pages.map((page) => ({
+                    ...page,
+                    items: withFavorite(page.items, { id, isFavorite }),
+                  })),
+                },
+          keepReadTime(queryClient, queryKey),
         );
       },
     }));
@@ -101,19 +110,22 @@ function listFavoriteViews(queryClient: QueryClient, id: string): FavoriteView[]
           ?.pages.flatMap((page) => page.books.items)
           .find((book) => book.id === id)?.isFavorite,
       write: (isFavorite: boolean) => {
-        queryClient.setQueryData<InfiniteData<CustomListDetail>>(queryKey, (data) =>
-          data === undefined
-            ? data
-            : {
-                ...data,
-                pages: data.pages.map((page) => ({
-                  ...page,
-                  books: {
-                    ...page.books,
-                    items: withFavorite(page.books.items, { id, isFavorite }),
-                  },
-                })),
-              },
+        queryClient.setQueryData<InfiniteData<CustomListDetail>>(
+          queryKey,
+          (data) =>
+            data === undefined
+              ? data
+              : {
+                  ...data,
+                  pages: data.pages.map((page) => ({
+                    ...page,
+                    books: {
+                      ...page.books,
+                      items: withFavorite(page.books.items, { id, isFavorite }),
+                    },
+                  })),
+                },
+          keepReadTime(queryClient, queryKey),
         );
       },
     }));

@@ -1,4 +1,4 @@
-import type { BookDetailsView, BookView, ReadingQueueView } from "@app/shared";
+import type { ReadingQueueView } from "@app/shared";
 import type { Mutation, QueryClient } from "@tanstack/react-query";
 
 import type { QueryKeyMatcher } from "@/lib/query-keys";
@@ -15,10 +15,7 @@ import type { BookChange } from "./book-change-families";
 import {
   BOOK_CHANGE_EFFECTS,
   BOOK_KEY_FAMILIES,
-  READER_POSITION_CHANGES,
-  READER_POSITION_VIEWS,
-  READER_WINDOW_CHANGES,
-  READER_WINDOW_VIEWS,
+  WITHDRAWN_READER_VIEWS,
 } from "./book-change-families";
 import { bookKeys, matchesBookDeletePreview, matchesBookDetail } from "./book-keys";
 import { pendingBookWrites } from "./book-write-keys";
@@ -33,18 +30,16 @@ const matchesReadingQueueView = matchesAnyKeyPrefix(readingQueueKeys.queue());
 
 function bookSaved(
   queryClient: QueryClient,
-  { book, change }: { book: BookView; change: BookChange },
+  { bookId, change }: { bookId: string; change: BookChange },
 ): Promise<void> {
-  const matchesSavedDetail = matchesBookDetail(book.id);
-  const writes = pendingBookWrites(queryClient, { bookId: book.id });
+  const matchesSavedDetail = matchesBookDetail(bookId);
   void queryClient.cancelQueries({ predicate: matchesSavedDetail });
 
-  if (writes.length > 1) {
+  if (pendingBookWrites(queryClient, { bookId }).length > 1) {
     void queryClient.invalidateQueries({ predicate: matchesSavedDetail, refetchType: "none" });
     return booksChanged(queryClient, { changes: [change], keep: [matchesSavedDetail] });
   }
 
-  writeSavedDetail(queryClient, { book, write: writes[0] });
   return booksChanged(queryClient, { changes: [change] });
 }
 
@@ -191,26 +186,7 @@ function seriesRemoved(queryClient: QueryClient, seriesId: string): Promise<void
 }
 
 function withdrawnReaderViews(changes: readonly BookChange[]): readonly QueryKeyMatcher[] {
-  return [
-    ...(changes.some((change) => READER_POSITION_CHANGES.has(change)) ? READER_POSITION_VIEWS : []),
-    ...(changes.some((change) => READER_WINDOW_CHANGES.has(change)) ? READER_WINDOW_VIEWS : []),
-  ];
-}
-
-function writeSavedDetail(
-  queryClient: QueryClient,
-  { book, write }: { book: BookView; write: Mutation | undefined },
-): void {
-  const detailKey = bookKeys.detail(book.id);
-  const detail = queryClient.getQueryState<BookDetailsView>(detailKey);
-  if (detail?.data === undefined || detail.isInvalidated) return;
-  if (write !== undefined && detail.dataUpdatedAt > write.state.submittedAt) return;
-
-  queryClient.setQueryData<BookDetailsView>(detailKey, {
-    ...book,
-    notesCount: detail.data.notesCount,
-    quotesCount: detail.data.quotesCount,
-  });
+  return changes.flatMap((change) => WITHDRAWN_READER_VIEWS[change] ?? []);
 }
 
 export const bookChangeEffects = {

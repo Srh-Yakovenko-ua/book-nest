@@ -66,6 +66,7 @@ export type LibraryArchiveViewProps = LibraryToolbarControls & {
   filteredTotal?: number;
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
+  hasUnreadSave?: boolean;
   header?: ReactNode;
   invalidRange: Nullable<LibraryInvalidRange>;
   linkComponent?: LibraryBookLinkComponent;
@@ -116,6 +117,7 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
     emptyStatePrecondition,
     hasActiveFilters,
     hasActiveSearch,
+    hasUnreadSave,
     header,
     invalidRange,
     onClearAll,
@@ -235,7 +237,11 @@ export function LibraryArchiveView(props: LibraryArchiveViewProps) {
           <RefetchErrorBanner
             state={
               activity.refetchFailed
-                ? { isRetrying: activity.update === "refreshing", onRetry: onRetryRefetch }
+                ? {
+                    hasUnreadSave,
+                    isRetrying: activity.update === "refreshing",
+                    onRetry: onRetryRefetch,
+                  }
                 : null
             }
           />

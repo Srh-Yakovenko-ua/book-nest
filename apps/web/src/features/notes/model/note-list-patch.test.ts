@@ -25,11 +25,6 @@ describe("resolveCachedNote", () => {
       params: { filter: "favorite", sort: "newest" },
     },
     {
-      change: { isSpoiler: true },
-      name: "leaves the notes without spoilers",
-      params: { filter: "no_spoiler", sort: "newest" },
-    },
-    {
       change: { chapter: "Розділ 2" },
       name: "gets a chapter in the list of notes without one",
       params: { hasChapter: false, sort: "newest" },
@@ -47,7 +42,7 @@ describe("resolveCachedNote", () => {
   ])("keeps the cached row when the note $name", ({ change, params }) => {
     const updated = { ...CACHED, ...change };
 
-    expect(resolveCachedNote({ cached: CACHED, params, updated })).toEqual([CACHED]);
+    expect(resolveCachedNote({ cached: CACHED, params, updated })).toEqual(CACHED);
   });
 
   it.each<{ change: Partial<NoteView>; name: string; params: unknown }>([
@@ -65,12 +60,22 @@ describe("resolveCachedNote", () => {
   ])("writes the saved note into a list with $name", ({ change, params }) => {
     const updated = { ...CACHED, ...change };
 
-    expect(resolveCachedNote({ cached: CACHED, params, updated })).toEqual([updated]);
+    expect(resolveCachedNote({ cached: CACHED, params, updated })).toEqual(updated);
   });
 
-  it("withdraws a note that is no longer linked to the character of the list", () => {
-    const params = { contextCharacterId: "character-1", search: "перше", sort: "newest" };
+  it("keeps the cached row when the note is no longer linked to the character of the list", () => {
+    const params = { contextCharacterId: "character-1", sort: "newest" };
+    const updated = { ...CACHED, text: "Оновлено" };
 
-    expect(resolveCachedNote({ cached: CACHED, params, updated: CACHED })).toEqual([]);
+    expect(resolveCachedNote({ cached: CACHED, params, updated })).toEqual(CACHED);
+  });
+
+  it.each<{ name: string; params: Record<string, unknown> }>([
+    { name: "without spoilers", params: { filter: "no_spoiler", sort: "newest" } },
+    { name: "of one character", params: { character: ["character-1"], sort: "newest" } },
+  ])("closes a note that became a spoiler at once in a list $name", ({ params }) => {
+    const updated = { ...CACHED, isSpoiler: true };
+
+    expect(resolveCachedNote({ cached: CACHED, params, updated })).toEqual(updated);
   });
 });

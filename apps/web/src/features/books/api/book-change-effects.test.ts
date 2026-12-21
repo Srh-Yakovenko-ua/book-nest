@@ -8,6 +8,7 @@ import { wishlistKeys } from "@/features/books-to-buy/api/wishlist-keys";
 import { relationshipKeys } from "@/features/character-relationships/api/relationship-keys";
 import { characterKeys } from "@/features/characters/api/character-keys";
 import { deliveryKeys } from "@/features/delivery/api/delivery-keys";
+import { genresKeys } from "@/features/genres/api/genres-keys";
 import { listKeys } from "@/features/lists/api/list-keys";
 import { loanKeys } from "@/features/loans/api/loan-keys";
 import { notesKeys } from "@/features/notes/api/notes-keys";
@@ -25,7 +26,11 @@ import {
   watchedQuery,
 } from "@/test-query-cache";
 
-import { makeBookDetailsView, makeBookView } from "../components/book-details.fixtures";
+import {
+  makeBookDetailsView,
+  makeBookView,
+  makeEditGuard,
+} from "../components/book-details.fixtures";
 import { bookChangeEffects } from "./book-change-effects";
 import { bookKeys, matchesBookDetail } from "./book-keys";
 
@@ -51,8 +56,12 @@ const KEYS = {
 } as const satisfies Record<string, QueryKey>;
 
 const DEDICATION_SAVE = {
-  book: makeBookView({ isFavoriteDedication: true }),
-  cachedDetail: makeBookDetailsView({ notesCount: 3, quotesCount: 2 }),
+  bookId: makeBookView().id,
+  cachedDetail: makeBookDetailsView({
+    editGuard: makeEditGuard(),
+    notesCount: 3,
+    quotesCount: 2,
+  }),
 };
 
 const STALE_QUEUE: ReadingQueueView = { count: 3, items: [], totalCount: 3, totalPagesCount: 1 };
@@ -69,13 +78,23 @@ describe("bookChangeEffects", () => {
     expect(staleFlags(client, keys)).toEqual([true, true, false]);
   });
 
-  it("refreshes the explore summaries of every character after books are deleted", async () => {
-    const keys = [characterKeys.exploreSummary("char-1"), KEYS.unrelated];
+  it("takes what characters say about their books away after books are deleted", async () => {
+    const keys = [
+      characterKeys.exploreSummary("char-1"),
+      characterKeys.details("char-1", {}),
+      characterKeys.books("char-1"),
+      KEYS.unrelated,
+    ];
     const client = seededClient(keys);
 
     await bookChangeEffects.booksRemoved(client, ["book-1"]);
 
-    expect(staleFlags(client, keys)).toEqual([true, false]);
+    expect(keys.map((key) => client.getQueryData(key))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      {},
+    ]);
   });
 
   it("refreshes the character group filter counts after books are deleted or restored", async () => {
@@ -262,7 +281,17 @@ describe("bookChangeEffects", () => {
     },
   );
 
-  it.each(["edited", "removed", "restored"] as const)(
+  it("removed refreshes the loans and takes the quote overview of the book away", async () => {
+    const keys = [KEYS.loansSummary, quoteKeys.overview, KEYS.unrelated];
+    const client = seededClient(keys);
+
+    await bookChangeEffects.booksChanged(client, { changes: ["removed"] });
+
+    expect(staleFlags(client, keys)).toEqual([true, false, false]);
+    expect(keys.map((key) => client.getQueryData(key))).toEqual([{}, undefined, {}]);
+  });
+
+  it.each(["edited", "restored"] as const)(
     "%s refreshes the loan and quote cards that show the book",
     async (change) => {
       const keys = [KEYS.loansSummary, quoteKeys.overview, KEYS.unrelated];
@@ -274,7 +303,7 @@ describe("bookChangeEffects", () => {
     },
   );
 
-  it.each(["seriesChanged", "seriesRemoved", "seriesRestored"] as const)(
+  it.each(["seriesChanged", "seriesRestored"] as const)(
     "%s refreshes the series notes and leaves the book notes and quotes fresh",
     async (change) => {
       const keys = [
@@ -329,47 +358,24 @@ describe("bookChangeEffects", () => {
     expect(staleFlags(client, keys)).toEqual([false, true]);
   });
 
-  it("writes a saved book into its cached detail and keeps the note and quote counts", async () => {
-    const { book, cachedDetail } = DEDICATION_SAVE;
-    const client = new QueryClient();
-    client.setQueryData(bookKeys.detail(book.id), cachedDetail);
-
-    await bookChangeEffects.bookSaved(client, { book, change: "dedicationFavorited" });
-
-    expect(client.getQueryData(bookKeys.detail(book.id))).toEqual(
-      makeBookDetailsView({ isFavoriteDedication: true, notesCount: 3, quotesCount: 2 }),
-    );
-  });
-
-  it("refreshes the book lists and the written detail after a dedication is favorited", async () => {
-    const { book, cachedDetail } = DEDICATION_SAVE;
+  it("keeps the whole previous detail of a saved book until it is read again", async () => {
+    const { bookId, cachedDetail } = DEDICATION_SAVE;
     const client = seededClient([KEYS.bookList]);
-    client.setQueryData(bookKeys.detail(book.id), cachedDetail);
+    client.setQueryData(bookKeys.detail(bookId), cachedDetail);
 
-    await bookChangeEffects.bookSaved(client, { book, change: "dedicationFavorited" });
+    await bookChangeEffects.bookSaved(client, { bookId, change: "dedicationFavorited" });
 
-    expect(staleFlags(client, [bookKeys.detail(book.id), KEYS.bookList])).toEqual([true, true]);
+    expect(client.getQueryData(bookKeys.detail(bookId))).toEqual(cachedDetail);
+    expect(staleFlags(client, [bookKeys.detail(bookId), KEYS.bookList])).toEqual([true, true]);
   });
 
-  it("does not put a saved book over a cached detail that is already outdated", async () => {
-    const { book, cachedDetail } = DEDICATION_SAVE;
-    const client = new QueryClient();
-    client.setQueryData(bookKeys.detail(book.id), cachedDetail);
-    await client.invalidateQueries({ queryKey: bookKeys.detail(book.id) });
-
-    await bookChangeEffects.bookSaved(client, { book, change: "dedicationFavorited" });
-
-    expect(client.getQueryData(bookKeys.detail(book.id))).toEqual(cachedDetail);
-    expect(staleFlags(client, [bookKeys.detail(book.id)])).toEqual([true]);
-  });
-
-  it("does not write a partial detail for a book with no cached detail", async () => {
-    const { book } = DEDICATION_SAVE;
+  it("does not invent a detail for a saved book nobody has opened", async () => {
+    const { bookId } = DEDICATION_SAVE;
     const client = seededClient([KEYS.bookList]);
 
-    await bookChangeEffects.bookSaved(client, { book, change: "dedicationFavorited" });
+    await bookChangeEffects.bookSaved(client, { bookId, change: "dedicationFavorited" });
 
-    expect(client.getQueryData(bookKeys.detail(book.id))).toBeUndefined();
+    expect(client.getQueryData(bookKeys.detail(bookId))).toBeUndefined();
     expect(staleFlags(client, [KEYS.bookList])).toEqual([true]);
   });
 
@@ -409,18 +415,28 @@ describe("bookChangeEffects character notes and facts", () => {
     notesAndFacts: [true, true, true, false],
   };
 
-  it.each(["edited", "removed"] as const)(
-    "%s refreshes the character's notes and facts",
-    async (change) => {
-      const client = seededClient(CHARACTER_VIEW_KEYS);
+  it("edited refreshes the character's notes and facts", async () => {
+    const client = seededClient(CHARACTER_VIEW_KEYS);
 
-      await bookChangeEffects.booksChanged(client, { changes: [change] });
+    await bookChangeEffects.booksChanged(client, { changes: ["edited"] });
 
-      expect(staleFlags(client, CHARACTER_VIEW_KEYS)).toEqual(STALE.notesAndFacts);
-    },
-  );
+    expect(staleFlags(client, CHARACTER_VIEW_KEYS)).toEqual(STALE.notesAndFacts);
+  });
 
-  it.each(["edited", "removed", "seriesChanged", "statusChanged"] as const)(
+  it("removed takes the character's notes and facts away until they are read again", async () => {
+    const client = seededClient(CHARACTER_VIEW_KEYS);
+
+    await bookChangeEffects.booksRemoved(client, ["book-1"]);
+
+    expect(CHARACTER_VIEW_KEYS.map((key) => client.getQueryData(key))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      {},
+    ]);
+  });
+
+  it.each(["edited", "seriesChanged", "statusChanged"] as const)(
     "%s keeps the character's notes and facts on screen",
     async (change) => {
       const client = seededClient(CHARACTER_VIEW_KEYS);
@@ -549,6 +565,7 @@ describe("bookChangeEffects.listRemoved", () => {
 describe("bookChangeEffects when the books behind a story context change", () => {
   const CONTEXT_KEYS = [
     characterKeys.bookSummary("book-2", { contextBookId: "book-2" }),
+    characterKeys.exploreSummary("char-1"),
     relationshipKeys.graphScope,
     relationshipKeys.workspaceScope,
     seriesKeys.charactersScope("series-1"),
@@ -593,6 +610,18 @@ describe("bookChangeEffects when the books behind a story context change", () =>
     },
   );
 
+  it.each(["seriesPlacementChanged", "seriesRemoved"] as const)(
+    "%s takes the series notes overview away, because it follows the place in the series",
+    async (change) => {
+      const key = notesKeys.archivePart("series", "overview");
+      const client = seededClient([key]);
+
+      await bookChangeEffects.booksChanged(client, { changes: [change] });
+
+      expect(client.getQueryData(key)).toBeUndefined();
+    },
+  );
+
   it("never asks again for the characters of a deleted series", async () => {
     const client = new QueryClient();
     const cast = await watchedQuery(client, seriesKeys.charactersScope("series-1"));
@@ -600,6 +629,90 @@ describe("bookChangeEffects when the books behind a story context change", () =>
     await bookChangeEffects.seriesRemoved(client, "series-1");
 
     expect(cast.queryFn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("bookChangeEffects.booksRemoved for a character of several books", () => {
+  const previewKey = notesKeys.characterPreview({ contextCharacterId: "char-1" });
+  const otherBookNotesKey = notesKeys.archiveList({
+    contextBookId: "book-2",
+    contextCharacterId: "char-1",
+    filter: "all",
+    pageSize: 20,
+    scope: "books",
+    sort: "newest",
+  });
+  const beforeRemoval = { items: ["note in book-1", "note in book-2"], totalCount: 2 };
+  const afterRemoval = { items: ["note in book-2"], totalCount: 1 };
+
+  type Preview = typeof beforeRemoval;
+
+  function heldReads(client: QueryClient) {
+    const answers: ((preview: Preview) => void)[] = [];
+    const queryFn = () => new Promise<Preview>((resolve) => answers.push(resolve));
+    const observer = new QueryObserver(client, { queryFn, queryKey: previewKey });
+    observer.subscribe(() => undefined);
+    return { answers, observer };
+  }
+
+  it("hides the notes of the removed book at once and ignores the read that began before", async () => {
+    const client = seededClient([otherBookNotesKey]);
+    client.setQueryData<Preview>(previewKey, beforeRemoval, { updatedAt: 1 });
+    const { answers, observer } = heldReads(client);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+    void bookChangeEffects.booksRemoved(client, ["book-1"]);
+
+    expect(observer.getCurrentResult().data).toBeUndefined();
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[0]?.(beforeRemoval);
+    await Promise.resolve();
+    expect(client.getQueryData(previewKey)).toBeUndefined();
+    answers[1]?.(afterRemoval);
+
+    await vi.waitFor(() => expect(client.getQueryData(previewKey)).toEqual(afterRemoval));
+    expect(answers).toHaveLength(2);
+    expect(client.getQueryData(otherBookNotesKey)).toEqual({});
+  });
+});
+
+describe("bookChangeEffects after an edit of the title alone", () => {
+  const SHOWS_TITLES = [
+    bookKeys.detail("book-1"),
+    KEYS.bookList,
+    KEYS.queue,
+    KEYS.listDetail,
+    KEYS.notes,
+    KEYS.seriesSearch,
+    KEYS.homeReading,
+    KEYS.wishlist,
+    quoteKeys.overview,
+    characterKeys.suggestions("book-1", { q: "" }),
+    goalKeys.goals,
+  ] as const satisfies readonly QueryKey[];
+
+  const SHOWS_NO_TITLE = [
+    KEYS.queueSummary,
+    KEYS.listIndex,
+    KEYS.readingHistory,
+    bookKeys.favoritesSummary,
+    bookKeys.purchaseStores,
+    characterKeys.bookSummary("book-1", { contextBookId: "book-1" }),
+    tagsKeys.summary,
+    genresKeys.recent,
+    genresKeys.summary,
+    ["/api/publishers", "list", {}],
+    ["/api/authors", "search", ""],
+    KEYS.unrelated,
+  ] as const satisfies readonly QueryKey[];
+
+  it("refreshes what shows the title and nothing else", async () => {
+    const client = seededClient([...SHOWS_TITLES, ...SHOWS_NO_TITLE]);
+
+    await bookChangeEffects.booksChanged(client, { changes: ["retitled"] });
+
+    expect(staleFlags(client, SHOWS_TITLES)).toEqual(SHOWS_TITLES.map(() => true));
+    expect(staleFlags(client, SHOWS_NO_TITLE)).toEqual(SHOWS_NO_TITLE.map(() => false));
   });
 });
 

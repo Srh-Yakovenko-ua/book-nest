@@ -24,6 +24,7 @@ import { useCloseGuard, useReleaseOrphanedHistorySentinel } from "@/hooks/use-cl
 import { type LinkDestination, useLinkLeaveGuard } from "@/hooks/use-link-leave-guard";
 import { useRouter } from "@/i18n/navigation";
 import { applyFieldErrors } from "@/lib/api-errors";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 import { entityAvailabilityOf } from "@/lib/content-state";
 
@@ -314,11 +315,13 @@ function CharacterEditForm({
   }
 
   async function save(values: CharacterEditValues) {
+    const session = captureSession();
     try {
       if (isDirty) await saveScope(values);
       toast.success(tToast("updated"));
       guard.close();
     } catch (error) {
+      if (!isCurrentSession(session)) return;
       if (!applyFieldErrors(form, error)) toast.error(tErrors("generic"));
     }
   }

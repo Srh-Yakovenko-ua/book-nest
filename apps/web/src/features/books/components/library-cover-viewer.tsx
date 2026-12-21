@@ -19,6 +19,7 @@ import {
   useUploadMedia,
 } from "@/features/media";
 import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
 import { useFreshBookEdit } from "../api/use-update-book";
 import { isBookEditConflict } from "../model/book-edit-conflict";
@@ -84,11 +85,12 @@ export function LibraryCoverViewer({ bookId, media, onClose, title }: LibraryCov
   }
 
   async function handleCropped({ crop, file }: { crop: MediaCrop; file: File }) {
+    const scope = captureSession();
     let coverMediaId: string;
     try {
       coverMediaId = (await uploadMedia.mutateAsync({ crop, file })).id;
     } catch {
-      toast.error(t("errors.upload"));
+      if (isCurrentSession(scope)) toast.error(t("errors.upload"));
       setPendingFile(null);
       return;
     }

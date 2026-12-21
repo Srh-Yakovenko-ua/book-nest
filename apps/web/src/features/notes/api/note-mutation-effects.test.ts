@@ -1,7 +1,7 @@
 import type { NoteView, Paginator } from "@app/shared";
 import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -335,14 +335,66 @@ describe("writeUpdatedNote character scopes", () => {
     return data?.pages.flatMap((entry) => entry.items.map(({ id }) => id)) ?? [];
   }
 
-  it("drops a note from the scope of the character it was unlinked from", () => {
-    const { keys, queryClient } = seededClient(linkedTo(CHARACTER_A));
+  it("keeps the rows and the total of a character together until the canonical read", () => {
+    const linked = linkedTo(CHARACTER_A);
+    const { keys, queryClient } = seededClient(linked);
 
     writeUpdatedNote(queryClient, linkedTo(CHARACTER_B));
 
-    expect(listIds(queryClient, keys.characterA)).toEqual([]);
-    expect(queryClient.getQueryData<Paginator<NoteView>>(keys.previewA)?.items).toEqual([]);
+    expect(queryClient.getQueryData(keys.characterA)).toEqual({
+      pageParams: [1],
+      pages: [page([linked])],
+    });
+    expect(queryClient.getQueryData(keys.previewA)).toEqual(page([linked]));
     expect(listIds(queryClient, keys.plain)).toEqual(["note-1"]);
+  });
+
+  it("shows the rows and the total of the server after an unlinked note is saved", async () => {
+    const { keys, queryClient } = seededClient(linkedTo(CHARACTER_A));
+    const canonical = { pageParams: [1], pages: [page([])] };
+    const queryFn = vi.fn(() => Promise.resolve(canonical));
+    const observer = new QueryObserver(queryClient, {
+      queryFn,
+      queryKey: keys.characterA,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    writeUpdatedNote(queryClient, linkedTo(CHARACTER_B));
+    await refreshAfterNoteMutation(queryClient, {
+      kind: "update",
+      note: linkedTo(CHARACTER_B),
+      previousCharacterIds: [CHARACTER_A],
+    });
+
+    expect(queryClient.getQueryData(keys.characterA)).toEqual(canonical);
+    expect(queryFn).toHaveBeenCalledOnce();
+    unsubscribe();
+  });
+
+  it("keeps the previous list and marks it stale when the canonical read fails", async () => {
+    const linked = linkedTo(CHARACTER_A);
+    const { keys, queryClient } = seededClient(linked);
+    const observer = new QueryObserver(queryClient, {
+      queryFn: () => Promise.reject(new Error("offline")),
+      queryKey: keys.characterA,
+      retry: false,
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+
+    writeUpdatedNote(queryClient, linkedTo(CHARACTER_B));
+    await refreshAfterNoteMutation(queryClient, {
+      kind: "update",
+      note: linkedTo(CHARACTER_B),
+      previousCharacterIds: [CHARACTER_A],
+    });
+
+    expect(observer.getCurrentResult()).toMatchObject({
+      data: { pages: [page([linked])] },
+      isRefetchError: true,
+    });
+    unsubscribe();
   });
 
   it("patches the note in place while it stays linked", () => {
@@ -391,13 +443,15 @@ describe("writeUpdatedNote character scopes", () => {
     expect(queryClient.getQueryData(everything)).toMatchObject({ pages: [{ items: [updated] }] });
   });
 
-  it("drops a note that turned into a spoiler from a character filter", () => {
+  it("closes a note that turned into a spoiler in every list without changing the totals", () => {
     const { keys, queryClient } = seededClient(linkedTo(CHARACTER_A));
+    const updated = { ...linkedTo(CHARACTER_A), isSpoiler: true };
 
-    writeUpdatedNote(queryClient, { ...linkedTo(CHARACTER_A), isSpoiler: true });
+    writeUpdatedNote(queryClient, updated);
 
-    expect(listIds(queryClient, keys.anyCharacter)).toEqual([]);
-    expect(listIds(queryClient, keys.characterA)).toEqual(["note-1"]);
+    for (const key of [keys.anyCharacter, keys.characterA, keys.plain]) {
+      expect(queryClient.getQueryData(key)).toEqual({ pageParams: [1], pages: [page([updated])] });
+    }
   });
 });
 

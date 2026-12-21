@@ -231,6 +231,23 @@ describe("GET /api/genres/overview", () => {
     ]);
   });
 
+  it("remembers a completed reading of a paused book without asking to rate it", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    await seedGenre("fantasy", "Фентезі");
+    const paused = await seedBook({ genres: ["fantasy"], readingStatus: "paused", userId });
+    await seedBook({ genres: ["fantasy"], userId });
+    await prisma.bookReadingCycle.create({
+      data: { bookId: paused.id, finishedAt: daysAgo(150), state: "finished", userId },
+    });
+
+    const res = await getOverview(accessToken);
+
+    expect(res.body.dormantGenres).toEqual([
+      expect.objectContaining({ booksCount: 2, key: "fantasy", readCount: 1 }),
+    ]);
+    expect(res.body.unratedFinishedGenres).toEqual([]);
+  });
+
   it("ignores another user's books and reading history", async () => {
     const owner = await context.registerVerifyAndLogin();
     const stranger = await context.registerVerifyAndLogin();

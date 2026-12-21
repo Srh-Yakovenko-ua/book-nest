@@ -19,6 +19,7 @@ export type NotesCharacterPreviewScope = Pick<NotesFixedScope, "contextCharacter
 const NOTES_ROOT = "/api/notes";
 
 export const matchesNotesKey = matchesApiRoot(NOTES_ROOT);
+export const NOTE_WRITES = [NOTES_ROOT, "write"] as const;
 const NOTES_ARCHIVE = "archive";
 const NOTES_BOOK = "book";
 const NOTES_SERIES = "series";

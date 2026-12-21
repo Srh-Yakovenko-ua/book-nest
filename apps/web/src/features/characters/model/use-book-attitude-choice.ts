@@ -10,6 +10,8 @@ import type {
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+
 import { useUpdateBookCharacter } from "../api/use-update-book-character";
 import { useLatestAttitudeSave } from "./use-latest-attitude-save";
 
@@ -29,6 +31,7 @@ export function useBookAttitudeChoice({
     savedAppearance === undefined ? appearance.attitude : savedAppearance.attitude;
 
   async function saveBookAttitude(attitude: Nullable<CharacterAttitude>) {
+    const scope = captureSession();
     try {
       await updateBookCharacter.mutateAsync({
         bookId: appearance.bookId,
@@ -36,7 +39,7 @@ export function useBookAttitudeChoice({
         input: { attitude },
       });
     } catch {
-      toast.error(tToast("updateError"));
+      if (isCurrentSession(scope)) toast.error(tToast("updateError"));
     }
   }
 

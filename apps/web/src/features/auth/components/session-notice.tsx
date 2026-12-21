@@ -66,7 +66,6 @@ function NoticeContent({ onRetry }: { onRetry: () => void }) {
   switch (status) {
     case "authenticated":
     case "loading":
-    case "signing-out":
     case "unauthenticated":
       return null;
     case "expired":
@@ -95,6 +94,8 @@ function NoticeContent({ onRetry }: { onRetry: () => void }) {
           />
         </NoticeBanner>
       );
+    case "signing-out":
+      return <NoticeBanner message={t("signingOut")} />;
     default:
       return assertNever(status);
   }
