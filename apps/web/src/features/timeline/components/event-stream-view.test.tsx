@@ -4,23 +4,44 @@ import type { ComponentProps } from "react";
 
 import { describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
+import type {
+  TimelineGuardScope,
+  TimelineReader,
+  TimelineRevealGrants,
+} from "../model/event-guard";
+
+import { NO_REVEAL_GRANTS } from "../model/event-guard";
 import { makeTimelineEventView } from "../model/timeline.fixtures";
 import { EventStreamView } from "./event-stream-view";
 
 type StreamProps = ComponentProps<typeof EventStreamView>;
 
+const GUARDED = messages.timeline.guarded;
+
+const FINISHED_READER: TimelineReader = { currentPage: null, state: "finished" };
+
+function guardOf(
+  reader: TimelineReader,
+  grants: TimelineRevealGrants = NO_REVEAL_GRANTS,
+): TimelineGuardScope {
+  return { bookId: "book-1", grants, reader };
+}
+
+function readingAt(page: number, grants: TimelineRevealGrants = NO_REVEAL_GRANTS) {
+  return guardOf({ currentPage: page, state: "comparable" }, grants);
+}
+
 function renderStream(overrides: Partial<StreamProps> = {}) {
   const props: StreamProps = {
-    currentPage: null,
     events: [makeTimelineEventView()],
-    guardEnabled: false,
+    guard: guardOf(FINISHED_READER),
     hasNextPage: false,
     isAllLines: true,
     onOpenEvent: vi.fn(),
-    onRevealEvent: vi.fn(),
-    revealedEventIds: new Set(),
+    revealHandlers: { focusToggled: vi.fn(), hide: vi.fn(), reveal: vi.fn() },
     sort: "book_order",
     ...overrides,
   };
@@ -53,6 +74,19 @@ describe("EventStreamView chapter grouping", () => {
     renderStream({ events: [makeTimelineEventView({ chapter: null })], sort: "newest" });
 
     expect(screen.queryByText("Без зазначеного розділу")).not.toBeInTheDocument();
+  });
+
+  it("derives no chapter header from a protected event", () => {
+    renderStream({
+      events: [
+        makeTimelineEventView({ chapter: "Розділ 1", id: "a", pageNumber: 10 }),
+        makeTimelineEventView({ chapter: "Смерть наставника", id: "ahead", pageNumber: 90 }),
+      ],
+      guard: readingAt(20),
+    });
+
+    expect(screen.getByText("Розділ 1")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Смерть наставника");
   });
 });
 
@@ -92,6 +126,21 @@ describe("EventStreamView story time dividers", () => {
 
     expect(screen.getAllByText("День перший")).toHaveLength(1);
   });
+
+  it("derives no story time divider from a protected event", () => {
+    renderStream({
+      events: [
+        makeTimelineEventView({ id: "a", pageNumber: 10, storyTime: "День перший" }),
+        makeTimelineEventView({ id: "ahead", pageNumber: 90, storyTime: "Ніч зради" }),
+      ],
+      guard: readingAt(20),
+      isAllLines: false,
+      sort: "timeline_order",
+    });
+
+    expect(screen.getByText("День перший")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Ніч зради");
+  });
 });
 
 describe("EventStreamView reading marker", () => {
@@ -101,74 +150,91 @@ describe("EventStreamView reading marker", () => {
   ];
 
   it("marks the reading position before the first event ahead", () => {
-    renderStream({ currentPage: 25, events: readingEvents });
+    renderStream({ events: readingEvents, guard: readingAt(25) });
 
     expect(screen.getByText("Ви тут · стор. 25")).toBeInTheDocument();
   });
 
   it("keeps the marker out of the sorts that are not the book order", () => {
-    renderStream({ currentPage: 25, events: readingEvents, sort: "newest" });
+    renderStream({ events: readingEvents, guard: readingAt(25), sort: "newest" });
 
     expect(screen.queryByText("Ви тут · стор. 25")).not.toBeInTheDocument();
   });
 
   it("closes the stream with the marker when every page is loaded", () => {
-    renderStream({ currentPage: 100, events: readingEvents, hasNextPage: false });
+    renderStream({ events: readingEvents, guard: readingAt(100), hasNextPage: false });
 
     expect(screen.getByText("Ви тут · стор. 100")).toBeInTheDocument();
   });
 
   it("does not fake a marker at the loaded end while more pages exist", () => {
-    renderStream({ currentPage: 100, events: readingEvents, hasNextPage: true });
+    renderStream({ events: readingEvents, guard: readingAt(100), hasNextPage: true });
 
     expect(screen.queryByText("Ви тут · стор. 100")).not.toBeInTheDocument();
   });
 
   it("stays away while the reading position is unknown", () => {
-    renderStream({ currentPage: null, events: readingEvents });
+    renderStream({
+      events: readingEvents,
+      guard: guardOf({ currentPage: null, state: "unknown" }),
+    });
+
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+  });
+
+  it("does not place the marker by the page of a manually hidden event", () => {
+    renderStream({
+      events: [
+        makeTimelineEventView({ id: "a", pageNumber: 10 }),
+        makeTimelineEventView({ id: "marked", isSpoiler: true, pageNumber: 90 }),
+      ],
+      guard: readingAt(25),
+      hasNextPage: true,
+    });
 
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
   });
 });
 
-describe("EventStreamView spoiler guard", () => {
-  it("hides an event that is ahead of the reading position", () => {
+describe("EventStreamView spoiler protection", () => {
+  it("gates an event ahead of the reading position and leaks none of its content", () => {
     renderStream({
-      currentPage: 20,
-      events: [makeTimelineEventView({ pageNumber: 90, title: "Таємне вбивство" })],
-      guardEnabled: true,
+      events: [
+        makeTimelineEventView({
+          chapter: "Розділ 9",
+          id: "ahead",
+          location: "Цинтра",
+          pageNumber: 90,
+          summary: "Хтось помирає",
+          timelineName: "Флешбеки",
+          title: "Таємне вбивство",
+        }),
+      ],
+      guard: readingAt(20),
+      isAllLines: true,
     });
 
-    expect(
-      screen.getByText("Подія знаходиться далі вашої поточної позиції читання"),
-    ).toBeInTheDocument();
+    expect(screen.getByText(GUARDED.future)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Таємне вбивство" })).not.toBeInTheDocument();
+    for (const hidden of ["Таємне вбивство", "Хтось помирає", "Розділ 9", "Цинтра", "Флешбеки"]) {
+      expect(document.body).not.toHaveTextContent(hidden);
+    }
   });
 
-  it("hides a manual spoiler even without a reading position", () => {
+  it("gates a manual spoiler even behind the reading position", () => {
     renderStream({
-      currentPage: null,
-      events: [makeTimelineEventView({ isSpoiler: true, title: "Таємне вбивство" })],
-      guardEnabled: true,
+      events: [
+        makeTimelineEventView({ isSpoiler: true, pageNumber: 10, title: "Таємне вбивство" }),
+      ],
+      guard: readingAt(200),
     });
 
-    expect(screen.getByText("Подія містить спойлер")).toBeInTheDocument();
-    expect(screen.getByText("Деталі події приховано.")).toBeInTheDocument();
+    expect(screen.getByText(messages.common.spoiler.hidden)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Таємне вбивство");
   });
 
-  it("reports both reasons for a future manual spoiler", () => {
+  it("keeps the summary and context of a manually hidden event hidden", () => {
     renderStream({
-      currentPage: 20,
-      events: [makeTimelineEventView({ isSpoiler: true, pageNumber: 90 })],
-      guardEnabled: true,
-    });
-
-    expect(screen.getByText("Подія прихована")).toBeInTheDocument();
-  });
-
-  it("keeps the summary and context of a guarded event hidden", () => {
-    renderStream({
-      currentPage: 20,
       events: [
         makeTimelineEventView({
           chapter: "Розділ 9",
@@ -177,7 +243,7 @@ describe("EventStreamView spoiler guard", () => {
           timelineName: "Флешбеки",
         }),
       ],
-      guardEnabled: true,
+      guard: readingAt(20),
       isAllLines: true,
       sort: "timeline_order",
     });
@@ -187,28 +253,90 @@ describe("EventStreamView spoiler guard", () => {
     expect(screen.queryByText("Розділ 9")).not.toBeInTheDocument();
   });
 
-  it("asks the owner to reveal a guarded event", async () => {
-    const onRevealEvent = vi.fn();
+  it("gives a future manual spoiler the single manual label", () => {
     renderStream({
-      currentPage: 20,
-      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90 })],
-      guardEnabled: true,
-      onRevealEvent,
+      events: [makeTimelineEventView({ isSpoiler: true, pageNumber: 90 })],
+      guard: readingAt(20),
     });
 
-    await userEvent.click(screen.getByRole("button", { name: "Показати подію" }));
-
-    expect(onRevealEvent).toHaveBeenCalledWith("ahead");
+    expect(screen.getByText(messages.common.spoiler.hidden)).toBeInTheDocument();
+    expect(screen.queryByText(GUARDED.future)).not.toBeInTheDocument();
   });
 
-  it("shows a revealed event in full", () => {
+  it("gates an event without a page while the position is comparable", () => {
     renderStream({
-      currentPage: 20,
-      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" })],
-      guardEnabled: true,
-      revealedEventIds: new Set(["ahead"]),
+      events: [makeTimelineEventView({ pageNumber: null, title: "Таємне вбивство" })],
+      guard: readingAt(20),
+    });
+
+    expect(screen.getByText(GUARDED.unknown)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Таємне вбивство");
+  });
+
+  it("asks the owner to reveal a guarded event", async () => {
+    const { props } = renderStream({
+      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90 })],
+      guard: readingAt(20),
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: GUARDED.reveal }));
+
+    expect(props.revealHandlers.reveal).toHaveBeenCalledWith("ahead");
+  });
+
+  it("shows exactly the event revealed by name and keeps its neighbour gated", () => {
+    renderStream({
+      events: [
+        makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" }),
+        makeTimelineEventView({ id: "later", pageNumber: 95, title: "Зрада короля" }),
+      ],
+      guard: readingAt(20, { bulk: null, eventIds: new Set(["ahead"]) }),
     });
 
     expect(screen.getByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Зрада короля");
+    expect(screen.getAllByRole("button", { name: GUARDED.reveal })).toHaveLength(1);
+  });
+
+  it("hides a revealed event again through its own hide control", async () => {
+    const { props } = renderStream({
+      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90 })],
+      guard: readingAt(20, { bulk: null, eventIds: new Set(["ahead"]) }),
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: GUARDED.hide }));
+
+    expect(props.revealHandlers.hide).toHaveBeenCalledWith("ahead");
+  });
+
+  it("offers no per-event hide while every event is revealed in bulk", () => {
+    renderStream({
+      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" })],
+      guard: readingAt(20, { bulk: { kind: "all" }, eventIds: new Set(["ahead"]) }),
+    });
+
+    expect(screen.getByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: GUARDED.hide })).not.toBeInTheDocument();
+  });
+
+  it("withholds the resolved badge while the resolving event is protected", () => {
+    renderStream({
+      events: [
+        makeTimelineEventView({
+          resolvedByEventId: "resolver",
+          resolvedByGuard: {
+            bookId: "book-1",
+            isSpoiler: true,
+            pageNumber: 5,
+            timelineId: "line-1",
+          },
+          threadStatus: "resolved",
+          title: "Хто вбив старосту",
+        }),
+      ],
+    });
+
+    expect(screen.getByRole("button", { name: "Хто вбив старосту" })).toBeInTheDocument();
+    expect(screen.queryByText(messages.timeline.thread.resolved)).not.toBeInTheDocument();
   });
 });

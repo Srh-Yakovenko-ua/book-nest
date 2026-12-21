@@ -1,4 +1,4 @@
-import type { CharacterFacetsView } from "@app/shared";
+import type { CharacterFacetsView, ReadingStatus } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
 import { CharacterFacetsViewSchema } from "@app/shared";
@@ -102,11 +102,16 @@ function authed(
   return request(app.getHttpServer())[method](path).set("Authorization", `Bearer ${token}`);
 }
 
-function createBook(token: string, title: string): Promise<string> {
+function createBook(
+  token: string,
+  title: string,
+  readingStatus: ReadingStatus = "finished",
+): Promise<string> {
   return createdId(
     authed("post", "/api/books", token).send({
       authors: [{ name: "Frank Herbert" }],
       ownershipStatus: "owned",
+      readingStatus,
       title,
     }),
   );
@@ -393,6 +398,40 @@ describe("GET /api/characters/facets distinct characters", () => {
   });
 });
 
+describe("GET /api/characters/facets reader sources", () => {
+  it("counts importance and roles only from books the reader has started", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const finishedBook = await createBook(accessToken, "Dune");
+    const unreadBook = await createBook(accessToken, "Dune Messiah", "not_started");
+    const paul = await createInBook(
+      accessToken,
+      finishedBook,
+      { name: "Paul" },
+      { importance: "central", roles: [{ roleType: "protagonist" }] },
+    );
+    await addToBook(accessToken, unreadBook, paul, {
+      importance: "major",
+      roles: [{ roleType: "antagonist" }],
+    });
+
+    const result = await facets(accessToken);
+
+    expect(result.importance).toEqual([{ count: 1, value: "central" }]);
+    expect(result.role).toEqual([{ count: 1, value: "protagonist" }]);
+  });
+
+  it("counts no group membership tied to a book the reader has not started", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const unreadBook = await createBook(accessToken, "Dune Messiah", "not_started");
+    const chani = await createGlobal(accessToken, { name: "Chani" });
+    await createGroup(accessToken, "Fremen", [{ bookId: unreadBook, characterId: chani }]);
+
+    const result = await facets(accessToken);
+
+    expect(result.group).toEqual([]);
+  });
+});
+
 describe("GET /api/characters/facets under contextBookId", () => {
   async function seedTwoBookAppearances(token: string): Promise<{ bookA: string }> {
     const bookA = await createBook(token, "Dune");
@@ -473,7 +512,7 @@ describe("GET /api/characters/facets spoilers", () => {
     ]);
   }
 
-  it("leaves a spoiler role out without includeSpoilerSearch", async () => {
+  it("leaves a spoiler role out of the role facet", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     await seedSpoilerRole(accessToken);
 
@@ -482,19 +521,16 @@ describe("GET /api/characters/facets spoilers", () => {
     expect(result.role).toEqual([{ count: 1, value: "protagonist" }]);
   });
 
-  it("counts a spoiler role with includeSpoilerSearch=true", async () => {
+  it("keeps a spoiler role out even when a client asks for hidden search", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     await seedSpoilerRole(accessToken);
 
     const result = await facets(accessToken, "?includeSpoilerSearch=true");
 
-    expect(result.role).toEqual([
-      { count: 1, value: "antagonist" },
-      { count: 1, value: "protagonist" },
-    ]);
+    expect(result.role).toEqual([{ count: 1, value: "protagonist" }]);
   });
 
-  it("leaves a spoiler membership out without includeSpoilerSearch", async () => {
+  it("leaves a spoiler membership out of the group facet", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const groupId = await seedSpoilerMembership(accessToken);
 
@@ -503,13 +539,13 @@ describe("GET /api/characters/facets spoilers", () => {
     expect(result.group).toEqual([{ count: 1, value: groupId }]);
   });
 
-  it("counts a spoiler membership with includeSpoilerSearch=true", async () => {
+  it("keeps a spoiler membership out even when a client asks for hidden search", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const groupId = await seedSpoilerMembership(accessToken);
 
     const result = await facets(accessToken, "?includeSpoilerSearch=true");
 
-    expect(result.group).toEqual([{ count: 2, value: groupId }]);
+    expect(result.group).toEqual([{ count: 1, value: groupId }]);
   });
 });
 

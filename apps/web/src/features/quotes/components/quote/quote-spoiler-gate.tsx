@@ -1,13 +1,21 @@
 "use client";
 
-import type { ReactNode } from "react";
-
 import { useTranslations } from "next-intl";
 
 import { SpoilerGate } from "@/components/spoiler-gate";
 
-export function QuoteSpoilerGate({ action }: { action: ReactNode }) {
-  const t = useTranslations("quotes.spoiler");
+type QuoteSpoilerGateProps = {
+  onReveal: (trigger: HTMLButtonElement) => void;
+};
 
-  return <SpoilerGate action={action} description={t("gateDescription")} title={t("hiddenText")} />;
+export function QuoteSpoilerGate({ onReveal }: QuoteSpoilerGateProps) {
+  const t = useTranslations("common.spoiler");
+
+  return (
+    <SpoilerGate
+      description={t("wholeDescription")}
+      reveal={{ label: t("showQuote"), onReveal }}
+      title={t("hidden")}
+    />
+  );
 }

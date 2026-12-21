@@ -3,6 +3,7 @@
 import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import type { RelationshipActions, RelationshipBookDetails } from "../model/rela
 
 type RelationshipActionsMenuProps = {
   actions: RelationshipActions;
+  hasHiddenValues: boolean;
   label?: string;
   ownBookDetails?: Nullable<RelationshipBookDetails>;
   participantNames: { source: string; target: string };
@@ -26,12 +28,14 @@ type RelationshipActionsMenuProps = {
 
 export function RelationshipActionsMenu({
   actions,
+  hasHiddenValues,
   label,
   ownBookDetails = null,
   participantNames,
   relationshipId,
 }: RelationshipActionsMenuProps) {
   const t = useTranslations("relationships.card.actions");
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const { onDelete, onEdit, onRemoveBookDetails } = actions;
   const removeBookDetails =
     onRemoveBookDetails === undefined || ownBookDetails === null
@@ -45,6 +49,7 @@ export function RelationshipActionsMenu({
         <Button
           aria-label={label ?? t("menu", participantNames)}
           className="relative z-10 -mt-1 -mr-1 shrink-0"
+          ref={triggerRef}
           size="icon-sm"
           variant="ghost"
         >
@@ -53,7 +58,11 @@ export function RelationshipActionsMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {onEdit === undefined ? null : (
-          <DropdownMenuItem onSelect={() => onEdit(relationshipId)}>
+          <DropdownMenuItem
+            onSelect={() =>
+              onEdit(relationshipId, { hasHiddenValues, returnFocusTo: triggerRef.current })
+            }
+          >
             <UiIcon name="edit" size={14} />
             {t("edit")}
           </DropdownMenuItem>

@@ -49,6 +49,7 @@ async function createBook(token: string): Promise<string> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "J. R. R. Tolkien" }],
     ownershipStatus: "owned",
+    readingStatus: "finished",
     title: "The Hobbit",
   });
   expect(res.status).toBe(HttpStatus.CREATED);

@@ -9,7 +9,12 @@ import {
 import type { QuotesQueryState } from "./quotes-query";
 
 import { quoteKeys } from "../api/quote-keys";
-import { quotesQueryParsers, toQuotesFacetsParams, toQuotesListParams } from "./quotes-query";
+import {
+  quotesQueryParsers,
+  toQuotesFacetsParams,
+  toQuotesListParams,
+  withQuotesHiddenSearch,
+} from "./quotes-query";
 
 const loadQuotesQuery = createLoader(quotesQueryParsers);
 
@@ -87,5 +92,56 @@ describe("quotes archive request params", () => {
     expect(
       getQuotesControllerFacetsUrl(toQuotesFacetsParams(stateFrom(FULL_ARCHIVE_SEARCH))),
     ).not.toContain("searchIn");
+  });
+});
+
+describe("quotes hidden-search opt-in params", () => {
+  it("asks for hidden matches only when the opt-in is applied with a search", () => {
+    expect(
+      withQuotesHiddenSearch({ applied: true, params: toQuotesListParams(stateFrom("q=dream")) }),
+    ).toStrictEqual({
+      filter: "all",
+      includeHiddenSearch: "true",
+      pageSize: 12,
+      q: "dream",
+      sort: "newest",
+    });
+    expect(
+      withQuotesHiddenSearch({ applied: true, params: toQuotesFacetsParams(stateFrom("q=dream")) }),
+    ).toStrictEqual({ includeHiddenSearch: "true", q: "dream" });
+  });
+
+  it("leaves the params alone when the opt-in is applied without a search", () => {
+    expect(
+      withQuotesHiddenSearch({ applied: true, params: toQuotesListParams(stateFrom("q=%20%20")) }),
+    ).toStrictEqual({ filter: "all", pageSize: 12, sort: "newest" });
+  });
+
+  it("leaves the params alone when a search runs without the opt-in", () => {
+    expect(
+      withQuotesHiddenSearch({
+        applied: false,
+        params: toQuotesFacetsParams(stateFrom("q=dream")),
+      }),
+    ).toStrictEqual({ q: "dream" });
+  });
+
+  it("puts includeHiddenSearch=true on the request URL only with the opt-in and a search", () => {
+    const withOptIn = withQuotesHiddenSearch({
+      applied: true,
+      params: toQuotesListParams(stateFrom("q=dream")),
+    });
+    const withoutSearch = withQuotesHiddenSearch({
+      applied: true,
+      params: toQuotesListParams(stateFrom("")),
+    });
+
+    expect(getQuotesControllerListUrl({ ...withOptIn, pageNumber: 1 })).toContain(
+      "includeHiddenSearch=true",
+    );
+    expect(getQuotesControllerFacetsUrl(withOptIn)).toContain("includeHiddenSearch=true");
+    expect(getQuotesControllerListUrl({ ...withoutSearch, pageNumber: 1 })).not.toContain(
+      "includeHiddenSearch",
+    );
   });
 });

@@ -274,7 +274,7 @@ async function seedHiddenMentorship(
 async function seedNarrowedBooks(
   token: string,
   {
-    secondBookPage,
+    secondBookPage = 100,
     secondState = {},
   }: { secondBookPage?: number; secondState?: Partial<UpsertRelationshipBookState> } = {},
 ): Promise<NarrowedBooks> {
@@ -321,7 +321,7 @@ async function seedPagedCircle(token: string): Promise<PagedCircle> {
 }
 
 async function seedTwoBooks(token: string): Promise<TwoBooks> {
-  const tehanuBookId = await createBook(token, { title: "Tehanu" });
+  const tehanuBookId = await createBook(token, { currentPage: 100, title: "Tehanu" });
   const shoreBookId = await createBook(token, { title: "The Farthest Shore" });
   const [ged, tenar, lebannen] = await createCast(token, ["Ged", "Tenar", "Lebannen"]);
   const tenarEdge = await createEdge(token, {
@@ -880,7 +880,10 @@ describe("GET /api/character-relationships/groups bookId next to contextBookId",
   it("returns an empty result when no context book relationship is in the bookId book", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedNarrowedBooks(accessToken);
-    const unrelatedBookId = await createBook(accessToken, { title: "Tales from Earthsea" });
+    const unrelatedBookId = await createBook(accessToken, {
+      currentPage: 100,
+      title: "Tales from Earthsea",
+    });
 
     const page = await groupsPage(accessToken, {
       bookId: unrelatedBookId,

@@ -32,13 +32,13 @@ export interface QuotesFacetsViewDto {
    */
   totalCount: number;
   /**
-   * Quotes of the scope that carry a comment.
+   * Quotes of the scope not marked as a spoiler that carry a comment; a spoiler quote keeps its comment hidden and counts in neither comment bucket.
    * @minimum 0
    * @maximum 9007199254740991
    */
   withCommentCount: number;
   /**
-   * Quotes of the scope that carry no comment.
+   * Quotes of the scope not marked as a spoiler that carry no comment.
    * @minimum 0
    * @maximum 9007199254740991
    */

@@ -155,7 +155,13 @@ describe("eventFormDefaults", () => {
 
   it("suggests the current page when the reading position is known", () => {
     const defaults = eventFormDefaults({
-      readingPosition: { currentPage: 42, guardDefault: false, positionKnown: true },
+      readingPosition: {
+        currentPage: 42,
+        guardDefault: true,
+        isDnf: false,
+        positionKnown: true,
+        state: "comparable",
+      },
       timelineId: "line-1",
     });
     expect(defaults.page).toBe(42);
@@ -163,7 +169,13 @@ describe("eventFormDefaults", () => {
 
   it("does not suggest a page when the reading position is unknown", () => {
     const defaults = eventFormDefaults({
-      readingPosition: { currentPage: 42, guardDefault: false, positionKnown: false },
+      readingPosition: {
+        currentPage: 42,
+        guardDefault: true,
+        isDnf: false,
+        positionKnown: false,
+        state: "unknown",
+      },
       timelineId: "line-1",
     });
     expect(defaults.page).toBeNull();
@@ -232,7 +244,13 @@ describe("eventFormNextInBatch", () => {
 
   it("keeps the typed page instead of the page the reading position would suggest", () => {
     const suggested = eventFormDefaults({
-      readingPosition: { currentPage: 42, guardDefault: false, positionKnown: true },
+      readingPosition: {
+        currentPage: 42,
+        guardDefault: true,
+        isDnf: false,
+        positionKnown: true,
+        state: "comparable",
+      },
       timelineId: "line-1",
     });
     expect(suggested.page).toBe(42);

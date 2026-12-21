@@ -11,13 +11,11 @@ import { Button } from "@/components/ui/button";
 import { FormSection } from "@/features/books";
 import { ImageViewerDialog } from "@/features/media";
 import { useAnimatedHeight } from "@/hooks/use-animated-height";
-import { cn } from "@/lib/utils";
 
 import {
   type CharacterRevealControl,
   isFieldHidden,
-  REVEAL_FOCUS_TARGET,
-  revealFocusTarget,
+  revealPropsOf,
 } from "../model/character-spoiler";
 import { CharacterHiddenGroupNotice } from "./character-hidden-group-notice";
 import { CharacterPortraitPlaceholder } from "./character-portrait-placeholder";
@@ -50,12 +48,7 @@ export function CharacterFormsSection({ character, reveal }: CharacterFormsSecti
 
   return (
     <FormSection icon="layers" title={t("formsSection")}>
-      <div
-        aria-label={t("formsSection")}
-        className={cn("flex flex-col gap-4 rounded-lg", REVEAL_FOCUS_TARGET.focusClassName)}
-        role="group"
-        {...revealFocusTarget("forms")}
-      >
+      <div aria-label={t("formsSection")} className="flex flex-col gap-4" role="group">
         {shownForms.length === 0 ? null : (
           <ul className="grid gap-3 md:grid-cols-2" id={listId}>
             {shownForms.map((form) => (
@@ -75,14 +68,10 @@ export function CharacterFormsSection({ character, reveal }: CharacterFormsSecti
             {showAll ? t("collapse") : t("showAllForms")}
           </Button>
         ) : null}
-        {formsHidden ? (
-          <CharacterHiddenGroupNotice
-            actionLabel={t("revealHiddenForms")}
-            message={t("hiddenFormsNotice")}
-            onReveal={() => void revealForms()}
-            revealing={reveal.pending === "forms"}
-          />
-        ) : null}
+        <CharacterHiddenGroupNotice
+          hidden={formsHidden}
+          reveal={{ ...revealPropsOf(reveal, "forms"), onReveal: () => void revealForms() }}
+        />
       </div>
     </FormSection>
   );

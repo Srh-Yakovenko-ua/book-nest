@@ -5,10 +5,11 @@ import { BookNoteSearchScopeSchema, NOTE_INPUT_LIMITS, NoteEntityTypeSchema } fr
 import type { Prisma } from "../../../generated/prisma/client.js";
 
 import { escapeLikePattern } from "../../../core/database/like-pattern.js";
+import { READER_AGGREGATE_SOURCE_BOOK_WHERE } from "../../../core/database/reader-source-book.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { buildBookTextSearchConditions } from "../../books/index.js";
 import { hasValues } from "./note-archive-filters.js";
-import { NOTE_QUICK_FILTER_WHERE } from "./note-quick-filter.js";
+import { matchNoteOwnText, NOTE_QUICK_FILTER_WHERE, NOTE_UNMARKED } from "./note-quick-filter.js";
 
 export type BookNotesDataset = {
   authorIds: string[] | undefined;
@@ -20,6 +21,7 @@ export type BookNotesDataset = {
   customCategories: string[] | undefined;
   hasChapter: boolean | undefined;
   hasPage: boolean | undefined;
+  includeHiddenSearch: boolean;
   search: string | undefined;
   searchIn: BookNoteSearchScope;
   userId: string;
@@ -45,6 +47,7 @@ function buildBookNotesDatasetWhere({
   customCategories,
   hasChapter,
   hasPage,
+  includeHiddenSearch,
   search,
   searchIn,
   userId,
@@ -64,12 +67,15 @@ function buildBookNotesDatasetWhere({
   if (contextCharacterId !== undefined) {
     conditions.push(linksActiveCharacter({ characterId: contextCharacterId, userId }));
   }
+  if (drawsFromReaderAggregate({ bookIds, contextBookId, contextCharacterId })) {
+    conditions.push({ book: READER_AGGREGATE_SOURCE_BOOK_WHERE });
+  }
 
   if (hasValues(bookIds)) {
     conditions.push({ bookId: { in: bookIds } });
   }
   if (hasValues(characterIds)) {
-    conditions.push({ isSpoiler: false });
+    conditions.push(NOTE_UNMARKED.where);
     conditions.push(linksActiveCharacter({ characterId: { in: characterIds }, userId }));
   }
   if (hasValues(authorIds)) {
@@ -85,42 +91,49 @@ function buildBookNotesDatasetWhere({
     conditions.push({ page: hasPage ? { not: null } : null });
   }
   if (hasChapter !== undefined) {
+    conditions.push(NOTE_UNMARKED.where);
     conditions.push({ chapter: hasChapter ? { not: null } : null });
   }
 
   if (search !== undefined) {
-    conditions.push({ OR: buildBookNoteSearchConditions({ search, searchIn }) });
+    conditions.push(buildBookNoteSearchCondition({ includeHiddenSearch, search, searchIn }));
   }
 
   return { AND: conditions };
 }
 
-function buildBookNoteSearchConditions({
+function buildBookNoteSearchCondition({
+  includeHiddenSearch,
   search,
   searchIn,
 }: {
+  includeHiddenSearch: boolean;
   search: string;
   searchIn: BookNoteSearchScope;
-}): Prisma.NoteWhereInput[] {
+}): Prisma.NoteWhereInput {
   const contains = { contains: escapeLikePattern(search), mode: "insensitive" } as const;
   const bookConditions =
     searchIn === BookNoteSearchScopeSchema.enum.notes
       ? []
       : buildBookTextSearchConditions(search).map((condition) => ({ book: condition }));
-  const conditions: Prisma.NoteWhereInput[] = [
-    { text: contains },
-    { title: contains },
-    ...bookConditions,
-    { chapter: contains },
-    { customCategory: contains },
-  ];
-
   const exactPage = parseExactPageSearch(search);
-  if (exactPage !== undefined) {
-    conditions.push({ page: exactPage });
-  }
+  const pageConditions = exactPage === undefined ? [] : [{ page: exactPage }];
 
-  return conditions;
+  return {
+    OR: [
+      ...bookConditions,
+      ...pageConditions,
+      matchNoteOwnText({
+        conditions: [
+          { text: contains },
+          { title: contains },
+          { chapter: contains },
+          { customCategory: contains },
+        ],
+        includeHiddenSearch,
+      }),
+    ],
+  };
 }
 
 function buildNoteCategoryDimension({
@@ -135,9 +148,17 @@ function buildNoteCategoryDimension({
     alternatives.push({ category: { in: categories } });
   }
   if (hasValues(customCategories)) {
-    alternatives.push({ customCategory: { in: customCategories } });
+    alternatives.push({ ...NOTE_UNMARKED.where, customCategory: { in: customCategories } });
   }
   return alternatives.length === 0 ? undefined : { OR: alternatives };
+}
+
+function drawsFromReaderAggregate({
+  bookIds,
+  contextBookId,
+  contextCharacterId,
+}: Pick<BookNotesDataset, "bookIds" | "contextBookId" | "contextCharacterId">): boolean {
+  return contextCharacterId !== undefined && contextBookId === undefined && !hasValues(bookIds);
 }
 
 function linksActiveCharacter({

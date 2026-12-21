@@ -421,6 +421,80 @@ describe("BookCharactersPanel list mode", () => {
   });
 });
 
+describe("BookCharactersPanel unread book context", () => {
+  const widerContext = messages.common.spoiler.widerContext;
+  const UNREAD_BOOK = makeBookView({
+    id: BOOK.id,
+    readingStatus: "not_started",
+    title: BOOK.title,
+  });
+
+  async function confirmWiderContext() {
+    await userEvent.click(await screen.findByRole("button", { name: widerContext.confirm }));
+    const consent = await screen.findByRole("alertdialog", { name: widerContext.title });
+    await userEvent.click(within(consent).getByRole("button", { name: widerContext.confirm }));
+  }
+
+  it.each(["not_started", "want_to_read"] as const)(
+    "M07 W35 keeps the roster of a %s book behind the wider-context question",
+    async (readingStatus) => {
+      renderPanel({ book: makeBookView({ id: BOOK.id, readingStatus, title: BOOK.title }) });
+
+      expect(
+        await screen.findByRole("heading", { name: widerContext.unavailable }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: widerContext.confirm })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: GERALT.name })).not.toBeInTheDocument();
+      expect(getRequests(API.roster)).toEqual([]);
+      expect(getRequests(API.summary)).toEqual([]);
+    },
+  );
+
+  it("M07 W40 W41 names the book in the wider-context question and reads nothing yet", async () => {
+    renderPanel({ book: UNREAD_BOOK });
+
+    await userEvent.click(await screen.findByRole("button", { name: widerContext.confirm }));
+
+    expect(await screen.findByRole("alertdialog", { name: widerContext.title })).toHaveTextContent(
+      widerContext.description.replace("{book}", BOOK.title),
+    );
+    expect(getRequests(API.roster)).toEqual([]);
+  });
+
+  it("M07 W43 W48 reads the roster after consent and says whose context is open", async () => {
+    renderPanel({ book: UNREAD_BOOK });
+
+    await confirmWiderContext();
+
+    expect(await screen.findByRole("heading", { name: GERALT.name })).toBeInTheDocument();
+    expect(screen.getByText(widerContext.active.replace("{book}", BOOK.title))).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: widerContext.returnProtected })).toBeInTheDocument();
+    expect(getRequests(API.roster).length).toBeGreaterThan(0);
+  });
+
+  it("M07 W48 takes the roster away and focuses the open-context button", async () => {
+    renderPanel({ book: UNREAD_BOOK });
+    await confirmWiderContext();
+    await screen.findByRole("heading", { name: GERALT.name });
+
+    await userEvent.click(screen.getByRole("button", { name: widerContext.returnProtected }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: widerContext.confirm })).toHaveFocus(),
+    );
+    expect(screen.queryByRole("heading", { name: GERALT.name })).not.toBeInTheDocument();
+  });
+
+  it("M07 shows the roster of a finished book without asking", async () => {
+    renderPanel({ book: FINISHED_BOOK });
+
+    expect(await screen.findByRole("heading", { name: GERALT.name })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: widerContext.unavailable }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("BookCharactersPanel relationships mode", () => {
   it("records the relationships mode in the URL and keeps the characters tab", async () => {
     const events: UrlUpdateEvent[] = [];

@@ -4,22 +4,43 @@ import type { ComponentProps } from "react";
 
 import { describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
+import type {
+  TimelineGuardScope,
+  TimelineReader,
+  TimelineRevealGrants,
+} from "../model/event-guard";
+
+import { NO_REVEAL_GRANTS } from "../model/event-guard";
 import { makeTimelineEventView } from "../model/timeline.fixtures";
 import { EventListView } from "./event-list-view";
 
 type ListProps = ComponentProps<typeof EventListView>;
 
+const GUARDED = messages.timeline.guarded;
+
+const FINISHED_READER: TimelineReader = { currentPage: null, state: "finished" };
+
+function guardOf(
+  reader: TimelineReader,
+  grants: TimelineRevealGrants = NO_REVEAL_GRANTS,
+): TimelineGuardScope {
+  return { bookId: "book-1", grants, reader };
+}
+
+function readingAt(page: number, grants: TimelineRevealGrants = NO_REVEAL_GRANTS) {
+  return guardOf({ currentPage: page, state: "comparable" }, grants);
+}
+
 function renderList(overrides: Partial<ListProps> = {}) {
   const props: ListProps = {
-    currentPage: null,
     events: [makeTimelineEventView()],
-    guardEnabled: false,
+    guard: guardOf(FINISHED_READER),
     isAllLines: true,
     onOpenEvent: vi.fn(),
-    onRevealEvent: vi.fn(),
-    revealedEventIds: new Set(),
+    revealHandlers: { focusToggled: vi.fn(), hide: vi.fn(), reveal: vi.fn() },
     ...overrides,
   };
   return { ...renderWithProviders(<EventListView {...props} />), props };
@@ -91,49 +112,74 @@ describe("EventListView", () => {
     expect(onOpenEvent).toHaveBeenCalledWith("event-9");
   });
 
-  it("guards a row with its reason and leaks neither the actions nor the timeline name", () => {
+  it("guards a row with its reason, keeps the generic actions and leaks no timeline name", () => {
     renderList({
-      currentPage: 20,
       events: [makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" })],
-      guardEnabled: true,
-      renderActions: () => <button type="button">Дії події</button>,
+      guard: readingAt(20),
+      renderActions: () => <button type="button">{messages.timeline.actions.maskedMenu}</button>,
     });
 
-    expect(
-      screen.getByText("Подія знаходиться далі вашої поточної позиції читання"),
-    ).toBeInTheDocument();
+    expect(screen.getByText(GUARDED.future)).toBeInTheDocument();
     expect(screen.queryByText("Таємне вбивство")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Дії події" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: messages.timeline.actions.maskedMenu }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "Основна лінія" })).not.toBeInTheDocument();
     expect(screen.queryByText("Основна лінія")).not.toBeInTheDocument();
   });
 
-  it("reveals a guarded row on demand", async () => {
-    const onRevealEvent = vi.fn();
+  it("keeps the context of a guarded row out of the page", () => {
     renderList({
-      currentPage: 20,
-      events: [makeTimelineEventView({ id: "ahead", isSpoiler: true })],
-      guardEnabled: true,
-      onRevealEvent,
+      events: [
+        makeTimelineEventView({
+          chapter: "Розділ 9",
+          id: "ahead",
+          location: "Цинтра",
+          pageNumber: 90,
+          storyTime: "Ніч зради",
+          summary: "Хтось помирає",
+        }),
+      ],
+      guard: readingAt(20),
     });
 
-    expect(screen.getByText("Подія містить спойлер")).toBeInTheDocument();
+    for (const hidden of ["Розділ 9", "Цинтра", "Ніч зради", "Хтось помирає", "стор. 90"]) {
+      expect(document.body).not.toHaveTextContent(hidden);
+    }
+  });
 
-    await userEvent.click(screen.getByRole("button", { name: "Показати подію" }));
+  it("reveals a guarded row on demand", async () => {
+    const { props } = renderList({
+      events: [makeTimelineEventView({ id: "ahead", isSpoiler: true })],
+      guard: readingAt(20),
+    });
 
-    expect(onRevealEvent).toHaveBeenCalledWith("ahead");
+    expect(screen.getByText(messages.common.spoiler.hidden)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: GUARDED.reveal }));
+
+    expect(props.revealHandlers.reveal).toHaveBeenCalledWith("ahead");
   });
 
   it("shows a revealed row in full", () => {
     renderList({
-      currentPage: 20,
       events: [makeTimelineEventView({ id: "ahead", pageNumber: 90, title: "Таємне вбивство" })],
-      guardEnabled: true,
+      guard: readingAt(20, { bulk: null, eventIds: new Set(["ahead"]) }),
       renderActions: () => <button type="button">Дії події</button>,
-      revealedEventIds: new Set(["ahead"]),
     });
 
     expect(screen.getByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Дії події" })).toBeInTheDocument();
+  });
+
+  it("hides a revealed row again through its own hide control", async () => {
+    const { props } = renderList({
+      events: [makeTimelineEventView({ id: "ahead", pageNumber: 90 })],
+      guard: readingAt(20, { bulk: null, eventIds: new Set(["ahead"]) }),
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: GUARDED.hide }));
+
+    expect(props.revealHandlers.hide).toHaveBeenCalledWith("ahead");
   });
 });

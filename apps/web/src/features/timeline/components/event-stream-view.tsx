@@ -7,83 +7,104 @@ import { useTranslations } from "next-intl";
 import { useLayoutEffect, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
-import { SpoilerGate } from "@/components/spoiler-gate";
-import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+import type { TimelineGuardScope } from "../model/event-guard";
 import type { EventCardContextMode } from "./event-card";
+import type { EventRevealHandlers } from "./event-reveal-controls";
 
 import { groupEventsByChapter } from "../model/chapter-grouping";
 import { markerStyle } from "../model/color-key";
-import { eventGuardReason, GUARD_REASON_LABEL_KEYS } from "../model/event-guard";
+import { eventVisibility, visibleThreadStatus } from "../model/event-guard";
 import { readingMarkerIndex } from "../model/reading-position";
 import { EventCard } from "./event-card";
+import { EventHideButton, GuardedEventGate } from "./event-reveal-controls";
 import { PositionMarker } from "./position-marker";
 
 type EventStreamViewProps = {
-  currentPage: Nullable<number>;
   events: TimelineEventView[];
-  guardEnabled: boolean;
+  guard: TimelineGuardScope;
   hasNextPage: boolean;
   isAllLines: boolean;
   onOpenEvent: (eventId: string) => void;
-  onRevealEvent: (eventId: string) => void;
   renderActions?: (event: TimelineEventView) => ReactNode;
-  revealedEventIds: ReadonlySet<string>;
+  revealHandlers: EventRevealHandlers;
   sort: TimelineEventSort;
 };
 
 export function EventStreamView({
-  currentPage,
   events,
-  guardEnabled,
+  guard,
   hasNextPage,
   isAllLines,
   onOpenEvent,
-  onRevealEvent,
   renderActions,
-  revealedEventIds,
+  revealHandlers,
   sort,
 }: EventStreamViewProps) {
   const t = useTranslations("timeline");
+  const currentPage = guard.reader.currentPage;
+
+  const visibilityOf = (event: TimelineEventView) => eventVisibility({ event, scope: guard });
+  const isProtected = (event: TimelineEventView) => visibilityOf(event).kind === "masked";
 
   const isChapterGrouped = sort === "book_order";
   const showsStoryTimeDividers = !isAllLines && sort === "timeline_order";
   const contextMode = resolveContextMode({ isAllLines, sort });
-  const groups = isChapterGrouped ? groupEventsByChapter(events) : null;
+  const groups = isChapterGrouped ? groupEventsByChapter(events, { isProtected }) : null;
   const sequence = groups === null ? events : groups.flatMap((group) => group.events);
   const markerIndex = isChapterGrouped
-    ? readingMarkerIndex({ currentPage, events: sequence, hasNextPage })
+    ? readingMarkerIndex({
+        currentPage,
+        events: sequence.map((event) => ({ pageNumber: markerPageOf(event) })),
+        hasNextPage,
+      })
     : null;
 
+  function markerPageOf(event: TimelineEventView): Nullable<number> {
+    const visibility = visibilityOf(event);
+    if (visibility.kind === "masked" && visibility.reason !== "future") return null;
+    return event.pageNumber;
+  }
+
   function renderEvent(event: TimelineEventView, hasConnector: boolean): ReactNode {
-    const reason = revealedEventIds.has(event.id)
-      ? null
-      : eventGuardReason({ currentPage, event, guardEnabled });
+    const visibility = visibilityOf(event);
+    const toggleRef = (element: Nullable<HTMLButtonElement>) =>
+      revealHandlers.focusToggled(event.id, element);
+
+    if (visibility.kind === "masked") {
+      return (
+        <StreamRow colorKey={null} hasConnector={hasConnector} key={event.id}>
+          <GuardedEventGate
+            actions={renderActions?.(event)}
+            onReveal={() => revealHandlers.reveal(event.id)}
+            reason={visibility.reason}
+            revealRef={toggleRef}
+          />
+        </StreamRow>
+      );
+    }
 
     return (
       <StreamRow colorKey={event.timelineColorKey} hasConnector={hasConnector} key={event.id}>
-        {reason === null ? (
+        <div className="flex flex-col gap-1">
           <EventCard
             actions={renderActions?.(event)}
             contextMode={contextMode}
             event={event}
             onOpen={onOpenEvent}
             showTimelineName={isAllLines}
+            threadStatus={visibleThreadStatus({ event, scope: guard })}
           />
-        ) : (
-          <SpoilerGate
-            action={
-              <Button className="h-11 sm:h-8" onClick={() => onRevealEvent(event.id)} size="sm">
-                {t("guarded.reveal")}
-              </Button>
-            }
-            description={t("guarded.gateDescription")}
-            title={t(GUARD_REASON_LABEL_KEYS[reason])}
-            variant="compact"
-          />
-        )}
+          {visibility.kind === "revealed" && visibility.grant === "event" ? (
+            <EventHideButton
+              buttonRef={toggleRef}
+              className="self-start"
+              onHide={() => revealHandlers.hide(event.id)}
+            />
+          ) : null}
+        </div>
       </StreamRow>
     );
   }
@@ -100,26 +121,25 @@ export function EventStreamView({
     let previousStoryTime: Nullable<string> = null;
     for (const event of events) {
       pushMarker();
-      if (
-        showsStoryTimeDividers &&
-        event.storyTime !== null &&
-        event.storyTime !== previousStoryTime
-      ) {
-        nodes.push(<StoryTimeDivider key={`story-${event.id}`} label={event.storyTime} />);
+      const storyTime = isProtected(event) ? null : event.storyTime;
+      if (showsStoryTimeDividers && storyTime !== null && storyTime !== previousStoryTime) {
+        nodes.push(<StoryTimeDivider key={`story-${event.id}`} label={storyTime} />);
       }
-      if (event.storyTime !== null) previousStoryTime = event.storyTime;
+      if (storyTime !== null) previousStoryTime = storyTime;
       nodes.push(renderEvent(event, index < events.length - 1));
       index += 1;
     }
   } else {
     for (const group of groups) {
-      nodes.push(
-        <ChapterHeader
-          chapter={group.chapter}
-          key={`chapter-${group.key}`}
-          noChapterLabel={t("noChapter")}
-        />,
-      );
+      if (group.events.some((event) => !isProtected(event))) {
+        nodes.push(
+          <ChapterHeader
+            chapter={group.chapter}
+            key={`chapter-${group.key}`}
+            noChapterLabel={t("noChapter")}
+          />,
+        );
+      }
       group.events.forEach((event, positionInGroup) => {
         pushMarker();
         nodes.push(renderEvent(event, positionInGroup < group.events.length - 1));
@@ -211,7 +231,7 @@ function StreamRow({
   hasConnector,
 }: {
   children: ReactNode;
-  colorKey: TimelineColorKey;
+  colorKey: Nullable<TimelineColorKey>;
   hasConnector: boolean;
 }) {
   return (
@@ -219,8 +239,11 @@ function StreamRow({
       <div className="flex w-3 flex-col items-center pt-4.5">
         <span
           aria-hidden
-          className="size-3 shrink-0 rounded-full ring-4 ring-card"
-          style={markerStyle(colorKey)}
+          className={cn(
+            "size-3 shrink-0 rounded-full ring-4 ring-card",
+            colorKey === null && "bg-border",
+          )}
+          style={colorKey === null ? undefined : markerStyle(colorKey)}
         />
         {hasConnector ? <span aria-hidden className="mt-1.5 w-px flex-1 bg-border" /> : null}
       </div>

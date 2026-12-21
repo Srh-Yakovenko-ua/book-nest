@@ -15,7 +15,7 @@ import type { BookNotesFacetsViewDtoQuickCounts } from "./bookNotesFacetsViewDto
 export interface BookNotesFacetsViewDto {
   /** Standard categories used by notes of the scope, with their note counts. Standard and custom categories are one logical dimension: both lists answer to search and every other advanced filter, never to the selected categories, custom categories or the quick filter. */
   categories: BookNotesFacetsViewDtoCategoriesItem[];
-  /** Custom categories used by notes of the scope, with their note counts. Standard and custom categories are one logical dimension: both lists answer to search and every other advanced filter, never to the selected categories, custom categories or the quick filter. */
+  /** Custom categories used by non-spoiler notes of the scope, with their note counts. Standard and custom categories are one logical dimension: both lists answer to search and every other advanced filter, never to the selected categories, custom categories or the quick filter. */
   customCategories: BookNotesFacetsViewDtoCustomCategoriesItem[];
   /** Quick-filter chip counts keyed by the filter value. The scope answers to search and every advanced filter, never to the active quick filter, sort or pagination, so picking one chip never moves the number shown on another one. */
   quickCounts: BookNotesFacetsViewDtoQuickCounts;

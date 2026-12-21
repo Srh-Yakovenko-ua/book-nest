@@ -1590,11 +1590,6 @@ export const characterRelationshipsControllerFindPathQueryFromIdRegExp = new Reg
 export const characterRelationshipsControllerFindPathQueryModeDefault = `all`;
 export const characterRelationshipsControllerFindPathQueryRelationshipTypesMax = 100;
 
-export const characterRelationshipsControllerFindPathQueryRevealEdgeIdsItemRegExp = new RegExp(
-  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-);
-export const characterRelationshipsControllerFindPathQueryRevealEdgeIdsMax = 100;
-
 export const characterRelationshipsControllerFindPathQueryToIdRegExp = new RegExp(
   "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
 );
@@ -1719,10 +1714,6 @@ export const CharacterRelationshipsControllerFindPathQueryParams = zod.object({
       ]),
     )
     .max(characterRelationshipsControllerFindPathQueryRelationshipTypesMax)
-    .optional(),
-  revealEdgeIds: zod
-    .array(zod.uuid().regex(characterRelationshipsControllerFindPathQueryRevealEdgeIdsItemRegExp))
-    .max(characterRelationshipsControllerFindPathQueryRevealEdgeIdsMax)
     .optional(),
   toId: zod.uuid().regex(characterRelationshipsControllerFindPathQueryToIdRegExp),
 });
@@ -1902,6 +1893,341 @@ export const CharacterRelationshipsControllerFindPathResponse = zod.object({
   ),
   searchLimited: zod.boolean().optional(),
   toId: zod.uuid().regex(characterRelationshipsControllerFindPathResponseToIdRegExp),
+});
+
+/**
+ * @summary List the owner's full relationship records for one book or one character
+ */
+export const characterRelationshipsControllerListOwnedQueryPageNumberDefault = 1;
+export const characterRelationshipsControllerListOwnedQueryPageNumberMax = 21474836;
+
+export const characterRelationshipsControllerListOwnedQueryPageSizeDefault = 20;
+export const characterRelationshipsControllerListOwnedQueryPageSizeMax = 100;
+
+export const characterRelationshipsControllerListOwnedQueryBookIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const characterRelationshipsControllerListOwnedQueryCharacterIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const characterRelationshipsControllerListOwnedQueryOtherCharacterIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const characterRelationshipsControllerListOwnedQueryRelationshipTypesMax = 100;
+
+export const CharacterRelationshipsControllerListOwnedQueryParams = zod.object({
+  pageNumber: zod
+    .int()
+    .min(1)
+    .max(characterRelationshipsControllerListOwnedQueryPageNumberMax)
+    .default(characterRelationshipsControllerListOwnedQueryPageNumberDefault),
+  pageSize: zod
+    .int()
+    .min(1)
+    .max(characterRelationshipsControllerListOwnedQueryPageSizeMax)
+    .default(characterRelationshipsControllerListOwnedQueryPageSizeDefault),
+  bookId: zod
+    .uuid()
+    .regex(characterRelationshipsControllerListOwnedQueryBookIdRegExp)
+    .optional()
+    .describe("Only relationships with a saved state in this owned book; excludes characterId"),
+  characterId: zod
+    .uuid()
+    .regex(characterRelationshipsControllerListOwnedQueryCharacterIdRegExp)
+    .optional()
+    .describe("Only relationships of this owned character; excludes bookId"),
+  otherCharacterId: zod
+    .uuid()
+    .regex(characterRelationshipsControllerListOwnedQueryOtherCharacterIdRegExp)
+    .optional()
+    .describe("Only relationships between characterId and this character, in either direction"),
+  relationshipTypes: zod
+    .array(
+      zod.enum([
+        "biological_parent_of",
+        "biological_child_of",
+        "adoptive_parent_of",
+        "adoptive_child_of",
+        "step_parent_of",
+        "step_child_of",
+        "guardian_of",
+        "ward_of",
+        "ancestor_of",
+        "descendant_of",
+        "sibling_of",
+        "half_sibling_of",
+        "step_sibling_of",
+        "twin_of",
+        "spouse_of",
+        "ex_spouse_of",
+        "relative_of",
+        "partner_of",
+        "ex_partner_of",
+        "romantic_interest_of",
+        "mutual_romantic_interest",
+        "engaged_to",
+        "romantic_tension_with",
+        "unrequited_love_for",
+        "friend_of",
+        "best_friend_of",
+        "ally_of",
+        "acquaintance_of",
+        "companion_of",
+        "neighbor_of",
+        "trusted_by",
+        "distrusts",
+        "enemy_of",
+        "rival_of",
+        "betrayed",
+        "betrayed_by",
+        "hunts",
+        "hunted_by",
+        "opposes",
+        "feud_with",
+        "mentor_of",
+        "student_of",
+        "teacher_of",
+        "pupil_of",
+        "protector_of",
+        "protected_by",
+        "healer_of",
+        "patient_of",
+        "leader_of",
+        "subordinate_of",
+        "commander_of",
+        "serves_under",
+        "employer_of",
+        "employee_of",
+        "master_of",
+        "servant_of",
+        "member_of_same_group",
+        "rules_over",
+        "subject_of",
+        "creator_of",
+        "creation_of",
+        "summoner_of",
+        "summoned_by",
+        "magically_bonded_to",
+        "soulmate_of",
+        "blood_bonded_to",
+        "possesses",
+        "possessed_by",
+        "shares_body_with",
+        "reincarnation_of",
+        "clone_of",
+        "custom",
+      ]),
+    )
+    .max(characterRelationshipsControllerListOwnedQueryRelationshipTypesMax)
+    .optional()
+    .describe("Comma-separated or repeated; requires characterId"),
+});
+
+export const characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemEndedAudioSecondsMin =
+  -9007199254740991;
+export const characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemEndedAudioSecondsMax = 9007199254740991;
+
+export const characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemEndedPageMin =
+  -9007199254740991;
+export const characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemEndedPageMax = 9007199254740991;
+
+export const characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemIntroducedAudioSecondsMin =
+  -9007199254740991;
+export const characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemIntroducedAudioSecondsMax = 9007199254740991;
+
+export const characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemIntroducedPageMin =
+  -9007199254740991;
+export const characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemIntroducedPageMax = 9007199254740991;
+
+export const characterRelationshipsControllerListOwnedResponsePageMin = -9007199254740991;
+export const characterRelationshipsControllerListOwnedResponsePageMax = 9007199254740991;
+
+export const characterRelationshipsControllerListOwnedResponsePagesCountMin = -9007199254740991;
+export const characterRelationshipsControllerListOwnedResponsePagesCountMax = 9007199254740991;
+
+export const characterRelationshipsControllerListOwnedResponsePageSizeMin = -9007199254740991;
+export const characterRelationshipsControllerListOwnedResponsePageSizeMax = 9007199254740991;
+
+export const characterRelationshipsControllerListOwnedResponseTotalCountMin = -9007199254740991;
+export const characterRelationshipsControllerListOwnedResponseTotalCountMax = 9007199254740991;
+
+export const CharacterRelationshipsControllerListOwnedResponse = zod.object({
+  items: zod.array(
+    zod.object({
+      category: zod
+        .union([
+          zod.literal("family"),
+          zod.literal("romantic"),
+          zod.literal("social"),
+          zod.literal("conflict"),
+          zod.literal("mentorship"),
+          zod.literal("hierarchy"),
+          zod.literal("supernatural"),
+          zod.literal("custom"),
+          zod.literal(null),
+        ])
+        .nullable(),
+      createdAt: zod.string(),
+      customType: zod.string().nullable(),
+      directionality: zod.enum(["directed", "symmetric"]),
+      id: zod.string(),
+      isCanonical: zod.boolean(),
+      sourceCharacterId: zod.string(),
+      sourceCharacterName: zod.string(),
+      sourceLabel: zod.string().nullable(),
+      targetCharacterId: zod.string(),
+      targetCharacterName: zod.string(),
+      targetLabel: zod.string().nullable(),
+      type: zod
+        .union([
+          zod.literal("biological_parent_of"),
+          zod.literal("biological_child_of"),
+          zod.literal("adoptive_parent_of"),
+          zod.literal("adoptive_child_of"),
+          zod.literal("step_parent_of"),
+          zod.literal("step_child_of"),
+          zod.literal("guardian_of"),
+          zod.literal("ward_of"),
+          zod.literal("ancestor_of"),
+          zod.literal("descendant_of"),
+          zod.literal("sibling_of"),
+          zod.literal("half_sibling_of"),
+          zod.literal("step_sibling_of"),
+          zod.literal("twin_of"),
+          zod.literal("spouse_of"),
+          zod.literal("ex_spouse_of"),
+          zod.literal("relative_of"),
+          zod.literal("partner_of"),
+          zod.literal("ex_partner_of"),
+          zod.literal("romantic_interest_of"),
+          zod.literal("mutual_romantic_interest"),
+          zod.literal("engaged_to"),
+          zod.literal("romantic_tension_with"),
+          zod.literal("unrequited_love_for"),
+          zod.literal("friend_of"),
+          zod.literal("best_friend_of"),
+          zod.literal("ally_of"),
+          zod.literal("acquaintance_of"),
+          zod.literal("companion_of"),
+          zod.literal("neighbor_of"),
+          zod.literal("trusted_by"),
+          zod.literal("distrusts"),
+          zod.literal("enemy_of"),
+          zod.literal("rival_of"),
+          zod.literal("betrayed"),
+          zod.literal("betrayed_by"),
+          zod.literal("hunts"),
+          zod.literal("hunted_by"),
+          zod.literal("opposes"),
+          zod.literal("feud_with"),
+          zod.literal("mentor_of"),
+          zod.literal("student_of"),
+          zod.literal("teacher_of"),
+          zod.literal("pupil_of"),
+          zod.literal("protector_of"),
+          zod.literal("protected_by"),
+          zod.literal("healer_of"),
+          zod.literal("patient_of"),
+          zod.literal("leader_of"),
+          zod.literal("subordinate_of"),
+          zod.literal("commander_of"),
+          zod.literal("serves_under"),
+          zod.literal("employer_of"),
+          zod.literal("employee_of"),
+          zod.literal("master_of"),
+          zod.literal("servant_of"),
+          zod.literal("member_of_same_group"),
+          zod.literal("rules_over"),
+          zod.literal("subject_of"),
+          zod.literal("creator_of"),
+          zod.literal("creation_of"),
+          zod.literal("summoner_of"),
+          zod.literal("summoned_by"),
+          zod.literal("magically_bonded_to"),
+          zod.literal("soulmate_of"),
+          zod.literal("blood_bonded_to"),
+          zod.literal("possesses"),
+          zod.literal("possessed_by"),
+          zod.literal("shares_body_with"),
+          zod.literal("reincarnation_of"),
+          zod.literal("clone_of"),
+          zod.literal("custom"),
+          zod.literal(null),
+        ])
+        .nullable(),
+      typeHidden: zod.boolean(),
+      updatedAt: zod.string(),
+      bookStates: zod.array(
+        zod.object({
+          bookId: zod.string(),
+          createdAt: zod.string(),
+          description: zod.string().nullable(),
+          descriptionHidden: zod.boolean(),
+          endedAudioSeconds: zod
+            .int()
+            .min(
+              characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemEndedAudioSecondsMin,
+            )
+            .max(
+              characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemEndedAudioSecondsMax,
+            )
+            .nullable(),
+          endedChapter: zod.string().nullable(),
+          endedPage: zod
+            .int()
+            .min(
+              characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemEndedPageMin,
+            )
+            .max(
+              characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemEndedPageMax,
+            )
+            .nullable(),
+          hideRelationshipAsSpoiler: zod.boolean(),
+          id: zod.string(),
+          introducedAudioSeconds: zod
+            .int()
+            .min(
+              characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemIntroducedAudioSecondsMin,
+            )
+            .max(
+              characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemIntroducedAudioSecondsMax,
+            )
+            .nullable(),
+          introducedChapter: zod.string().nullable(),
+          introducedPage: zod
+            .int()
+            .min(
+              characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemIntroducedPageMin,
+            )
+            .max(
+              characterRelationshipsControllerListOwnedResponseItemsItemBookStatesItemIntroducedPageMax,
+            )
+            .nullable(),
+          isDescriptionSpoiler: zod.boolean(),
+          isTypeSpoiler: zod.boolean(),
+          relationshipId: zod.string(),
+          status: zod.enum(["active", "ended", "unknown", "hidden"]),
+          updatedAt: zod.string(),
+        }),
+      ),
+    }),
+  ),
+  page: zod
+    .int()
+    .min(characterRelationshipsControllerListOwnedResponsePageMin)
+    .max(characterRelationshipsControllerListOwnedResponsePageMax),
+  pagesCount: zod
+    .int()
+    .min(characterRelationshipsControllerListOwnedResponsePagesCountMin)
+    .max(characterRelationshipsControllerListOwnedResponsePagesCountMax),
+  pageSize: zod
+    .int()
+    .min(characterRelationshipsControllerListOwnedResponsePageSizeMin)
+    .max(characterRelationshipsControllerListOwnedResponsePageSizeMax),
+  totalCount: zod
+    .int()
+    .min(characterRelationshipsControllerListOwnedResponseTotalCountMin)
+    .max(characterRelationshipsControllerListOwnedResponseTotalCountMax),
 });
 
 /**
@@ -3429,11 +3755,6 @@ export const bookCharacterGraphControllerGetQueryFocusCharacterIdRegExp = new Re
 export const bookCharacterGraphControllerGetQueryModeDefault = `all`;
 export const bookCharacterGraphControllerGetQueryRelationshipTypesMax = 100;
 
-export const bookCharacterGraphControllerGetQueryRevealEdgeIdsItemRegExp = new RegExp(
-  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-);
-export const bookCharacterGraphControllerGetQueryRevealEdgeIdsMax = 100;
-
 export const bookCharacterGraphControllerGetQueryAncestorsMax = 3;
 
 export const bookCharacterGraphControllerGetQueryDescendantsMax = 3;
@@ -3561,10 +3882,6 @@ export const BookCharacterGraphControllerGetQueryParams = zod.object({
       ]),
     )
     .max(bookCharacterGraphControllerGetQueryRelationshipTypesMax)
-    .optional(),
-  revealEdgeIds: zod
-    .array(zod.uuid().regex(bookCharacterGraphControllerGetQueryRevealEdgeIdsItemRegExp))
-    .max(bookCharacterGraphControllerGetQueryRevealEdgeIdsMax)
     .optional(),
   ancestors: zod
     .int()
@@ -4333,11 +4650,6 @@ export const seriesCharacterGraphControllerGetQueryFocusCharacterIdRegExp = new 
 export const seriesCharacterGraphControllerGetQueryModeDefault = `all`;
 export const seriesCharacterGraphControllerGetQueryRelationshipTypesMax = 100;
 
-export const seriesCharacterGraphControllerGetQueryRevealEdgeIdsItemRegExp = new RegExp(
-  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-);
-export const seriesCharacterGraphControllerGetQueryRevealEdgeIdsMax = 100;
-
 export const seriesCharacterGraphControllerGetQueryContextBookIdRegExp = new RegExp(
   "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
 );
@@ -4465,10 +4777,6 @@ export const SeriesCharacterGraphControllerGetQueryParams = zod.object({
       ]),
     )
     .max(seriesCharacterGraphControllerGetQueryRelationshipTypesMax)
-    .optional(),
-  revealEdgeIds: zod
-    .array(zod.uuid().regex(seriesCharacterGraphControllerGetQueryRevealEdgeIdsItemRegExp))
-    .max(seriesCharacterGraphControllerGetQueryRevealEdgeIdsMax)
     .optional(),
   contextBookId: zod
     .uuid()

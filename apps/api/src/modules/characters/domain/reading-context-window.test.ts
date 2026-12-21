@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { ContextBookReader } from "./context-books.js";
 import type { ReadingContextWindow } from "./reading-context-window.js";
 
 import {
@@ -96,18 +97,31 @@ describe("collectUnreachableCharacterIds", () => {
 });
 
 describe("resolveReadingContextWindow", () => {
-  const bookReader = {
-    findOwnedBookContext: ({ bookId }: { bookId: string }) =>
+  const earlierFinished = {
+    id: EARLIER_BOOK,
+    partNumber: 1,
+    readingProgress: null,
+    readingStatus: "finished",
+  };
+  const currentReading = {
+    id: CURRENT_BOOK,
+    partNumber: 2,
+    readingProgress: { currentPage: 70 },
+    readingStatus: "reading",
+  };
+  const laterFinished = {
+    id: LATER_BOOK,
+    partNumber: 3,
+    readingProgress: null,
+    readingStatus: "finished",
+  };
+  const bookReader: ContextBookReader = {
+    findOwnedBookContext: ({ bookId }) =>
       Promise.resolve({ id: bookId, partNumber: 2, seriesId: "series" }),
-    listSeriesBooks: () =>
-      Promise.resolve([
-        { id: EARLIER_BOOK, partNumber: 1 },
-        { id: CURRENT_BOOK, partNumber: 2 },
-        { id: LATER_BOOK, partNumber: 3 },
-      ]),
+    listSeriesBooks: () => Promise.resolve([earlierFinished, currentReading, laterFinished]),
   };
 
-  it("allows the context book and every earlier part of its series", async () => {
+  it("allows the context book and every earlier finished part of its series but no later part", async () => {
     const window = await resolveReadingContextWindow({
       bookReader,
       contextBookId: CURRENT_BOOK,
@@ -119,16 +133,17 @@ describe("resolveReadingContextWindow", () => {
     expect([...window.allowedBookIds].sort()).toEqual([EARLIER_BOOK, CURRENT_BOOK].sort());
   });
 
-  it("keeps a sibling tied at the context part number outside the window", async () => {
-    const tiedSeriesReader = {
+  it("narrows the window to the context book when a sibling shares its part number", async () => {
+    const tiedFinished = {
+      id: TIED_BOOK,
+      partNumber: 2,
+      readingProgress: null,
+      readingStatus: "finished",
+    };
+    const tiedSeriesReader: ContextBookReader = {
       ...bookReader,
       listSeriesBooks: () =>
-        Promise.resolve([
-          { id: EARLIER_BOOK, partNumber: 1 },
-          { id: CURRENT_BOOK, partNumber: 2 },
-          { id: TIED_BOOK, partNumber: 2 },
-          { id: LATER_BOOK, partNumber: 3 },
-        ]),
+        Promise.resolve([earlierFinished, currentReading, tiedFinished, laterFinished]),
     };
 
     const window = await resolveReadingContextWindow({
@@ -140,7 +155,7 @@ describe("resolveReadingContextWindow", () => {
 
     expect(isBookWithinReadingContextWindow({ bookId: TIED_BOOK, window })).toBe(false);
     expect(isBookWithinReadingContextWindow({ bookId: CURRENT_BOOK, window })).toBe(true);
-    expect(isBookWithinReadingContextWindow({ bookId: EARLIER_BOOK, window })).toBe(true);
+    expect(isBookWithinReadingContextWindow({ bookId: EARLIER_BOOK, window })).toBe(false);
     expect(isBookWithinReadingContextWindow({ bookId: LATER_BOOK, window })).toBe(false);
   });
 });

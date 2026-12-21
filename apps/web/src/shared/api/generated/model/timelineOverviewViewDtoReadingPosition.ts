@@ -5,6 +5,7 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
+import type { TimelineOverviewViewDtoReadingPositionState } from "./timelineOverviewViewDtoReadingPositionState";
 
 export type TimelineOverviewViewDtoReadingPosition = {
   /**
@@ -14,5 +15,7 @@ export type TimelineOverviewViewDtoReadingPosition = {
    */
   currentPage: number | null;
   guardDefault: boolean;
+  isDnf?: boolean;
   positionKnown: boolean;
+  state?: TimelineOverviewViewDtoReadingPositionState;
 };

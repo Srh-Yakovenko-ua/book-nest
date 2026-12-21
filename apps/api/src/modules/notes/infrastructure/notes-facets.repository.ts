@@ -15,6 +15,7 @@ import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { type BookNotesDataset, buildBookNotesWhere } from "./book-notes-where.js";
+import { NOTE_UNMARKED } from "./note-quick-filter.js";
 import {
   buildSeriesNoteCategoryCountsQuery,
   buildSeriesNoteCountsQuery,
@@ -79,18 +80,23 @@ export class NotesFacetsRepository {
   async bookNoteCategoryCounts(dataset: BookNotesDataset): Promise<NoteCategoryCount[]> {
     const groups = await this.prisma.note.groupBy({
       _count: { _all: true },
-      by: ["category", "customCategory"],
+      by: ["category", "customCategory", "isSpoiler"],
       where: {
         AND: [
           buildBookNotesWhere({ dataset, quickFilter: "all" }),
-          { OR: [{ category: { not: null } }, { customCategory: { not: null } }] },
+          {
+            OR: [
+              { category: { not: null } },
+              { ...NOTE_UNMARKED.where, customCategory: { not: null } },
+            ],
+          },
         ],
       },
     });
     return groups.map((group) => ({
       category: group.category,
       count: group._count._all,
-      customCategory: group.customCategory,
+      customCategory: group.isSpoiler ? null : group.customCategory,
     }));
   }
 
@@ -108,7 +114,7 @@ export class NotesFacetsRepository {
               ? undefined
               : { not: dataset.contextCharacterId },
         },
-        note: { AND: [buildBookNotesWhere({ dataset, quickFilter: "all" }), { isSpoiler: false }] },
+        note: { AND: [buildBookNotesWhere({ dataset, quickFilter: "all" }), NOTE_UNMARKED.where] },
       },
     });
     if (groups.length === 0) {

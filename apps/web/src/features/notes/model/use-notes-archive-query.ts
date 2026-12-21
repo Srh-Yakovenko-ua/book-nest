@@ -4,6 +4,7 @@ import type { NoteFilter } from "@app/shared";
 import type { Options } from "nuqs";
 
 import { useQueryStates } from "nuqs";
+import { useState } from "react";
 
 import type { NotesArchiveConfig } from "./notes-archive-config";
 import type {
@@ -27,6 +28,7 @@ import {
   notesActiveFilterEntries,
   notesClearAllPatch,
   notesFilterRemovalPatch,
+  notesHiddenSearchParams,
   toNotesDatasetParams,
   toNotesListParams,
 } from "./notes-archive-query";
@@ -34,6 +36,11 @@ import {
 export type NotesArchiveUrlState = NotesArchiveSnapshot & {
   setSort: (value: string) => void;
   update: (patch: NotesStatePatch, options?: Options) => void;
+};
+
+export type NotesHiddenSearch = {
+  applied: boolean;
+  setApplied: (applied: boolean) => void;
 };
 
 export type UseNotesArchiveQueryResult = {
@@ -46,6 +53,7 @@ export type UseNotesArchiveQueryResult = {
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
   hasFiltersBesidesSearch: boolean;
+  hiddenSearch?: NotesHiddenSearch;
   listParams: NotesListParams;
   removeFilter: (entry: NotesActiveFilterEntry) => void;
   setFilter: (value: NoteFilter) => void;
@@ -88,28 +96,73 @@ export function notesArchiveQueryResult(
 
 export function useBookNotesArchiveQuery(): UseNotesArchiveQueryResult {
   const [parsed, setState] = useQueryStates(NOTES_ARCHIVE_PARSERS.books);
+  const [hiddenSearchApplied, setHiddenSearchApplied] = useState(false);
 
-  return notesArchiveQueryResult({
-    scope: "books",
-    setSort: (value) => {
-      const sort = NOTES_ARCHIVE_CONFIG.books.sortOptions.find((option) => option === value);
-      if (sort !== undefined) void setState({ sort });
-    },
-    state: { ...NOTES_ARCHIVE.emptyDimensions, ...parsed },
-    update: (patch, options) => void setState(patch, options),
+  return withHiddenSearch({
+    hiddenSearch: { applied: hiddenSearchApplied, setApplied: setHiddenSearchApplied },
+    result: notesArchiveQueryResult({
+      scope: "books",
+      setSort: (value) => {
+        const sort = NOTES_ARCHIVE_CONFIG.books.sortOptions.find((option) => option === value);
+        if (sort !== undefined) void setState({ sort });
+      },
+      state: { ...NOTES_ARCHIVE.emptyDimensions, ...parsed },
+      update: (patch, options) => void setState(patch, options),
+    }),
   });
 }
 
 export function useSeriesNotesArchiveQuery(): UseNotesArchiveQueryResult {
   const [parsed, setState] = useQueryStates(NOTES_ARCHIVE_PARSERS.series);
+  const [hiddenSearchApplied, setHiddenSearchApplied] = useState(false);
 
-  return notesArchiveQueryResult({
-    scope: "series",
-    setSort: (value) => {
-      const sort = NOTES_ARCHIVE_CONFIG.series.sortOptions.find((option) => option === value);
-      if (sort !== undefined) void setState({ sort });
-    },
-    state: { ...NOTES_ARCHIVE.emptyDimensions, ...parsed },
-    update: (patch, options) => void setState(patch, options),
+  return withHiddenSearch({
+    hiddenSearch: { applied: hiddenSearchApplied, setApplied: setHiddenSearchApplied },
+    result: notesArchiveQueryResult({
+      scope: "series",
+      setSort: (value) => {
+        const sort = NOTES_ARCHIVE_CONFIG.series.sortOptions.find((option) => option === value);
+        if (sort !== undefined) void setState({ sort });
+      },
+      state: { ...NOTES_ARCHIVE.emptyDimensions, ...parsed },
+      update: (patch, options) => void setState(patch, options),
+    }),
   });
+}
+
+function withHiddenSearch({
+  hiddenSearch,
+  result,
+}: {
+  hiddenSearch: NotesHiddenSearch;
+  result: UseNotesArchiveQueryResult;
+}): UseNotesArchiveQueryResult {
+  const { applied, setApplied } = hiddenSearch;
+  const hiddenSearchEntries: NotesActiveFilterEntry[] = applied
+    ? [{ key: "hiddenSearch", kind: "hiddenSearch" }]
+    : [];
+
+  return {
+    ...result,
+    activeDimensionCount: result.activeDimensionCount + hiddenSearchEntries.length,
+    activeFilters: [...result.activeFilters, ...hiddenSearchEntries],
+    clearAll: () => {
+      result.clearAll();
+      setApplied(false);
+    },
+    datasetParams: notesHiddenSearchParams({ applied, params: result.datasetParams }),
+    hiddenSearch,
+    listParams: notesHiddenSearchParams({ applied, params: result.listParams }),
+    removeFilter: (entry) => {
+      if (entry.kind === "hiddenSearch") {
+        setApplied(false);
+        return;
+      }
+      result.removeFilter(entry);
+    },
+    showBookNotes: (bookId) => {
+      result.showBookNotes(bookId);
+      setApplied(false);
+    },
+  };
 }

@@ -1,7 +1,7 @@
 import { createLoader, createSerializer, type LoaderInput } from "nuqs/server";
 import { describe, expect, it } from "vitest";
 
-import { notesKeys } from "../api/notes-keys";
+import { matchesNotesReaderContextKey, notesKeys, sharesNotesReadScope } from "../api/notes-keys";
 import { NOTES_ARCHIVE_CONFIG } from "./notes-archive-config";
 import { canonicalNotesArchiveHref, hasLegacyNotesArchiveParams } from "./notes-archive-legacy";
 import {
@@ -12,6 +12,7 @@ import {
   type NotesArchiveState,
   notesClearAllPatch,
   notesFilterRemovalPatch,
+  notesHiddenSearchParams,
   type NotesStatePatch,
   toNotesListParams,
 } from "./notes-archive-query";
@@ -238,5 +239,92 @@ describe("legacy /notes links", () => {
   it("detects legacy keys only", () => {
     expect(hasLegacyNotesArchiveParams({ q: "ring" })).toBe(false);
     expect(hasLegacyNotesArchiveParams({ search: "ring" })).toBe(true);
+  });
+});
+
+describe("notes hidden-search opt-in", () => {
+  it("asks for hidden matches only when the opt-in is applied with a search", () => {
+    expect(notesHiddenSearchParams({ applied: true, params: { search: "ab" } })).toStrictEqual({
+      includeHiddenSearch: true,
+      search: "ab",
+    });
+  });
+
+  it("leaves the params alone without a search or without the opt-in", () => {
+    expect(notesHiddenSearchParams({ applied: true, params: {} })).toStrictEqual({});
+    expect(notesHiddenSearchParams({ applied: false, params: { search: "ab" } })).toStrictEqual({
+      search: "ab",
+    });
+  });
+
+  it("keeps the opted-in list and facets apart from the protected ones", () => {
+    const params = bookListParams("?q=dragon");
+    const optedIn = notesHiddenSearchParams({ applied: true, params });
+
+    expect(notesKeys.archiveList(optedIn)).not.toEqual(notesKeys.archiveList(params));
+    expect(
+      notesKeys.archiveFacets("books", { includeHiddenSearch: true, search: "dragon" }),
+    ).not.toEqual(notesKeys.archiveFacets("books", { search: "dragon" }));
+  });
+
+  it("removes nothing from the URL state when its chip is dropped", () => {
+    const entry = { key: "hiddenSearch", kind: "hiddenSearch" } as const;
+
+    expect(notesFilterRemovalPatch(entry, loadBooks("?q=dragon"))).toStrictEqual({});
+  });
+
+  it("never reuses results across the opt-in boundary", () => {
+    const params = bookListParams("?q=dragon");
+    const optedIn = notesHiddenSearchParams({ applied: true, params });
+
+    expect(
+      sharesNotesReadScope({
+        next: notesKeys.archiveList(optedIn),
+        previous: notesKeys.archiveList(params),
+      }),
+    ).toBe(false);
+    expect(
+      sharesNotesReadScope({
+        next: notesKeys.archiveList(params),
+        previous: notesKeys.archiveList(optedIn),
+      }),
+    ).toBe(false);
+    expect(
+      sharesNotesReadScope({
+        next: notesKeys.archiveList({ ...params, pageSize: 40 }),
+        previous: notesKeys.archiveList(params),
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("notes reader-context keys", () => {
+  const CHARACTER = "5b7f1c3e-2a4d-4e6f-8a9b-0c1d2e3f4a5b";
+
+  it.each([
+    ["the book notes overview", notesKeys.bookOverview()],
+    ["the series notes overview", notesKeys.seriesOverview([SERIES])],
+    ["a character preview", notesKeys.characterPreview({ contextCharacterId: CHARACTER })],
+    [
+      "a character list without a book context",
+      notesKeys.archiveList({ ...bookListParams(""), contextCharacterId: CHARACTER }),
+    ],
+  ])("matches %s", (_, queryKey) => {
+    expect(matchesNotesReaderContextKey({ queryKey })).toBe(true);
+  });
+
+  it.each([
+    ["the default archive list", notesKeys.archiveList(bookListParams(""))],
+    [
+      "a character list pinned to a book",
+      notesKeys.archiveList({
+        ...bookListParams(""),
+        contextBookId: BOOK_A,
+        contextCharacterId: CHARACTER,
+      }),
+    ],
+    ["a book notes list", notesKeys.byBook(BOOK_A)],
+  ])("leaves %s alone", (_, queryKey) => {
+    expect(matchesNotesReaderContextKey({ queryKey })).toBe(false);
   });
 });

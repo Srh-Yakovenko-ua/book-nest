@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 
 import type { OpenNoteFullView } from "../hooks/use-note-full-view";
 
-import { noteCategoryLabel } from "../model/note-category-label";
+import { safeNoteCategoryLabel } from "../model/note-category-label";
 import { noteEntityHref } from "../model/note-entity";
 import { notesArchiveHref } from "../model/notes-archive-href";
 import { NOTE_CARD_HINT_LAYER, NOTE_CARD_LAYOUT } from "./note-card-layout";
@@ -167,7 +167,7 @@ function BeforeContinuationNote({
 }) {
   const tCategories = useTranslations("notes.categories");
   const titleId = useId();
-  const category = noteCategoryLabel(note, (value) => tCategories(value));
+  const category = safeNoteCategoryLabel(note, (value) => tCategories(value));
   const openNote = (trigger: HTMLButtonElement) => onOpenNote(note, trigger);
 
   return (
@@ -181,7 +181,7 @@ function BeforeContinuationNote({
       )}
 
       {note.isSpoiler ? (
-        <NoteSpoilerGate entityType={note.entityType} layout="compact" onOpen={openNote} />
+        <NoteSpoilerGate onOpen={openNote} variant={NOTE_CARD_LAYOUT.compact.gate} />
       ) : (
         <>
           <NoteOpenTrigger

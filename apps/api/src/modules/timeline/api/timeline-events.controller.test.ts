@@ -587,7 +587,7 @@ describe("event relations", () => {
 describe("thread status and resolution", () => {
   it("filters unresolved events", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const bookId = await createBook(accessToken);
+    const bookId = await createBook(accessToken, { readingStatus: "finished" });
     await createTitledEvent(accessToken, bookId, "open question", { threadStatus: "open" });
     await createTitledEvent(accessToken, bookId, "resolved thread", { threadStatus: "resolved" });
     await createTitledEvent(accessToken, bookId, "plain");
@@ -670,7 +670,7 @@ describe("recap filter", () => {
 describe("withoutChapter filter", () => {
   it("returns only events that have no chapter", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const bookId = await createBook(accessToken);
+    const bookId = await createBook(accessToken, { readingStatus: "finished" });
     await createTitledEvent(accessToken, bookId, "chaptered", { chapter: "Глава 1" });
     await createTitledEvent(accessToken, bookId, "blank chapter", { chapter: "   " });
     await createTitledEvent(accessToken, bookId, "no chapter");
@@ -685,7 +685,7 @@ describe("withoutChapter filter", () => {
 
   it("composes with the other filters instead of replacing them", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const bookId = await createBook(accessToken);
+    const bookId = await createBook(accessToken, { readingStatus: "finished" });
     await createTitledEvent(accessToken, bookId, "key without chapter", { importance: "key" });
     await createTitledEvent(accessToken, bookId, "key with chapter", {
       chapter: "Глава 2",
@@ -763,7 +763,7 @@ describe("spoiler flag", () => {
 describe("importance filters", () => {
   it("applies the important and key-only presets", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const bookId = await createBook(accessToken);
+    const bookId = await createBook(accessToken, { readingStatus: "finished" });
     await createTitledEvent(accessToken, bookId, "low one", { importance: "low" });
     await createTitledEvent(accessToken, bookId, "high one", { importance: "high" });
     await createTitledEvent(accessToken, bookId, "key one", { importance: "key" });
@@ -799,24 +799,26 @@ describe("overview", () => {
     const res = await authed("get", `/api/books/${bookId}/timeline/overview`, accessToken);
     expect(res.status).toBe(HttpStatus.OK);
     expect(res.body.totalEvents).toBe(3);
-    expect(res.body.unresolvedCount).toBe(1);
+    expect(res.body.unresolvedCount).toBe(0);
     expect(res.body.resolvedCount).toBe(0);
     expect(res.body.readingPosition).toEqual({
       currentPage: 50,
       guardDefault: true,
+      isDnf: false,
       positionKnown: true,
+      state: "comparable",
     });
     expect(res.body.eventsBeforePosition).toBe(1);
     expect(res.body.eventsAfterPosition).toBe(1);
     expect(res.body.eventsUnknownPosition).toBe(1);
 
     const battle = res.body.byType.find((row: { eventType: string }) => row.eventType === "battle");
-    expect(battle.count).toBe(2);
+    expect(battle.count).toBe(1);
   });
 
   it("counts open and resolved threads exactly, ignoring events without a status", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const bookId = await createBook(accessToken);
+    const bookId = await createBook(accessToken, { readingStatus: "finished" });
     await createTitledEvent(accessToken, bookId, "open one", { threadStatus: "open" });
     await createTitledEvent(accessToken, bookId, "open two", { threadStatus: "open" });
     await createTitledEvent(accessToken, bookId, "resolved one", { threadStatus: "resolved" });
@@ -872,5 +874,385 @@ describe("event ownership", () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const res = await authed("get", `/api/timeline-events/${MISSING_ID}`, accessToken);
     expect(res.status).toBe(HttpStatus.NOT_FOUND);
+  });
+});
+
+type ReaderSafetyFixture = {
+  accessToken: string;
+  aheadId: string;
+  bookId: string;
+  earlyId: string;
+  futureLineId: string;
+  mainLineId: string;
+  markedId: string;
+};
+
+const MARKED_TITLE = "Hidden heir";
+
+async function createReaderSafetyFixture(): Promise<ReaderSafetyFixture> {
+  const { accessToken } = await context.registerVerifyAndLogin();
+  const bookId = await createBook(accessToken, { pagesCount: 100 });
+  await setCurrentPage(accessToken, bookId, 50);
+  const futureLine = await authed("post", `/api/books/${bookId}/timelines`, accessToken).send({
+    name: "Far shore",
+  });
+  expect(futureLine.status).toBe(HttpStatus.CREATED);
+  const marked = await createTitledEvent(accessToken, bookId, MARKED_TITLE, {
+    eventType: "twist",
+    importance: "key",
+    isSpoiler: true,
+    pageNumber: 10,
+  });
+  const ahead = await createTitledEvent(accessToken, bookId, "Siege of the gate", {
+    eventType: "battle",
+    importance: "high",
+    pageNumber: 80,
+    timelineId: futureLine.body.id,
+  });
+  const early = await createTitledEvent(accessToken, bookId, "Quiet council", {
+    eventType: "conversation",
+    importance: "low",
+    pageNumber: 20,
+  });
+  return {
+    accessToken,
+    aheadId: ahead.body.id,
+    bookId,
+    earlyId: early.body.id,
+    futureLineId: futureLine.body.id,
+    mainLineId: marked.body.timelineId,
+    markedId: marked.body.id,
+  };
+}
+
+function eventIds(res: request.Response): string[] {
+  return res.body.items.map((event: { id: string }) => event.id);
+}
+
+function getEventDetail(accessToken: string, eventId: string): request.Test {
+  return authed("get", `/api/timeline-events/${eventId}`, accessToken);
+}
+
+function getOverview(
+  { accessToken, bookId }: Pick<ReaderSafetyFixture, "accessToken" | "bookId">,
+  queryString = "",
+): request.Test {
+  return authed("get", `/api/books/${bookId}/timeline/overview${queryString}`, accessToken);
+}
+
+const MARKED_SEARCH = `search=${encodeURIComponent(MARKED_TITLE)}`;
+
+describe("reader-safe event list for a book read to page 50", () => {
+  it("keeps protected events as slots in book order when no filter is set", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await listEvents(fixture.accessToken, fixture.bookId);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.totalCount).toBe(3);
+    expect(eventIds(res)).toEqual([fixture.markedId, fixture.aheadId, fixture.earlyId]);
+  });
+
+  it("matches a type filter against visible events only", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await listEvents(
+      fixture.accessToken,
+      fixture.bookId,
+      "?eventType=battle,conversation",
+    );
+
+    expect(res.body.totalCount).toBe(1);
+    expect(eventIds(res)).toEqual([fixture.earlyId]);
+  });
+
+  it("does not find a spoiler-marked event by its title", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await listEvents(fixture.accessToken, fixture.bookId, `?${MARKED_SEARCH}`);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.totalCount).toBe(0);
+    expect(res.body.items).toEqual([]);
+  });
+
+  it("ranks visible events by importance and lists protected events after them in book order", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await listEvents(fixture.accessToken, fixture.bookId, "?sort=importance");
+
+    expect(res.body.totalCount).toBe(3);
+    expect(eventIds(res)).toEqual([fixture.earlyId, fixture.markedId, fixture.aheadId]);
+  });
+
+  it("paginates the importance order exactly across ranked and protected events", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const second = await listEvents(
+      fixture.accessToken,
+      fixture.bookId,
+      "?sort=importance&pageSize=1&pageNumber=2",
+    );
+    const third = await listEvents(
+      fixture.accessToken,
+      fixture.bookId,
+      "?sort=importance&pageSize=1&pageNumber=3",
+    );
+
+    expect(second.body.totalCount).toBe(3);
+    expect(eventIds(second)).toEqual([fixture.markedId]);
+    expect(third.body.totalCount).toBe(3);
+    expect(eventIds(third)).toEqual([fixture.aheadId]);
+  });
+
+  it("lets filters match protected events once every event is revealed", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const byType = await listEvents(
+      fixture.accessToken,
+      fixture.bookId,
+      "?eventType=battle&revealAll=true",
+    );
+    const bySearch = await listEvents(
+      fixture.accessToken,
+      fixture.bookId,
+      `?${MARKED_SEARCH}&revealAll=true`,
+    );
+
+    expect(eventIds(byType)).toEqual([fixture.aheadId]);
+    expect(eventIds(bySearch)).toEqual([fixture.markedId]);
+  });
+
+  it("ranks every event by importance once every event is revealed", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await listEvents(
+      fixture.accessToken,
+      fixture.bookId,
+      "?sort=importance&revealAll=true",
+    );
+
+    expect(eventIds(res)).toEqual([fixture.markedId, fixture.aheadId, fixture.earlyId]);
+  });
+
+  it("reveals only the events of the chosen line", async () => {
+    const fixture = await createReaderSafetyFixture();
+    const lineReveal = `revealTimelineId=${fixture.futureLineId}`;
+
+    const byType = await listEvents(
+      fixture.accessToken,
+      fixture.bookId,
+      `?eventType=battle&${lineReveal}`,
+    );
+    const bySearch = await listEvents(
+      fixture.accessToken,
+      fixture.bookId,
+      `?${MARKED_SEARCH}&${lineReveal}`,
+    );
+
+    expect(eventIds(byType)).toEqual([fixture.aheadId]);
+    expect(bySearch.body.totalCount).toBe(0);
+  });
+
+  it("lets revealAll win over a line reveal", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await listEvents(
+      fixture.accessToken,
+      fixture.bookId,
+      `?${MARKED_SEARCH}&revealAll=true&revealTimelineId=${fixture.futureLineId}`,
+    );
+
+    expect(eventIds(res)).toEqual([fixture.markedId]);
+  });
+
+  it("rejects a malformed reveal scope with 400", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const badLine = await listEvents(fixture.accessToken, fixture.bookId, "?revealTimelineId=line");
+    const badAll = await listEvents(fixture.accessToken, fixture.bookId, "?revealAll=yes");
+
+    expect(badLine.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(badAll.status).toBe(HttpStatus.BAD_REQUEST);
+  });
+});
+
+describe("reader-safe overview for a book read to page 50", () => {
+  it("counts types and importance from visible events while totalEvents keeps every slot", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await getOverview(fixture);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.totalEvents).toBe(3);
+    expect(res.body.byType).toEqual([{ count: 1, eventType: "conversation" }]);
+    expect(res.body.byImportance).toEqual([{ count: 1, importance: "low" }]);
+  });
+
+  it("splits only unmarked events by the reading position", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await getOverview(fixture);
+
+    expect(res.body.eventsBeforePosition).toBe(1);
+    expect(res.body.eventsAfterPosition).toBe(1);
+    expect(res.body.eventsUnknownPosition).toBe(0);
+  });
+
+  it("keeps per-line counts neutral and complete", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await getOverview(fixture);
+
+    const countsByLine = Object.fromEntries(
+      res.body.byTimeline.map((row: { count: number; timelineId: string }) => [
+        row.timelineId,
+        row.count,
+      ]),
+    );
+    expect(countsByLine).toEqual({ [fixture.futureLineId]: 1, [fixture.mainLineId]: 2 });
+  });
+
+  it("counts a visible open thread but not a visible thread resolved by a protected event", async () => {
+    const fixture = await createReaderSafetyFixture();
+    await createTitledEvent(fixture.accessToken, fixture.bookId, "Open question", {
+      pageNumber: 30,
+      threadStatus: "open",
+    });
+    const answered = await createTitledEvent(
+      fixture.accessToken,
+      fixture.bookId,
+      "Answered later",
+      { pageNumber: 40 },
+    );
+    const link = await authed(
+      "patch",
+      `/api/timeline-events/${answered.body.id}`,
+      fixture.accessToken,
+    ).send({ resolvedByEventId: fixture.aheadId, threadStatus: "resolved" });
+    expect(link.status).toBe(HttpStatus.OK);
+    await createTitledEvent(fixture.accessToken, fixture.bookId, "Settled", {
+      pageNumber: 45,
+      threadStatus: "resolved",
+    });
+
+    const res = await getOverview(fixture);
+
+    expect(res.body.unresolvedCount).toBe(1);
+    expect(res.body.resolvedCount).toBe(1);
+  });
+
+  it("restores the full distributions once every event is revealed", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await getOverview(fixture, "?revealAll=true");
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.totalEvents).toBe(3);
+    expect(res.body.byType).toHaveLength(3);
+    expect(res.body.byType).toEqual(
+      expect.arrayContaining([
+        { count: 1, eventType: "battle" },
+        { count: 1, eventType: "conversation" },
+        { count: 1, eventType: "twist" },
+      ]),
+    );
+    expect(res.body.eventsBeforePosition).toBe(2);
+    expect(res.body.eventsAfterPosition).toBe(1);
+  });
+
+  it("restores the distributions of the revealed line only", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const res = await getOverview(fixture, `?revealTimelineId=${fixture.futureLineId}`);
+
+    expect(res.body.byType).toHaveLength(2);
+    expect(res.body.byType).toEqual(
+      expect.arrayContaining([
+        { count: 1, eventType: "battle" },
+        { count: 1, eventType: "conversation" },
+      ]),
+    );
+  });
+
+  it("counts a thread resolved by a protected event once every event is revealed", async () => {
+    const fixture = await createReaderSafetyFixture();
+    const answered = await createTitledEvent(
+      fixture.accessToken,
+      fixture.bookId,
+      "Answered later",
+      { pageNumber: 40 },
+    );
+    await authed("patch", `/api/timeline-events/${answered.body.id}`, fixture.accessToken).send({
+      resolvedByEventId: fixture.aheadId,
+      threadStatus: "resolved",
+    });
+
+    const guarded = await getOverview(fixture);
+    const revealed = await getOverview(fixture, "?revealAll=true");
+
+    expect(guarded.body.resolvedCount).toBe(0);
+    expect(revealed.body.resolvedCount).toBe(1);
+  });
+});
+
+describe("reader-safe event detail", () => {
+  it("carries the guard fields of a spoiler-marked related event", async () => {
+    const fixture = await createReaderSafetyFixture();
+    const created = await authed(
+      "post",
+      `/api/timeline-events/${fixture.earlyId}/relations`,
+      fixture.accessToken,
+    ).send({ relationType: "foreshadows", targetEventId: fixture.markedId });
+    expect(created.status).toBe(HttpStatus.CREATED);
+    expect(created.body.target).toMatchObject({
+      bookId: fixture.bookId,
+      isSpoiler: true,
+      pageNumber: 10,
+      timelineId: fixture.mainLineId,
+    });
+
+    const detail = await getEventDetail(fixture.accessToken, fixture.earlyId);
+
+    expect(detail.body.relations.outgoing).toHaveLength(1);
+    expect(detail.body.relations.outgoing[0].event).toMatchObject({
+      bookId: fixture.bookId,
+      id: fixture.markedId,
+      isSpoiler: true,
+      pageNumber: 10,
+      timelineId: fixture.mainLineId,
+    });
+  });
+
+  it("carries the resolving event's guard on the resolved event in detail and list", async () => {
+    const fixture = await createReaderSafetyFixture();
+    const resolved = await authed(
+      "patch",
+      `/api/timeline-events/${fixture.earlyId}`,
+      fixture.accessToken,
+    ).send({ resolvedByEventId: fixture.aheadId, threadStatus: "resolved" });
+    expect(resolved.status).toBe(HttpStatus.OK);
+    const expectedGuard = {
+      bookId: fixture.bookId,
+      isSpoiler: false,
+      pageNumber: 80,
+      timelineId: fixture.futureLineId,
+    };
+
+    const detail = await getEventDetail(fixture.accessToken, fixture.earlyId);
+    const list = await listEvents(fixture.accessToken, fixture.bookId);
+
+    expect(detail.body.resolvedByGuard).toEqual(expectedGuard);
+    expect(detail.body.resolvedBy).toMatchObject({ id: fixture.aheadId, ...expectedGuard });
+    const listed = list.body.items.find((event: { id: string }) => event.id === fixture.earlyId);
+    expect(listed.resolvedByGuard).toEqual(expectedGuard);
+  });
+
+  it("reports no resolving guard for an event without a resolver", async () => {
+    const fixture = await createReaderSafetyFixture();
+
+    const detail = await getEventDetail(fixture.accessToken, fixture.earlyId);
+
+    expect(detail.body.resolvedByGuard).toBeNull();
   });
 });

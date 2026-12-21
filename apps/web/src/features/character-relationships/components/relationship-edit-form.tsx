@@ -272,7 +272,9 @@ export function RelationshipEditForm({
           </div>
         )}
         <RelationshipRuleStatus verdict={ruleCandidate === null ? null : ruleVerdict} />
-        {bookId === null ? null : (
+        {bookId === null ? (
+          <p className="text-xs text-muted-foreground">{t("spoilers.bookless")}</p>
+        ) : (
           <RelationshipEditBookDetails
             book={{
               storedState: editBook.storedState,

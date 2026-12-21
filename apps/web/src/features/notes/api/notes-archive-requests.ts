@@ -83,6 +83,7 @@ function toBookDatasetParams(params: NotesDatasetParams): NotesControllerBookFac
     customCategory: params.customCategory,
     hasChapter: toQueryFlag(params.hasChapter),
     hasPage: toQueryFlag(params.hasPage),
+    includeHiddenSearch: toQueryFlag(params.includeHiddenSearch),
     search: params.search,
     searchIn: params.searchIn,
   };
@@ -112,6 +113,7 @@ function toSeriesDatasetParams(params: NotesDatasetParams): NotesControllerSerie
     category: params.category,
     customCategory: params.customCategory,
     genre: params.genre,
+    includeHiddenSearch: toQueryFlag(params.includeHiddenSearch),
     reading: params.reading,
     search: params.search,
     series: params.series,

@@ -25,6 +25,8 @@ vi.mock("sonner", () => ({
 
 const QUOTE_TEXT = "Страх — убивця розуму.";
 
+const spoilerCopy = messages.common.spoiler;
+
 const LONG_COMMENT =
   "Перечитую цей абзац щоразу, коли треба зібратися: він коротко описує саме те, що зі мною відбувається перед складною розмовою.";
 
@@ -180,22 +182,31 @@ describe("QuoteArchiveCard spoilers", () => {
     renderCard({ isSpoiler: true });
 
     expect(screen.queryByText(QUOTE_TEXT)).not.toBeInTheDocument();
-    expect(screen.getByText("Ця цитата містить спойлер")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Показати цитату" })).toBeInTheDocument();
+    expect(screen.getByText(spoilerCopy.hidden)).toBeInTheDocument();
+    expect(screen.getByText(spoilerCopy.wholeDescription)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: spoilerCopy.showQuote })).toBeInTheDocument();
   });
 
   it("leaves the spoiler badge out of the card, since the gate already says so", () => {
     renderCard({ isSpoiler: true });
 
-    expect(screen.getByText("Ця цитата містить спойлер")).toBeInTheDocument();
+    expect(screen.getByText(spoilerCopy.hidden)).toBeInTheDocument();
     expect(screen.queryByText("Спойлер")).not.toBeInTheDocument();
   });
 
-  it("keeps the comment readable while the spoiler text stays hidden", () => {
-    renderCard({ comment: "Найсильніша сцена книги.", isSpoiler: true });
+  it("keeps the comment and the chapter out of the DOM while the quote is masked", () => {
+    renderCard({
+      chapter: "Розділ III",
+      comment: "Найсильніша сцена книги.",
+      isSpoiler: true,
+      page: 87,
+    });
 
     expect(screen.queryByText(QUOTE_TEXT)).not.toBeInTheDocument();
-    expect(screen.getByText("Найсильніша сцена книги.")).toBeInTheDocument();
+    expect(screen.queryByText("Найсильніша сцена книги.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Коментар")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Розділ III/)).not.toBeInTheDocument();
+    expect(screen.getByText("стор. 87")).toBeInTheDocument();
   });
 
   it("carries no spoiler wording at all for an ordinary quote", () => {
@@ -229,14 +240,28 @@ describe("QuoteArchiveCard full view", () => {
     expect(within(dialog).getByText(QUOTE_TEXT)).toBeInTheDocument();
   });
 
-  it("reveals the whole spoiler text in the dialog without gating it again", async () => {
-    renderCard({ isSpoiler: true });
+  it("reveals the whole spoiler text and its comment in the dialog without gating it again", async () => {
+    renderCard({ comment: "Найсильніша сцена книги.", isSpoiler: true });
 
-    await userEvent.click(screen.getByRole("button", { name: "Показати цитату" }));
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showQuote }));
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(QUOTE_TEXT)).toBeInTheDocument();
-    expect(within(dialog).queryByText("Ця цитата містить спойлер")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("Найсильніша сцена книги.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(spoilerCopy.hidden)).not.toBeInTheDocument();
+  });
+
+  it("masks the quote again once the full view closes, with focus back on Show quote", async () => {
+    renderCard({ comment: "Найсильніша сцена книги.", isSpoiler: true });
+
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showQuote }));
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(screen.getByRole("button", { name: spoilerCopy.showQuote })).toHaveFocus();
+    expect(screen.queryByText(QUOTE_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText("Найсильніша сцена книги.")).not.toBeInTheDocument();
   });
 
   it("leaves the comment without a trigger while it fits the clamp", () => {
@@ -247,12 +272,15 @@ describe("QuoteArchiveCard full view", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers its own trigger once the comment outgrows the clamp", () => {
+  it("offers no comment trigger on a masked quote even when the comment outgrows the clamp", () => {
     clampEverything();
 
     renderCard({ comment: LONG_COMMENT, isSpoiler: true });
 
-    expect(screen.getByRole("button", { name: "Показати коментар повністю" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Показати коментар повністю" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: spoilerCopy.showQuote })).toBeInTheDocument();
   });
 
   it("opens the dialog with the whole comment", async () => {
@@ -389,34 +417,77 @@ describe("QuoteArchiveCard actions menu", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it("keeps editing and copying disabled with the reason shown while a spoiler quote is hidden", async () => {
+  it("offers editing and deletion but no copy for a masked quote", async () => {
     renderCard({ isSpoiler: true });
 
     await openMenu();
 
-    const edit = await screen.findByRole("menuitem", { name: /^Редагувати/ });
-    const copy = screen.getByRole("menuitem", { name: /^Копіювати цитату/ });
-    expect(edit).toHaveAttribute("aria-disabled", "true");
-    expect(copy).toHaveAttribute("aria-disabled", "true");
-    expect(within(edit).getByText(quoteActions.hiddenTextReason)).toBeInTheDocument();
-    expect(within(copy).getByText(quoteActions.hiddenTextReason)).toBeInTheDocument();
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      quoteActions.edit,
+      quoteActions.delete,
+    ]);
+    expect(await screen.findByRole("menuitem", { name: quoteActions.edit })).not.toHaveAttribute(
+      "aria-disabled",
+    );
   });
 
-  it("enables editing and copying once the full view of a spoiler quote has opened", async () => {
+  it("still offers no copy after the full view of a masked quote has closed", async () => {
     renderCard({ isSpoiler: true });
-    await userEvent.click(screen.getByRole("button", { name: "Показати цитату" }));
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showQuote }));
     await screen.findByRole("dialog");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await openMenu();
 
-    expect(await screen.findByRole("menuitem", { name: quoteActions.edit })).not.toHaveAttribute(
-      "aria-disabled",
+    expect(await screen.findByRole("menuitem", { name: quoteActions.edit })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: quoteActions.copy })).not.toBeInTheDocument();
+  });
+
+  it("asks before the editor of a masked quote mounts or reads anything", async () => {
+    renderCard({ isSpoiler: true });
+
+    await openMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: quoteActions.edit }));
+
+    expect(
+      await screen.findByRole("alertdialog", { name: spoilerCopy.editBoundary.title }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Редагувати цитату" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Сторінка")).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns focus to the actions menu and opens no editor when the boundary is cancelled", async () => {
+    renderCard({ isSpoiler: true });
+
+    await openMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: quoteActions.edit }));
+    const boundary = await screen.findByRole("alertdialog", {
+      name: spoilerCopy.editBoundary.title,
+    });
+    await userEvent.click(
+      within(boundary).getByRole("button", { name: messages.common.confirmation.cancel }),
     );
-    expect(screen.getByRole("menuitem", { name: quoteActions.copy })).not.toHaveAttribute(
-      "aria-disabled",
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: quoteActions.menuLabel })).toHaveFocus(),
     );
+    expect(screen.queryByRole("dialog", { name: "Редагувати цитату" })).not.toBeInTheDocument();
+    expect(screen.queryByText(QUOTE_TEXT)).not.toBeInTheDocument();
+  });
+
+  it("opens the edit form once the boundary is confirmed", async () => {
+    renderCard({ isSpoiler: true });
+
+    await openMenu();
+    await userEvent.click(await screen.findByRole("menuitem", { name: quoteActions.edit }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: spoilerCopy.editBoundary.confirm }),
+    );
+
+    expect(await screen.findByRole("dialog", { name: "Редагувати цитату" })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   it("opens the edit dialog", async () => {
@@ -600,9 +671,9 @@ describe("QuoteArchiveCard embedded in the book page", () => {
     renderEmbeddedCard({ isSpoiler: true });
 
     expect(screen.queryByText(QUOTE_TEXT)).not.toBeInTheDocument();
-    expect(screen.getByText("Ця цитата містить спойлер")).toBeInTheDocument();
+    expect(screen.getByText(spoilerCopy.hidden)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Показати цитату" }));
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showQuote }));
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(QUOTE_TEXT)).toBeInTheDocument();

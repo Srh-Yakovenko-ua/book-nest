@@ -28,6 +28,7 @@ import {
 import type {
   RelationshipAction,
   RelationshipBookOption,
+  RelationshipEditAction,
   RelationshipRemoveBookDetailsAction,
 } from "../model/relationship-adapter";
 import type { RelationshipScope } from "../model/relationship-scope";
@@ -53,7 +54,7 @@ type GroupsRender = {
   bookOptions?: readonly RelationshipBookOption[];
   onCreate?: () => void;
   onDelete?: RelationshipAction;
-  onEdit?: RelationshipAction;
+  onEdit?: RelationshipEditAction;
   onRemoveBookDetails?: RelationshipRemoveBookDetailsAction;
   onUrlUpdate?: OnUrlUpdateFunction;
   scope?: RelationshipScope;
@@ -362,23 +363,33 @@ describe("CharacterRelationshipGroups row actions", () => {
     expect(openDetails).toHaveBeenCalledExactlyOnceWith(ITEMS.ciriRival.relationship.id);
   });
 
-  it.each([
-    { action: "edit", label: copy.card.actions.edit },
-    { action: "delete", label: copy.card.actions.delete },
-  ] as const)(
-    "hands the row's relationship to $action from its menu",
-    async ({ action, label }) => {
-      const handlers = { delete: vi.fn<RelationshipAction>(), edit: vi.fn<RelationshipAction>() };
-      renderGroups({ onDelete: handlers.delete, onEdit: handlers.edit });
+  it("hands the row's relationship and its menu trigger to edit from its menu", async () => {
+    const onEdit = vi.fn<RelationshipEditAction>();
+    renderGroups({ onDelete: vi.fn<RelationshipAction>(), onEdit });
 
-      const row = await findRow(PEOPLE.ciri.name, 1);
-      await userEvent.click(within(row).getByRole("button", { name: CIRI_MENU_LABEL }));
-      await userEvent.click(await screen.findByRole("menuitem", { name: label }));
+    const row = await findRow(PEOPLE.ciri.name, 1);
+    const menuTrigger = within(row).getByRole("button", { name: CIRI_MENU_LABEL });
+    await userEvent.click(menuTrigger);
+    await userEvent.click(await screen.findByRole("menuitem", { name: copy.card.actions.edit }));
 
-      expect(handlers[action]).toHaveBeenCalledExactlyOnceWith(ITEMS.ciriRival.relationship.id);
-      expect(openDetails).not.toHaveBeenCalled();
-    },
-  );
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(ITEMS.ciriRival.relationship.id, {
+      hasHiddenValues: false,
+      returnFocusTo: menuTrigger,
+    });
+    expect(openDetails).not.toHaveBeenCalled();
+  });
+
+  it("hands the row's relationship to delete from its menu", async () => {
+    const onDelete = vi.fn<RelationshipAction>();
+    renderGroups({ onDelete, onEdit: vi.fn<RelationshipEditAction>() });
+
+    const row = await findRow(PEOPLE.ciri.name, 1);
+    await userEvent.click(within(row).getByRole("button", { name: CIRI_MENU_LABEL }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: copy.card.actions.delete }));
+
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(ITEMS.ciriRival.relationship.id);
+    expect(openDetails).not.toHaveBeenCalled();
+  });
 
   it("offers the book details removal between the edit and the global delete in a book context", async () => {
     renderGroups({

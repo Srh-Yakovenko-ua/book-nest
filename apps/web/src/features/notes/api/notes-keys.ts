@@ -2,7 +2,7 @@ import type { QueryKey } from "@tanstack/react-query";
 
 import { z } from "zod";
 
-import { matchesApiRoot } from "@/lib/query-keys";
+import { matchesAnyKeyPrefix, matchesApiRoot } from "@/lib/query-keys";
 
 import type { NotesArchiveScope } from "../model/notes-archive-config";
 import type {
@@ -25,7 +25,20 @@ const NOTES_KEY_PARAMS_INDEX = 4;
 const NotesReadScopeSchema = z.object({
   contextBookId: z.string().optional(),
   contextCharacterId: z.string().optional(),
+  includeHiddenSearch: z.literal(true).optional(),
 });
+
+export function matchesNotesReaderContextKey(query: { queryKey: QueryKey }): boolean {
+  const matchesAutomaticContext = matchesAnyKeyPrefix(
+    archivePart("books", "overview"),
+    archivePart("books", "preview"),
+    archivePart("series", "overview"),
+  );
+  if (matchesAutomaticContext(query)) return true;
+  if (!matchesNotesKey(query)) return false;
+  const scope = notesReadScopeOf(query.queryKey);
+  return scope?.contextCharacterId !== undefined && scope.contextBookId === undefined;
+}
 
 export function sharesNotesReadScope({
   next,
@@ -40,7 +53,8 @@ export function sharesNotesReadScope({
   if (previousScope === null || nextScope === null) return false;
   return (
     previousScope.contextCharacterId === nextScope.contextCharacterId &&
-    previousScope.contextBookId === nextScope.contextBookId
+    previousScope.contextBookId === nextScope.contextBookId &&
+    previousScope.includeHiddenSearch === nextScope.includeHiddenSearch
   );
 }
 

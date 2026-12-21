@@ -34,6 +34,7 @@ import type {
   CharacterRelationshipsControllerFindPathParams,
   CharacterRelationshipsControllerGetByIdParams,
   CharacterRelationshipsControllerListGroupsParams,
+  CharacterRelationshipsControllerListOwnedParams,
   CharacterRelationshipsControllerListParams,
   CreateCharacterRelationshipInputDto,
   FamilyTreeGraphViewDto,
@@ -41,6 +42,7 @@ import type {
   PaginatedCharacterRelationshipGroupsViewDto,
   PaginatedCharacterRelationshipListViewDto,
   PaginatedCharacterRelationshipRoleSuggestionsViewDto,
+  PaginatedOwnedCharacterRelationshipsViewDto,
   SeriesCharacterGraphControllerGetParams,
   SeriesCharacterRelationshipsControllerListParams,
   UpdateCharacterRelationshipInputDto,
@@ -609,7 +611,7 @@ export const getCharacterRelationshipsControllerFindPathUrl = (
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["categories", "relationshipTypes", "revealEdgeIds"];
+    const explodeParameters = ["categories", "relationshipTypes"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {
@@ -779,6 +781,190 @@ export function useCharacterRelationshipsControllerFindPath<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getCharacterRelationshipsControllerFindPathQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getCharacterRelationshipsControllerListOwnedUrl = (
+  params?: CharacterRelationshipsControllerListOwnedParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["relationshipTypes"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? "null" : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/character-relationships/owned?${stringifiedParams}`
+    : `/api/character-relationships/owned`;
+};
+
+/**
+ * @summary List the owner's full relationship records for one book or one character
+ */
+export const characterRelationshipsControllerListOwned = async (
+  params?: CharacterRelationshipsControllerListOwnedParams,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<PaginatedOwnedCharacterRelationshipsViewDto> => {
+  return customInstance<PaginatedOwnedCharacterRelationshipsViewDto>(
+    getCharacterRelationshipsControllerListOwnedUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getCharacterRelationshipsControllerListOwnedQueryKey = (
+  params?: CharacterRelationshipsControllerListOwnedParams,
+) => {
+  return [`/api/character-relationships/owned`, ...(params ? [params] : [])] as const;
+};
+
+export const getCharacterRelationshipsControllerListOwnedQueryOptions = <
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+  TError = void,
+>(
+  params?: CharacterRelationshipsControllerListOwnedParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getCharacterRelationshipsControllerListOwnedQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>
+  > = ({ signal }) =>
+    characterRelationshipsControllerListOwned(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CharacterRelationshipsControllerListOwnedQueryResult = NonNullable<
+  Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>
+>;
+export type CharacterRelationshipsControllerListOwnedQueryError = void;
+
+export function useCharacterRelationshipsControllerListOwned<
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+  TError = void,
+>(
+  params: undefined | CharacterRelationshipsControllerListOwnedParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+          TError,
+          Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharacterRelationshipsControllerListOwned<
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+  TError = void,
+>(
+  params?: CharacterRelationshipsControllerListOwnedParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+          TError,
+          Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharacterRelationshipsControllerListOwned<
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+  TError = void,
+>(
+  params?: CharacterRelationshipsControllerListOwnedParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary List the owner's full relationship records for one book or one character
+ */
+
+export function useCharacterRelationshipsControllerListOwned<
+  TData = Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+  TError = void,
+>(
+  params?: CharacterRelationshipsControllerListOwnedParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof characterRelationshipsControllerListOwned>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getCharacterRelationshipsControllerListOwnedQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;
@@ -2455,7 +2641,7 @@ export const getBookCharacterGraphControllerGetUrl = (
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["categories", "relationshipTypes", "revealEdgeIds"];
+    const explodeParameters = ["categories", "relationshipTypes"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {
@@ -2823,7 +3009,7 @@ export const getSeriesCharacterGraphControllerGetUrl = (
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["categories", "relationshipTypes", "revealEdgeIds"];
+    const explodeParameters = ["categories", "relationshipTypes"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {

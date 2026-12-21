@@ -444,6 +444,7 @@ describe("QuotesService.facets", () => {
       bookIds: [BOOK_ID],
       createdFrom: undefined,
       createdTo: undefined,
+      includeHiddenSearch: false,
       search: "fear mind",
       searchIn: "quotes_and_book",
       userId: USER_ID,
@@ -489,6 +490,7 @@ describe("QuotesService.facets", () => {
       bookIds: undefined,
       createdFrom: undefined,
       createdTo: undefined,
+      includeHiddenSearch: false,
       search: undefined,
       searchIn: "quotes_and_book",
       userId: USER_ID,
@@ -539,6 +541,7 @@ describe("QuotesService.list", () => {
     expect(repository.list).toHaveBeenCalledWith({
       bookId: undefined,
       filter: "all",
+      includeHiddenSearch: false,
       search: "fear mind",
       searchIn: "quotes_and_book",
       skip: 20,

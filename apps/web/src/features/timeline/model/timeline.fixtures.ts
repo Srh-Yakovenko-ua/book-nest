@@ -30,8 +30,10 @@ export function makeReadingPosition(
 ): TimelineReadingPosition {
   return {
     currentPage: null,
-    guardDefault: false,
+    guardDefault: true,
+    isDnf: false,
     positionKnown: false,
+    state: "finished",
     ...overrides,
   };
 }
@@ -52,9 +54,11 @@ export function makeTimelineEventPreview(
   overrides: Partial<TimelineEventPreview> = {},
 ): TimelineEventPreview {
   return {
+    bookId: "book-1",
     bookOrder: 1,
     chapter: null,
     id: "preview-1",
+    isSpoiler: false,
     pageNumber: null,
     timelineId: "line-1",
     timelineName: "Основна лінія",
@@ -92,6 +96,7 @@ export function makeTimelineEventView(
     pageNumber: null,
     personalNote: null,
     resolvedByEventId: null,
+    resolvedByGuard: null,
     storyTime: null,
     summary: null,
     threadStatus: null,

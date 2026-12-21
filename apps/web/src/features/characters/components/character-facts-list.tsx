@@ -180,6 +180,7 @@ export function CharacterFactsList({
         onChange={onSelectBook}
         selectedBookId={contextBookId}
       />
+      <p className="text-xs text-muted-foreground">{t("contextHelp")}</p>
       {chrome.showTools ? (
         <CollectionToolbar
           search={

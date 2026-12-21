@@ -2,6 +2,7 @@ import type {
   CreatedEventRelationView,
   Nullable,
   TimelineEventDetailView,
+  TimelineEventGuard,
   TimelineEventPreview,
   TimelineEventRelationEntry,
   TimelineEventView,
@@ -32,13 +33,18 @@ type EventDetailRow = EventRow & {
   resolves: EventPreviewRow[];
 };
 
-type EventPreviewRow = {
+type EventGuardRow = {
+  bookId: string;
+  isSpoiler: boolean;
+  pageNumber: Nullable<number>;
+  timelineId: string;
+};
+
+type EventPreviewRow = EventGuardRow & {
   bookOrder: number;
   chapter: Nullable<string>;
   id: string;
-  pageNumber: Nullable<number>;
   timeline: { name: string };
-  timelineId: string;
   title: string;
 };
 
@@ -55,6 +61,7 @@ type EventRow = {
   location: Nullable<string>;
   pageNumber: Nullable<number>;
   personalNote: Nullable<string>;
+  resolvedBy: Nullable<EventGuardRow>;
   resolvedByEventId: Nullable<string>;
   storyTime: Nullable<string>;
   summary: Nullable<string>;
@@ -111,9 +118,11 @@ export function toEventDetailView(row: EventDetailRow): TimelineEventDetailView 
 
 export function toEventPreview(row: EventPreviewRow): TimelineEventPreview {
   return {
+    bookId: row.bookId,
     bookOrder: row.bookOrder,
     chapter: row.chapter,
     id: row.id,
+    isSpoiler: row.isSpoiler,
     pageNumber: row.pageNumber,
     timelineId: row.timelineId,
     timelineName: row.timeline.name,
@@ -136,6 +145,7 @@ export function toEventView(row: EventRow): TimelineEventView {
     pageNumber: row.pageNumber,
     personalNote: row.personalNote,
     resolvedByEventId: row.resolvedByEventId,
+    resolvedByGuard: row.resolvedBy === null ? null : toEventGuard(row.resolvedBy),
     storyTime: row.storyTime,
     summary: row.summary,
     threadStatus:
@@ -160,6 +170,15 @@ export function toTimelineView(timeline: TimelineRow, eventsCount: number): Time
     name: timeline.name,
     position: timeline.position,
     updatedAt: timeline.updatedAt.toISOString(),
+  };
+}
+
+function toEventGuard(row: EventGuardRow): TimelineEventGuard {
+  return {
+    bookId: row.bookId,
+    isSpoiler: row.isSpoiler,
+    pageNumber: row.pageNumber,
+    timelineId: row.timelineId,
   };
 }
 

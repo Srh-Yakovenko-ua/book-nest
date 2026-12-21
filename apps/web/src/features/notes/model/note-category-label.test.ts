@@ -2,7 +2,7 @@ import type { NoteCategory } from "@app/shared";
 
 import { describe, expect, it } from "vitest";
 
-import { noteCategoryLabel } from "./note-category-label";
+import { noteCategoryLabel, safeNoteCategoryLabel } from "./note-category-label";
 
 const LABELS = {
   atmosphere: "Атмосфера",
@@ -48,5 +48,37 @@ describe("noteCategoryLabel", () => {
 
   it("falls back to the other label when there is no custom name", () => {
     expect(noteCategoryLabel({ category: "other", customCategory: null }, labelOf)).toBe("Інше");
+  });
+});
+
+describe("safeNoteCategoryLabel", () => {
+  it("shows the generic other label, never the custom name, for a marked note", () => {
+    expect(
+      safeNoteCategoryLabel(
+        { category: "other", customCategory: "Смерть Лето", isSpoiler: true },
+        labelOf,
+      ),
+    ).toBe("Інше");
+  });
+
+  it("keeps the built-in label for a marked note", () => {
+    expect(
+      safeNoteCategoryLabel({ category: "plot", customCategory: null, isSpoiler: true }, labelOf),
+    ).toBe("Сюжет");
+  });
+
+  it("is null for an uncategorised marked note", () => {
+    expect(
+      safeNoteCategoryLabel({ category: null, customCategory: null, isSpoiler: true }, labelOf),
+    ).toBeNull();
+  });
+
+  it("shows the custom name of an unmarked note", () => {
+    expect(
+      safeNoteCategoryLabel(
+        { category: "other", customCategory: "  Пророцтва  ", isSpoiler: false },
+        labelOf,
+      ),
+    ).toBe("Пророцтва");
   });
 });

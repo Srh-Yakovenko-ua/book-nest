@@ -28,6 +28,12 @@ export function contentDeclaresPosition(content: ContentPosition): boolean {
   return content.page !== null || content.audioSeconds !== null || hasChapterText(content.chapter);
 }
 
+export function hasAnyReaderUnit(reader: ReadingPosition): boolean {
+  return (
+    reader.page !== undefined || reader.chapter !== undefined || reader.audioSeconds !== undefined
+  );
+}
+
 export function hasReaderReachedContent({
   content,
   reader,
@@ -41,17 +47,8 @@ export function hasReaderReachedContent({
   if (!hasAnyReaderUnit(reader)) {
     return true;
   }
-  if (content.page !== null && reader.page !== undefined) {
-    return reader.page >= content.page;
-  }
-  const contentChapter = parseIntegerChapter(content.chapter);
-  if (contentChapter !== undefined && reader.chapter !== undefined) {
-    return reader.chapter >= contentChapter;
-  }
-  if (content.audioSeconds !== null && reader.audioSeconds !== undefined) {
-    return reader.audioSeconds >= content.audioSeconds;
-  }
-  return false;
+  const comparableResults = compareMatchingUnits({ content, reader });
+  return comparableResults.length > 0 && comparableResults.every((reached) => reached);
 }
 
 export function isHiddenByReadingPosition({
@@ -69,10 +66,25 @@ export function isHiddenByReadingPosition({
   return !hasReaderReachedContent({ content, reader: gate.reader });
 }
 
-function hasAnyReaderUnit(reader: ReadingPosition): boolean {
-  return (
-    reader.page !== undefined || reader.chapter !== undefined || reader.audioSeconds !== undefined
-  );
+function compareMatchingUnits({
+  content,
+  reader,
+}: {
+  content: ContentPosition;
+  reader: ReadingPosition;
+}): boolean[] {
+  const results: boolean[] = [];
+  if (content.page !== null && reader.page !== undefined) {
+    results.push(reader.page >= content.page);
+  }
+  const contentChapter = parseIntegerChapter(content.chapter);
+  if (contentChapter !== undefined && reader.chapter !== undefined) {
+    results.push(reader.chapter >= contentChapter);
+  }
+  if (content.audioSeconds !== null && reader.audioSeconds !== undefined) {
+    results.push(reader.audioSeconds >= content.audioSeconds);
+  }
+  return results;
 }
 
 function hasChapterText(chapter: Nullable<string>): boolean {

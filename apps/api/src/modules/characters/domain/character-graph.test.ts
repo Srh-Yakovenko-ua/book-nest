@@ -93,7 +93,6 @@ function build({
   nodes = [],
   partNumberById = new Map<string, Nullable<number>>(),
   readerPosition = { kind: "unknown" },
-  revealEdgeIds = new Set<string>(),
   typeFilter = null,
 }: {
   allowedBookIds?: string[];
@@ -110,7 +109,6 @@ function build({
   nodes?: GraphNodeSource[];
   partNumberById?: Map<string, Nullable<number>>;
   readerPosition?: ReaderBookPosition;
-  revealEdgeIds?: Set<string>;
   typeFilter?: Nullable<Set<RelationshipType>>;
 }) {
   return buildCharacterGraph({
@@ -128,7 +126,6 @@ function build({
     nodes,
     partNumberById,
     readerContext: asOfReaderContext({ allowedBookIds, partNumberById, readerPosition }),
-    revealEdgeIds,
     typeFilter,
   });
 }
@@ -386,7 +383,7 @@ describe("buildCharacterGraph", () => {
     expect(JSON.stringify(graph.edges)).not.toContain("same person");
   });
 
-  it("un-masks only the named reveal edge without touching the others", () => {
+  it("keeps every type-spoiler edge masked and unrevealed because the graph takes no reveal input", () => {
     const graph = build({
       edges: [
         edgeSource({
@@ -406,13 +403,12 @@ describe("buildCharacterGraph", () => {
         }),
       ],
       nodes: [nodeSource({ id: ALICE }), nodeSource({ id: BOB }), nodeSource({ id: CAROL })],
-      revealEdgeIds: new Set(["rel-1"]),
     });
 
-    const revealed = graph.edges.find((edge) => edge.id === "rel-1");
-    const stillHidden = graph.edges.find((edge) => edge.id === "rel-2");
-    expect(revealed).toMatchObject({ revealed: true, type: "friend_of", typeHidden: false });
-    expect(stillHidden).toMatchObject({ revealed: false, type: null, typeHidden: true });
+    const firstEdge = graph.edges.find((edge) => edge.id === "rel-1");
+    const secondEdge = graph.edges.find((edge) => edge.id === "rel-2");
+    expect(firstEdge).toMatchObject({ revealed: false, type: null, typeHidden: true });
+    expect(secondEdge).toMatchObject({ revealed: false, type: null, typeHidden: true });
   });
 
   it("selects the representative book state by part number, not the earliest", () => {

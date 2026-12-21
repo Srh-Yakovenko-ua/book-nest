@@ -11,11 +11,13 @@ export type SeriesListParams = SeriesControllerSearchParams & { pageSize: number
 const SERIES_ROOT = "/api/series";
 
 export const seriesKeys = {
+  allCharactersScope: () => [SERIES_ROOT, "characters"] as const,
+  allReadingContextsScope: () => [SERIES_ROOT, "reading-context"] as const,
   characters: (seriesId: string, params: SeriesCharactersControllerListParams) =>
     [...seriesKeys.charactersScope(seriesId), params] as const,
-  charactersScope: (seriesId: string) => [SERIES_ROOT, "characters", seriesId] as const,
+  charactersScope: (seriesId: string) => [...seriesKeys.allCharactersScope(), seriesId] as const,
   defaultReadingContext: (seriesId: string) =>
-    [SERIES_ROOT, "reading-context", seriesId, "default"] as const,
+    [...seriesKeys.allReadingContextsScope(), seriesId, "default"] as const,
   detail: (id: string) => [SERIES_ROOT, "detail", id] as const,
   favoriteContinuations: (params: SeriesControllerFavoriteContinuationsParams) =>
     [`${SERIES_ROOT}/favorite-continuations`, params] as const,

@@ -17,6 +17,7 @@ import { RelationshipPanelSummary } from "./relationship-panel-summary";
 
 type SummarySetup = {
   currentState?: Nullable<RelationshipPanelShownState>;
+  onHide?: () => void;
   onReveal?: () => void;
   participants?: RelationshipPanelParticipants;
   relationship: SafeRelationshipEdgeView;
@@ -56,6 +57,7 @@ function isSummaryCard(_: string, element: Nullable<Element>) {
 
 function renderSummary({
   currentState = null,
+  onHide,
   onReveal = vi.fn(),
   participants,
   relationship,
@@ -65,6 +67,7 @@ function renderSummary({
     <RelationshipPanelSummary
       currentState={currentState}
       isRevealPending={false}
+      onHide={onHide}
       onReveal={onReveal}
       participants={participants}
       relationship={relationship}
@@ -232,5 +235,22 @@ describe("RelationshipPanelSummary hidden type", () => {
     await userEvent.click(screen.getByRole("button", { name: copy.details.type.reveal }));
 
     expect(onReveal).toHaveBeenCalledOnce();
+  });
+});
+
+describe("RelationshipPanelSummary revealed type", () => {
+  it("offers Hide relationship type beside the title when a hide callback is given", async () => {
+    const onHide = vi.fn();
+    renderSummary({ onHide, relationship: makeRelationshipEdge() });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.details.type.hide }));
+
+    expect(onHide).toHaveBeenCalledOnce();
+  });
+
+  it("offers no Hide button on a type that was never hidden", () => {
+    renderSummary({ relationship: makeRelationshipEdge() });
+
+    expect(screen.queryByRole("button", { name: copy.details.type.hide })).not.toBeInTheDocument();
   });
 });

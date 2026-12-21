@@ -100,6 +100,7 @@ export type UiIconName =
   | "settings"
   | "share"
   | "shield"
+  | "shield-check"
   | "shopping-bag"
   | "sliders"
   | "sparkles"

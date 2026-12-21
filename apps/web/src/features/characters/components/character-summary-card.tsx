@@ -56,7 +56,7 @@ export function CharacterSummaryCard({ character }: CharacterSummaryCardProps) {
             {character.isPovCharacter ? <CharacterCardChip>{t("pov")}</CharacterCardChip> : null}
             {hiddenCount > 0 ? (
               <Badge variant="warning">
-                <UiIcon name="lock" size={12} />
+                <UiIcon name="eye-off" size={12} />
                 <span aria-hidden>{hiddenCount}</span>
                 <span className="sr-only">{t("hiddenFields", { count: hiddenCount })}</span>
               </Badge>

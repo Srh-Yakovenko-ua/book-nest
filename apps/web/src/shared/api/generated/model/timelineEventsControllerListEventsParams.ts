@@ -10,6 +10,7 @@ import type { TimelineEventsControllerListEventsImportanceItem } from "./timelin
 import type { TimelineEventsControllerListEventsImportant } from "./timelineEventsControllerListEventsImportant";
 import type { TimelineEventsControllerListEventsKeyOnly } from "./timelineEventsControllerListEventsKeyOnly";
 import type { TimelineEventsControllerListEventsRecap } from "./timelineEventsControllerListEventsRecap";
+import type { TimelineEventsControllerListEventsRevealAll } from "./timelineEventsControllerListEventsRevealAll";
 import type { TimelineEventsControllerListEventsSort } from "./timelineEventsControllerListEventsSort";
 import type { TimelineEventsControllerListEventsUnresolved } from "./timelineEventsControllerListEventsUnresolved";
 import type { TimelineEventsControllerListEventsWithoutChapter } from "./timelineEventsControllerListEventsWithoutChapter";
@@ -30,6 +31,11 @@ export type TimelineEventsControllerListEventsParams = {
    */
   pageSize?: number;
   recap?: TimelineEventsControllerListEventsRecap;
+  revealAll?: TimelineEventsControllerListEventsRevealAll;
+  /**
+   * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+   */
+  revealTimelineId?: string;
   /**
    * @maxLength 100
    */

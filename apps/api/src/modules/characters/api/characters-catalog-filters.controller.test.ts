@@ -58,6 +58,7 @@ async function createBook(token: string, overrides: Record<string, unknown> = {}
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
     ownershipStatus: "owned",
+    readingStatus: "finished",
     title: "Dune",
     ...overrides,
   });
@@ -106,6 +107,7 @@ async function createSeriesFirstBook(
     newSeries: { name: seriesName },
     ownershipStatus: "owned",
     partNumber: 1,
+    readingStatus: "finished",
     title: "Dune",
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -189,7 +191,7 @@ describe("global catalog: bookId and seriesId filters", () => {
 });
 
 describe("global catalog: groupId filter", () => {
-  it("filters by groupId and hides spoiler memberships unless opted in", async () => {
+  it("filters by groupId and never matches a spoiler membership", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const visible = await createGlobal(accessToken, { name: "Stilgar" });
     const hidden = await createGlobal(accessToken, { name: "The Mole" });
@@ -205,12 +207,12 @@ describe("global catalog: groupId filter", () => {
     const safe = await authed("get", `/api/characters?groupId=${groupId}`, accessToken);
     expect(names(safe)).toEqual(["Stilgar"]);
 
-    const revealed = await authed(
+    const requested = await authed(
       "get",
       `/api/characters?groupId=${groupId}&includeSpoilerSearch=true`,
       accessToken,
     );
-    expect(names(revealed).sort()).toEqual(["Stilgar", "The Mole"]);
+    expect(names(requested)).toEqual(["Stilgar"]);
   });
 });
 
@@ -244,6 +246,58 @@ describe("global catalog: hasSpoilers filter", () => {
 
     const withSpoilers = await authed("get", "/api/characters?hasSpoilers=true", accessToken);
     expect(names(withSpoilers)).toEqual(["Paul Atreides"]);
+  });
+
+  it("treats a spoiler form as spoiler content", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const paul = await createGlobal(accessToken, { name: "Paul Atreides" });
+    await createGlobal(accessToken, { name: "Chani" });
+    const form = await authed("post", `/api/characters/${paul}/forms`, accessToken).send({
+      isSpoiler: true,
+      name: "Kwisatz Haderach",
+    });
+    expect(form.status).toBe(HttpStatus.CREATED);
+
+    const withSpoilers = await authed("get", "/api/characters?hasSpoilers=true", accessToken);
+    const withoutSpoilers = await authed("get", "/api/characters?hasSpoilers=false", accessToken);
+
+    expect(names(withSpoilers)).toEqual(["Paul Atreides"]);
+    expect(names(withoutSpoilers)).toEqual(["Chani"]);
+    expect(JSON.stringify(withSpoilers.body)).not.toContain("Kwisatz");
+  });
+
+  it("does not treat a spoiler group membership as spoiler content", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const mole = await createGlobal(accessToken, { name: "The Mole" });
+    await createGroup(accessToken, { members: [{ characterId: mole, isSpoiler: true }] });
+
+    const withSpoilers = await authed("get", "/api/characters?hasSpoilers=true", accessToken);
+    const withoutSpoilers = await authed("get", "/api/characters?hasSpoilers=false", accessToken);
+
+    expect(withSpoilers.body.totalCount).toBe(0);
+    expect(names(withoutSpoilers)).toEqual(["The Mole"]);
+  });
+
+  it("ignores spoiler flags that live in a book the reader has not started", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const finishedBook = await createBook(accessToken, { title: "Dune" });
+    const unreadBook = await createBook(accessToken, {
+      readingStatus: "not_started",
+      title: "Dune Messiah",
+    });
+    const paul = await createInBook(accessToken, finishedBook, { name: "Paul Atreides" });
+    const linked = await authed("post", `/api/books/${unreadBook}/characters`, accessToken).send({
+      bookProfile: { displayName: "The Preacher", displayNameIsSpoiler: true, importance: "major" },
+      characterId: paul,
+      mode: "existing",
+    });
+    expect(linked.status).toBe(HttpStatus.CREATED);
+
+    const withSpoilers = await authed("get", "/api/characters?hasSpoilers=true", accessToken);
+    const withoutSpoilers = await authed("get", "/api/characters?hasSpoilers=false", accessToken);
+
+    expect(withSpoilers.body.totalCount).toBe(0);
+    expect(names(withoutSpoilers)).toEqual(["Paul Atreides"]);
   });
 });
 
@@ -303,12 +357,13 @@ describe("global catalog: hasSpoilers honors contextBookId", () => {
       { name: "Paul Atreides" },
       { displayName: "Muad'Dib", displayNameIsSpoiler: true },
     );
-    await createInBook(
-      accessToken,
-      futureBook,
-      { name: "The Ghola" },
-      { status: "dead", statusIsSpoiler: true },
-    );
+    const ghola = await createInBook(accessToken, contextBook, { name: "The Ghola" });
+    const linked = await authed("post", `/api/books/${futureBook}/characters`, accessToken).send({
+      bookProfile: { importance: "supporting", status: "dead", statusIsSpoiler: true },
+      characterId: ghola,
+      mode: "existing",
+    });
+    expect(linked.status).toBe(HttpStatus.CREATED);
 
     const plainContext = await authed(
       "get",

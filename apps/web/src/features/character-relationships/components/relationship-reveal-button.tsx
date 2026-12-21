@@ -6,27 +6,39 @@ import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 
+import type { RelationshipRevealControl } from "../model/relationship-reveal";
+
+const REVEAL_BUTTON_ICONS = {
+  hide: "eye-off",
+  show: "eye",
+} as const;
+
 type RelationshipRevealButtonProps = {
+  action: keyof typeof REVEAL_BUTTON_ICONS;
   children: ReactNode;
-  isPending: boolean;
-  onReveal: () => void;
+  control: RelationshipRevealControl;
+  isPending?: boolean;
+  onClick: () => void;
 };
 
 export function RelationshipRevealButton({
+  action,
   children,
-  isPending,
-  onReveal,
+  control,
+  isPending = false,
+  onClick,
 }: RelationshipRevealButtonProps) {
   return (
     <Button
       aria-busy={isPending || undefined}
-      className="aria-busy:cursor-progress"
-      onClick={isPending ? undefined : onReveal}
+      className="aria-busy:cursor-progress max-sm:min-h-11"
+      data-relationship-reveal={control}
+      onClick={isPending ? undefined : onClick}
       size="sm"
       type="button"
-      variant="secondary"
+      variant={action === "show" ? "secondary" : "ghost"}
     >
-      {isPending ? <Spinner size="sm" /> : <UiIcon name="eye" size={14} />}
+      {isPending ? <Spinner size="sm" /> : <UiIcon name={REVEAL_BUTTON_ICONS[action]} size={14} />}
       {children}
     </Button>
   );

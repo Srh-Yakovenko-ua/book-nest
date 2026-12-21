@@ -6,23 +6,26 @@ import { Injectable } from "@nestjs/common";
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type {
   ReaderBook,
+  ReaderBookPosition,
   RelationshipReaderContext,
 } from "../domain/relationship-reader-projection.js";
 import type {
   BookContextRow,
   ReaderBookRow,
-  SeriesReadingContextBookRow,
+  SeriesBookRow,
 } from "../infrastructure/characters.repository.js";
 
 import { assertNever } from "../../../core/assert-never.js";
 import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
 import {
-  collectDefaultAllowedSeriesBookIds,
-  pickDefaultContextBook,
+  collectAggregateSourceBookIds,
+  isAggregateSourceBook,
+  readerSourceStageOf,
+  resolveAsOfSourceBookIds,
+  resolveSeriesSourceAnchor,
 } from "../domain/default-reader-window.js";
 import { resolveReaderBookPosition } from "../domain/relationship-reader-projection.js";
 import { warnOnAmbiguousSeriesOrder } from "../domain/series-order-warning.js";
-import { resolveAllowedBookIds } from "../domain/series-representative.js";
 import { CharactersRepository } from "../infrastructure/characters.repository.js";
 import { CharacterAccessAsserter } from "./character-access.asserter.js";
 
@@ -43,6 +46,17 @@ export class RelationshipReaderScopeResolver {
     private readonly charactersRepository: CharactersRepository,
     private readonly accessAsserter: CharacterAccessAsserter,
   ) {}
+
+  async resolveAggregateBookIds(
+    { bookIds, userId }: { bookIds: readonly string[] | undefined; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const candidates = await this.charactersRepository.listOwnedSourceBooks(
+      { bookIds: bookIds === undefined ? undefined : [...new Set(bookIds)], userId },
+      client,
+    );
+    return collectAggregateSourceBookIds(candidates);
+  }
 
   async resolveBook(
     {
@@ -79,7 +93,7 @@ export class RelationshipReaderScopeResolver {
     bookIds: string[];
     userId: string;
   }): Promise<Map<string, RelationshipReaderContext>> {
-    const books = await this.loadReaderBooks({ bookIds, explicit: null, userId });
+    const books = await this.loadAggregateReaderBooks({ bookIds, userId });
     const contextByBookId = new Map<string, RelationshipReaderContext>();
     for (const [bookId, book] of books) {
       contextByBookId.set(bookId, {
@@ -108,7 +122,7 @@ export class RelationshipReaderScopeResolver {
         code: CHARACTER_RELATIONSHIP_ERROR_CODES.bookNotFound,
       });
     }
-    const allowedBookIds = await this.resolveAllowedBookIdsOf({ contextBook, userId });
+    const allowedBookIds = await this.resolveAsOfBookIdsOf({ contextBook, userId });
     const books = await this.loadReaderBooks({
       bookIds: allowedBookIds,
       explicit: { bookId: contextBookId, reader },
@@ -158,28 +172,7 @@ export class RelationshipReaderScopeResolver {
     { bookIds, userId }: { bookIds: string[]; userId: string },
     client?: Prisma.TransactionClient,
   ): Promise<RelationshipReaderContext> {
-    const candidates = await this.charactersRepository.listOwnedReaderBooks(
-      { bookIds: [...new Set(bookIds)], userId },
-      client,
-    );
-    const seriesIds = [
-      ...new Set(
-        candidates
-          .map((book) => book.seriesId)
-          .filter((seriesId): seriesId is string => seriesId !== null),
-      ),
-    ];
-    const seriesMembers = await this.charactersRepository.listSeriesBooksReadingContextBySeries(
-      { seriesIds, userId },
-      client,
-    );
-    const allowedSeriesBookIds = collectDefaultAllowedSeriesBookIds(seriesMembers);
-    const books = new Map<string, ReaderBook>();
-    for (const row of candidates) {
-      if (row.seriesId === null || allowedSeriesBookIds.has(row.id)) {
-        books.set(row.id, toReaderBook({ explicit: undefined, row }));
-      }
-    }
+    const books = await this.loadAggregateReaderBooks({ bookIds, userId }, client);
     return { books, scope: { kind: "global" } };
   }
 
@@ -199,24 +192,36 @@ export class RelationshipReaderScopeResolver {
       seriesId,
       userId,
     });
-    const seriesBooks = await this.charactersRepository.listSeriesBooksReadingContext({
-      seriesId,
-      userId,
-    });
+    const seriesBooks = await this.charactersRepository.listSeriesBooks({ seriesId, userId });
     warnOnAmbiguousSeriesOrder({ seriesBooks, seriesId });
     const contextBook =
       contextBookId === undefined
-        ? pickDefaultContextBook(seriesBooks)
+        ? resolveSeriesSourceAnchor(seriesBooks).anchor
         : requireSeriesMember({ contextBookId, seriesBooks });
     if (contextBook === null) {
       return { books: new Map(), scope: { contextBookId: null, kind: "as_of" } };
     }
     const books = await this.loadReaderBooks({
-      bookIds: resolveAllowedBookIds({ contextBook, includeFuture: false, seriesBooks }),
+      bookIds: resolveAsOfSourceBookIds({ anchor: contextBook, seriesBooks }),
       explicit: contextBookId === undefined ? null : { bookId: contextBook.id, reader },
       userId,
     });
     return { books, scope: { contextBookId: contextBook.id, kind: "as_of" } };
+  }
+
+  private async loadAggregateReaderBooks(
+    { bookIds, userId }: { bookIds: string[]; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<Map<string, ReaderBook>> {
+    const rows = await this.charactersRepository.listOwnedReaderBooks(
+      { bookIds: [...new Set(bookIds)], userId },
+      client,
+    );
+    return new Map(
+      rows
+        .filter((row) => isAggregateSourceBook(row))
+        .map((row) => [row.id, toReaderBook({ explicit: undefined, row })]),
+    );
   }
 
   private async loadReaderBooks(
@@ -243,7 +248,7 @@ export class RelationshipReaderScopeResolver {
     );
   }
 
-  private async resolveAllowedBookIdsOf({
+  private async resolveAsOfBookIdsOf({
     contextBook,
     userId,
   }: {
@@ -258,7 +263,7 @@ export class RelationshipReaderScopeResolver {
       userId,
     });
     warnOnAmbiguousSeriesOrder({ seriesBooks, seriesId: contextBook.seriesId });
-    return resolveAllowedBookIds({ contextBook, includeFuture: false, seriesBooks });
+    return resolveAsOfSourceBookIds({ anchor: contextBook, seriesBooks });
   }
 }
 
@@ -280,13 +285,43 @@ function assertParticipant({
   });
 }
 
+function readerBookPositionOf({
+  explicit,
+  row,
+}: {
+  explicit: ReadingPosition | undefined;
+  row: ReaderBookRow;
+}): ReaderBookPosition {
+  if (explicit !== undefined) {
+    return resolveReaderBookPosition({ explicit, progress: null });
+  }
+  const stage = readerSourceStageOf(row);
+  switch (stage) {
+    case "abandoned":
+    case "in_progress":
+      return resolveReaderBookPosition({
+        explicit: undefined,
+        progress:
+          row.readingProgress === null
+            ? null
+            : { currentPage: row.readingProgress.currentPage, finishedAt: null },
+      });
+    case "finished":
+      return { kind: "finished" };
+    case "unread":
+      return { kind: "unknown" };
+    default:
+      return assertNever(stage);
+  }
+}
+
 function requireSeriesMember({
   contextBookId,
   seriesBooks,
 }: {
   contextBookId: string;
-  seriesBooks: SeriesReadingContextBookRow[];
-}): SeriesReadingContextBookRow {
+  seriesBooks: SeriesBookRow[];
+}): SeriesBookRow {
   const contextBook = seriesBooks.find((book) => book.id === contextBookId);
   if (contextBook === undefined) {
     throw new BadRequestError("The context book does not belong to this series", {
@@ -310,7 +345,7 @@ function toReaderBook({
   return {
     id: row.id,
     partNumber: row.partNumber,
-    position: resolveReaderBookPosition({ explicit, progress: row.readingProgress }),
+    position: readerBookPositionOf({ explicit, row }),
     seriesId: row.seriesId,
     title: row.title,
   };

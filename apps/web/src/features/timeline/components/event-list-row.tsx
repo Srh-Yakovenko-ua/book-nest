@@ -1,4 +1,9 @@
-import type { Nullable, TimelineColorKey, TimelineEventView } from "@app/shared";
+import type {
+  Nullable,
+  TimelineColorKey,
+  TimelineEventView,
+  TimelineThreadStatus,
+} from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
@@ -10,11 +15,13 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-import type { EventGuardReason } from "../model/event-guard";
+import type { EventVisibility } from "../model/event-guard";
+import type { EventRevealHandlers } from "./event-reveal-controls";
 
 import { markerStyle } from "../model/color-key";
 import { GUARD_REASON_LABEL_KEYS } from "../model/event-guard";
 import { eventTypeMeta } from "../model/event-type-meta";
+import { EventHideButton } from "./event-reveal-controls";
 import { TimelineImportanceChip } from "./timeline-importance-chip";
 import { TimelineLineChip } from "./timeline-line-chip";
 
@@ -22,10 +29,11 @@ type EventListRowProps = {
   actions?: ReactNode;
   event: TimelineEventView;
   gridTemplate: string;
-  guardReason: Nullable<EventGuardReason>;
   isAllLines: boolean;
   onOpen: (eventId: string) => void;
-  onReveal: (eventId: string) => void;
+  revealHandlers: EventRevealHandlers;
+  threadStatus: Nullable<TimelineThreadStatus>;
+  visibility: EventVisibility;
 };
 
 const LIST_ROW_STYLES = {
@@ -36,6 +44,7 @@ const LIST_ROW_STYLES = {
   importanceCell: "md:-mt-px",
   marker: "size-3 shrink-0 rounded-full ring-2 ring-card",
   markerOffset: "md:mt-1",
+  neutralMarker: "bg-border",
   timelineBadgeTrigger: "pointer-events-auto inline-flex max-w-44 min-w-0",
   trailingColumns: "md:col-span-3",
   typeCell: "inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground md:mt-0.5",
@@ -45,28 +54,50 @@ export function EventListRow({
   actions,
   event,
   gridTemplate,
-  guardReason,
   isAllLines,
   onOpen,
-  onReveal,
+  revealHandlers,
+  threadStatus,
+  visibility,
 }: EventListRowProps) {
   const t = useTranslations("timeline");
+  const tRoot = useTranslations();
   const typeMeta = eventTypeMeta(event.eventType);
+  const toggleRef = (element: Nullable<HTMLButtonElement>) =>
+    revealHandlers.focusToggled(event.id, element);
 
-  if (guardReason !== null) {
+  if (visibility.kind === "masked") {
     return (
-      <div className={cn("flex flex-wrap items-center py-2", gridTemplate, "md:items-center")}>
-        {isAllLines ? <TimelineMarker colorKey={event.timelineColorKey} /> : null}
+      <div className={cn("flex flex-wrap items-center py-3", gridTemplate, "md:items-center")}>
+        {isAllLines ? (
+          <span aria-hidden className={cn(LIST_ROW_STYLES.marker, LIST_ROW_STYLES.neutralMarker)} />
+        ) : null}
         <span className="inline-flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
           <span aria-hidden className={LIST_ROW_STYLES.guardIconHolder}>
             <UiIcon name="eye-off" size={13} />
           </span>
-          <span className="min-w-0 md:truncate">{t(GUARD_REASON_LABEL_KEYS[guardReason])}</span>
+          <span className="min-w-0 md:truncate">
+            {tRoot(GUARD_REASON_LABEL_KEYS[visibility.reason])}
+          </span>
         </span>
-        <span className={cn("ml-auto flex justify-end", LIST_ROW_STYLES.trailingColumns)}>
-          <Button onClick={() => onReveal(event.id)} size="sm">
+        <span
+          className={cn(
+            "ml-auto flex items-center justify-end gap-2",
+            LIST_ROW_STYLES.trailingColumns,
+          )}
+        >
+          <Button
+            className="h-11 sm:h-8"
+            onClick={() => revealHandlers.reveal(event.id)}
+            ref={toggleRef}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            <UiIcon name="eye" size={14} />
             {t("guarded.reveal")}
           </Button>
+          {actions}
         </span>
       </div>
     );
@@ -101,9 +132,9 @@ export function EventListRow({
           {context === null ? null : (
             <TruncatedText className="text-xs text-muted-foreground" text={context} />
           )}
-          {event.threadStatus === null && !isAllLines ? null : (
+          {threadStatus === null && !isAllLines ? null : (
             <div className={LIST_ROW_STYLES.badgeRow}>
-              <ThreadBadge status={event.threadStatus} />
+              <ThreadBadge status={threadStatus} />
               {isAllLines ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -145,7 +176,7 @@ export function EventListRow({
             {t("card.type", { value: t(typeMeta.labelKey) })}
           </span>
           <TimelineImportanceChip className="shrink-0" importance={event.importance} withLabel />
-          <ThreadBadge status={event.threadStatus} />
+          <ThreadBadge status={threadStatus} />
         </div>
         {mobileContext === null ? null : (
           <span className="line-clamp-2 text-xs text-muted-foreground">{mobileContext}</span>
@@ -169,6 +200,12 @@ export function EventListRow({
         ) : null}
       </div>
 
+      {visibility.kind === "revealed" && visibility.grant === "event" ? (
+        <div className={cn("relative z-20 px-3 pb-2", isAllLines && "md:pl-10")}>
+          <EventHideButton buttonRef={toggleRef} onHide={() => revealHandlers.hide(event.id)} />
+        </div>
+      ) : null}
+
       {actions === undefined ? null : (
         <div className="pointer-events-auto absolute top-2 right-2 z-20">{actions}</div>
       )}
@@ -181,7 +218,7 @@ function joinContext(parts: Nullable<string>[]): Nullable<string> {
   return present.length === 0 ? null : present.join(" · ");
 }
 
-function ThreadBadge({ status }: { status: TimelineEventView["threadStatus"] }) {
+function ThreadBadge({ status }: { status: Nullable<TimelineThreadStatus> }) {
   const t = useTranslations("timeline.thread");
   if (status === null) return null;
   return (
@@ -198,12 +235,8 @@ function TimelineMarker({
 }: {
   className?: string;
   colorKey: TimelineColorKey;
-  name?: string;
+  name: string;
 }) {
-  if (name === undefined) {
-    return <span aria-hidden className={LIST_ROW_STYLES.marker} style={markerStyle(colorKey)} />;
-  }
-
   return (
     <Tooltip>
       <TooltipTrigger asChild>

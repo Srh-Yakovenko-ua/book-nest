@@ -1,4 +1,4 @@
-import type { TimelineEventView } from "@app/shared";
+import type { Nullable, TimelineEventView, TimelineThreadStatus } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
@@ -29,6 +29,7 @@ type EventCardProps = {
   event: TimelineEventView;
   onOpen: (eventId: string) => void;
   showTimelineName: boolean;
+  threadStatus: Nullable<TimelineThreadStatus>;
 };
 
 export function EventCard({
@@ -37,6 +38,7 @@ export function EventCard({
   event,
   onOpen,
   showTimelineName,
+  threadStatus,
 }: EventCardProps) {
   const t = useTranslations("timeline");
   const typeMeta = eventTypeMeta(event.eventType);
@@ -82,7 +84,7 @@ export function EventCard({
                 {t("card.type", { value: t(typeMeta.labelKey) })}
               </span>
               <TimelineImportanceChip importance={event.importance} withLabel />
-              <ThreadBadge status={event.threadStatus} />
+              <ThreadBadge status={threadStatus} />
             </div>
 
             {context.length === 0 ? null : (
@@ -137,7 +139,7 @@ function buildContextParts(event: TimelineEventView, mode: EventCardContextMode)
   return parts;
 }
 
-function ThreadBadge({ status }: { status: TimelineEventView["threadStatus"] }) {
+function ThreadBadge({ status }: { status: Nullable<TimelineThreadStatus> }) {
   const t = useTranslations("timeline.thread");
   if (status === null) return null;
 

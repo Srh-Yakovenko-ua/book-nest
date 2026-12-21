@@ -18,9 +18,12 @@ type RelationshipPanelDetailsProps = {
   details: CharacterRelationshipSafeDetailsView;
   historyStates: readonly SafeBookStateView[];
   isTypeRevealPending: boolean;
+  onHideDescription?: () => void;
+  onHideType?: () => void;
   onRevealDescription: (state: SafeBookStateView) => void;
   onRevealType: () => void;
   participants?: RelationshipPanelParticipants;
+  revealedStateId?: Nullable<string>;
   revealPendingStateId: Nullable<string>;
   showSideRoles?: boolean;
   stateLabel: string;
@@ -31,9 +34,12 @@ export function RelationshipPanelDetails({
   details,
   historyStates,
   isTypeRevealPending,
+  onHideDescription,
+  onHideType,
   onRevealDescription,
   onRevealType,
   participants,
+  revealedStateId,
   revealPendingStateId,
   showSideRoles,
   stateLabel,
@@ -46,6 +52,7 @@ export function RelationshipPanelDetails({
       <RelationshipPanelSummary
         currentState={currentState}
         isRevealPending={isTypeRevealPending}
+        onHide={onHideType}
         onReveal={onRevealType}
         participants={participants}
         relationship={relationship}
@@ -55,8 +62,10 @@ export function RelationshipPanelDetails({
       <RelationshipPanelHistory
         canRevealDescription={canRevealDescription}
         currentState={currentState}
+        onHideDescription={onHideDescription}
         onRevealDescription={onRevealDescription}
         relationship={relationship}
+        revealedStateId={revealedStateId}
         revealPendingStateId={revealPendingStateId}
         states={historyStates}
       />

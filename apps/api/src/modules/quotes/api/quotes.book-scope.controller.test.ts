@@ -205,7 +205,7 @@ describe("GET /api/quotes?book=<id> searchIn against the book's own title and au
       favoritesCount: 1,
       spoilerCount: 1,
       totalCount: 2,
-      withCommentCount: 1,
+      withCommentCount: 0,
       withoutCommentCount: 1,
       withoutSpoilerCount: 1,
     });
@@ -299,7 +299,26 @@ describe("GET /api/quotes?book=<id>&searchIn=quotes own fields", () => {
     expect(res.body.totalCount).toBe(1);
   });
 
-  it("returns a spoiler quote whose text matches, with its spoiler flag and full text", async () => {
+  it("does not match a spoiler quote by its own text without the hidden search opt-in", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { duneId } = await seedDuneAndHyperion(accessToken);
+    await createBookQuote(accessToken, duneId, {
+      isSpoiler: true,
+      text: "Paul drinks the Water of Life",
+    });
+    await createBookQuote(accessToken, duneId, { text: "The spice must flow" });
+
+    const res = await authed(
+      "get",
+      `${QUOTES_PATH}?book=${duneId}&searchIn=quotes&q=water`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body).toMatchObject({ items: [], totalCount: 0 });
+  });
+
+  it("returns a spoiler quote whose text matches under the hidden search opt-in, with its spoiler flag and full text", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const { duneId } = await seedDuneAndHyperion(accessToken);
     const spoilerId = await createBookQuote(accessToken, duneId, {
@@ -310,7 +329,7 @@ describe("GET /api/quotes?book=<id>&searchIn=quotes own fields", () => {
 
     const res = await authed(
       "get",
-      `${QUOTES_PATH}?book=${duneId}&searchIn=quotes&q=water`,
+      `${QUOTES_PATH}?book=${duneId}&searchIn=quotes&q=water&includeHiddenSearch=true`,
       accessToken,
     );
 
@@ -330,7 +349,7 @@ describe("GET /api/quotes?book=<id> quick filters", () => {
     { expected: ["favorite", "commented", "spoiler", "plain"], filter: "all" },
     { expected: ["favorite"], filter: "favorites" },
     { expected: ["commented"], filter: "with_comment" },
-    { expected: ["favorite", "spoiler", "plain"], filter: "without_comment" },
+    { expected: ["favorite", "plain"], filter: "without_comment" },
     { expected: ["favorite", "commented", "plain"], filter: "no_spoiler" },
     { expected: ["spoiler"], filter: "with_spoiler" },
   ])(
@@ -394,7 +413,7 @@ describe("GET /api/quotes/facets?book=<id>&searchIn=quotes", () => {
       favoritesCount: 1,
       spoilerCount: 1,
       totalCount: 3,
-      withCommentCount: 1,
+      withCommentCount: 0,
       withoutCommentCount: 2,
       withoutSpoilerCount: 2,
     });

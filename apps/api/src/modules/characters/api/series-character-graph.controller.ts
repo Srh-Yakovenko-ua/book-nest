@@ -39,7 +39,6 @@ export class SeriesCharacterGraphController {
   @ApiQuery({ name: "depth", required: false })
   @ApiQuery({ name: "categories", required: false })
   @ApiQuery({ name: "relationshipTypes", required: false })
-  @ApiQuery({ name: "revealEdgeIds", required: false })
   @ApiQuery({
     description: "Context book; defaults to the series default reading context when omitted",
     name: "contextBookId",

@@ -1,15 +1,12 @@
-import type { CharacterSummaryView } from "@app/shared";
+import type { CharacterSummaryView, Nullable, ReadingStatus } from "@app/shared";
 
 import { describe, expect, it } from "vitest";
 
-import type { SeriesAppearanceLike, SeriesReadingContextBook } from "./series-representative.js";
+import type { ReaderSourceBook } from "./default-reader-window.js";
+import type { SeriesAppearanceLike } from "./series-representative.js";
 
-import {
-  pickSeriesRepresentatives,
-  resolveAllowedBookIds,
-  resolveDefaultReadingContext,
-  sortSeriesSummaries,
-} from "./series-representative.js";
+import { resolveAsOfSourceBookIds, resolveSeriesSourceAnchor } from "./default-reader-window.js";
+import { pickSeriesRepresentatives, sortSeriesSummaries } from "./series-representative.js";
 
 const BOOK_ONE = "11111111-1111-4111-8111-111111111111";
 const BOOK_TWO = "22222222-2222-4222-8222-222222222222";
@@ -17,10 +14,10 @@ const BOOK_THREE = "33333333-3333-4333-8333-333333333333";
 const BOOK_TWO_ALT = "44444444-4444-4444-8444-444444444444";
 const BOOK_UNNUMBERED = "55555555-5555-4555-8555-555555555555";
 
-const seriesBooks = [
-  { id: BOOK_ONE, partNumber: 1 },
-  { id: BOOK_TWO, partNumber: 2 },
-  { id: BOOK_THREE, partNumber: 3 },
+const finishedSeriesBooks = [
+  sourceBook({ id: BOOK_ONE, partNumber: 1, readingStatus: "finished" }),
+  sourceBook({ id: BOOK_TWO, partNumber: 2, readingStatus: "finished" }),
+  sourceBook({ id: BOOK_THREE, partNumber: 3, readingStatus: "finished" }),
 ];
 
 function appearance(
@@ -31,6 +28,18 @@ function appearance(
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
     ...overrides,
   };
+}
+
+function sourceBook({
+  id,
+  partNumber,
+  readingStatus,
+}: {
+  id: string;
+  partNumber: Nullable<number>;
+  readingStatus: ReadingStatus;
+}): ReaderSourceBook {
+  return { id, partNumber, readingProgress: null, readingStatus };
 }
 
 function summary(overrides: Partial<CharacterSummaryView>): CharacterSummaryView {
@@ -51,81 +60,66 @@ function summary(overrides: Partial<CharacterSummaryView>): CharacterSummaryView
   };
 }
 
-describe("resolveAllowedBookIds", () => {
-  it("returns every series book when there is no context", () => {
-    expect(resolveAllowedBookIds({ contextBook: null, includeFuture: false, seriesBooks })).toEqual(
-      [BOOK_ONE, BOOK_TWO, BOOK_THREE],
-    );
+describe("resolveAsOfSourceBookIds", () => {
+  const tiedSibling = sourceBook({ id: BOOK_TWO_ALT, partNumber: 2, readingStatus: "finished" });
+  const unnumberedBook = sourceBook({
+    id: BOOK_UNNUMBERED,
+    partNumber: null,
+    readingStatus: "finished",
   });
 
-  it("returns every series book when future books are explicitly included", () => {
-    expect(
-      resolveAllowedBookIds({
-        contextBook: { id: BOOK_ONE, partNumber: 1 },
-        includeFuture: true,
-        seriesBooks,
-      }),
-    ).toEqual([BOOK_ONE, BOOK_TWO, BOOK_THREE]);
+  it("masks a finished book past the context part number", () => {
+    const ids = resolveAsOfSourceBookIds({
+      anchor: { id: BOOK_TWO, partNumber: 2 },
+      seriesBooks: finishedSeriesBooks,
+    });
+
+    expect(ids.sort()).toEqual([BOOK_ONE, BOOK_TWO]);
   });
 
-  it("masks books past the context part number", () => {
-    expect(
-      resolveAllowedBookIds({
-        contextBook: { id: BOOK_TWO, partNumber: 2 },
-        includeFuture: false,
-        seriesBooks,
-      }),
-    ).toEqual([BOOK_ONE, BOOK_TWO]);
-  });
+  it("narrows the window to the context book when a sibling shares its part number", () => {
+    const ids = resolveAsOfSourceBookIds({
+      anchor: { id: BOOK_TWO, partNumber: 2 },
+      seriesBooks: [...finishedSeriesBooks, tiedSibling],
+    });
 
-  it("excludes a sibling tied at the context part number", () => {
-    expect(
-      resolveAllowedBookIds({
-        contextBook: { id: BOOK_TWO, partNumber: 2 },
-        includeFuture: false,
-        seriesBooks: [...seriesBooks, { id: BOOK_TWO_ALT, partNumber: 2 }],
-      }),
-    ).toEqual([BOOK_ONE, BOOK_TWO]);
+    expect(ids).toEqual([BOOK_TWO]);
   });
 
   it("keeps the context book itself when it is the tied sibling", () => {
-    expect(
-      resolveAllowedBookIds({
-        contextBook: { id: BOOK_TWO_ALT, partNumber: 2 },
-        includeFuture: false,
-        seriesBooks: [...seriesBooks, { id: BOOK_TWO_ALT, partNumber: 2 }],
-      }),
-    ).toEqual([BOOK_ONE, BOOK_TWO_ALT]);
+    const ids = resolveAsOfSourceBookIds({
+      anchor: { id: BOOK_TWO_ALT, partNumber: 2 },
+      seriesBooks: [...finishedSeriesBooks, tiedSibling],
+    });
+
+    expect(ids).toEqual([BOOK_TWO_ALT]);
   });
 
-  it("keeps a clean sequential series unchanged up to the context part", () => {
-    expect(
-      resolveAllowedBookIds({
-        contextBook: { id: BOOK_THREE, partNumber: 3 },
-        includeFuture: false,
-        seriesBooks,
-      }),
-    ).toEqual([BOOK_ONE, BOOK_TWO, BOOK_THREE]);
+  it("keeps a finished sequential series unchanged up to the context part", () => {
+    const ids = resolveAsOfSourceBookIds({
+      anchor: { id: BOOK_THREE, partNumber: 3 },
+      seriesBooks: finishedSeriesBooks,
+    });
+
+    expect(ids.sort()).toEqual([BOOK_ONE, BOOK_TWO, BOOK_THREE]);
   });
 
   it("excludes books without a part number conservatively", () => {
-    expect(
-      resolveAllowedBookIds({
-        contextBook: { id: BOOK_TWO, partNumber: 2 },
-        includeFuture: false,
-        seriesBooks: [...seriesBooks, { id: BOOK_UNNUMBERED, partNumber: null }],
-      }),
-    ).toEqual([BOOK_ONE, BOOK_TWO]);
+    const ids = resolveAsOfSourceBookIds({
+      anchor: { id: BOOK_TWO, partNumber: 2 },
+      seriesBooks: [...finishedSeriesBooks, unnumberedBook],
+    });
+
+    expect(ids.sort()).toEqual([BOOK_ONE, BOOK_TWO]);
   });
 
   it("falls back to only the context book when its part number is unknown", () => {
-    expect(
-      resolveAllowedBookIds({
-        contextBook: { id: BOOK_UNNUMBERED, partNumber: null },
-        includeFuture: false,
-        seriesBooks: [...seriesBooks, { id: BOOK_UNNUMBERED, partNumber: null }],
-      }),
-    ).toEqual([BOOK_UNNUMBERED]);
+    const ids = resolveAsOfSourceBookIds({
+      anchor: { id: BOOK_UNNUMBERED, partNumber: null },
+      seriesBooks: [...finishedSeriesBooks, unnumberedBook],
+    });
+
+    expect(ids).toEqual([BOOK_UNNUMBERED]);
   });
 });
 
@@ -224,78 +218,47 @@ describe("pickSeriesRepresentatives", () => {
   });
 });
 
-describe("resolveDefaultReadingContext", () => {
-  function readingBook(
-    overrides: Partial<SeriesReadingContextBook> & { id: string },
-  ): SeriesReadingContextBook {
-    return {
-      createdAt: new Date("2026-01-01T00:00:00.000Z"),
-      finishedAt: null,
-      partNumber: null,
-      ...overrides,
-    };
-  }
-
-  it("returns a none context for a series with no books", () => {
-    expect(resolveDefaultReadingContext({ books: [] })).toEqual({
-      contextBookId: null,
-      partNumber: null,
-      source: "none",
-    });
+describe("resolveSeriesSourceAnchor", () => {
+  it("returns no anchor for a series with no books", () => {
+    expect(resolveSeriesSourceAnchor([])).toEqual({ anchor: null, source: "none" });
   });
 
   it("picks the finished book with the greatest part number", () => {
-    const result = resolveDefaultReadingContext({
-      books: [
-        readingBook({ finishedAt: new Date("2026-02-01"), id: BOOK_ONE, partNumber: 1 }),
-        readingBook({ finishedAt: new Date("2026-03-01"), id: BOOK_THREE, partNumber: 3 }),
-        readingBook({ finishedAt: new Date("2026-02-15"), id: BOOK_TWO, partNumber: 2 }),
-      ],
-    });
-    expect(result).toEqual({
-      contextBookId: BOOK_THREE,
-      partNumber: 3,
-      source: "last_finished_book",
-    });
+    const result = resolveSeriesSourceAnchor([
+      sourceBook({ id: BOOK_ONE, partNumber: 1, readingStatus: "finished" }),
+      sourceBook({ id: BOOK_THREE, partNumber: 3, readingStatus: "finished" }),
+      sourceBook({ id: BOOK_TWO, partNumber: 2, readingStatus: "finished" }),
+    ]);
+
+    expect(result).toMatchObject({ anchor: { id: BOOK_THREE }, source: "last_finished_book" });
   });
 
-  it("ignores unfinished later books when choosing the last finished", () => {
-    const result = resolveDefaultReadingContext({
-      books: [
-        readingBook({ finishedAt: new Date("2026-02-01"), id: BOOK_ONE, partNumber: 1 }),
-        readingBook({ id: BOOK_TWO, partNumber: 2 }),
-        readingBook({ id: BOOK_THREE, partNumber: 3 }),
-      ],
-    });
-    expect(result).toEqual({
-      contextBookId: BOOK_ONE,
-      partNumber: 1,
-      source: "last_finished_book",
-    });
+  it("ignores unread later books when choosing the last finished", () => {
+    const result = resolveSeriesSourceAnchor([
+      sourceBook({ id: BOOK_ONE, partNumber: 1, readingStatus: "finished" }),
+      sourceBook({ id: BOOK_TWO, partNumber: 2, readingStatus: "not_started" }),
+      sourceBook({ id: BOOK_THREE, partNumber: 3, readingStatus: "want_to_read" }),
+    ]);
+
+    expect(result).toMatchObject({ anchor: { id: BOOK_ONE }, source: "last_finished_book" });
   });
 
-  it("prefers a numbered finished book over an unnumbered finished book", () => {
-    const result = resolveDefaultReadingContext({
-      books: [
-        readingBook({ finishedAt: new Date("2026-05-01"), id: BOOK_UNNUMBERED, partNumber: null }),
-        readingBook({ finishedAt: new Date("2026-02-01"), id: BOOK_TWO, partNumber: 2 }),
-      ],
-    });
-    expect(result).toEqual({
-      contextBookId: BOOK_TWO,
-      partNumber: 2,
-      source: "last_finished_book",
-    });
+  it("reports an ambiguous anchor instead of preferring a numbered finished book over an unnumbered one", () => {
+    const result = resolveSeriesSourceAnchor([
+      sourceBook({ id: BOOK_UNNUMBERED, partNumber: null, readingStatus: "finished" }),
+      sourceBook({ id: BOOK_TWO, partNumber: 2, readingStatus: "finished" }),
+    ]);
+
+    expect(result).toEqual({ anchor: null, source: "ambiguous" });
   });
 
-  it("falls back to the first book when nothing is finished", () => {
-    const result = resolveDefaultReadingContext({
-      books: [
-        readingBook({ id: BOOK_TWO, partNumber: 2 }),
-        readingBook({ id: BOOK_ONE, partNumber: 1 }),
-      ],
-    });
-    expect(result).toEqual({ contextBookId: BOOK_ONE, partNumber: 1, source: "first_book" });
+  it("returns no anchor instead of falling back to the first book when nothing is started", () => {
+    const result = resolveSeriesSourceAnchor([
+      sourceBook({ id: BOOK_TWO, partNumber: 2, readingStatus: "not_started" }),
+      sourceBook({ id: BOOK_ONE, partNumber: 1, readingStatus: "not_started" }),
+    ]);
+
+    expect(result).toEqual({ anchor: null, source: "none" });
   });
 });
 

@@ -5,9 +5,8 @@ import type { GlobalCharacterFilter } from "./characters.repository.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import {
   buildGlobalCharacterWhere,
-  scopeAppearanceToContextBook,
-  scopeMembershipToContextBook,
-  spoilerSearchScope,
+  scopeAppearanceToReaderSources,
+  scopeMembershipToReaderSources,
 } from "./characters.repository.js";
 
 export type CharacterFacetCountRow = {
@@ -49,12 +48,13 @@ export class CharacterFacetsRepository {
   async countByGroup(filter: GlobalCharacterFilter): Promise<CharacterFacetCountRow[]> {
     const memberships = await this.prisma.characterGroupMembership.groupBy({
       by: ["groupId", "characterId"],
-      where: scopeMembershipToContextBook({
-        contextBookId: filter.contextBookId,
+      where: scopeMembershipToReaderSources({
         extra: {
           character: buildGlobalCharacterWhere(filter),
-          ...spoilerSearchScope(filter.includeSpoilerSearch),
+          group: { isSpoiler: false },
+          isSpoiler: false,
         },
+        scope: filter,
       }),
     });
     return countDistinctCharacters(
@@ -68,9 +68,9 @@ export class CharacterFacetsRepository {
   async countByImportance(filter: GlobalCharacterFilter): Promise<CharacterFacetCountRow[]> {
     const appearances = await this.prisma.bookCharacter.groupBy({
       by: ["importance", "characterId"],
-      where: scopeAppearanceToContextBook({
-        contextBookId: filter.contextBookId,
+      where: scopeAppearanceToReaderSources({
         extra: { character: buildGlobalCharacterWhere(filter) },
+        scope: filter,
       }),
     });
     return countDistinctCharacters(
@@ -85,11 +85,11 @@ export class CharacterFacetsRepository {
     const roles = await this.prisma.bookCharacterRole.findMany({
       select: { bookCharacter: { select: { characterId: true } }, roleType: true },
       where: {
-        ...spoilerSearchScope(filter.includeSpoilerSearch),
-        bookCharacter: scopeAppearanceToContextBook({
-          contextBookId: filter.contextBookId,
+        bookCharacter: scopeAppearanceToReaderSources({
           extra: { character: buildGlobalCharacterWhere(filter) },
+          scope: filter,
         }),
+        isSpoiler: false,
       },
     });
     return countDistinctCharacters(

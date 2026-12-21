@@ -89,6 +89,7 @@ async function createBook(token: string, overrides: Record<string, unknown> = {}
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
     ownershipStatus: "owned",
+    readingStatus: "finished",
     title: "Dune",
     ...overrides,
   });

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
-import type { RelationshipAction } from "../model/relationship-adapter";
+import type { RelationshipAction, RelationshipEditAction } from "../model/relationship-adapter";
 import type { RelationshipScope } from "../model/relationship-scope";
 
 import { relationshipKeys } from "../api/relationship-keys";
@@ -30,7 +30,7 @@ type DetailsReply = (url: URL) => Promise<Response>;
 
 type DialogRender = {
   onDelete?: RelationshipAction;
-  onEdit?: RelationshipAction;
+  onEdit?: RelationshipEditAction;
   scope?: RelationshipScope;
 };
 
@@ -75,11 +75,6 @@ const [FIRST_BOOK, SECOND_BOOK] = BOOK_STATES;
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let respondToDetails: DetailsReply;
-
-async function confirmReveal() {
-  const confirmation = await screen.findByRole("alertdialog");
-  await userEvent.click(within(confirmation).getByRole("button", { name: copy.reveal.confirm }));
-}
 
 function detailsRequests(): URL[] {
   return requestedUrls().filter((url) => url.pathname.startsWith("/api/character-relationships/"));
@@ -288,24 +283,43 @@ describe("RelationshipDetailsDialog masked view", () => {
 });
 
 describe("RelationshipDetailsDialog type reveal", () => {
-  it("asks first and requests nothing when the reader cancels", async () => {
+  it("W14 shows the type at once, moves focus to its Hide button and announces it", async () => {
     renderDialog();
 
     await userEvent.click(await screen.findByRole("button", { name: copy.details.type.reveal }));
-    const confirmation = await screen.findByRole("alertdialog", { name: copy.reveal.type.title });
-    expect(confirmation).toHaveTextContent(copy.reveal.type.description);
-    await userEvent.click(within(confirmation).getByRole("button", { name: copy.reveal.cancel }));
 
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: copy.details.type.reveal })).toBeInTheDocument();
-    expect(detailsRequests().some((url) => url.searchParams.has("revealType"))).toBe(false);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.details.type.hide })).toHaveFocus(),
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByText(copy.types.guardian_of)).toBeInTheDocument();
+    expect(await screen.findByText(messages.common.spoiler.revealed)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
   });
 
-  it("requests only the type after confirmation and keeps every description hidden", async () => {
+  it("masks the type again on Hide, moves focus back to Show and announces it", async () => {
+    renderDialog();
+    await userEvent.click(await screen.findByRole("button", { name: copy.details.type.reveal }));
+
+    await userEvent.click(await screen.findByRole("button", { name: copy.details.type.hide }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.details.type.reveal })).toHaveFocus(),
+    );
+    expect(screen.queryByText(copy.types.guardian_of)).not.toBeInTheDocument();
+    expect(screen.getByText(copy.details.type.hiddenTitle)).toBeInTheDocument();
+    expect(await screen.findByText(messages.common.spoiler.concealed)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+  });
+
+  it("requests only the type and keeps every description hidden", async () => {
     renderDialog();
 
     await userEvent.click(await screen.findByRole("button", { name: copy.details.type.reveal }));
-    await confirmReveal();
 
     expect(await screen.findByText(copy.types.guardian_of)).toBeInTheDocument();
     expect(screen.getByText("Ґеральт: названий батько")).toBeInTheDocument();
@@ -315,7 +329,7 @@ describe("RelationshipDetailsDialog type reveal", () => {
 });
 
 describe("RelationshipDetailsDialog description reveal", () => {
-  it("asks first and then reveals the description of the chosen book state only", async () => {
+  it("W93 reveals the description of the chosen book state only, at once", async () => {
     renderDialog();
     await screen.findByText(copy.details.type.hiddenTitle);
 
@@ -324,15 +338,16 @@ describe("RelationshipDetailsDialog description reveal", () => {
         name: copy.details.history.revealDescription,
       }),
     );
-    const confirmation = await screen.findByRole("alertdialog", {
-      name: copy.reveal.description.title,
-    });
-    expect(confirmation).toHaveTextContent(
-      copy.reveal.description.description.replace("{book}", SECOND_BOOK.state.bookTitle),
-    );
-    await confirmReveal();
 
     expect(await screen.findByText(SECOND_BOOK.description)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(historyItem(SECOND_BOOK.state.bookTitle)).getByRole("button", {
+          name: copy.details.history.hideDescription,
+        }),
+      ).toHaveFocus(),
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByText(FIRST_BOOK.description)).not.toBeInTheDocument();
     expect(
       within(historyItem(FIRST_BOOK.state.bookTitle)).getByText(
@@ -347,6 +362,42 @@ describe("RelationshipDetailsDialog description reveal", () => {
     });
   });
 
+  it("hides only the shown description and moves focus back to its Show button", async () => {
+    renderDialog();
+    await screen.findByText(copy.details.type.hiddenTitle);
+    await userEvent.click(
+      within(historyItem(SECOND_BOOK.state.bookTitle)).getByRole("button", {
+        name: copy.details.history.revealDescription,
+      }),
+    );
+    await screen.findByText(SECOND_BOOK.description);
+
+    await userEvent.click(
+      within(historyItem(SECOND_BOOK.state.bookTitle)).getByRole("button", {
+        name: copy.details.history.hideDescription,
+      }),
+    );
+
+    await waitFor(() =>
+      expect(
+        within(historyItem(SECOND_BOOK.state.bookTitle)).getByRole("button", {
+          name: copy.details.history.revealDescription,
+        }),
+      ).toHaveFocus(),
+    );
+    expect(screen.queryByText(SECOND_BOOK.description)).not.toBeInTheDocument();
+    expect(
+      within(historyItem(FIRST_BOOK.state.bookTitle)).getByRole("button", {
+        name: copy.details.history.revealDescription,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(copy.details.type.hiddenTitle)).toBeInTheDocument();
+    expect(await screen.findByText(messages.common.spoiler.concealed)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+  });
+
   it("replaces an earlier description reveal with the newly chosen one", async () => {
     renderDialog();
     await screen.findByText(copy.details.type.hiddenTitle);
@@ -356,14 +407,12 @@ describe("RelationshipDetailsDialog description reveal", () => {
         name: copy.details.history.revealDescription,
       }),
     );
-    await confirmReveal();
     await screen.findByText(FIRST_BOOK.description);
     await userEvent.click(
       within(historyItem(SECOND_BOOK.state.bookTitle)).getByRole("button", {
         name: copy.details.history.revealDescription,
       }),
     );
-    await confirmReveal();
 
     expect(await screen.findByText(SECOND_BOOK.description)).toBeInTheDocument();
     expect(screen.queryByText(FIRST_BOOK.description)).not.toBeInTheDocument();
@@ -403,15 +452,17 @@ describe("RelationshipDetailsDialog actions", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("hands edit and delete to the page's callbacks with the relationship id", async () => {
+  it("hands edit, flagged as carrying hidden values, and delete the relationship id", async () => {
     const onDelete = vi.fn<RelationshipAction>();
-    const onEdit = vi.fn<RelationshipAction>();
+    const onEdit = vi.fn<RelationshipEditAction>();
     renderDialog({ onDelete, onEdit });
 
     await userEvent.click(await screen.findByRole("button", { name: copy.details.actions.edit }));
     await userEvent.click(screen.getByRole("button", { name: copy.details.actions.delete }));
 
-    expect(onEdit).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_FIXTURE.relationshipId);
+    expect(onEdit).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_FIXTURE.relationshipId, {
+      hasHiddenValues: true,
+    });
     expect(onDelete).toHaveBeenCalledExactlyOnceWith(RELATIONSHIP_FIXTURE.relationshipId);
   });
 
@@ -419,14 +470,12 @@ describe("RelationshipDetailsDialog actions", () => {
     renderDialog({ onDelete: vi.fn(), onEdit: vi.fn() });
 
     await userEvent.click(await screen.findByRole("button", { name: copy.details.type.reveal }));
-    await confirmReveal();
     await screen.findByText(copy.types.guardian_of);
     await userEvent.click(
       within(historyItem(FIRST_BOOK.state.bookTitle)).getByRole("button", {
         name: copy.details.history.revealDescription,
       }),
     );
-    await confirmReveal();
     await screen.findByText(FIRST_BOOK.description);
     await userEvent.click(screen.getByRole("button", { name: copy.details.actions.edit }));
 
@@ -454,7 +503,6 @@ describe("RelationshipDetailsDialog reset", () => {
     await userEvent.click(
       await within(dialog).findByRole("button", { name: copy.details.type.reveal }),
     );
-    await confirmReveal();
     expect(await within(dialog).findByText(copy.types.guardian_of)).toBeInTheDocument();
 
     await userEvent.keyboard("{Escape}");

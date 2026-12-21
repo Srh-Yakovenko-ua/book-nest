@@ -1,7 +1,7 @@
 import type { BookNotesFacetsView, NoteView, Paginator, ReadingStatus } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
-import { BookNotesFacetsViewSchema, PaginatedNotesSchema, ReadingStatusSchema } from "@app/shared";
+import { BookNotesFacetsViewSchema, PaginatedNotesSchema } from "@app/shared";
 import { HttpStatus } from "@nestjs/common";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -50,6 +50,11 @@ const BOOK_STATES = {
   rereading: { readingProgress: { currentPage: 100 }, readingStatus: "rereading" },
   want_to_read: { readingStatus: "want_to_read" },
 } satisfies Record<ReadingStatus, BookState>;
+
+const SOURCE_ELIGIBILITY = {
+  eligible: ["dnf", "finished", "paused", "reading", "rereading"],
+  ineligible: ["not_started", "want_to_read"],
+} as const satisfies Record<string, readonly ReadingStatus[]>;
 
 const HUB_TEXTS = {
   anotherCharacter: "Caraxes takes flight",
@@ -216,8 +221,8 @@ function textsOf(page: Paginator<NoteView>): string[] {
 }
 
 describe("GET /api/notes/books character scope", () => {
-  it.each(ReadingStatusSchema.options)(
-    "lists every linked note of a %s book, to a stale client too",
+  it.each(SOURCE_ELIGIBILITY.eligible)(
+    "lists every linked note of a %s book read to a known page, to a stale client too",
     async (status) => {
       const { accessToken } = await context.registerVerifyAndLogin();
       const bookId = await createBook(accessToken, {
@@ -245,7 +250,27 @@ describe("GET /api/notes/books character scope", () => {
     },
   );
 
-  it("lists the notes of a later series part that is not started", async () => {
+  it.each(SOURCE_ELIGIBILITY.ineligible)(
+    "lists no linked note of a %s book when no book is selected",
+    async (status) => {
+      const { accessToken } = await context.registerVerifyAndLogin();
+      const bookId = await createBook(accessToken, {
+        state: BOOK_STATES[status],
+        title: FIXTURE.titles.reading,
+      });
+      const rhaenyra = await createCharacterInBook(accessToken, bookId, "Rhaenyra");
+      const characterIds = [rhaenyra];
+      await createNote(accessToken, bookId, { characterIds, text: "No page" });
+      await createNote(accessToken, bookId, { characterIds, page: 101, text: "Past progress" });
+
+      const page = await archive(accessToken, { contextCharacterId: rhaenyra });
+
+      expect(page.items).toEqual([]);
+      expect(page.totalCount).toBe(0);
+    },
+  );
+
+  it("leaves out the notes of a later series part that is not started", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const first = await authed("post", "/api/books", accessToken).send({
       authors: [{ name: FIXTURE.author }],
@@ -284,8 +309,8 @@ describe("GET /api/notes/books character scope", () => {
     const page = await archive(accessToken, scope);
     const stalePage = await archive(accessToken, staleClientQuery(scope));
 
-    expect(textsOf(page)).toEqual(["Part 1 opening", "Part 2 opening"]);
-    expect(page.totalCount).toBe(2);
+    expect(textsOf(page)).toEqual(["Part 1 opening"]);
+    expect(page.totalCount).toBe(1);
     expect(stalePage).toEqual(page);
   });
 
@@ -386,5 +411,89 @@ describe("readerSafe param of a stale client", () => {
     expect(textsOf(page)).toEqual(Object.values(HUB_TEXTS).sort());
     expect(page.totalCount).toBe(6);
     expect(counts.quickCounts.all).toBe(6);
+  });
+});
+
+describe("GET /api/notes/books character scope source books", () => {
+  type EligibilityLibrary = {
+    books: { finished: string; readingAtPage: string; readingWithoutPage: string; unread: string };
+    character: string;
+    token: string;
+  };
+
+  const ELIGIBILITY_TEXTS = {
+    finished: "Book 1 note",
+    readingAtPage: "Book 2 note",
+    readingWithoutPage: "Book 4 note",
+    unread: "Book 3 note",
+  } as const;
+
+  async function seedEligibilityLibrary(): Promise<EligibilityLibrary> {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const books = {
+      finished: await createBook(accessToken, { state: BOOK_STATES.finished, title: "Book 1" }),
+      readingAtPage: await createBook(accessToken, {
+        state: { readingProgress: { currentPage: 70 }, readingStatus: "reading" },
+        title: "Book 2",
+      }),
+      readingWithoutPage: await createBook(accessToken, {
+        state: { readingStatus: "reading" },
+        title: "Book 4",
+      }),
+      unread: await createBook(accessToken, { state: BOOK_STATES.not_started, title: "Book 3" }),
+    };
+    const character = await createCharacterInBook(accessToken, books.finished, "Rhaenyra");
+    await linkToBook(accessToken, books.readingAtPage, character);
+    await linkToBook(accessToken, books.unread, character);
+    await linkToBook(accessToken, books.readingWithoutPage, character);
+    const characterIds = [character];
+    await createNote(accessToken, books.finished, {
+      characterIds,
+      text: ELIGIBILITY_TEXTS.finished,
+    });
+    await createNote(accessToken, books.readingAtPage, {
+      characterIds,
+      text: ELIGIBILITY_TEXTS.readingAtPage,
+    });
+    await createNote(accessToken, books.unread, { characterIds, text: ELIGIBILITY_TEXTS.unread });
+    await createNote(accessToken, books.readingWithoutPage, {
+      characterIds,
+      text: ELIGIBILITY_TEXTS.readingWithoutPage,
+    });
+    return { books, character, token: accessToken };
+  }
+
+  it("keeps only finished books and books read to a known page when only the character is given", async () => {
+    const library = await seedEligibilityLibrary();
+    const scope = { contextCharacterId: library.character };
+
+    const page = await archive(library.token, scope);
+    const counts = await facets(library.token, scope);
+
+    expect(textsOf(page)).toEqual([ELIGIBILITY_TEXTS.finished, ELIGIBILITY_TEXTS.readingAtPage]);
+    expect(page.totalCount).toBe(2);
+    expect(counts.quickCounts.all).toBe(2);
+  });
+
+  it("lists an unread book's notes once that book is the context book", async () => {
+    const library = await seedEligibilityLibrary();
+
+    const page = await archive(library.token, {
+      contextBookId: library.books.unread,
+      contextCharacterId: library.character,
+    });
+
+    expect(textsOf(page)).toEqual([ELIGIBILITY_TEXTS.unread]);
+  });
+
+  it("lists an unread book's notes once that book is selected", async () => {
+    const library = await seedEligibilityLibrary();
+
+    const page = await archive(library.token, {
+      book: library.books.unread,
+      contextCharacterId: library.character,
+    });
+
+    expect(textsOf(page)).toEqual([ELIGIBILITY_TEXTS.unread]);
   });
 });

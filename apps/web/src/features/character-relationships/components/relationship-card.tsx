@@ -18,6 +18,7 @@ import {
   orderRelationshipParticipants,
   toRelationshipRoleEdge,
 } from "../model/relationship-pair-presentation";
+import { hasRelationshipItemHiddenValues } from "../model/relationship-reveal";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { useRelationshipSideRoles } from "../model/use-relationship-pair-sides";
 import { RelationshipActionsMenu } from "./relationship-actions-menu";
@@ -68,6 +69,7 @@ export function RelationshipCard({
         {hasRelationshipActions(actions) ? (
           <RelationshipActionsMenu
             actions={actions}
+            hasHiddenValues={hasRelationshipItemHiddenValues(item)}
             ownBookDetails={ownBookDetails}
             participantNames={participantNames}
             relationshipId={relationship.id}

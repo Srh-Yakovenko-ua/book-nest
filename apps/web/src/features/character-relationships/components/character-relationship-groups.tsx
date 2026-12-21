@@ -13,6 +13,7 @@ import { contentResultsStatus } from "@/lib/collection-results";
 import { countEvidence, resolveContentState, toContentRequest } from "@/lib/content-state";
 
 import type { RelationshipActions, RelationshipBookOption } from "../model/relationship-adapter";
+import type { RelationshipOwnerManagement } from "../model/relationship-owner";
 import type { CharacterRelationshipScope } from "../model/relationship-scope";
 
 import { useRelationshipGroups } from "../api/use-relationship-groups";
@@ -32,6 +33,7 @@ import { useRelationshipScrollRestoration } from "../model/use-relationship-scro
 import { CharacterRelationshipGroupsContent } from "./character-relationship-groups-content";
 import { CharacterRelationshipGroupsHeader } from "./character-relationship-groups-header";
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
+import { RelationshipOwnerList } from "./relationship-owner-list";
 import { RelationshipResultsSection } from "./relationship-results-section";
 
 type CharacterRelationshipGroupsProps = RelationshipActions & {
@@ -41,11 +43,28 @@ type CharacterRelationshipGroupsProps = RelationshipActions & {
   onCreate?: () => void;
   onOpen: (relationshipId: string) => void;
   onShowAllBooks?: () => void;
+  ownerManagement?: RelationshipOwnerManagement;
   scope: CharacterRelationshipScope;
   unfilteredTotal: Nullable<number>;
 };
 
 export function CharacterRelationshipGroups({
+  ownerManagement,
+  ...props
+}: CharacterRelationshipGroupsProps) {
+  if (ownerManagement?.isActive === true) {
+    return (
+      <RelationshipOwnerList
+        actions={{ onDelete: props.onDelete, onEdit: props.onEdit }}
+        anchor={ownerManagement.anchor}
+        onReturn={ownerManagement.onReturn}
+      />
+    );
+  }
+  return <CharacterRelationshipGroupsView {...props} ownerManagement={ownerManagement} />;
+}
+
+function CharacterRelationshipGroupsView({
   bookOptions,
   characterTotal = null,
   contextControl,
@@ -55,6 +74,7 @@ export function CharacterRelationshipGroups({
   onOpen,
   onRemoveBookDetails,
   onShowAllBooks,
+  ownerManagement,
   scope,
   unfilteredTotal,
 }: CharacterRelationshipGroupsProps) {
@@ -128,6 +148,7 @@ export function CharacterRelationshipGroups({
         addButtonRef={addButtonRef}
         headingRef={headingRef}
         onCreate={onCreate === undefined ? undefined : create}
+        ownerManagement={ownerManagement}
         scopeEmptyTitle={isScopeEmpty ? emptyTitles.emptyScope : null}
       />
       {contextControl}

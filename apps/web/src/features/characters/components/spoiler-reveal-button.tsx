@@ -1,35 +1,49 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 
+import { revealFocusTarget, type SpoilerFieldReveal } from "../model/character-spoiler";
+
 type SpoilerRevealButtonProps = {
-  accessibleName?: string;
-  children: ReactNode;
-  onReveal: () => void;
-  revealing: boolean;
+  hidden: boolean;
+  reveal: SpoilerFieldReveal;
 };
 
-export function SpoilerRevealButton({
-  accessibleName,
-  children,
-  onReveal,
-  revealing,
-}: SpoilerRevealButtonProps) {
+export function SpoilerRevealButton({ hidden, reveal }: SpoilerRevealButtonProps) {
+  const t = useTranslations("characters.spoiler");
+
+  if (hidden) {
+    return (
+      <Button
+        aria-busy={reveal.pending || undefined}
+        className="h-11 aria-busy:cursor-progress sm:h-8"
+        onClick={reveal.pending ? undefined : reveal.onReveal}
+        size="sm"
+        variant="secondary"
+        {...revealFocusTarget(reveal.field)}
+      >
+        {reveal.pending ? <Spinner size="sm" /> : <UiIcon name="eye" size={14} />}
+        {t(`show.${reveal.field}`)}
+      </Button>
+    );
+  }
+
+  if (!reveal.revealed) return null;
+
   return (
     <Button
-      aria-busy={revealing || undefined}
-      aria-label={accessibleName}
-      className="aria-busy:cursor-progress"
-      onClick={revealing ? undefined : onReveal}
+      className="h-11 sm:h-8"
+      onClick={reveal.onHide}
       size="sm"
-      variant="secondary"
+      variant="ghost"
+      {...revealFocusTarget(reveal.field)}
     >
-      {revealing ? <Spinner size="sm" /> : <UiIcon name="eye" size={14} />}
-      {children}
+      <UiIcon name="eye-off" size={14} />
+      {t(`hide.${reveal.field}`)}
     </Button>
   );
 }

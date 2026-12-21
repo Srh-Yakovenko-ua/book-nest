@@ -1,6 +1,10 @@
 import type { TimelineLocationsView } from "@app/shared";
 
-import { TIMELINE_ERROR_CODES, TIMELINE_LOCATION_USAGE_MAX } from "@app/shared";
+import {
+  resolveTimelineReadingPosition,
+  TIMELINE_ERROR_CODES,
+  TIMELINE_LOCATION_USAGE_MAX,
+} from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import { NotFoundError } from "../../../core/exceptions/errors.js";
@@ -25,7 +29,13 @@ export class TimelineLocationService {
     }
 
     const scope = resolveLocationScope({ bookId, series: book.series, userId });
-    const rows = await this.timelineLocationRepository.findLocationUsage(scope);
+    const scopeBooks = await this.timelineLocationRepository.findScopeReaders(scope);
+    const rows = await this.timelineLocationRepository.findLocationUsage(
+      scopeBooks.map((scopeBook) => ({
+        bookId: scopeBook.bookId,
+        reader: resolveTimelineReadingPosition(scopeBook),
+      })),
+    );
     const merged = mergeTextUsage({
       limit: TIMELINE_LOCATION_USAGE_MAX,
       usages: rows.map((row) => ({ count: row.count, text: row.location })),

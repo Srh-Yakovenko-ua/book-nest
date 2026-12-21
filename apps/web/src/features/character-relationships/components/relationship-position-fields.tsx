@@ -42,21 +42,21 @@ const POSITION_ERROR_KEYS = {
 type RelationshipPositionEdge = keyof typeof POSITION_FIELDS;
 
 type RelationshipPositionFieldsProps = {
-  chapterHint?: string;
   control: RelationshipFormControl;
   edge: RelationshipPositionEdge;
   errors: RelationshipFormErrors;
   hint: string;
+  isMarkerUncomparable: boolean;
   legend: string;
   register: UseFormRegister<RelationshipFormInput>;
 };
 
 export function RelationshipPositionFields({
-  chapterHint,
   control,
   edge,
   errors,
   hint,
+  isMarkerUncomparable,
   legend,
   register,
 }: RelationshipPositionFieldsProps) {
@@ -71,13 +71,13 @@ export function RelationshipPositionFields({
   const ids = {
     audio: `relationship-${edge}-audio`,
     chapter: `relationship-${edge}-chapter`,
-    chapterHint: `relationship-${edge}-chapter-hint`,
     hint: `relationship-${edge}-hint`,
+    marker: `relationship-${edge}-marker`,
     page: `relationship-${edge}-page`,
   };
-  const chapterDescriptionIds = [
-    chapterHint === undefined ? null : ids.chapterHint,
-    fieldErrors.chapter ? `${ids.chapter}-error` : null,
+  const pageDescriptionIds = [
+    fieldErrors.page ? `${ids.page}-error` : null,
+    isMarkerUncomparable ? ids.marker : null,
   ].filter((id) => id !== null);
 
   return (
@@ -90,9 +90,7 @@ export function RelationshipPositionFields({
         <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor={ids.chapter}>{t("chapter")}</Label>
           <Input
-            aria-describedby={
-              chapterDescriptionIds.length === 0 ? undefined : chapterDescriptionIds.join(" ")
-            }
+            aria-describedby={fieldErrors.chapter ? `${ids.chapter}-error` : undefined}
             aria-invalid={fieldErrors.chapter !== undefined}
             autoComplete="off"
             className="h-10"
@@ -109,7 +107,9 @@ export function RelationshipPositionFields({
             name={fields.page}
             render={({ field }) => (
               <Input
-                aria-describedby={fieldErrors.page ? `${ids.page}-error` : undefined}
+                aria-describedby={
+                  pageDescriptionIds.length === 0 ? undefined : pageDescriptionIds.join(" ")
+                }
                 aria-invalid={fieldErrors.page !== undefined}
                 autoComplete="off"
                 className="h-10"
@@ -146,11 +146,12 @@ export function RelationshipPositionFields({
           <FieldError error={fieldErrors.audio} id={`${ids.audio}-error`} />
         </div>
       </div>
-      {chapterHint === undefined ? null : (
-        <p className="text-xs text-muted-foreground" id={ids.chapterHint}>
-          {chapterHint}
-        </p>
-      )}
+      {isMarkerUncomparable ? (
+        <div className="flex flex-col gap-1 text-xs text-muted-foreground" id={ids.marker}>
+          <p>{t("markerWarning")}</p>
+          <p>{t("markerConsequence")}</p>
+        </div>
+      ) : null}
     </fieldset>
   );
 }

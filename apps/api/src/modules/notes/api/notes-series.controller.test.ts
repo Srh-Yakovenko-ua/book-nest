@@ -335,3 +335,78 @@ describe("GET /api/notes/series acceptance gaps", () => {
     expect(listIds(res.body)).toEqual([expanseNoteId]);
   });
 });
+
+describe("GET /api/notes/series spoiler-safe search", () => {
+  async function seedEarthsea(token: string): Promise<{ markedId: string; seriesId: string }> {
+    const seriesId = await createSeries(token, {
+      authors: [{ name: "Ursula Le Guin" }],
+      name: "Earthsea",
+    });
+    const markedId = await createSeriesNote(token, seriesId, {
+      category: "other",
+      customCategory: "Quasar",
+      isSpoiler: true,
+      text: "The quasar burns at the end",
+      title: "Quasar reveal",
+    });
+    return { markedId, seriesId };
+  }
+
+  it("does not match a spoiler series note by its own title, text or custom category", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { seriesId } = await seedEarthsea(accessToken);
+    await createSeriesNote(accessToken, seriesId, { text: "Old speech" });
+
+    const res = await authed("get", `${SERIES_ARCHIVE_PATH}?search=quasar`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.totalCount).toBe(0);
+    expect(res.body.items).toEqual([]);
+  });
+
+  it("matches a spoiler series note by its own fields when the owner opts in to hidden search", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { markedId } = await seedEarthsea(accessToken);
+
+    const res = await authed(
+      "get",
+      `${SERIES_ARCHIVE_PATH}?search=quasar&includeHiddenSearch=true`,
+      accessToken,
+    );
+
+    expect(listIds(res.body)).toEqual([markedId]);
+    expect(res.body.items[0].isSpoiler).toBe(true);
+  });
+
+  it("still matches a spoiler series note by its series name and author", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { markedId } = await seedEarthsea(accessToken);
+    const otherSeriesId = await createSeries(accessToken, { name: "Hyperion Cantos" });
+    await createSeriesNote(accessToken, otherSeriesId, { text: "Pilgrims" });
+
+    const byName = await authed("get", `${SERIES_ARCHIVE_PATH}?search=earthsea`, accessToken);
+    const byAuthor = await authed("get", `${SERIES_ARCHIVE_PATH}?search=guin`, accessToken);
+
+    expect(listIds(byName.body)).toEqual([markedId]);
+    expect(listIds(byAuthor.body)).toEqual([markedId]);
+  });
+
+  it("never matches a spoiler series note through the custom category filter", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { seriesId } = await seedEarthsea(accessToken);
+    const visibleId = await createSeriesNote(accessToken, seriesId, {
+      category: "other",
+      customCategory: "Nebula",
+      text: "Open sky",
+    });
+
+    const res = await authed(
+      "get",
+      `${SERIES_ARCHIVE_PATH}?customCategory=Quasar&customCategory=Nebula`,
+      accessToken,
+    );
+
+    expect(res.body.totalCount).toBe(1);
+    expect(listIds(res.body)).toEqual([visibleId]);
+  });
+});

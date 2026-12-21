@@ -10,6 +10,7 @@ import {
   bookReadingControllerUpdateReadingProgress,
 } from "@/shared/api/generated/endpoints/books/books";
 
+import { bookChangeEffects } from "./book-change-effects";
 import { bookKeys } from "./book-keys";
 import { useBookMutationSync } from "./use-book-mutation-sync";
 
@@ -31,6 +32,7 @@ export function useChangeReadingStatus() {
     onSuccess: (book) => {
       sync(book);
       void resetRelationshipReaderViews(queryClient);
+      void bookChangeEffects.readerSourcesChanged(queryClient);
     },
   });
 }
@@ -50,6 +52,7 @@ export function useUpdateReadingProgress() {
     onSuccess: (book) => {
       sync(book);
       void resetRelationshipReaderViews(queryClient);
+      void bookChangeEffects.readerSourcesChanged(queryClient);
     },
   });
 }

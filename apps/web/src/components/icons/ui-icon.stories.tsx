@@ -91,6 +91,7 @@ const ALL_UI_ICONS: readonly UiIconName[] = [
   "globe",
   "lock",
   "shield",
+  "shield-check",
   "ruler",
   "mail",
   "google",

@@ -5,7 +5,7 @@ import type { Control, FieldErrors, UseFormRegister } from "react-hook-form";
 
 import { BOOK_CHARACTER_UNSPECIFIED, CHARACTER_TEXT_MAX } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { Fragment, useId } from "react";
+import { useId } from "react";
 import { Controller, useController, useWatch } from "react-hook-form";
 
 import { UiIcon, type UiIconName } from "@/components/icons";
@@ -31,11 +31,10 @@ import {
 } from "@/lib/block-negative-number-keys";
 import { emptyToNull } from "@/lib/empty-to-null";
 
-import type { BookSpoilerFlag } from "../model/book-spoiler-flags";
 import type { CharacterEditScope, CharacterEditValues } from "../model/character-edit-form";
 
 import { useCharacterCustomLabels } from "../api/use-character-custom-labels";
-import { hasSpoilerValue, spoilerValuePresence } from "../model/book-spoiler-flags";
+import { hasSpoilerValue } from "../model/book-spoiler-flags";
 import { isBookFieldMasked } from "../model/character-inheritance";
 import {
   ATTITUDE_OPTIONS,
@@ -56,36 +55,15 @@ import { CharacterPronounsSelect } from "./character-pronouns-select";
 import { CharacterRolePicker } from "./character-role-picker";
 import { CharacterScopeBadge } from "./character-scope-badge";
 import { CharacterSpoilerField } from "./character-spoiler-field";
+import { CharacterSpoilerFlagField } from "./character-spoiler-flag-field";
 
 type EditControl = Control<CharacterEditValues>;
 
 type EditErrors = FieldErrors<CharacterEditValues>;
 
-type FieldRequirement = "optional" | "required";
-
-const SPOILER_FIELDS = [
-  {
-    fields: [
-      { flag: "displayNameIsSpoiler", label: "displayName" },
-      { flag: "portraitIsSpoiler", label: "portrait" },
-      { flag: "statusIsSpoiler", label: "status" },
-    ],
-    title: "cards",
-  },
-  {
-    fields: [
-      { flag: "speciesOverrideIsSpoiler", label: "speciesOverride" },
-      { flag: "descriptionIsSpoiler", label: "description" },
-      { flag: "appearanceNotesIsSpoiler", label: "appearanceNotes" },
-    ],
-    title: "details",
-  },
-] as const satisfies readonly {
-  fields: readonly { flag: BookSpoilerFlag; label: string }[];
-  title: string;
-}[];
-
 type EditRegister = UseFormRegister<CharacterEditValues>;
+
+type FieldRequirement = "optional" | "required";
 
 export function BookCharacterDescriptionsSection({
   control,
@@ -127,6 +105,7 @@ export function BookCharacterDescriptionsSection({
           register={register}
           rows={3}
         />
+        <CharacterSpoilerFlagField control={control} flag="descriptionIsSpoiler" />
       </LabeledField>
 
       <LabeledField
@@ -148,6 +127,7 @@ export function BookCharacterDescriptionsSection({
           register={register}
           rows={3}
         />
+        <CharacterSpoilerFlagField control={control} flag="appearanceNotesIsSpoiler" />
       </LabeledField>
     </EditSection>
   );
@@ -169,6 +149,7 @@ export function BookCharacterNarrativeSection({
   register: EditRegister;
 }) {
   const t = useTranslations("characters.edit");
+  const tSpoiler = useTranslations("characters.spoiler");
   const tNarrator = useTranslations("characters.narratorType");
   const tNarratorDescription = useTranslations("characters.narratorTypeDescription");
   const povHintId = useId();
@@ -364,7 +345,7 @@ export function BookCharacterNarrativeSection({
             />
 
             {unreliableNarratorMasked ? (
-              <CharacterSpoilerField hidden label={t("unreliableNarrator")}>
+              <CharacterSpoilerField hidden label={tSpoiler("narratorReliability")}>
                 {null}
               </CharacterSpoilerField>
             ) : (
@@ -418,67 +399,6 @@ export function BookCharacterNarrativeSection({
           </>
         ) : null}
       </div>
-    </EditSection>
-  );
-}
-
-export function BookCharacterSpoilerSection({ control }: { control: EditControl }) {
-  const t = useTranslations("characters.spoilers");
-  const idPrefix = useId();
-  const book = useWatch({ control, name: "book" });
-  const present = spoilerValuePresence(book);
-
-  return (
-    <EditSection
-      action={<CharacterScopeBadge scope="book" />}
-      description={t("revealHint")}
-      icon="eye-off"
-      title={t("sectionTitle")}
-    >
-      {SPOILER_FIELDS.map((group) => (
-        <div
-          aria-labelledby={`${idPrefix}-${group.title}`}
-          className="flex flex-col"
-          key={group.title}
-          role="group"
-        >
-          <h3 className="pb-1 text-sm font-semibold text-ink" id={`${idPrefix}-${group.title}`}>
-            {t(`groups.${group.title}`)}
-          </h3>
-          {group.fields.map((entry, index) => (
-            <Fragment key={entry.flag}>
-              {index === 0 ? null : <Separator />}
-              <Controller
-                control={control}
-                name={`book.${entry.flag}`}
-                render={({ field }) => (
-                  <div className="flex flex-col gap-0.5 py-2.5">
-                    <ActionRow
-                      className="px-0 py-0 [&_span]:whitespace-normal"
-                      title={t(entry.label)}
-                      trailing={(labelId) => (
-                        <Switch
-                          aria-describedby={`${idPrefix}-${entry.flag}-hint`}
-                          aria-labelledby={labelId}
-                          checked={present[entry.flag] && field.value}
-                          disabled={!present[entry.flag]}
-                          onCheckedChange={field.onChange}
-                        />
-                      )}
-                    />
-                    <p
-                      className="pr-11 text-[0.8125rem] text-muted-foreground"
-                      id={`${idPrefix}-${entry.flag}-hint`}
-                    >
-                      {present[entry.flag] ? t(`hints.${entry.label}`) : t("emptyValueHint")}
-                    </p>
-                  </div>
-                )}
-              />
-            </Fragment>
-          ))}
-        </div>
-      ))}
     </EditSection>
   );
 }
@@ -583,6 +503,8 @@ export function CharacterBasicsSection({
   const tImportance = useTranslations("characters.importance");
   const tStatus = useTranslations("characters.status");
   const tRoles = useTranslations("characters.form");
+  const tSpoiler = useTranslations("characters.spoiler");
+  const tSpoilerHelp = useTranslations("settings.spoilerProtection.help");
 
   const globalName = useWatch({ control, name: "global.name" });
   const globalSpecies = useWatch({ control, name: "global.species" });
@@ -607,6 +529,7 @@ export function CharacterBasicsSection({
             <h3 className="min-w-0 text-sm font-semibold text-ink">{t("basicsGlobalGroup")}</h3>
             <CharacterScopeBadge scope="global" />
           </div>
+          <p className="-mt-2 text-xs text-muted-foreground">{tSpoilerHelp("authorNeutral")}</p>
 
           <LabeledField htmlFor="character-name" label={t("name")} requirement="required">
             <Input
@@ -733,31 +656,35 @@ export function CharacterBasicsSection({
             <h3 className="min-w-0 text-sm font-semibold text-ink">{t("basicsBookGroup")}</h3>
             <CharacterScopeBadge scope="book" />
           </div>
+          <p className="-mt-2 text-xs text-muted-foreground">{tSpoiler("flagHelp")}</p>
 
           <div className="@container/book-fields">
             <div className="grid grid-cols-1 items-start gap-4 @xl/book-fields:grid-cols-2">
               <MaskedOr field="displayName" label={t("displayName")} maskedFields={maskedFields}>
-                <Controller
-                  control={control}
-                  name="book.displayName"
-                  render={({ field }) => (
-                    <InheritedTextField
-                      error={errors.book?.displayName}
-                      globalValue={emptyToNull(globalName)}
-                      id="character-display-name"
-                      label={t("displayName")}
-                      maxLength={CHARACTER_TEXT_MAX.shortText}
-                      onChange={(next) => {
-                        field.onChange(next);
-                        if (!hasSpoilerValue.displayNameIsSpoiler(next)) {
-                          displayNameSpoiler.field.onChange(false);
-                        }
-                      }}
-                      placeholder={t("displayNamePlaceholder")}
-                      value={field.value}
-                    />
-                  )}
-                />
+                <div className="flex flex-col gap-2">
+                  <Controller
+                    control={control}
+                    name="book.displayName"
+                    render={({ field }) => (
+                      <InheritedTextField
+                        error={errors.book?.displayName}
+                        globalValue={emptyToNull(globalName)}
+                        id="character-display-name"
+                        label={t("displayName")}
+                        maxLength={CHARACTER_TEXT_MAX.shortText}
+                        onChange={(next) => {
+                          field.onChange(next);
+                          if (!hasSpoilerValue.displayNameIsSpoiler(next)) {
+                            displayNameSpoiler.field.onChange(false);
+                          }
+                        }}
+                        placeholder={t("displayNamePlaceholder")}
+                        value={field.value}
+                      />
+                    )}
+                  />
+                  <CharacterSpoilerFlagField control={control} flag="displayNameIsSpoiler" />
+                </div>
               </MaskedOr>
 
               <MaskedOr
@@ -765,28 +692,31 @@ export function CharacterBasicsSection({
                 label={t("speciesInBook")}
                 maskedFields={maskedFields}
               >
-                <Controller
-                  control={control}
-                  name="book.speciesOverride"
-                  render={({ field }) => (
-                    <InheritedSpeciesField
-                      globalValue={globalSpecies}
-                      id="character-species-override"
-                      label={t("speciesInBook")}
-                      onBlur={field.onBlur}
-                      onChange={(next) => {
-                        field.onChange(next);
-                        if (!hasSpoilerValue.speciesOverrideIsSpoiler(next)) {
-                          speciesOverrideSpoiler.field.onChange(false);
-                        }
-                      }}
-                      onSpeciesChange={onSpeciesChange}
-                      placeholder={t("speciesInBookPlaceholder")}
-                      ref={field.ref}
-                      value={field.value}
-                    />
-                  )}
-                />
+                <div className="flex flex-col gap-2">
+                  <Controller
+                    control={control}
+                    name="book.speciesOverride"
+                    render={({ field }) => (
+                      <InheritedSpeciesField
+                        globalValue={globalSpecies}
+                        id="character-species-override"
+                        label={t("speciesInBook")}
+                        onBlur={field.onBlur}
+                        onChange={(next) => {
+                          field.onChange(next);
+                          if (!hasSpoilerValue.speciesOverrideIsSpoiler(next)) {
+                            speciesOverrideSpoiler.field.onChange(false);
+                          }
+                        }}
+                        onSpeciesChange={onSpeciesChange}
+                        placeholder={t("speciesInBookPlaceholder")}
+                        ref={field.ref}
+                        value={field.value}
+                      />
+                    )}
+                  />
+                  <CharacterSpoilerFlagField control={control} flag="speciesOverrideIsSpoiler" />
+                </div>
               </MaskedOr>
             </div>
           </div>
@@ -845,6 +775,7 @@ export function CharacterBasicsSection({
                 value={status.field.value}
               />
               <FieldErrorText error={statusError} id="character-status-error" />
+              <CharacterSpoilerFlagField control={control} flag="statusIsSpoiler" />
             </div>
           </div>
 

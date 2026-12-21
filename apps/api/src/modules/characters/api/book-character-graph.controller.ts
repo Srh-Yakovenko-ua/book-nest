@@ -54,7 +54,6 @@ export class BookCharacterGraphController {
   @ApiQuery({ name: "depth", required: false })
   @ApiQuery({ name: "categories", required: false })
   @ApiQuery({ name: "relationshipTypes", required: false })
-  @ApiQuery({ name: "revealEdgeIds", required: false })
   @ApiQuery({ enum: ["group", "importance"], name: "clusterBy", required: false })
   @ApiQuery({
     description: "Opt-in genealogy projection built from immediate parent and child records",

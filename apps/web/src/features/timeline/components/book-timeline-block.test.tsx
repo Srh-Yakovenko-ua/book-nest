@@ -39,7 +39,7 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 
 let timelinesResponder: () => Response;
 let summaryResponder: () => Response;
-let overviewResponder: () => Response;
+let overviewResponder: () => Promise<Response> | Response;
 let eventsResponder: (params: URLSearchParams) => Promise<Response> | Response;
 let mutationResponder: (url: string, method: string) => Response;
 
@@ -292,7 +292,7 @@ describe("BookTimelineBlock", () => {
 
     renderBlock();
 
-    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: TIMELINE_STATES.loading })).toBeInTheDocument();
   });
 
   it("shows an error with a retry that recovers", async () => {
@@ -444,7 +444,11 @@ describe("BookTimelineBlock", () => {
     overviewResponder = () =>
       jsonResponse(
         makeTimelineOverview({
-          readingPosition: makeReadingPosition({ currentPage: 25, positionKnown: true }),
+          readingPosition: makeReadingPosition({
+            currentPage: 25,
+            positionKnown: true,
+            state: "comparable",
+          }),
         }),
       );
     eventsResponder = () =>
@@ -470,6 +474,7 @@ describe("BookTimelineBlock", () => {
             currentPage: 25,
             guardDefault: true,
             positionKnown: true,
+            state: "comparable",
           }),
         }),
       );
@@ -483,9 +488,7 @@ describe("BookTimelineBlock", () => {
 
     renderBlock();
 
-    expect(
-      await screen.findByText("Подія знаходиться далі вашої поточної позиції читання"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Ви ще не дійшли до цієї події")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Таємне вбивство" })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Показати подію" }));
@@ -501,6 +504,7 @@ describe("BookTimelineBlock", () => {
             currentPage: 25,
             guardDefault: true,
             positionKnown: true,
+            state: "comparable",
           }),
         }),
       );
@@ -514,7 +518,7 @@ describe("BookTimelineBlock", () => {
 
     renderBlock();
 
-    await screen.findByText("Подія знаходиться далі вашої поточної позиції читання");
+    await screen.findByText("Ви ще не дійшли до цієї події");
     await userEvent.click(screen.getByRole("button", { name: "Показати подію" }));
     expect(screen.getByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
 
@@ -992,5 +996,235 @@ describe("BookTimelineBlock event menu", () => {
     await openEventMenu("Пролог");
 
     expect(screen.queryByRole("menuitem", { name: ACTIONS.moveToLine })).not.toBeInTheDocument();
+  });
+});
+
+describe("BookTimelineBlock spoiler protection", () => {
+  const ACTIONS = messages.timeline.actions;
+  const BULK = messages.timeline.bulkReveal;
+  const CANCEL = messages.common.confirmation.cancel;
+  const DELETE = messages.timeline.deleteDialog;
+  const EDIT_BOUNDARY = messages.common.spoiler.editBoundary;
+  const GUARDED = messages.timeline.guarded;
+  const READING_AT_25 = makeTimelineOverview({
+    readingPosition: makeReadingPosition({
+      currentPage: 25,
+      positionKnown: true,
+      state: "comparable",
+    }),
+  });
+  const TWO_LINES = makeTimelineListView({
+    timelines: [
+      makeTimelineView({ id: "line-1", name: "Лінія А" }),
+      makeTimelineView({ id: "line-2", isDefault: false, name: "Лінія Б" }),
+    ],
+  });
+
+  async function confirmBulkReveal() {
+    await userEvent.click(screen.getByRole("button", { name: BULK.action }));
+    const dialog = await screen.findByRole("alertdialog", { name: BULK.title });
+    await userEvent.click(within(dialog).getByRole("button", { name: BULK.confirm }));
+  }
+
+  async function openMaskedMenuItem(label: string) {
+    await screen.findByText(GUARDED.future);
+    await userEvent.click(screen.getByRole("button", { name: ACTIONS.maskedMenu }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: label }));
+  }
+
+  beforeEach(() => {
+    overviewResponder = () => jsonResponse(READING_AT_25);
+    eventsResponder = () =>
+      jsonResponse(
+        makeEventsPage([
+          makeTimelineEventView({ id: "read", pageNumber: 10, title: "Уже прочитане" }),
+          makeTimelineEventView({ id: "ahead", pageNumber: 30, title: "Таємне вбивство" }),
+        ]),
+      );
+  });
+
+  it("keeps the events behind a skeleton until the reading position has loaded", async () => {
+    let resolveOverview: (response: Response) => void = () => undefined;
+    overviewResponder = () =>
+      new Promise<Response>((resolve) => {
+        resolveOverview = resolve;
+      });
+
+    const view = renderBlock();
+    await waitFor(() => expect(view.queryClient.isFetching()).toBe(1));
+    await act(
+      () =>
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, 0);
+        }),
+    );
+
+    expect(screen.getByRole("status", { name: TIMELINE_STATES.loading })).toBeInTheDocument();
+    expect(screen.queryByText("Уже прочитане")).not.toBeInTheDocument();
+
+    resolveOverview(jsonResponse(READING_AT_25));
+
+    expect(await screen.findByRole("button", { name: "Уже прочитане" })).toBeInTheDocument();
+  });
+
+  it("explains a reading position failure and shows the events after a retry", async () => {
+    let overviewCalls = 0;
+    overviewResponder = () =>
+      overviewCalls++ === 0 ? jsonResponse({ message: "boom" }, 500) : jsonResponse(READING_AT_25);
+
+    renderBlock();
+
+    expect(await screen.findByText(messages.timeline.readerState.error)).toBeInTheDocument();
+    expect(screen.queryByText("Уже прочитане")).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.common.contentState.tryAgain }),
+    );
+
+    expect(await screen.findByRole("button", { name: "Уже прочитане" })).toBeInTheDocument();
+  });
+
+  it("announces a single reveal and returns focus to its reveal button after Hide", async () => {
+    renderBlock();
+
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    expect(screen.getByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
+    expect(screen.getByText(messages.common.spoiler.revealed)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: GUARDED.hide }));
+
+    expect(screen.queryByRole("button", { name: "Таємне вбивство" })).not.toBeInTheDocument();
+    expect(screen.getByText(messages.common.spoiler.concealed)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: GUARDED.reveal })).toHaveFocus());
+  });
+
+  it("forgets a reveal once the block is mounted again", async () => {
+    const view = renderBlock();
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    await screen.findByRole("button", { name: "Таємне вбивство" });
+
+    view.unmount();
+    renderBlock();
+
+    expect(await screen.findByText(GUARDED.future)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Таємне вбивство" })).not.toBeInTheDocument();
+  });
+
+  it("requests every line revealed once the reader confirms the bulk reveal", async () => {
+    renderBlock();
+    await screen.findByText(GUARDED.future);
+
+    await userEvent.click(screen.getByRole("button", { name: BULK.action }));
+    const dialog = await screen.findByRole("alertdialog", { name: BULK.title });
+    expect(
+      within(dialog).getByText(BULK.description.replace("{scope}", BULK.allLines)),
+    ).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: BULK.confirm }));
+
+    await waitFor(() => expect(lastEventsParams().get("revealAll")).toBe("true"));
+    expect(lastEventsParams().has("revealTimelineId")).toBe(false);
+    expect(await screen.findByRole("button", { name: "Таємне вбивство" })).toBeInTheDocument();
+    expect(screen.getByText(BULK.active)).toBeInTheDocument();
+  });
+
+  it("requests only the selected line revealed in bulk", async () => {
+    timelinesResponder = () => jsonResponse(TWO_LINES);
+    eventsResponder = () =>
+      jsonResponse(
+        makeEventsPage([
+          makeTimelineEventView({
+            id: "ahead",
+            pageNumber: 30,
+            timelineId: "line-2",
+            title: "Таємне вбивство",
+          }),
+        ]),
+      );
+
+    renderBlock("?timelineId=line-2");
+    await screen.findByText(GUARDED.future);
+
+    await userEvent.click(screen.getByRole("button", { name: BULK.action }));
+    const dialog = await screen.findByRole("alertdialog", { name: BULK.title });
+    expect(
+      within(dialog).getByText(BULK.description.replace("{scope}", "Лінія Б")),
+    ).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: BULK.confirm }));
+
+    await waitFor(() => expect(lastEventsParams().get("revealTimelineId")).toBe("line-2"));
+    expect(lastEventsParams().has("revealAll")).toBe(false);
+  });
+
+  it("drops the bulk request and every single reveal on Hide spoilers", async () => {
+    renderBlock();
+    await userEvent.click(await screen.findByRole("button", { name: GUARDED.reveal }));
+    await screen.findByRole("button", { name: "Таємне вбивство" });
+    await confirmBulkReveal();
+    await waitFor(() => expect(lastEventsParams().get("revealAll")).toBe("true"));
+
+    await userEvent.click(await screen.findByRole("button", { name: BULK.restore }));
+
+    expect(await screen.findByText(GUARDED.future)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Таємне вбивство" })).not.toBeInTheDocument();
+    await waitFor(() => expect(lastEventsParams().has("revealAll")).toBe(false));
+    expect(screen.getByRole("button", { name: BULK.action })).toHaveFocus();
+  });
+
+  it("ends the bulk reveal when another line is picked", async () => {
+    timelinesResponder = () => jsonResponse(TWO_LINES);
+
+    renderBlock();
+    await screen.findByText(GUARDED.future);
+    await confirmBulkReveal();
+    expect(await screen.findByText(BULK.active)).toBeInTheDocument();
+
+    await openLinePicker();
+    await userEvent.click(screen.getByRole("option", { name: "Лінія Б 3" }));
+
+    await waitFor(() => expect(lastEventsParams().get("timelineId")).toBe("line-2"));
+    expect(lastEventsParams().has("revealAll")).toBe(false);
+    expect(lastEventsParams().has("revealTimelineId")).toBe(false);
+    expect(screen.getByRole("button", { name: BULK.action })).toBeInTheDocument();
+    expect(screen.queryByText(BULK.active)).not.toBeInTheDocument();
+  });
+
+  it("gives a masked event a generic menu label", async () => {
+    renderBlock();
+
+    expect(await screen.findByRole("button", { name: ACTIONS.maskedMenu })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Дії події «Таємне вбивство»" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("asks before opening the editor of a masked event and sends nothing on cancel", async () => {
+    renderBlock();
+    await screen.findByText(GUARDED.future);
+    const callsBeforeEdit = fetchMock.mock.calls.length;
+
+    await openMaskedMenuItem(ACTIONS.edit);
+
+    const boundary = await screen.findByRole("alertdialog", { name: EDIT_BOUNDARY.title });
+    expect(within(boundary).getByText(EDIT_BOUNDARY.description)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Назва події/)).not.toBeInTheDocument();
+
+    await userEvent.click(within(boundary).getByRole("button", { name: CANCEL }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.queryByLabelText(/Назва події/)).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.slice(callsBeforeEdit)).toEqual([]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: ACTIONS.maskedMenu })).toHaveFocus(),
+    );
+  });
+
+  it("asks to delete a masked event without naming it", async () => {
+    renderBlock();
+
+    await openMaskedMenuItem(ACTIONS.delete);
+
+    const dialog = await screen.findByRole("alertdialog", { name: DELETE.title });
+    expect(within(dialog).getByText(DELETE.description)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Таємне вбивство");
   });
 });

@@ -5,6 +5,7 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
+import type { QuotesControllerFacetsIncludeHiddenSearch } from "./quotesControllerFacetsIncludeHiddenSearch";
 import type { QuotesControllerFacetsSearchIn } from "./quotesControllerFacetsSearchIn";
 
 export type QuotesControllerFacetsParams = {
@@ -31,6 +32,11 @@ export type QuotesControllerFacetsParams = {
    */
   createdTo?: string;
   /**
+   * Own quotes archive opt-in, off by default: when true a quote marked as a spoiler may also match q by its own text, comment or chapter. It never widens the scope, the filters, the counts by hidden values or the sort.
+   */
+  includeHiddenSearch?: QuotesControllerFacetsIncludeHiddenSearch;
+  /**
+   * Search text. A quote marked as a spoiler matches only by its book metadata or its page, never by its own text, comment or chapter, unless includeHiddenSearch is set.
    * @maxLength 100
    */
   q?: string;

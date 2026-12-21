@@ -121,7 +121,6 @@ export class CharactersController {
   @ApiQuery({ name: "archived", required: false })
   @ApiQuery({ name: "sort", required: false })
   @ApiQuery({ name: "contextBookId", required: false })
-  @ApiQuery({ name: "includeSpoilerSearch", required: false })
   @ApiQuery({ name: "pageNumber", required: false })
   @ApiQuery({ name: "pageSize", required: false })
   @Get()
@@ -185,7 +184,6 @@ export class CharactersController {
   @ApiQuery({ name: "possibleDuplicates", required: false })
   @ApiQuery({ name: "archived", required: false })
   @ApiQuery({ name: "contextBookId", required: false })
-  @ApiQuery({ name: "includeSpoilerSearch", required: false })
   @Get("facets")
   @Throttle(READ_THROTTLE)
   facets(
@@ -213,6 +211,22 @@ export class CharactersController {
     @Query(new ZodQueryPipe(CharacterDetailsQuerySchema)) query: CharacterDetailsQueryDto,
   ): Promise<CharacterDetailsView> {
     return this.charactersService.getCharacterDetails({ characterId, query, userId: user.id });
+  }
+
+  @ApiNotFoundResponse({ description: "Character not found" })
+  @ApiOkResponse({
+    description:
+      "The owner's character for editing its global identity: every active appearance regardless of reading status, every global alias and form unmasked, appearance spoiler values masked as in the global view. Not a reader view: it ignores reading sources and takes no query parameters",
+    type: CharacterDetailsViewDto,
+  })
+  @ApiOperation({ summary: "Get a global character for the owner to edit" })
+  @ApiParam({ description: "Character id", name: "characterId" })
+  @Get(":characterId/edit")
+  getForEdit(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("characterId", ParseUUIDPipe) characterId: string,
+  ): Promise<CharacterDetailsView> {
+    return this.charactersService.getCharacterForEdit({ characterId, userId: user.id });
   }
 
   @ApiNotFoundResponse({ description: "Character not found" })

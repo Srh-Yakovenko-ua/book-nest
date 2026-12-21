@@ -115,7 +115,12 @@ export function CharacterBookAppearance({
         </div>
         {bookSwitcher}
       </header>
-      <CharacterBookProfile {...profileProps} bookId={appearance.bookId} onBack={onBack} />
+      <CharacterBookProfile
+        {...profileProps}
+        bookId={appearance.bookId}
+        key={appearance.bookId}
+        onBack={onBack}
+      />
     </article>
   );
 }
@@ -142,7 +147,7 @@ function CharacterBookProfile({
   onOpenBookContent,
 }: CharacterBookProfileProps) {
   const [container, setContainer] = useState<Nullable<HTMLElement>>(null);
-  const { details, reveal } = useRevealedCharacterDetails({
+  const { announcement, details, reveal } = useRevealedCharacterDetails({
     characterId,
     contextBookId: bookId,
     focusContainer: container,
@@ -168,6 +173,9 @@ function CharacterBookProfile({
 
   return (
     <div className="flex flex-col gap-6" ref={setContainer}>
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       <RefetchErrorBanner
         state={
           details.isRefetchError

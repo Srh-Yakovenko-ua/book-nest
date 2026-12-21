@@ -4,7 +4,6 @@ import type { Nullable } from "@app/shared";
 import type { RefObject } from "react";
 
 import { useTranslations } from "next-intl";
-import { useId } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { TooltipHint } from "@/components/tooltip-hint";
@@ -18,57 +17,30 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 type NoteActionsMenuProps = {
-  isTextHidden: boolean;
   onDelete: () => void;
   onEdit: Nullable<() => void>;
   onUnlink?: () => void;
   triggerRef: RefObject<Nullable<HTMLButtonElement>>;
 };
 
-export function NoteActionsMenu({
-  isTextHidden,
-  onDelete,
-  onEdit,
-  onUnlink,
-  triggerRef,
-}: NoteActionsMenuProps) {
+export function NoteActionsMenu({ onDelete, onEdit, onUnlink, triggerRef }: NoteActionsMenuProps) {
   const t = useTranslations("notes");
-  const hiddenReasonId = useId();
-  const isEditBlocked = onEdit !== null && isTextHidden;
 
   return (
     <DropdownMenu>
       <TooltipHint label={t("card.menu")}>
         <DropdownMenuTrigger asChild>
-          <Button
-            aria-describedby={isEditBlocked ? hiddenReasonId : undefined}
-            aria-label={t("card.menu")}
-            ref={triggerRef}
-            size="icon-sm"
-            variant="ghost"
-          >
+          <Button aria-label={t("card.menu")} ref={triggerRef} size="icon-sm" variant="ghost">
             <UiIcon className="text-muted-foreground" name="more" size={16} />
           </Button>
         </DropdownMenuTrigger>
       </TooltipHint>
-      {isEditBlocked ? (
-        <span className="sr-only" id={hiddenReasonId}>
-          {t("actions.hiddenTextReason")}
-        </span>
-      ) : null}
       <DropdownMenuContent align="end" className="w-auto">
         {onEdit === null ? null : (
           <>
-            <DropdownMenuItem disabled={isTextHidden} onSelect={onEdit}>
+            <DropdownMenuItem onSelect={onEdit}>
               <UiIcon name="edit" size={14} />
-              <span className="flex flex-col">
-                {t("actions.edit")}
-                {isTextHidden ? (
-                  <span className="text-xs text-muted-foreground">
-                    {t("actions.hiddenTextReason")}
-                  </span>
-                ) : null}
-              </span>
+              {t("actions.edit")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>

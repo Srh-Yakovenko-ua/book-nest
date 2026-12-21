@@ -5,6 +5,7 @@ import type { BookCharacterView, CharacterDetailsView } from "@app/shared";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 
+import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { FormSection } from "@/features/books";
 import { useSpeciesLabel } from "@/features/species";
@@ -15,7 +16,11 @@ import {
   bookOverrideVisibilityOf,
 } from "../model/character-book-profile";
 import { BOOK_CHARACTER_IMPORTANCE, explicitImportance } from "../model/character-options";
-import { type CharacterRevealControl, isFieldHidden } from "../model/character-spoiler";
+import {
+  type CharacterRevealControl,
+  isFieldHidden,
+  revealPropsOf,
+} from "../model/character-spoiler";
 import {
   BookFirstAppearancePosition,
   BookNarratorField,
@@ -26,8 +31,8 @@ import {
   hasNarrator,
   hasRoles,
   hasStatus,
-  revealPropsOf,
 } from "./character-book-section";
+import { CharacterPortraitPlaceholder } from "./character-portrait-placeholder";
 import { CharacterSpoilerField } from "./character-spoiler-field";
 
 type BookOverrideFieldProps = CharacterBookProfileCardProps & {
@@ -63,7 +68,7 @@ export function CharacterBookProfileCard({
 
   const fields = [
     importance === null ? null : (
-      <BookTraitCell focusField={null} key="importance" label={tEdit("importance")}>
+      <BookTraitCell key="importance" label={tEdit("importance")}>
         <Badge variant={BOOK_CHARACTER_IMPORTANCE.badgeVariant[importance]}>
           {tImportance(importance)}
         </Badge>
@@ -73,7 +78,7 @@ export function CharacterBookProfileCard({
       <BookStatusField appearance={appearance} key="status" reveal={reveal} />
     ) : null,
     appearance.isPovCharacter ? (
-      <BookTraitCell focusField={null} key="perspective" label={t("perspective")}>
+      <BookTraitCell key="perspective" label={t("perspective")}>
         <p>{t("povCharacter")}</p>
       </BookTraitCell>
     ) : null,
@@ -150,6 +155,7 @@ function BookPortraitField({ appearance, character, reveal, visibility }: BookOv
     <CharacterSpoilerField
       hidden={visibility === "hidden"}
       label={tSpoilers("portrait")}
+      placeholder={<MaskedPortrait safeName={character.name} />}
       reveal={revealPropsOf(reveal, "portrait")}
     >
       {portrait === null ? null : (
@@ -180,6 +186,25 @@ function BookSpeciesField({ appearance, reveal, visibility }: BookOverrideFieldP
     >
       {speciesLabel(appearance.speciesOverride)}
     </CharacterSpoilerField>
+  );
+}
+
+function MaskedPortrait({ safeName }: { safeName: string }) {
+  const initial = safeName.trim().charAt(0).toUpperCase();
+
+  return (
+    <span
+      aria-hidden
+      className="relative aspect-3/4 w-20 shrink-0 overflow-hidden rounded-lg bg-accent"
+    >
+      <CharacterPortraitPlaceholder sizes={BOOK_PROFILE.portraitSizes}>
+        {initial.length === 0 ? (
+          <UiIcon name="user-round" size={24} />
+        ) : (
+          <span className="font-heading text-2xl leading-none font-semibold">{initial}</span>
+        )}
+      </CharacterPortraitPlaceholder>
+    </span>
   );
 }
 

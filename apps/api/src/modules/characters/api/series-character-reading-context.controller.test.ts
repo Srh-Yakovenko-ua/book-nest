@@ -12,6 +12,8 @@ import { AuthModule } from "../../auth/auth.module.js";
 import { BooksModule } from "../../books/books.module.js";
 import { CharactersModule } from "../characters.module.js";
 
+type ReadingState = (typeof READING_STATES)[keyof typeof READING_STATES];
+
 type RosterBody = { items: { characterId: string; name: string }[]; totalCount: number };
 
 type SeriesSetup = { firstBook: string; secondBook: string; seriesId: string };
@@ -28,6 +30,12 @@ type SurfaceReveal = {
   seriesRoster: boolean;
   seriesSummaryTop: boolean;
 };
+
+const READING_STATES = {
+  finished: { readingStatus: "finished" },
+  notStarted: { readingStatus: "not_started" },
+  readingAt70: { readingProgress: { currentPage: 70 }, readingStatus: "reading" },
+} as const;
 
 let context: AuthTestContext;
 let app: INestApplication;
@@ -76,6 +84,7 @@ async function addSeriesBook(
   seriesId: string,
   partNumber: number,
   title: string,
+  state: ReadingState = READING_STATES.notStarted,
 ): Promise<string> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
@@ -84,6 +93,7 @@ async function addSeriesBook(
     partNumber,
     seriesId,
     title,
+    ...state,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
   return res.body.id;
@@ -99,7 +109,24 @@ async function bookRoster(token: string, bookId: string, query = ""): Promise<Ro
   return res.body;
 }
 
-async function createSeries(token: string): Promise<SeriesSetup> {
+async function createFinishedReadingUnreadSeries(
+  token: string,
+): Promise<SeriesSetup & { thirdBook: string }> {
+  const series = await createSeries(token, {
+    first: READING_STATES.finished,
+    second: READING_STATES.readingAt70,
+  });
+  const thirdBook = await addSeriesBook(token, series.seriesId, 3, "Children of Dune");
+  return { ...series, thirdBook };
+}
+
+async function createSeries(
+  token: string,
+  states: { first: ReadingState; second: ReadingState } = {
+    first: READING_STATES.finished,
+    second: READING_STATES.notStarted,
+  },
+): Promise<SeriesSetup> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
     bookType: "series_part",
@@ -107,10 +134,11 @@ async function createSeries(token: string): Promise<SeriesSetup> {
     ownershipStatus: "owned",
     partNumber: 1,
     title: "Dune",
+    ...states.first,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
   const seriesId = res.body.series.id;
-  const secondBook = await addSeriesBook(token, seriesId, 2, "Dune Messiah");
+  const secondBook = await addSeriesBook(token, seriesId, 2, "Dune Messiah", states.second);
   return { firstBook: res.body.id, secondBook, seriesId };
 }
 
@@ -570,26 +598,69 @@ describe("contextual character surfaces agree across book and series", () => {
     });
   });
 
-  it("lists every part's cast without a reading context", async () => {
+  it("lists the cast up to the book in progress without a reading context", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const { firstBook, secondBook, seriesId } = await createSeries(accessToken);
-    await addCharacter({
-      bookId: firstBook,
-      name: "Paul Atreides",
-      profile: { firstAppearanceChapter: "30" },
-      token: accessToken,
+    const series = await createFinishedReadingUnreadSeries(accessToken);
+    for (const [bookId, name] of [
+      [series.firstBook, "Paul Atreides"],
+      [series.secondBook, "Alia Atreides"],
+      [series.thirdBook, "Leto II"],
+    ] as const) {
+      await addCharacter({
+        bookId,
+        name,
+        profile: { firstAppearanceChapter: "30" },
+        token: accessToken,
+      });
+    }
+
+    const listed = await seriesRoster(accessToken, series.seriesId);
+    const recap = await seriesSummary(accessToken, series.seriesId);
+
+    expect(listed.items.map((item) => item.name)).toEqual(["Alia Atreides", "Paul Atreides"]);
+    expect(listed.totalCount).toBe(2);
+    expect(recap.totalVisibleCharacters).toBe(2);
+    expect(JSON.stringify([listed, recap])).not.toContain("Leto II");
+  });
+
+  it("lists no cast without a reading context while nothing in the series is started", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { firstBook, secondBook, seriesId } = await createSeries(accessToken, {
+      first: READING_STATES.notStarted,
+      second: READING_STATES.notStarted,
     });
-    await addCharacter({
-      bookId: secondBook,
-      name: "Alia Atreides",
-      profile: { firstAppearanceChapter: "40" },
-      token: accessToken,
-    });
+    await addCharacter({ bookId: firstBook, name: "Paul Atreides", token: accessToken });
+    await addCharacter({ bookId: secondBook, name: "Alia Atreides", token: accessToken });
 
     const listed = await seriesRoster(accessToken, seriesId);
-    expect(listed.totalCount).toBe(2);
-
     const recap = await seriesSummary(accessToken, seriesId);
-    expect(recap.totalVisibleCharacters).toBe(2);
+
+    expect(listed.items).toEqual([]);
+    expect(listed.totalCount).toBe(0);
+    expect(recap.totalVisibleCharacters).toBe(0);
+  });
+});
+
+describe("series reading window over a finished, a reading and an unread part", () => {
+  it("reads part 1 alone and part 2 together with the finished part 1, never the unread part 3", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const series = await createFinishedReadingUnreadSeries(accessToken);
+    await addCharacter({ bookId: series.firstBook, name: "Paul Atreides", token: accessToken });
+    await addCharacter({ bookId: series.secondBook, name: "Alia Atreides", token: accessToken });
+    await addCharacter({ bookId: series.thirdBook, name: "Leto II", token: accessToken });
+
+    const fromFirst = await seriesRoster(
+      accessToken,
+      series.seriesId,
+      `?contextBookId=${series.firstBook}`,
+    );
+    const fromSecond = await seriesRoster(
+      accessToken,
+      series.seriesId,
+      `?contextBookId=${series.secondBook}`,
+    );
+
+    expect(fromFirst.items.map((item) => item.name)).toEqual(["Paul Atreides"]);
+    expect(fromSecond.items.map((item) => item.name)).toEqual(["Alia Atreides", "Paul Atreides"]);
   });
 });

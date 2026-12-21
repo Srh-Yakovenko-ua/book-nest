@@ -28,6 +28,7 @@ import type {
   TimelineEventDetailViewDto,
   TimelineEventViewDto,
   TimelineEventsControllerListEventsParams,
+  TimelineEventsControllerOverviewParams,
   TimelineLocationsViewDto,
   TimelineOverviewViewDto,
   UpdateTimelineEventInputDto,
@@ -408,8 +409,23 @@ export function useTimelineEventsControllerCreateEvent<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getTimelineEventsControllerOverviewUrl = (bookId: string) => {
-  return `/api/books/${bookId}/timeline/overview`;
+export const getTimelineEventsControllerOverviewUrl = (
+  bookId: string,
+  params?: TimelineEventsControllerOverviewParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/books/${bookId}/timeline/overview?${stringifiedParams}`
+    : `/api/books/${bookId}/timeline/overview`;
 };
 
 /**
@@ -417,16 +433,23 @@ export const getTimelineEventsControllerOverviewUrl = (bookId: string) => {
  */
 export const timelineEventsControllerOverview = async (
   bookId: string,
+  params?: TimelineEventsControllerOverviewParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<TimelineOverviewViewDto> => {
-  return customInstance<TimelineOverviewViewDto>(getTimelineEventsControllerOverviewUrl(bookId), {
-    ...options,
-    method: "GET",
-  });
+  return customInstance<TimelineOverviewViewDto>(
+    getTimelineEventsControllerOverviewUrl(bookId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
 };
 
-export const getTimelineEventsControllerOverviewQueryKey = (bookId: string) => {
-  return [`/api/books/${bookId}/timeline/overview`] as const;
+export const getTimelineEventsControllerOverviewQueryKey = (
+  bookId: string,
+  params?: TimelineEventsControllerOverviewParams,
+) => {
+  return [`/api/books/${bookId}/timeline/overview`, ...(params ? [params] : [])] as const;
 };
 
 export const getTimelineEventsControllerOverviewQueryOptions = <
@@ -434,6 +457,7 @@ export const getTimelineEventsControllerOverviewQueryOptions = <
   TError = void,
 >(
   bookId: string,
+  params?: TimelineEventsControllerOverviewParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerOverview>>, TError, TData>
@@ -443,11 +467,12 @@ export const getTimelineEventsControllerOverviewQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getTimelineEventsControllerOverviewQueryKey(bookId);
+  const queryKey =
+    queryOptions?.queryKey ?? getTimelineEventsControllerOverviewQueryKey(bookId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof timelineEventsControllerOverview>>> = ({
     signal,
-  }) => timelineEventsControllerOverview(bookId, { signal, ...requestOptions });
+  }) => timelineEventsControllerOverview(bookId, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -471,6 +496,7 @@ export function useTimelineEventsControllerOverview<
   TError = void,
 >(
   bookId: string,
+  params: undefined | TimelineEventsControllerOverviewParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerOverview>>, TError, TData>
@@ -492,6 +518,7 @@ export function useTimelineEventsControllerOverview<
   TError = void,
 >(
   bookId: string,
+  params?: TimelineEventsControllerOverviewParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerOverview>>, TError, TData>
@@ -513,6 +540,7 @@ export function useTimelineEventsControllerOverview<
   TError = void,
 >(
   bookId: string,
+  params?: TimelineEventsControllerOverviewParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerOverview>>, TError, TData>
@@ -530,6 +558,7 @@ export function useTimelineEventsControllerOverview<
   TError = void,
 >(
   bookId: string,
+  params?: TimelineEventsControllerOverviewParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerOverview>>, TError, TData>
@@ -538,7 +567,7 @@ export function useTimelineEventsControllerOverview<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getTimelineEventsControllerOverviewQueryOptions(bookId, options);
+  const queryOptions = getTimelineEventsControllerOverviewQueryOptions(bookId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

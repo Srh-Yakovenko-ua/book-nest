@@ -7,6 +7,7 @@
  */
 import type { TimelineEventViewDtoEventType } from "./timelineEventViewDtoEventType";
 import type { TimelineEventViewDtoImportance } from "./timelineEventViewDtoImportance";
+import type { TimelineEventViewDtoResolvedByGuard } from "./timelineEventViewDtoResolvedByGuard";
 import type { TimelineEventViewDtoThreadStatus } from "./timelineEventViewDtoThreadStatus";
 import type { TimelineEventViewDtoTimelineColorKey } from "./timelineEventViewDtoTimelineColorKey";
 
@@ -38,6 +39,8 @@ export interface TimelineEventViewDto {
   personalNote: string | null;
   /** @nullable */
   resolvedByEventId: string | null;
+  /** @nullable */
+  resolvedByGuard?: TimelineEventViewDtoResolvedByGuard;
   /** @nullable */
   storyTime: string | null;
   /** @nullable */

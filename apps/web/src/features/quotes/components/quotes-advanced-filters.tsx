@@ -14,7 +14,11 @@ import { useFilterDraft } from "@/hooks/use-filter-draft";
 import { withSelectedFacetOptions } from "@/lib/filters/facet-options";
 import { areFilterValuesEqual } from "@/lib/filters/filter-equality";
 
-import type { QuotesAdvancedPatch, QuotesQueryState } from "../model/quotes-query";
+import type {
+  QuotesAdvancedPatch,
+  QuotesHiddenSearch,
+  QuotesQueryState,
+} from "../model/quotes-query";
 
 import { useQuotesFacetsStableOptions } from "../api/use-quotes-facets-stable-options";
 import {
@@ -23,20 +27,25 @@ import {
   QUOTES_ADVANCED_DEFAULTS,
   quotesAdvancedValuesOf,
 } from "../model/quotes-query";
+import { QuotesHiddenSearchField } from "./quotes-hidden-search-field";
 
 type QuotesAdvancedFiltersProps = {
   facets: QuotesFacetsView | undefined;
   facetsCurrent: boolean;
   facetsStatus: FacetOptionsStatus;
+  hiddenSearch?: QuotesHiddenSearch;
   onApply: (patch: QuotesAdvancedPatch) => void;
   onRetryFacets: () => void;
   state: QuotesQueryState;
 };
 
+type QuotesFilterDraft = QuotesAdvancedPatch & { includeHiddenSearch?: boolean };
+
 export function QuotesAdvancedFilters({
   facets,
   facetsCurrent,
   facetsStatus,
+  hiddenSearch,
   onApply,
   onRetryFacets,
   state,
@@ -45,14 +54,25 @@ export function QuotesAdvancedFilters({
   const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
   const stableOptions = useQuotesFacetsStableOptions();
-  const filterDraft = useFilterDraft({
-    committed: quotesAdvancedValuesOf(state),
-    defaults: QUOTES_ADVANCED_DEFAULTS,
+  const committed = quotesAdvancedValuesOf(state);
+  const filterDraft = useFilterDraft<QuotesFilterDraft>({
+    committed:
+      hiddenSearch === undefined
+        ? committed
+        : { ...committed, includeHiddenSearch: hiddenSearch.applied },
+    defaults:
+      hiddenSearch === undefined
+        ? QUOTES_ADVANCED_DEFAULTS
+        : { ...QUOTES_ADVANCED_DEFAULTS, includeHiddenSearch: false },
     isEqual: areFilterValuesEqual,
-    onApply,
+    onApply: ({ includeHiddenSearch, ...patch }) => {
+      if (!areFilterValuesEqual(patch, committed)) onApply(patch);
+      hiddenSearch?.setApplied(includeHiddenSearch ?? false);
+    },
     validate: isQuotesAdvancedValid,
   });
   const { draft, patchDraft } = filterDraft;
+  const hiddenSearchCount = hiddenSearch?.applied === true ? 1 : 0;
 
   const countsKnown = facetsCurrent && !filterDraft.isDirty;
 
@@ -87,7 +107,7 @@ export function QuotesAdvancedFilters({
 
   return (
     <FilterSheet
-      activeCount={activeQuoteFilterCount(state)}
+      activeCount={activeQuoteFilterCount(state) + hiddenSearchCount}
       canApply={filterDraft.canApply}
       canReset={filterDraft.canReset}
       description={t("description")}
@@ -137,6 +157,13 @@ export function QuotesAdvancedFilters({
           value={{ from: draft.createdFrom, to: draft.createdTo }}
         />
       </FilterSection>
+
+      {hiddenSearch === undefined ? null : (
+        <QuotesHiddenSearchField
+          checked={draft.includeHiddenSearch ?? false}
+          onCheckedChange={(includeHiddenSearch) => patchDraft({ includeHiddenSearch })}
+        />
+      )}
     </FilterSheet>
   );
 }

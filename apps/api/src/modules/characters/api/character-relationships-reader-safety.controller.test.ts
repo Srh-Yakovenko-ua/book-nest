@@ -741,6 +741,7 @@ describe("independent reveal", () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const cast = await createCast(accessToken);
     const { firstBookId, secondBookId, seriesId } = await createSeries(accessToken);
+    await markFinished(accessToken, firstBookId);
     const relationship = await createEdge(accessToken, {
       source: cast.alice,
       states: [
@@ -829,6 +830,30 @@ describe("independent reveal", () => {
 
     expect(res.status).toBe(HttpStatus.NOT_FOUND);
     expect(res.body.code).toBe("relationship_not_found");
+  });
+
+  it("cannot reveal the description of an earlier part the reader has not finished", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const cast = await createCast(accessToken);
+    const { firstBookId, secondBookId, seriesId } = await createSeries(accessToken);
+    const relationship = await createEdge(accessToken, {
+      source: cast.alice,
+      states: [
+        { bookId: firstBookId, description: "unread twist", isDescriptionSpoiler: true },
+        { bookId: secondBookId },
+      ],
+      target: cast.bob,
+    });
+
+    const res = await authed(
+      "get",
+      `${RELATIONSHIPS}/${relationship.id}?scope=series&scopeId=${seriesId}&contextBookId=${secondBookId}&revealDescriptionBookStateId=${stateIdOf(relationship, firstBookId)}`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.body.code).toBe("relationship_book_state_not_found");
+    expect(JSON.stringify(res.body)).not.toContain("unread twist");
   });
 
   it("cannot reveal the description of a future book's state", async () => {
@@ -1051,7 +1076,7 @@ describe("series default reading context", () => {
     return { continuingId: continuing.id, firstBookId, laterId: later.id, secondBookId, seriesId };
   }
 
-  it("keeps the legacy series list to the first part when nothing is finished", async () => {
+  it("shows no relationship in the legacy series list when no part is started or finished", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const seed = await seedSeriesTimeline(accessToken);
 
@@ -1062,27 +1087,21 @@ describe("series default reading context", () => {
     );
 
     expect(res.status).toBe(HttpStatus.OK);
-    expect(listIds(res.body)).toEqual([seed.continuingId]);
-    expect(res.body[0].effectiveState).toMatchObject({
-      bookId: seed.firstBookId,
-      description: "allies",
-    });
-    expect(JSON.stringify(res.body)).not.toMatch(/enemies|rivals/);
+    expect(res.body).toEqual([]);
   });
 
-  it("keeps the series graph to the first part when nothing is finished", async () => {
+  it("shows no edge in the series graph when no part is started or finished", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const seed = await seedSeriesTimeline(accessToken);
 
     const res = await authed("get", `/api/series/${seed.seriesId}/character-graph`, accessToken);
 
     expect(res.status).toBe(HttpStatus.OK);
-    expect(edgeIds(res.body)).toEqual([seed.continuingId]);
-    expect(res.body.edges[0].status).toBe("active");
-    expect(JSON.stringify(res.body)).not.toMatch(/enemies|rivals/);
+    expect(edgeIds(res.body)).toEqual([]);
+    expect(JSON.stringify(res.body)).not.toMatch(/allies|enemies|rivals/);
   });
 
-  it("keeps series-scoped details to the first part when nothing is finished", async () => {
+  it("404s series-scoped details when no part is started or finished", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const seed = await seedSeriesTimeline(accessToken);
 
@@ -1097,12 +1116,9 @@ describe("series default reading context", () => {
       accessToken,
     );
 
-    expect(continuing.status).toBe(HttpStatus.OK);
-    expect(continuing.body.effectiveState.bookId).toBe(seed.firstBookId);
-    expect(continuing.body.history.map((state: { bookId: string }) => state.bookId)).toEqual([
-      seed.firstBookId,
-    ]);
+    expect(continuing.status).toBe(HttpStatus.NOT_FOUND);
     expect(later.status).toBe(HttpStatus.NOT_FOUND);
+    expect(JSON.stringify([continuing.body, later.body])).not.toMatch(/allies|enemies|rivals/);
   });
 
   it("follows the reading-context default forward once a later part is finished", async () => {
@@ -1174,5 +1190,220 @@ describe("trashed participants", () => {
     expect(details.status).toBe(HttpStatus.NOT_FOUND);
     expect(listIds(list.body)).toEqual([kept.id]);
     expect(edgeIds(graph.body)).toEqual([kept.id]);
+  });
+});
+
+describe("one projection across list, groups, graph, family tree and path", () => {
+  type ParityCast = Cast & { dave: string; erin: string; frank: string; gwen: string };
+
+  type ParitySeed = {
+    bookId: string;
+    cast: ParityCast;
+    ids: {
+      familyPlain: string;
+      notIntroduced: string;
+      plain: string;
+      typeMasked: string;
+      unreadSource: string;
+      wholeHidden: string;
+    };
+  };
+
+  async function seedParity(token: string): Promise<ParitySeed> {
+    const cast: ParityCast = {
+      ...(await createCast(token)),
+      dave: await createCharacter(token, "Dave"),
+      erin: await createCharacter(token, "Erin"),
+      frank: await createCharacter(token, "Frank"),
+      gwen: await createCharacter(token, "Gwen"),
+    };
+    const bookId = await createBook(token, {
+      readingProgress: { currentPage: 100 },
+      readingStatus: "reading",
+    });
+    const unreadBookId = await createBook(token, { title: "Tehanu" });
+    const plain = await createEdge(token, {
+      source: cast.alice,
+      states: [{ bookId }],
+      target: cast.bob,
+    });
+    const typeMasked = await createEdge(token, {
+      category: "family",
+      directionality: "directed",
+      isCanonical: true,
+      source: cast.alice,
+      states: [{ bookId, isTypeSpoiler: true }],
+      target: cast.carol,
+      type: "biological_parent_of",
+    });
+    const wholeHidden = await createEdge(token, {
+      category: "family",
+      source: cast.alice,
+      states: [{ bookId, hideRelationshipAsSpoiler: true }],
+      target: cast.dave,
+      type: "sibling_of",
+    });
+    const notIntroduced = await createEdge(token, {
+      category: "family",
+      source: cast.alice,
+      states: [{ bookId, introducedPage: 200 }],
+      target: cast.erin,
+      type: "spouse_of",
+    });
+    const unreadSource = await createEdge(token, {
+      source: cast.alice,
+      states: [{ bookId: unreadBookId }],
+      target: cast.frank,
+    });
+    const familyPlain = await createEdge(token, {
+      category: "family",
+      directionality: "directed",
+      source: cast.gwen,
+      states: [{ bookId }],
+      target: cast.alice,
+      type: "biological_parent_of",
+    });
+    return {
+      bookId,
+      cast,
+      ids: {
+        familyPlain: familyPlain.id,
+        notIntroduced: notIntroduced.id,
+        plain: plain.id,
+        typeMasked: typeMasked.id,
+        unreadSource: unreadSource.id,
+        wholeHidden: wholeHidden.id,
+      },
+    };
+  }
+
+  function pathQuery(seed: ParitySeed, toId: string, extra = ""): string {
+    return `${RELATIONSHIPS}/path?fromId=${seed.cast.alice}&toId=${toId}&contextBookId=${seed.bookId}${extra}`;
+  }
+
+  it("lists the plain and type-masked edges and nothing hidden, unreached or from an unread book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const seed = await seedParity(accessToken);
+
+    const res = await authed(
+      "get",
+      `${RELATIONSHIPS}?scope=character&scopeId=${seed.cast.alice}`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.totalCount).toBe(3);
+    expect(listIds(res.body.items)).toEqual(
+      [seed.ids.familyPlain, seed.ids.plain, seed.ids.typeMasked].sort(),
+    );
+    const masked = res.body.items.find(
+      (item: { relationship: { id: string } }) => item.relationship.id === seed.ids.typeMasked,
+    );
+    expect(masked.relationship).toMatchObject({ category: null, type: null, typeHidden: true });
+  });
+
+  it("counts the type-masked edge in the group total but in no category", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const seed = await seedParity(accessToken);
+
+    const res = await authed(
+      "get",
+      `${RELATIONSHIPS}/groups?characterId=${seed.cast.alice}`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.totalCount).toBe(3);
+    expect(res.body.relationshipCount).toBe(3);
+    expect(res.body.categoryCounts.all).toBe(3);
+    expect(res.body.categoryCounts.byCategory.family).toBe(1);
+    expect(res.body.categoryCounts.byCategory.social).toBe(1);
+    expect(
+      res.body.items.map((group: { counterpart: { id: string } }) => group.counterpart.id),
+    ).toEqual([seed.cast.bob, seed.cast.carol, seed.cast.gwen]);
+  });
+
+  it("keeps the type-masked edge in the book graph with no direction", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const seed = await seedParity(accessToken);
+
+    const res = await authed("get", `/api/books/${seed.bookId}/character-graph`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(edgeIds(res.body)).toEqual(
+      [seed.ids.familyPlain, seed.ids.plain, seed.ids.typeMasked].sort(),
+    );
+    const masked = res.body.edges.find((edge: { id: string }) => edge.id === seed.ids.typeMasked);
+    expect(masked).toMatchObject({
+      category: null,
+      directionality: null,
+      revealed: false,
+      type: null,
+      typeHidden: true,
+    });
+  });
+
+  it.each([
+    { name: "family mode", query: "mode=family" },
+    { name: "family category filter", query: "categories=family" },
+  ])("drops the type-masked edge under the $name", async ({ query }) => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const seed = await seedParity(accessToken);
+
+    const res = await authed(
+      "get",
+      `/api/books/${seed.bookId}/character-graph?${query}`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(edgeIds(res.body)).toEqual([seed.ids.familyPlain]);
+  });
+
+  it("builds the family tree from unmasked family edges only", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const seed = await seedParity(accessToken);
+
+    const res = await authed(
+      "get",
+      `/api/books/${seed.bookId}/character-graph/family-tree`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(edgeIds(res.body)).toEqual([seed.ids.familyPlain]);
+    expect(res.body.lineage.map((link: { relationshipId: string }) => link.relationshipId)).toEqual(
+      [seed.ids.familyPlain],
+    );
+  });
+
+  it("never routes a path through a whole-hidden or unreached edge", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const seed = await seedParity(accessToken);
+
+    const toHidden = await authed("get", pathQuery(seed, seed.cast.dave), accessToken);
+    const toUnreached = await authed("get", pathQuery(seed, seed.cast.erin), accessToken);
+
+    expect(toHidden.status).toBe(HttpStatus.OK);
+    expect(toHidden.body).toMatchObject({ edges: [], found: false });
+    expect(toUnreached.body).toMatchObject({ edges: [], found: false });
+  });
+
+  it("routes a path through the type-masked edge only while no type is asked for", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const seed = await seedParity(accessToken);
+
+    const open = await authed("get", pathQuery(seed, seed.cast.carol), accessToken);
+    const typed = await authed(
+      "get",
+      pathQuery(seed, seed.cast.carol, "&relationshipTypes=biological_parent_of"),
+      accessToken,
+    );
+
+    expect(open.body.found).toBe(true);
+    expect(open.body.edges.map((edge: { id: string }) => edge.id)).toEqual([seed.ids.typeMasked]);
+    expect(open.body.edges[0]).toMatchObject({ type: null, typeHidden: true });
+    expect(typed.status).toBe(HttpStatus.OK);
+    expect(typed.body).toMatchObject({ edges: [], found: false });
   });
 });

@@ -3,6 +3,7 @@ import { Injectable } from "@nestjs/common";
 import type { Prisma } from "../../../generated/prisma/client.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { READER_AGGREGATE_SOURCE_BOOK_WHERE } from "../../../core/database/reader-source-book.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { hasQuoteComment } from "../domain/quote-text.js";
 
@@ -116,7 +117,7 @@ function buildEligibleWhere({
 }): Prisma.QuoteWhereInput {
   return {
     ...SOFT_DELETE_SCOPE.active,
-    book: SOFT_DELETE_SCOPE.active,
+    book: { AND: [SOFT_DELETE_SCOPE.active, READER_AGGREGATE_SOURCE_BOOK_WHERE] },
     createdAt: { lt: createdBefore },
     isSpoiler: false,
     userId,

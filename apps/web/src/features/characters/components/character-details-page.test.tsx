@@ -494,6 +494,18 @@ describe("CharacterDetailsPage unavailable and refresh failures", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Ґеральт" })).toBeInTheDocument();
   });
 
+  it("M09 W33 leaves the character name out of the page once a refetch answers 404", async () => {
+    const { queryClient } = renderPage();
+    await screen.findByRole("heading", { level: 1, name: "Ґеральт" });
+
+    await refetchDetailsWith(404, queryClient);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: states.notFoundTitle }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Ґеральт/)).not.toBeInTheDocument();
+  });
+
   it("replaces the cached profile with the not-found state when a refetch answers 404", async () => {
     const { queryClient } = renderPage();
     await screen.findByRole("heading", { level: 1, name: "Ґеральт" });
@@ -836,14 +848,18 @@ describe("CharacterDetailsPage forms", () => {
       );
     renderPage();
 
-    await screen.findByText("Є приховані форми");
+    await screen.findByRole("button", { name: messages.characters.spoiler.show.forms });
     expect(document.body).not.toHaveTextContent("Справжня подоба");
 
-    await userEvent.click(screen.getByRole("button", { name: "Показати спойлерні форми" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.characters.spoiler.show.forms }),
+    );
 
     await waitFor(() => expect(formHeadings()).toHaveLength(7));
     expect(formHeadings().slice(0, 3)).toEqual(["Форма 0", "Справжня подоба", "Форма 2"]);
-    expect(screen.queryByText("Є приховані форми")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.characters.spoiler.show.forms }),
+    ).not.toBeInTheDocument();
     expect(characterRequests().at(-1)?.getAll("revealFieldIds")).toEqual(["forms"]);
   });
 
@@ -854,10 +870,14 @@ describe("CharacterDetailsPage forms", () => {
         : jsonResponse(makeCharacterDetails({ forms: [makeForm(0)], hiddenFields: ["forms"] }));
     renderPage();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Показати спойлерні форми" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.characters.spoiler.show.forms }),
+    );
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Не вдалося показати приховане"));
-    expect(screen.getByText("Є приховані форми")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: messages.characters.spoiler.show.forms }),
+    ).toBeInTheDocument();
     expect(formHeadings()).toEqual(["Форма 0"]);
   });
 
@@ -1012,6 +1032,7 @@ function revealedKeysPerRequest(): string[][] {
 
 describe("CharacterDetailsPage spoiler reveal in the book detail", () => {
   const BOOK_DETAIL = "tab=books&bookId=book-1";
+  const spoilerCopy = messages.characters.spoiler;
 
   beforeEach(() => {
     vi.stubGlobal("Image", LoadedImage);
@@ -1032,12 +1053,12 @@ describe("CharacterDetailsPage spoiler reveal in the book detail", () => {
   it("asks the book details for the roles and then shows the spoiler role", async () => {
     renderPage(BOOK_DETAIL);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Показати приховані ролі" }));
+    await userEvent.click(await screen.findByRole("button", { name: spoilerCopy.show.roles }));
 
     expect(await screen.findByText("Любовний інтерес")).toBeInTheDocument();
     expect(revealedKeysPerRequest().at(-1)).toEqual(["roles"]);
     expect(revealedGlobalKeysPerRequest()).toEqual([[]]);
-    expect(screen.queryByText("Є приховані ролі")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: spoilerCopy.show.roles })).not.toBeInTheDocument();
   });
 
   it("keeps the page and marks only the clicked button as pending while a reveal loads", async () => {
@@ -1052,18 +1073,18 @@ describe("CharacterDetailsPage spoiler reveal in the book detail", () => {
     );
     renderPage(BOOK_DETAIL);
 
-    const rolesButton = await screen.findByRole("button", { name: "Показати приховані ролі" });
+    const rolesButton = await screen.findByRole("button", { name: spoilerCopy.show.roles });
     await userEvent.click(rolesButton);
 
     expect(rolesButton).toBeEnabled();
     expect(rolesButton).toHaveAttribute("aria-busy", "true");
     expect(rolesButton).toHaveFocus();
     expect(screen.getByRole("heading", { level: 1, name: "Ґеральт" })).toBeInTheDocument();
-    for (const button of screen.getAllByRole("button", { name: /^Показати приховані:/ })) {
-      expect(button).toBeEnabled();
-      expect(button).not.toHaveAttribute("aria-busy");
-    }
-    expect(screen.getByRole("button", { name: "Показати поле: Статус" })).not.toHaveAttribute(
+    expect(screen.getByRole("button", { name: spoilerCopy.show.bookAliases })).toBeEnabled();
+    expect(screen.getByRole("button", { name: spoilerCopy.show.bookAliases })).not.toHaveAttribute(
+      "aria-busy",
+    );
+    expect(screen.getByRole("button", { name: spoilerCopy.show.status })).not.toHaveAttribute(
       "aria-busy",
     );
 
@@ -1077,9 +1098,9 @@ describe("CharacterDetailsPage spoiler reveal in the book detail", () => {
   it("announces the hidden roles with a single button and no count", async () => {
     renderPage(BOOK_DETAIL);
 
-    expect(await screen.findByText("Є приховані ролі")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: spoilerCopy.show.roles })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /ролі/ })).toEqual([
-      screen.getByRole("button", { name: "Показати приховані ролі" }),
+      screen.getByRole("button", { name: spoilerCopy.show.roles }),
     ]);
     expect(
       within(screen.getByRole("group", { name: "Ролі в сюжеті" })).queryByText(/\d/),
@@ -1091,9 +1112,7 @@ describe("CharacterDetailsPage spoiler reveal in the book detail", () => {
 
     const bookAliases = await screen.findByRole("group", { name: "Інші імена в цій книзі" });
     await userEvent.click(
-      within(bookAliases).getByRole("button", {
-        name: "Показати приховані: Інші імена в цій книзі",
-      }),
+      within(bookAliases).getByRole("button", { name: spoilerCopy.show.bookAliases }),
     );
 
     expect(await within(bookAliases).findByText("Різник із Блавікену")).toBeInTheDocument();
@@ -1105,7 +1124,7 @@ describe("CharacterDetailsPage spoiler reveal in the book detail", () => {
     renderPage(BOOK_DETAIL);
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "Показати поле: Ім’я в цій книзі" }),
+      await screen.findByRole("button", { name: spoilerCopy.show.displayName }),
     );
 
     expect(await screen.findAllByText("Вовк із Рівії")).not.toHaveLength(0);
@@ -1119,10 +1138,53 @@ describe("CharacterDetailsPage spoiler reveal in the book detail", () => {
   it("shows a masked status only after its reveal", async () => {
     renderPage(BOOK_DETAIL);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Показати поле: Статус" }));
+    await userEvent.click(await screen.findByRole("button", { name: spoilerCopy.show.status }));
 
     expect(await screen.findAllByText("Мертвий")).not.toHaveLength(0);
     expect(revealedKeysPerRequest().at(-1)).toEqual(["status"]);
+  });
+
+  it("M04 reveals the status only and leaves the description masked with its own Show", async () => {
+    renderPage(BOOK_DETAIL);
+
+    await userEvent.click(await screen.findByRole("button", { name: spoilerCopy.show.status }));
+
+    await screen.findAllByText("Мертвий");
+    expect(screen.getByRole("button", { name: spoilerCopy.show.description })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: spoilerCopy.hide.description }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("M04 W91 moves the focus to Hide status once the status shows and announces it", async () => {
+    renderPage(BOOK_DETAIL);
+
+    await userEvent.click(await screen.findByRole("button", { name: spoilerCopy.show.status }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: spoilerCopy.hide.status })).toHaveFocus(),
+    );
+    expect(await screen.findByText(messages.common.spoiler.revealed)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+  });
+
+  it("M04 W92 masks the status again on Hide, focuses Show and drops the status reveal", async () => {
+    renderPage(BOOK_DETAIL);
+    await userEvent.click(await screen.findByRole("button", { name: spoilerCopy.show.status }));
+    await screen.findAllByText("Мертвий");
+
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.hide.status }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: spoilerCopy.show.status })).toHaveFocus(),
+    );
+    expect(screen.queryByText("Мертвий")).not.toBeInTheDocument();
+    expect(await screen.findByText(messages.common.spoiler.concealed)).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
   });
 
   it("leaves the focus alone while the book detail loads", async () => {
@@ -1133,44 +1195,37 @@ describe("CharacterDetailsPage spoiler reveal in the book detail", () => {
     expect(document.body).toHaveFocus();
   });
 
-  it.each<{ button: string; target: () => HTMLElement }>([
-    {
-      button: "Показати поле: Статус",
-      target: () => screen.getByRole("group", { name: "Статус" }),
-    },
-    {
-      button: "Показати приховані ролі",
-      target: () => screen.getByRole("group", { name: "Ролі в сюжеті" }),
-    },
-    {
-      button: "Показати приховані: Інші імена в цій книзі",
-      target: () => screen.getByRole("group", { name: "Інші імена в цій книзі" }),
-    },
-  ])("moves the focus to what $button revealed", async ({ button, target }) => {
+  it.each<{ hide: string; show: string }>([
+    { hide: spoilerCopy.hide.status, show: spoilerCopy.show.status },
+    { hide: spoilerCopy.hide.roles, show: spoilerCopy.show.roles },
+    { hide: spoilerCopy.hide.bookAliases, show: spoilerCopy.show.bookAliases },
+  ])("moves the focus from $show to $hide once the value shows", async ({ hide, show }) => {
     renderPage(BOOK_DETAIL);
 
-    (await screen.findByRole("button", { name: button })).focus();
+    (await screen.findByRole("button", { name: show })).focus();
     await userEvent.keyboard("{Enter}");
 
-    await waitFor(() => expect(target()).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: hide })).toHaveFocus());
     expect(document.body).not.toHaveFocus();
   });
 
   it("starts over with nothing revealed after the page is mounted again", async () => {
     const { queryClient, unmount } = renderPage(BOOK_DETAIL);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Показати приховані ролі" }));
+    await userEvent.click(await screen.findByRole("button", { name: spoilerCopy.show.roles }));
     await screen.findByText("Любовний інтерес");
     unmount();
     renderPage(BOOK_DETAIL, { queryClient });
 
-    expect(await screen.findByText("Є приховані ролі")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: spoilerCopy.show.roles })).toBeInTheDocument();
     expect(screen.queryByText("Любовний інтерес")).not.toBeInTheDocument();
     expect(revealedKeysPerRequest().at(-1)).toEqual([]);
   });
 });
 
 describe("CharacterDetailsPage spoiler reveal on the global profile", () => {
+  const spoilerCopy = messages.characters.spoiler;
+
   beforeEach(() => {
     respondToDetails = (url) => jsonResponse(maskedSpoilerCharacter(url));
   });
@@ -1180,9 +1235,7 @@ describe("CharacterDetailsPage spoiler reveal on the global profile", () => {
 
     const globalAliases = await screen.findByRole("group", { name: "Інші імена персонажа" });
     await userEvent.click(
-      within(globalAliases).getByRole("button", {
-        name: "Показати приховані: Інші імена персонажа",
-      }),
+      within(globalAliases).getByRole("button", { name: spoilerCopy.show.globalAliases }),
     );
 
     expect(await within(globalAliases).findByText("Білий Вовк")).toBeInTheDocument();
@@ -1196,7 +1249,10 @@ describe("CharacterDetailsPage spoiler reveal on the global profile", () => {
     await screen.findByRole("group", { name: "Інші імена персонажа" });
 
     expect(screen.getAllByRole("group", { name: /Інші імена/ })).toHaveLength(1);
-    expect(screen.getAllByText("Є приховані імена")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: spoilerCopy.show.globalAliases })).toHaveLength(1);
+    expect(
+      screen.queryByRole("button", { name: spoilerCopy.show.bookAliases }),
+    ).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("Різник із Блавікену");
   });
 
@@ -1205,13 +1261,11 @@ describe("CharacterDetailsPage spoiler reveal on the global profile", () => {
 
     await screen.findByRole("group", { name: "Інші імена персонажа" });
 
+    expect(screen.queryByRole("button", { name: spoilerCopy.show.roles })).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Показати приховані ролі" }),
+      screen.queryByRole("button", { name: spoilerCopy.show.displayName }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Показати поле: Ім’я в цій книзі" }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Показати поле: Статус" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: spoilerCopy.show.status })).not.toBeInTheDocument();
   });
 });
 
@@ -1284,12 +1338,14 @@ describe("CharacterDetailsPage overview", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { level: 2, name: grow.title })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Показати поле: Опис" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: messages.characters.spoiler.show.description }),
+    ).not.toBeInTheDocument();
   });
 
   it.each<{ overrides: Partial<CharacterDetailsView>; shown: string }>([
     { overrides: { forms: [makeForm(0)] }, shown: "Форма 0" },
-    { overrides: { hiddenFields: ["forms"] }, shown: "Є приховані форми" },
+    { overrides: { hiddenFields: ["forms"] }, shown: messages.characters.spoiler.show.forms },
     {
       overrides: { neutralDescription: "Мисливець на чудовиськ" },
       shown: "Мисливець на чудовиськ",
@@ -1770,11 +1826,6 @@ describe("CharacterDetailsPage relationships tab", () => {
     const firstDetails = await screen.findByRole("dialog", { name: copy.details.title });
     await userEvent.click(
       await within(firstDetails).findByRole("button", { name: copy.details.type.reveal }),
-    );
-    await userEvent.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", {
-        name: copy.reveal.confirm,
-      }),
     );
     await within(firstDetails).findByText(copy.types.guardian_of);
 

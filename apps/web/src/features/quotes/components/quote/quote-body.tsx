@@ -17,23 +17,8 @@ type QuoteBodyProps = {
 
 export function QuoteBody({ fitTo, onExpand, quote }: QuoteBodyProps) {
   const t = useTranslations("quotes.card");
-  const tSpoiler = useTranslations("quotes.spoiler");
 
-  if (quote.isSpoiler) {
-    return (
-      <QuoteSpoilerGate
-        action={
-          <Button
-            className="h-11 sm:h-8"
-            onClick={(event) => onExpand(event.currentTarget)}
-            size="sm"
-          >
-            {tSpoiler("showQuote")}
-          </Button>
-        }
-      />
-    );
-  }
+  if (quote.isSpoiler) return <QuoteSpoilerGate onReveal={onExpand} />;
 
   return (
     <QuotePreview

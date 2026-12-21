@@ -9,6 +9,7 @@ import type { TimelineEventDetailViewDtoEventType } from "./timelineEventDetailV
 import type { TimelineEventDetailViewDtoImportance } from "./timelineEventDetailViewDtoImportance";
 import type { TimelineEventDetailViewDtoRelations } from "./timelineEventDetailViewDtoRelations";
 import type { TimelineEventDetailViewDtoResolvedBy } from "./timelineEventDetailViewDtoResolvedBy";
+import type { TimelineEventDetailViewDtoResolvedByGuard } from "./timelineEventDetailViewDtoResolvedByGuard";
 import type { TimelineEventDetailViewDtoResolvesItem } from "./timelineEventDetailViewDtoResolvesItem";
 import type { TimelineEventDetailViewDtoThreadStatus } from "./timelineEventDetailViewDtoThreadStatus";
 import type { TimelineEventDetailViewDtoTimelineColorKey } from "./timelineEventDetailViewDtoTimelineColorKey";
@@ -41,6 +42,8 @@ export interface TimelineEventDetailViewDto {
   personalNote: string | null;
   /** @nullable */
   resolvedByEventId: string | null;
+  /** @nullable */
+  resolvedByGuard?: TimelineEventDetailViewDtoResolvedByGuard;
   /** @nullable */
   storyTime: string | null;
   /** @nullable */

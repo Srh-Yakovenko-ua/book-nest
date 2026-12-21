@@ -49,6 +49,7 @@ async function createBook(token: string, overrides: Record<string, unknown> = {}
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
     ownershipStatus: "owned",
+    readingStatus: "finished",
     title: "Dune",
     ...overrides,
   });
@@ -950,6 +951,8 @@ describe("first-appearance position on character details", () => {
 });
 
 describe("global character profile spoilers", () => {
+  type AliasedCharacter = { bookId: string; characterId: string };
+
   const ALIAS = {
     bookPlain: "Young Master",
     bookSpoiler: "Lisan al-Gaib",
@@ -961,14 +964,26 @@ describe("global character profile spoilers", () => {
     .map((fieldId) => `revealFieldIds=${fieldId}`)
     .join("&");
 
+  const OWNER_FIXTURE = {
+    formName: "Kwisatz Haderach",
+    profile: {
+      displayName: "Muad'Dib",
+      displayNameIsSpoiler: true,
+      status: "dead",
+      statusIsSpoiler: true,
+    },
+    unreadBook: { readingStatus: "not_started" },
+  };
+
   const aliasNamesOf = (res: request.Response): string[] =>
     res.body.aliases.map((alias: { name: string }) => alias.name).sort();
 
   async function createAliasedCharacter(
     token: string,
     profile: Record<string, unknown> = {},
-  ): Promise<string> {
-    const bookId = await createBook(token);
+    book: Record<string, unknown> = {},
+  ): Promise<AliasedCharacter> {
+    const bookId = await createBook(token, book);
     const created = await createNewInBook(
       token,
       bookId,
@@ -993,12 +1008,26 @@ describe("global character profile spoilers", () => {
       ],
     });
     expect(patched.status).toBe(HttpStatus.OK);
-    return characterId;
+    return { bookId, characterId };
+  }
+
+  async function createUnreadOwnerFixture(token: string): Promise<AliasedCharacter> {
+    const seeded = await createAliasedCharacter(
+      token,
+      OWNER_FIXTURE.profile,
+      OWNER_FIXTURE.unreadBook,
+    );
+    const form = await authed("post", `/api/characters/${seeded.characterId}/forms`, token).send({
+      isSpoiler: true,
+      name: OWNER_FIXTURE.formName,
+    });
+    expect(form.status).toBe(HttpStatus.CREATED);
+    return seeded;
   }
 
   it("withholds spoiler global aliases and every book alias from the normal global profile", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const characterId = await createAliasedCharacter(accessToken);
+    const { characterId } = await createAliasedCharacter(accessToken);
 
     const res = await authed("get", `/api/characters/${characterId}`, accessToken);
 
@@ -1062,45 +1091,88 @@ describe("global character profile spoilers", () => {
     ).toEqual([]);
   });
 
-  it("returns every global alias but keeps appearance values masked for the global editor request with every reveal key", async () => {
+  it("returns every global alias and form but keeps appearance values masked on the owner edit read of a character only in an unread book", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const characterId = await createAliasedCharacter(accessToken, {
-      displayName: "Muad'Dib",
-      displayNameIsSpoiler: true,
-      status: "dead",
-      statusIsSpoiler: true,
-    });
+    const { bookId, characterId } = await createUnreadOwnerFixture(accessToken);
 
-    const res = await authed(
-      "get",
-      `/api/characters/${characterId}?${EVERY_REVEAL_KEY_QUERY}`,
-      accessToken,
-    );
+    const res = await authed("get", `/api/characters/${characterId}/edit`, accessToken);
 
     expect(res.status).toBe(HttpStatus.OK);
+    const bookIds = res.body.appearances.map((entry: { bookId: string }) => entry.bookId);
+    expect(bookIds).toEqual([bookId]);
     expect(aliasNamesOf(res)).toEqual([ALIAS.globalSpoiler, ALIAS.globalPlain].sort());
-    expect(res.body.hiddenFields).toEqual(["displayName", "status"]);
+    expect(res.body.hiddenFields).not.toContain("globalAliases");
+    expect(res.body.forms.map((form: { name: string }) => form.name)).toEqual([
+      OWNER_FIXTURE.formName,
+    ]);
     expect(res.body.appearances[0]).toMatchObject({
       displayName: null,
       hiddenFields: ["displayName", "status"],
       status: null,
     });
-    expect(JSON.stringify(res.body)).not.toContain("Muad'Dib");
+    expect(JSON.stringify(res.body)).not.toContain(OWNER_FIXTURE.profile.displayName);
   });
 
-  it("returns 404 for another user's character even when the editor request sends every reveal key", async () => {
-    const owner = await context.registerVerifyAndLogin();
-    const intruder = await context.registerVerifyAndLogin({ email: "intruder@example.com" });
-    const characterId = await createAliasedCharacter(owner.accessToken);
+  it.each([
+    { label: "the plain reader profile", query: "" },
+    { label: "the reader profile with every reveal key", query: `?${EVERY_REVEAL_KEY_QUERY}` },
+  ])("answers 404 on $label of a character only in an unread book", async ({ query }) => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId } = await createUnreadOwnerFixture(accessToken);
 
-    const res = await authed(
-      "get",
-      `/api/characters/${characterId}?${EVERY_REVEAL_KEY_QUERY}`,
-      intruder.accessToken,
-    );
+    const res = await authed("get", `/api/characters/${characterId}${query}`, accessToken);
 
     expect(res.status).toBe(HttpStatus.NOT_FOUND);
     expect(res.body.code).toBe("character_not_found");
     expect(JSON.stringify(res.body)).not.toContain(ALIAS.globalSpoiler);
+  });
+
+  it("returns 404 on the owner edit read of another user's character", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const intruder = await context.registerVerifyAndLogin({ email: "intruder@example.com" });
+    const { characterId } = await createAliasedCharacter(owner.accessToken);
+
+    const res = await authed("get", `/api/characters/${characterId}/edit`, intruder.accessToken);
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.body.code).toBe("character_not_found");
+    expect(JSON.stringify(res.body)).not.toContain(ALIAS.globalSpoiler);
+  });
+
+  it("returns 404 on the owner edit read of a character in the trash", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId } = await createUnreadOwnerFixture(accessToken);
+    const preview = await authed(
+      "get",
+      `/api/characters/${characterId}/deletion-preview`,
+      accessToken,
+    );
+    expect(preview.status).toBe(HttpStatus.OK);
+    const deleted = await authed("delete", `/api/characters/${characterId}`, accessToken).query({
+      confirm: "true",
+      expectedImpact: preview.body.expectedImpact,
+    });
+    expect(deleted.status).toBe(HttpStatus.OK);
+
+    const res = await authed("get", `/api/characters/${characterId}/edit`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.body.code).toBe("character_not_found");
+  });
+
+  it("matches the reader profile with every reveal key for a character in a finished book", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { characterId } = await createAliasedCharacter(accessToken, OWNER_FIXTURE.profile);
+
+    const edit = await authed("get", `/api/characters/${characterId}/edit`, accessToken);
+    const reader = await authed(
+      "get",
+      `/api/characters/${characterId}?${EVERY_REVEAL_KEY_QUERY}`,
+      accessToken,
+    );
+
+    expect(edit.status).toBe(HttpStatus.OK);
+    expect(reader.status).toBe(HttpStatus.OK);
+    expect(edit.body).toEqual(reader.body);
   });
 });

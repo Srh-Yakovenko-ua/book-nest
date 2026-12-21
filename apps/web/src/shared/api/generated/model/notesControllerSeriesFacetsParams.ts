@@ -6,6 +6,7 @@
  * OpenAPI spec version: 1.0
  */
 import type { NotesControllerSeriesFacetsCategoryItem } from "./notesControllerSeriesFacetsCategoryItem";
+import type { NotesControllerSeriesFacetsIncludeHiddenSearch } from "./notesControllerSeriesFacetsIncludeHiddenSearch";
 import type { NotesControllerSeriesFacetsReadingItem } from "./notesControllerSeriesFacetsReadingItem";
 import type { NotesControllerSeriesFacetsStatusItem } from "./notesControllerSeriesFacetsStatusItem";
 
@@ -15,6 +16,7 @@ export type NotesControllerSeriesFacetsParams = {
    */
   category?: NotesControllerSeriesFacetsCategoryItem[];
   /**
+   * Custom category filter; only notes not marked as a spoiler match it, since a spoiler note keeps its custom category hidden.
    * @maxItems 100
    * @items.minLength 1
    * @items.maxLength 100
@@ -32,10 +34,15 @@ export type NotesControllerSeriesFacetsParams = {
    */
   genre?: string[];
   /**
+   * Own archive opt-in, off by default: when true a note marked as a spoiler may also match the search by its own title, text, chapter or custom category. It never widens the scope, the filters, the facet options or the sort, and is rejected together with contextBookId or contextCharacterId.
+   */
+  includeHiddenSearch?: NotesControllerSeriesFacetsIncludeHiddenSearch;
+  /**
    * @maxItems 100
    */
   reading?: NotesControllerSeriesFacetsReadingItem[];
   /**
+   * Search text. A note marked as a spoiler matches only by its book or series metadata or its page, never by its own title, text, chapter or custom category, unless the own archive sets includeHiddenSearch.
    * @maxLength 100
    */
   search?: string;

@@ -13,13 +13,11 @@ import { useState } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FormSection } from "@/features/books";
-import { cn } from "@/lib/utils";
 
 import {
   type CharacterRevealControl,
   isFieldHidden,
-  REVEAL_FOCUS_TARGET,
-  revealFocusTarget,
+  revealPropsOf,
 } from "../model/character-spoiler";
 import { CharacterHiddenGroupNotice } from "./character-hidden-group-notice";
 import { CharacterOverviewCard } from "./character-overview-card";
@@ -151,15 +149,8 @@ function AliasGroup({
   reveal: CharacterRevealControl;
   title: string;
 }) {
-  const t = useTranslations("characters.page");
-
   return (
-    <div
-      aria-label={title}
-      className={cn("flex flex-col gap-3 rounded-lg", REVEAL_FOCUS_TARGET.focusClassName)}
-      role="group"
-      {...revealFocusTarget(field)}
-    >
+    <div aria-label={title} className="flex flex-col gap-3" role="group">
       {group.aliases.length === 0 ? null : (
         <ul className="flex flex-wrap gap-2">
           {group.aliases.map((alias) => (
@@ -167,15 +158,7 @@ function AliasGroup({
           ))}
         </ul>
       )}
-      {group.hidden ? (
-        <CharacterHiddenGroupNotice
-          accessibleName={t("revealHiddenAliasesAria", { group: title })}
-          actionLabel={t("revealHiddenAliases")}
-          message={t("hiddenAliasesNotice")}
-          onReveal={() => void reveal.onReveal(field)}
-          revealing={reveal.pending === field}
-        />
-      ) : null}
+      <CharacterHiddenGroupNotice hidden={group.hidden} reveal={revealPropsOf(reveal, field)} />
     </div>
   );
 }

@@ -10,7 +10,8 @@ export type SeriesReadingContextDefaultViewDtoSource =
   (typeof SeriesReadingContextDefaultViewDtoSource)[keyof typeof SeriesReadingContextDefaultViewDtoSource];
 
 export const SeriesReadingContextDefaultViewDtoSource = {
+  current_book: "current_book",
   last_finished_book: "last_finished_book",
-  first_book: "first_book",
+  ambiguous: "ambiguous",
   none: "none",
 } as const;

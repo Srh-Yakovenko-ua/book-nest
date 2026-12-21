@@ -72,7 +72,7 @@ function RediscoveryCard({
         {quote.text}
       </blockquote>
 
-      <QuoteMeta quote={quote} />
+      <QuoteMeta chapter={quote.chapter} page={quote.page} />
 
       {signals.length === 0 ? null : (
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">

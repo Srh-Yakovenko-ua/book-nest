@@ -25,6 +25,10 @@ import { SeriesModule } from "../../series/series.module.js";
 import { decodeNoteImpressionKey, encodeNoteImpressionKey } from "../domain/note-rediscovery.js";
 import { NotesModule } from "../notes.module.js";
 
+type ReaderState = { currentPage?: number; readingStatus: ReadingStatus };
+
+const KNOWN_PAGE_READER: ReaderState = { currentPage: 10, readingStatus: "reading" };
+
 const REDISCOVERABLE_AGE_DAYS = 60;
 const FRESH_AGE_DAYS = 5;
 const UNKNOWN_CYCLE_ID = "11111111-1111-4111-8111-111111111111";
@@ -76,13 +80,18 @@ async function bookOverview(token: string): Promise<BookNotesOverviewView> {
   return BookNotesOverviewViewSchema.parse(res.body);
 }
 
-async function createBook(token: string, title: string): Promise<string> {
+async function createBook(
+  token: string,
+  title: string,
+  reader: ReaderState = KNOWN_PAGE_READER,
+): Promise<string> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
     ownershipStatus: "owned",
     title,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
+  await setReaderState(res.body.id, reader);
   return res.body.id;
 }
 
@@ -115,12 +124,14 @@ async function createSeries(token: string, name: string): Promise<string> {
 }
 
 async function createSeriesBook({
+  currentPage,
   ownershipStatus = "owned",
   partNumber,
   readingStatus,
   seriesId,
   token,
 }: {
+  currentPage?: number;
   ownershipStatus?: string;
   partNumber: number;
   readingStatus: ReadingStatus;
@@ -136,7 +147,7 @@ async function createSeriesBook({
     title: `Part ${partNumber}`,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
-  await prisma.book.update({ data: { readingStatus }, where: { id: res.body.id } });
+  await setReaderState(res.body.id, { currentPage, readingStatus });
   return res.body.id;
 }
 
@@ -156,10 +167,15 @@ async function seedSagaWithContinuation({
   token: string;
 }): Promise<{ bookIds: string[]; seriesId: string }> {
   const seriesId = await createSeries(token, "Earthsea");
-  const statuses: ReadingStatus[] = ["finished", "dnf", continuationStatus, "not_started"];
+  const parts: { currentPage?: number; readingStatus: ReadingStatus }[] = [
+    { readingStatus: "finished" },
+    { currentPage: 40, readingStatus: "dnf" },
+    { readingStatus: continuationStatus },
+    { readingStatus: "not_started" },
+  ];
   const bookIds: string[] = [];
-  for (const [index, readingStatus] of statuses.entries()) {
-    bookIds.push(await createSeriesBook({ partNumber: index + 1, readingStatus, seriesId, token }));
+  for (const [index, part] of parts.entries()) {
+    bookIds.push(await createSeriesBook({ ...part, partNumber: index + 1, seriesId, token }));
   }
   return { bookIds, seriesId };
 }
@@ -180,6 +196,21 @@ async function seriesOverview(
   const res = await authed("get", `${PATHS.seriesOverview}?${query}`, token);
   expect(res.status).toBe(HttpStatus.OK);
   return SeriesNotesOverviewViewSchema.parse(res.body);
+}
+
+async function setReaderState(
+  bookId: string,
+  { currentPage, readingStatus }: ReaderState,
+): Promise<void> {
+  await prisma.book.update({
+    data: {
+      readingStatus,
+      ...(currentPage === undefined
+        ? {}
+        : { readingProgress: { upsert: { create: { currentPage }, update: { currentPage } } } }),
+    },
+    where: { id: bookId },
+  });
 }
 
 describe("GET /api/notes/books/overview", () => {
@@ -651,6 +682,7 @@ describe("GET /api/notes/series/overview memory note", () => {
   async function seedSeriesWithBook(token: string): Promise<{ bookId: string; seriesId: string }> {
     const seriesId = await createSeries(token, "Earthsea");
     const bookId = await createSeriesBook({
+      currentPage: 40,
       partNumber: 1,
       readingStatus: "reading",
       seriesId,
@@ -807,5 +839,100 @@ describe("GET /api/notes/series/overview memory note", () => {
     const res = await authed("post", PATHS.impression, accessToken).send({ impressionKey });
 
     expect(res.status).toBe(HttpStatus.NOT_FOUND);
+  });
+});
+
+describe("note overviews draw only from eligible source books", () => {
+  it("returns no book memory note when every noted book is unread or read without a known page", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const unreadId = await createBook(accessToken, "Dune", { readingStatus: "not_started" });
+    const pagelessId = await createBook(accessToken, "Hyperion", { readingStatus: "reading" });
+    for (const bookId of [unreadId, unreadId, pagelessId, pagelessId]) {
+      await bookNote(accessToken, bookId, { ageDays: REDISCOVERABLE_AGE_DAYS });
+    }
+
+    const overview = await bookOverview(accessToken);
+
+    expect(overview.memoryNote).toBeNull();
+  });
+
+  it("picks the book memory note from the finished book only", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const finishedId = await createBook(accessToken, "Dune", { readingStatus: "finished" });
+    const unreadId = await createBook(accessToken, "Hyperion", { readingStatus: "not_started" });
+    const finishedNotes = [
+      await bookNote(accessToken, finishedId, { ageDays: REDISCOVERABLE_AGE_DAYS }),
+      await bookNote(accessToken, finishedId, { ageDays: REDISCOVERABLE_AGE_DAYS }),
+    ];
+    await bookNote(accessToken, unreadId, { ageDays: REDISCOVERABLE_AGE_DAYS });
+    await bookNote(accessToken, unreadId, { ageDays: REDISCOVERABLE_AGE_DAYS });
+
+    const overview = await bookOverview(accessToken);
+
+    expect(finishedNotes).toContain(overview.memoryNote?.note.id);
+  });
+
+  it("rejects an impression on a memory note whose book is no longer eligible with 404", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, "Dune");
+    await bookNote(accessToken, bookId, { ageDays: REDISCOVERABLE_AGE_DAYS });
+    await bookNote(accessToken, bookId, { ageDays: REDISCOVERABLE_AGE_DAYS });
+    const before = await bookOverview(accessToken);
+    expect(before.memoryNote).not.toBeNull();
+    await prisma.book.update({ data: { readingStatus: "not_started" }, where: { id: bookId } });
+
+    const res = await authed("post", PATHS.impression, accessToken).send({
+      impressionKey: before.memoryNote?.impressionKey,
+    });
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    await expect(prisma.noteRediscoveryImpression.count()).resolves.toBe(0);
+  });
+
+  it("leaves an unread series book's notes out of the series memory pool", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const seriesId = await createSeries(accessToken, "Earthsea");
+    const unreadId = await createSeriesBook({
+      partNumber: 1,
+      readingStatus: "not_started",
+      seriesId,
+      token: accessToken,
+    });
+    await bookNote(accessToken, unreadId, { ageDays: REDISCOVERABLE_AGE_DAYS });
+    await bookNote(accessToken, unreadId, { ageDays: REDISCOVERABLE_AGE_DAYS });
+
+    const { memoryNote } = await seriesOverview(accessToken, [seriesId]);
+
+    expect(memoryNote).toBeNull();
+  });
+
+  it("leaves the notes of a dropped book without a known page out of the before-continuation recap", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const seriesId = await createSeries(accessToken, "Earthsea");
+    const finishedId = await createSeriesBook({
+      partNumber: 1,
+      readingStatus: "finished",
+      seriesId,
+      token: accessToken,
+    });
+    const droppedId = await createSeriesBook({
+      partNumber: 2,
+      readingStatus: "dnf",
+      seriesId,
+      token: accessToken,
+    });
+    await createSeriesBook({
+      partNumber: 3,
+      readingStatus: "reading",
+      seriesId,
+      token: accessToken,
+    });
+    const finishedNote = await bookNote(accessToken, finishedId);
+    await bookNote(accessToken, droppedId);
+
+    const { beforeNextBook } = await seriesOverview(accessToken);
+
+    expect(beforeNextBook?.notes.map((note) => note.id)).toEqual([finishedNote]);
+    expect(beforeNextBook?.totalCount).toBe(1);
   });
 });

@@ -8,11 +8,13 @@ export function toGlobalFilter({
   duplicateNormalizedNames,
   multipleBookCharacterIds,
   query,
+  sourceBookIds,
   userId,
 }: {
   duplicateNormalizedNames: string[] | undefined;
   multipleBookCharacterIds: string[] | undefined;
   query: CharacterFacetsQuery;
+  sourceBookIds: string[];
   userId: string;
 }): GlobalCharacterFilter {
   return {
@@ -27,11 +29,11 @@ export function toGlobalFilter({
     hasPersonalImpression: query.hasPersonalImpression,
     hasSpoilers: query.hasSpoilers,
     importances: query.importance,
-    includeSpoilerSearch: query.includeSpoilerSearch ?? false,
     multipleBookCharacterIds,
     roleTypes: query.role,
     search: normalizeSearch(query.q),
     seriesId: query.seriesId,
+    sourceBookIds,
     speciesIds: query.speciesId,
     tagIds: query.tagId,
     userId,

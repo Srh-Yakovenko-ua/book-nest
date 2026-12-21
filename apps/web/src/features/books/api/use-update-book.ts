@@ -18,6 +18,7 @@ export function useUpdateBook(id: string) {
       });
       if (input.readingStatus === undefined && input.readingProgress === undefined) return;
       void resetRelationshipReaderViews(queryClient);
+      void bookChangeEffects.readerSourcesChanged(queryClient);
     },
   });
 }

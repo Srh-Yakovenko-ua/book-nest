@@ -463,7 +463,7 @@ describe("CharacterNotesTab own notes", () => {
   it("lists a spoiler note as a closed card without its title, text and linked characters", async () => {
     showTab();
 
-    expect(await screen.findByText(copy.card.spoilerGate.title)).toBeInTheDocument();
+    expect(await screen.findByText(messages.common.spoiler.hidden)).toBeInTheDocument();
     expect(screen.getAllByRole("article")).toHaveLength(2);
     expect(screen.queryByText(SPOILER_TITLE)).not.toBeInTheDocument();
     expect(screen.queryByText(NOTES.spoiler.text)).not.toBeInTheDocument();
@@ -476,7 +476,7 @@ describe("CharacterNotesTab own notes", () => {
     await userEvent.click(await screen.findByRole("radio", { name: QUICK_FILTERS.withSpoiler }));
 
     await waitFor(() => expect(screen.queryByText(NOTES.plain.text)).not.toBeInTheDocument());
-    expect(screen.getByText(copy.card.spoilerGate.title)).toBeInTheDocument();
+    expect(screen.getByText(messages.common.spoiler.hidden)).toBeInTheDocument();
   });
 });
 
@@ -491,6 +491,22 @@ describe("CharacterNotesTab filters", () => {
         "Щоб уникнути спойлерів, фільтрація за іншими персонажами виконується лише серед нотаток без спойлерів.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("offers no hidden-search opt-in and never asks for hidden matches from a character", async () => {
+    showTab();
+
+    await userEvent.click(await screen.findByRole("button", { name: FILTERS.trigger }));
+    const sheet = await screen.findByRole("dialog");
+
+    expect(
+      within(sheet).queryByRole("checkbox", { name: messages.common.spoiler.hiddenSearch.label }),
+    ).not.toBeInTheDocument();
+    expect(
+      [...notesRequests(PATHS.list), ...notesRequests(PATHS.facets)].filter((query) =>
+        query.has("includeHiddenSearch"),
+      ),
+    ).toEqual([]);
   });
 });
 

@@ -63,10 +63,25 @@ const ITEMS = {
 
 const SEARCH = YENNEFER.name;
 
+const OWNED_PAGE = {
+  items: [makeEditableRelationship()],
+  page: 1,
+  pagesCount: 1,
+  pageSize: 20,
+  totalCount: 1,
+} as const;
+
+const OWNED_MENU = copy.card.actions.menu
+  .replace("{source}", GERALT.name)
+  .replace("{target}", CIRI.name);
+
+const OWNED_PAIR = copy.owner.pair.replace("{source}", GERALT.name).replace("{target}", CIRI.name);
+
 const PATHS = {
   createdDetails: `/api/character-relationships/${ITEMS.created.relationship.id}`,
   customTypes: "/api/character-relationship-custom-types",
   editable: `/api/character-relationships/${ITEMS.created.relationship.id}/edit`,
+  owned: "/api/character-relationships/owned",
   relationships: "/api/character-relationships",
   roster: `/api/books/${BOOK.id}/characters`,
   secondRoster: `/api/books/${SECOND_BOOK.id}/characters`,
@@ -75,6 +90,15 @@ const PATHS = {
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let pairMatches: CharacterRelationshipListItemView[] = [];
+
+async function confirmEditBoundary() {
+  const boundary = await screen.findByRole("alertdialog", {
+    name: messages.common.spoiler.editBoundary.title,
+  });
+  await userEvent.click(
+    within(boundary).getByRole("button", { name: messages.common.spoiler.editBoundary.confirm }),
+  );
+}
 
 function createButton(): HTMLElement {
   return screen.getByRole("button", { name: copy.toolbar.create });
@@ -115,6 +139,11 @@ function jsonResponse(body: unknown, status = 200): Promise<Response> {
   );
 }
 
+async function openConsent(): Promise<HTMLElement> {
+  await userEvent.click(await screen.findByRole("button", { name: copy.owner.manage }));
+  return screen.findByRole("alertdialog", { name: copy.owner.manage });
+}
+
 function openLabel(item: CharacterRelationshipListItemView): string {
   return copy.card.open
     .replace("{source}", item.relationship.source.name)
@@ -142,6 +171,15 @@ async function openMatchedDetailsFromCreate(): Promise<HTMLElement> {
   return details;
 }
 
+function ownedRequests(): Record<string, string>[] {
+  return fetchMock.mock.calls.flatMap(([input, init]) => {
+    const url = new URL(String(input), "http://localhost");
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (method !== "GET" || url.pathname !== PATHS.owned) return [];
+    return [Object.fromEntries(url.searchParams)];
+  });
+}
+
 async function pickGuardian(name: string) {
   const roles = await screen.findByRole("radiogroup", {
     name: editor.role.types.guardian_of.question,
@@ -154,22 +192,30 @@ async function pickParticipant({ name, slot }: { name: string; slot: string }) {
   await userEvent.click(await screen.findByRole("option", { name: new RegExp(`${name}$`) }));
 }
 
-function RelationshipsTab() {
-  const authoring = useRelationshipListAuthoring({ bookOptions: [BOOK], scope: BOOK_SCOPE });
+function RelationshipsTab({ scope = BOOK_SCOPE }: { scope?: RelationshipScope }) {
+  const authoring = useRelationshipListAuthoring(
+    scope.kind === "character"
+      ? {
+          bookOptions: [BOOK],
+          focusCharacter: { avatarUrl: null, id: GERALT.id, name: GERALT.name },
+          scope,
+        }
+      : { bookOptions: [BOOK], scope },
+  );
 
   return (
     <>
-      <RelationshipList scope={BOOK_SCOPE} {...authoring.actions} />
+      <RelationshipList scope={scope} {...authoring.actions} />
       {authoring.dialogs}
     </>
   );
 }
 
-function renderTab({ search }: { search: string }) {
+function renderTab({ scope, search }: { scope?: RelationshipScope; search: string }) {
   const events: UrlUpdateEvent[] = [];
   const view = renderWithProviders(
     <NuqsTestingAdapter hasMemory onUrlUpdate={(event) => events.push(event)} searchParams={search}>
-      <RelationshipsTab />
+      <RelationshipsTab scope={scope} />
       <Toaster />
     </NuqsTestingAdapter>,
   );
@@ -186,6 +232,8 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response
       return jsonResponse(makeCharacterPage([]));
     case `GET ${PATHS.editable}`:
       return jsonResponse(makeEditableRelationship());
+    case `GET ${PATHS.owned}`:
+      return jsonResponse(OWNED_PAGE);
     case `GET ${PATHS.relationships}`:
       if (url.searchParams.has("otherCharacterId")) {
         return jsonResponse(makeRelationshipPage(pairMatches));
@@ -377,6 +425,29 @@ describe("useRelationshipListAuthoring focus after the details close", () => {
     await waitFor(() => expect(card).toHaveFocus());
   });
 
+  it("returns focus to the card when the edit boundary asked for in its details is cancelled", async () => {
+    renderTab({ search: "" });
+    const card = await screen.findByRole("button", { name: openLabel(ITEMS.created) });
+    await userEvent.click(card);
+    const details = await screen.findByRole("dialog", { name: copy.details.title });
+    await userEvent.click(
+      await within(details).findByRole("button", { name: copy.details.actions.edit }),
+    );
+    const boundary = await screen.findByRole("alertdialog", {
+      name: messages.common.spoiler.editBoundary.title,
+    });
+
+    await userEvent.click(
+      within(boundary).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes(PATHS.editable))).toBe(
+      false,
+    );
+  });
+
   it("returns focus to the card when the editor opened from its details is cancelled clean", async () => {
     renderTab({ search: "" });
     const card = await screen.findByRole("button", { name: openLabel(ITEMS.created) });
@@ -385,6 +456,7 @@ describe("useRelationshipListAuthoring focus after the details close", () => {
     await userEvent.click(
       await within(details).findByRole("button", { name: copy.details.actions.edit }),
     );
+    await confirmEditBoundary();
     const editDialog = await screen.findByRole("dialog", { name: editor.editTitle });
 
     await userEvent.click(
@@ -418,6 +490,7 @@ describe("useRelationshipListAuthoring focus after the details close", () => {
   it("returns focus to the create button when the editor opened from a match's details is cancelled clean", async () => {
     const details = await openMatchedDetailsFromCreate();
     await userEvent.click(within(details).getByRole("button", { name: copy.details.actions.edit }));
+    await confirmEditBoundary();
     const editDialog = await screen.findByRole("dialog", { name: editor.editTitle });
 
     await userEvent.click(
@@ -426,5 +499,128 @@ describe("useRelationshipListAuthoring focus after the details close", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(createButton()).toHaveFocus());
+  });
+});
+
+describe("useRelationshipListAuthoring owner records", () => {
+  it("W45 W47 asks before showing the reader's own records and reads none of them yet", async () => {
+    renderTab({ search: "" });
+
+    const consent = await openConsent();
+
+    expect(consent).toHaveTextContent(copy.owner.consent);
+    expect(within(consent).getByRole("button", { name: copy.owner.confirm })).toBeInTheDocument();
+    expect(ownedRequests()).toEqual([]);
+  });
+
+  it("keeps the reader list and focuses Manage when the consent is cancelled", async () => {
+    renderTab({ search: "" });
+    const consent = await openConsent();
+
+    await userEvent.click(
+      within(consent).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.owner.manage })).toHaveFocus(),
+    );
+    expect(screen.getByRole("heading", { name: copy.list.heading })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: copy.owner.heading })).not.toBeInTheDocument();
+    expect(ownedRequests()).toEqual([]);
+  });
+
+  it("W49 W50 reads the book's own records once and focuses the owner heading after consent", async () => {
+    renderTab({ search: "" });
+    const consent = await openConsent();
+
+    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
+
+    const heading = await screen.findByRole("heading", { name: copy.owner.heading });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(await screen.findByText(OWNED_PAIR)).toBeInTheDocument();
+    expect(ownedRequests()).toHaveLength(1);
+    expect(ownedRequests()[0]).toMatchObject({ bookId: BOOK.id });
+    expect(ownedRequests()[0]).not.toHaveProperty("characterId");
+  });
+
+  it("reads the character's own records by character on a character page", async () => {
+    renderTab({
+      scope: { characterId: GERALT.id, contextBookId: null, kind: "character" },
+      search: "",
+    });
+    const consent = await openConsent();
+
+    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
+
+    await screen.findByRole("heading", { name: copy.owner.heading });
+    await waitFor(() => expect(ownedRequests()).toHaveLength(1));
+    expect(ownedRequests()[0]).toMatchObject({ characterId: GERALT.id });
+    expect(ownedRequests()[0]).not.toHaveProperty("bookId");
+  });
+
+  it("W48 returns to the reader list and focuses Manage", async () => {
+    renderTab({ search: "" });
+    const consent = await openConsent();
+    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
+    await screen.findByRole("heading", { name: copy.owner.heading });
+
+    await userEvent.click(screen.getByRole("button", { name: copy.owner.return }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copy.owner.manage })).toHaveFocus(),
+    );
+    expect(screen.getByRole("heading", { name: copy.list.heading })).toBeInTheDocument();
+    expect(screen.queryByText(OWNED_PAIR)).not.toBeInTheDocument();
+  });
+
+  it("M14 opens the owner records when a duplicate has no owned match after consent", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (method === "POST" && url.pathname === PATHS.relationships) {
+        return jsonResponse(
+          { code: "relationship_duplicate", message: "This relationship already exists" },
+          409,
+        );
+      }
+      if (method === "GET" && url.pathname === PATHS.owned) {
+        return jsonResponse({ items: [], page: 1, pagesCount: 0, pageSize: 20, totalCount: 0 });
+      }
+      return respond(input, init);
+    });
+    renderTab({ search: "" });
+    await userEvent.click(await screen.findByRole("button", { name: copy.toolbar.create }));
+    await screen.findByRole("dialog", { name: editor.createTitle });
+    await pickParticipant({ name: GERALT.name, slot: editor.participants.source });
+    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+    await pickType(CREATE_TYPES.guardianship);
+    await pickGuardian(GERALT.name);
+    await userEvent.click(screen.getByRole("button", { name: editor.actions.create }));
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: editor.existing.actions.editOwned }),
+    );
+    const consent = await screen.findByRole("alertdialog", { name: copy.owner.manage });
+    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
+
+    expect(await screen.findByRole("heading", { name: copy.owner.heading })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: editor.createTitle })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("opens an owned record straight in the editor, without the edit boundary", async () => {
+    renderTab({ search: "" });
+    const consent = await openConsent();
+    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
+    await screen.findByText(OWNED_PAIR);
+
+    await userEvent.click(screen.getByRole("button", { name: OWNED_MENU }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: copy.card.actions.edit }));
+
+    expect(await screen.findByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("alertdialog", { name: messages.common.spoiler.editBoundary.title }),
+    ).not.toBeInTheDocument();
   });
 });

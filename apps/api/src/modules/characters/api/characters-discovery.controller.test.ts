@@ -47,6 +47,7 @@ async function addSeriesBook(
     bookType: "series_part",
     ownershipStatus: "owned",
     partNumber,
+    readingStatus: "finished",
     seriesId,
     title,
   });
@@ -66,6 +67,7 @@ async function createBook(token: string, overrides: Record<string, unknown> = {}
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
     ownershipStatus: "owned",
+    readingStatus: "finished",
     title: "Dune",
     ...overrides,
   });
@@ -83,6 +85,7 @@ async function createSeriesFirstBook(
     newSeries: { name: seriesName },
     ownershipStatus: "owned",
     partNumber: 1,
+    readingStatus: "finished",
     title: "Dune",
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -185,7 +188,7 @@ describe("global character list", () => {
     expect(noMatch.body.totalCount).toBe(0);
   });
 
-  it("hides spoiler aliases from search unless includeSpoilerSearch is set", async () => {
+  it("never matches a spoiler alias, even when a stale client sends the removed includeSpoilerSearch", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     await createGlobal(accessToken, {
       aliases: [{ isSpoiler: true, name: "Kwisatz", type: "true_name" }],
@@ -195,12 +198,17 @@ describe("global character list", () => {
     const hidden = await authed("get", "/api/characters?q=kwisatz", accessToken);
     expect(hidden.body.totalCount).toBe(0);
 
-    const revealed = await authed(
+    const staleOptIn = await authed(
       "get",
       "/api/characters?q=kwisatz&includeSpoilerSearch=true",
       accessToken,
     );
-    expect(revealed.body.totalCount).toBe(1);
+    expect(staleOptIn.status).toBe(200);
+    expect(staleOptIn.body.totalCount).toBe(0);
+
+    const byName = await authed("get", "/api/characters?q=paul", accessToken);
+    expect(byName.body.totalCount).toBe(1);
+    expect(JSON.stringify(byName.body)).not.toContain("Kwisatz");
   });
 
   it("applies importance, gender and favorite filters", async () => {

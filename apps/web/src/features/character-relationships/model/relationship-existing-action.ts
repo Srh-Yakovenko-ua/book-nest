@@ -2,7 +2,9 @@ import type { CharacterRelationshipListItemView, Nullable } from "@app/shared";
 
 export type RelationshipExistingAction =
   | { bookId: Nullable<string>; kind: "openDetails"; relationshipId: string }
-  | { bookId: string; kind: "addBookDetails"; relationshipId: string };
+  | { bookId: string; kind: "addBookDetails"; relationshipId: string }
+  | { kind: "editOwned"; relationshipId: string }
+  | { kind: "manageRecords" };
 
 export type RelationshipExistingActionHandler = (action: RelationshipExistingAction) => void;
 

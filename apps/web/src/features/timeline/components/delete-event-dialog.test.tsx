@@ -52,12 +52,22 @@ function deleted(): Promise<Response> {
   return Promise.resolve(new Response(null, { status: 204 }));
 }
 
-function DialogHost({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+function DialogHost({
+  isMasked,
+  onDeleted,
+  onOpenChange,
+}: {
+  isMasked: boolean;
+  onDeleted: (eventId: string) => void;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [event, setEvent] = useState<Nullable<TimelineEventView>>(EVENT);
   return (
     <DeleteEventDialog
       bookId={BOOK_ID}
       event={event}
+      isMasked={isMasked}
+      onDeleted={onDeleted}
       onOpenChange={(open) => {
         onOpenChange(open);
         if (!open) setEvent(null);
@@ -70,15 +80,16 @@ function isDelete(init?: RequestInit) {
   return (init?.method ?? "GET").toUpperCase() === "DELETE";
 }
 
-function openDialog() {
+function openDialog({ isMasked = false }: { isMasked?: boolean } = {}) {
   const onOpenChange = vi.fn<(open: boolean) => void>();
+  const onDeleted = vi.fn<(eventId: string) => void>();
   renderWithProviders(
     <>
-      <DialogHost onOpenChange={onOpenChange} />
+      <DialogHost isMasked={isMasked} onDeleted={onDeleted} onOpenChange={onOpenChange} />
       <Toaster />
     </>,
   );
-  return { onOpenChange };
+  return { onDeleted, onOpenChange };
 }
 
 function rejected(): Promise<Response> {
@@ -127,6 +138,34 @@ describe("DeleteEventDialog", () => {
       within(dialog).getByText(copy.namedDescription.replace("{title}", EVENT.title)),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: copy.confirmAction })).toBeEnabled();
+  });
+
+  it("describes a masked event generically without its title", async () => {
+    openDialog({ isMasked: true });
+
+    const dialog = await screen.findByRole("alertdialog", { name: copy.title });
+    expect(within(dialog).getByText(copy.description)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(EVENT.title);
+  });
+
+  it("reports the deleted event once the delete succeeds", async () => {
+    const { onDeleted } = openDialog();
+
+    await confirmDeletion();
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(EVENT_ID));
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports no deleted event when the delete is rejected", async () => {
+    replyToDelete(rejected);
+    const { onDeleted } = openDialog();
+
+    await confirmDeletion();
+
+    const dialog = screen.getByRole("alertdialog", { name: copy.title });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(toastCopy.deleteError);
+    expect(onDeleted).not.toHaveBeenCalled();
   });
 
   it("puts the initial focus on Cancel", async () => {

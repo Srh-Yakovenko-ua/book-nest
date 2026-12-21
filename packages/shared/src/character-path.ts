@@ -18,7 +18,6 @@ export const CharacterRelationshipPathQuerySchema = z.object({
   fromId: z.uuid(),
   mode: CharacterGraphModeSchema.default("all"),
   relationshipTypes: queryStringArray(RelationshipTypeSchema),
-  revealEdgeIds: queryStringArray(z.uuid()),
   toId: z.uuid(),
 });
 

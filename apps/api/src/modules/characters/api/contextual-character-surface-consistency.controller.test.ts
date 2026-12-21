@@ -21,6 +21,8 @@ type ContextualSubject = {
   seriesId: string;
 };
 
+type FirstPartState = (typeof FIRST_PART_STATES)[keyof typeof FIRST_PART_STATES];
+
 type SeriesSetup = { firstBook: string; secondBook: string; seriesId: string };
 
 type SurfaceReveal = {
@@ -52,6 +54,11 @@ const ALL_SURFACES_VISIBLE: SurfaceReveal = {
   seriesSummaryTop: true,
   theories: true,
 };
+
+const FIRST_PART_STATES = {
+  finished: { readingStatus: "finished" },
+  reading: { readingProgress: { currentPage: 70 }, readingStatus: "reading" },
+} as const;
 
 const SUBJECT_THEORY_TEXT = "The heir returns under another name";
 
@@ -99,7 +106,7 @@ function authed(method: "delete" | "get" | "post", path: string, token: string):
   return request(app.getHttpServer())[method](path).set("Authorization", `Bearer ${token}`);
 }
 
-async function createSeries(token: string): Promise<SeriesSetup> {
+async function createSeries(token: string, firstPart: FirstPartState): Promise<SeriesSetup> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
     bookType: "series_part",
@@ -107,6 +114,7 @@ async function createSeries(token: string): Promise<SeriesSetup> {
     ownershipStatus: "owned",
     partNumber: 1,
     title: "Dune",
+    ...firstPart,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
   const secondBook = await authed("post", "/api/books", token).send({
@@ -126,17 +134,19 @@ async function createSeries(token: string): Promise<SeriesSetup> {
 }
 
 async function createSubject({
+  firstPart = FIRST_PART_STATES.finished,
   homeBook,
   name,
   profile,
   token,
 }: {
+  firstPart?: FirstPartState;
   homeBook?: "first" | "second";
   name: string;
   profile?: Record<string, unknown>;
   token: string;
 }): Promise<ContextualSubject> {
-  const series = await createSeries(token);
+  const series = await createSeries(token, firstPart);
   const bookId = homeBook === "first" ? series.firstBook : series.secondBook;
   const characterId = await addCharacter({ bookId, name, profile, token });
 
@@ -455,9 +465,29 @@ describe("contextual character surfaces agree on one visible set", () => {
     expect(serialized).not.toContain(subject.name);
   });
 
+  it("agrees that an earlier part's character is hidden from a later part while it is not finished", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const subject = await createSubject({
+      firstPart: FIRST_PART_STATES.reading,
+      homeBook: "first",
+      name: "Paul Atreides",
+      profile: { firstAppearanceChapter: "1" },
+      token: accessToken,
+    });
+
+    const reveal = await revealAcrossSurfaces({
+      contextBookId: subject.secondBook,
+      subject,
+      token: accessToken,
+    });
+
+    expect(reveal).toEqual(ALL_SURFACES_HIDDEN);
+  });
+
   it("names the character on details, group and theories without a reading context", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const subject = await createSubject({
+      homeBook: "first",
       name: "Leto II",
       profile: { firstAppearanceChapter: "40" },
       token: accessToken,

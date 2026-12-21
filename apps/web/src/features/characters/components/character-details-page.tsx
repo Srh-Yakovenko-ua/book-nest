@@ -61,7 +61,7 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
     contextBookId: null,
     kind: "character",
   } satisfies CharacterRelationshipScope;
-  const { details, reveal } = useRevealedCharacterDetails({
+  const { announcement, details, reveal } = useRevealedCharacterDetails({
     characterId,
     focusContainer: hubLayout.element,
   });
@@ -107,6 +107,9 @@ function CharacterDetailsLoader({ characterId }: CharacterDetailsPageProps) {
 
   return (
     <div className="flex flex-col gap-4">
+      <p aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       <Link
         className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
         href="/my-library"

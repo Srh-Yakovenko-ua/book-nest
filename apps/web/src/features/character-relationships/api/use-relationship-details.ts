@@ -2,7 +2,7 @@ import {
   type CharacterRelationshipSafeDetailsView,
   CharacterRelationshipSafeDetailsViewSchema,
 } from "@app/shared";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { characterRelationshipsControllerGetById } from "@/shared/api/generated/endpoints/character-relationships/character-relationships";
 
@@ -36,7 +36,6 @@ export function useRelationshipDetails({
   return useQuery({
     enabled,
     gcTime: isRevealed ? REVEALED_DETAILS.gcTime : undefined,
-    placeholderData: isRevealed ? keepPreviousData : undefined,
     queryFn: async ({ signal }): Promise<CharacterRelationshipSafeDetailsView> =>
       CharacterRelationshipSafeDetailsViewSchema.parse(
         await characterRelationshipsControllerGetById(relationshipId, params, { signal }),

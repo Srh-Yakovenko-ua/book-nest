@@ -12,12 +12,20 @@ import {
   addRevealKey,
   type CharacterRevealControl,
   findRevealFocusTarget,
-  isFieldHidden,
 } from "../model/character-spoiler";
 
+type RevealAnnouncement = "concealed" | "revealed";
+
+type RevealFocusRequest = {
+  field: CharacterRevealFieldKey;
+  scope: string;
+};
+
 type RevealState = {
+  announcement: Nullable<RevealAnnouncement>;
   confirmed: CharacterRevealFieldKey[];
   pending: Nullable<CharacterRevealFieldKey>;
+  scope: string;
 };
 
 type UseRevealedCharacterDetailsArgs = {
@@ -32,66 +40,112 @@ export function useRevealedCharacterDetails({
   focusContainer,
 }: UseRevealedCharacterDetailsArgs) {
   const tToast = useTranslations("characters.toast");
+  const tSpoiler = useTranslations("common.spoiler");
   const queryClient = useQueryClient();
-  const focusRequest = useRef<Nullable<CharacterRevealFieldKey>>(null);
-  const [revealState, setRevealState] = useState<RevealState>({ confirmed: [], pending: null });
+  const scope = `${characterId}:${contextBookId ?? ""}`;
+  const focusRequest = useRef<Nullable<RevealFocusRequest>>(null);
+  const [storedState, setRevealState] = useState<RevealState>(() => emptyRevealState(scope));
+  if (storedState.scope !== scope) setRevealState(emptyRevealState(scope));
+  const revealState = storedState.scope === scope ? storedState : emptyRevealState(scope);
 
-  const requestedKeys =
-    revealState.pending === null
-      ? revealState.confirmed
-      : addRevealKey(revealState.confirmed, revealState.pending);
+  const maskedDetails = useCharacterDetails({ characterId, contextBookId, enabled: false });
   const details = useCharacterDetails({
     characterId,
     contextBookId,
     keepsPreviousData: true,
+    maskedFallback: maskedDetails.data,
     revealFieldIds: revealState.confirmed,
-  });
-  useCharacterDetails({
-    characterId,
-    contextBookId,
-    enabled: revealState.pending !== null,
-    revealFieldIds: requestedKeys,
   });
 
   useEffect(() => {
-    const requested = focusRequest.current;
-    if (requested === null || revealState.pending !== null || details.data === undefined) return;
+    const request = focusRequest.current;
+    if (request === null || request.scope !== scope) return;
+    if (revealState.pending !== null || details.data === undefined || details.isPlaceholderData) {
+      return;
+    }
     focusRequest.current = null;
-    if (isFieldHidden(details.data.hiddenFields, requested) || focusContainer === null) return;
-    findRevealFocusTarget(focusContainer, requested)?.focus();
-  }, [details.data, focusContainer, revealState.pending]);
+    if (focusContainer === null) return;
+    findRevealFocusTarget(focusContainer, request.field)?.focus();
+  }, [details.data, details.isPlaceholderData, focusContainer, revealState.pending, scope]);
 
   async function revealField(field: CharacterRevealFieldKey): Promise<boolean> {
     if (revealState.pending !== null || revealState.confirmed.includes(field)) return false;
-    const target = addRevealKey(revealState.confirmed, field);
-    focusRequest.current = field;
-    setRevealState({ confirmed: revealState.confirmed, pending: field });
+    const requestScope = scope;
+    focusRequest.current = { field, scope: requestScope };
+    setRevealState({ ...revealState, pending: field });
     try {
       await queryClient.fetchQuery(
-        characterDetailsQueryOptions({ characterId, contextBookId, revealFieldIds: target }),
+        characterDetailsQueryOptions({
+          characterId,
+          contextBookId,
+          revealFieldIds: addRevealKey(revealState.confirmed, field),
+        }),
       );
-      setRevealState({ confirmed: target, pending: null });
-      return true;
     } catch {
       toast.error(tToast("revealError"));
-      setRevealState((current) => ({ ...current, pending: null }));
+      setRevealState((current) =>
+        isPendingReveal({ current, field, scope: requestScope })
+          ? { ...current, pending: null }
+          : current,
+      );
       return false;
     }
+    setRevealState((current) =>
+      isPendingReveal({ current, field, scope: requestScope })
+        ? {
+            ...current,
+            announcement: "revealed",
+            confirmed: addRevealKey(current.confirmed, field),
+            pending: null,
+          }
+        : current,
+    );
+    return true;
   }
 
-  function concealField(field: CharacterRevealFieldKey) {
-    setRevealState((current) => ({
-      ...current,
-      confirmed: current.confirmed.filter((key) => key !== field),
-    }));
+  function removeRevealKey(field: CharacterRevealFieldKey, announcement: RevealAnnouncement) {
+    setRevealState((current) =>
+      current.scope !== scope || !current.confirmed.includes(field)
+        ? current
+        : {
+            ...current,
+            announcement,
+            confirmed: current.confirmed.filter((key) => key !== field),
+          },
+    );
+  }
+
+  function hideField(field: CharacterRevealFieldKey) {
+    if (!revealState.confirmed.includes(field)) return;
+    focusRequest.current = { field, scope };
+    removeRevealKey(field, "concealed");
   }
 
   const reveal: CharacterRevealControl = {
-    conceal: concealField,
+    conceal: (field) => removeRevealKey(field, "concealed"),
+    hide: hideField,
     isRevealed: (field) => revealState.confirmed.includes(field),
     onReveal: revealField,
     pending: revealState.pending,
   };
 
-  return { details, reveal };
+  const announcement = revealState.announcement === null ? "" : tSpoiler(revealState.announcement);
+
+  return { announcement, details, reveal };
+}
+
+function emptyRevealState(scope: string): RevealState {
+  return { announcement: null, confirmed: [], pending: null, scope };
+}
+
+function isPendingReveal({
+  current,
+  field,
+  scope,
+}: {
+  current: RevealState;
+  field: CharacterRevealFieldKey;
+  scope: string;
+}): boolean {
+  return current.scope === scope && current.pending === field;
 }

@@ -532,6 +532,7 @@ function QuoteForm({
           render={({ field }) => (
             <div className="flex items-start gap-3">
               <Switch
+                aria-describedby="quote-is-spoiler-help"
                 checked={field.value}
                 className="mt-0.5"
                 id="quote-is-spoiler"
@@ -539,7 +540,9 @@ function QuoteForm({
               />
               <div className="flex flex-col gap-0.5">
                 <Label htmlFor="quote-is-spoiler">{t("spoilerToggle")}</Label>
-                <p className="text-xs text-muted-foreground">{t("spoilerToggleHelper")}</p>
+                <p className="text-xs text-muted-foreground" id="quote-is-spoiler-help">
+                  {t("spoilerToggleHelper")}
+                </p>
               </div>
             </div>
           )}
@@ -564,11 +567,6 @@ function QuoteForm({
           )}
         />
       </div>
-
-      <p className="flex items-start gap-2.5 rounded-lg bg-accent/50 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
-        <UiIcon className="mt-px shrink-0 text-icon" name="info" size={14} />
-        {t("spoilerNote")}
-      </p>
 
       {serverError === null ? null : (
         <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">

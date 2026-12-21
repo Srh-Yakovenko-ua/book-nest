@@ -718,19 +718,25 @@ function participantColumns(characterFocus: Nullable<RelationshipListCharacterFo
 
 function reachedSql(marker: ContentMarkerColumns): Prisma.Sql {
   const markerChapterNumber = integerChapterSql(marker.chapter);
+  const comparablePage = Prisma.sql`(
+    ${marker.page} IS NOT NULL AND pos.page IS NOT NULL
+  )`;
+  const comparableChapter = Prisma.sql`(
+    ${markerChapterNumber} IS NOT NULL AND pos.chapter IS NOT NULL
+  )`;
+  const comparableAudio = Prisma.sql`(
+    ${marker.audioSeconds} IS NOT NULL AND pos.audio_seconds IS NOT NULL
+  )`;
   return Prisma.sql`(CASE
     WHEN ${marker.page} IS NULL
       AND ${marker.audioSeconds} IS NULL
       AND NOT ${chapterDeclaredSql(marker.chapter)} THEN true
     WHEN pos.kind = ${READER_POSITION_KIND.finished} THEN true
     WHEN pos.kind IS DISTINCT FROM ${READER_POSITION_KIND.position} THEN false
-    WHEN pos.page IS NULL AND pos.chapter IS NULL AND pos.audio_seconds IS NULL THEN true
-    WHEN ${marker.page} IS NOT NULL AND pos.page IS NOT NULL THEN pos.page >= ${marker.page}
-    WHEN ${markerChapterNumber} IS NOT NULL AND pos.chapter IS NOT NULL
-      THEN pos.chapter >= ${markerChapterNumber}
-    WHEN ${marker.audioSeconds} IS NOT NULL AND pos.audio_seconds IS NOT NULL
-      THEN pos.audio_seconds >= ${marker.audioSeconds}
-    ELSE false
+    ELSE (${comparablePage} OR ${comparableChapter} OR ${comparableAudio})
+      AND NOT (${comparablePage} AND pos.page < ${marker.page})
+      AND NOT (${comparableChapter} AND pos.chapter < ${markerChapterNumber})
+      AND NOT (${comparableAudio} AND pos.audio_seconds < ${marker.audioSeconds})
   END)`;
 }
 

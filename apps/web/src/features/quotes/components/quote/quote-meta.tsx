@@ -1,6 +1,6 @@
 "use client";
 
-import type { QuoteView } from "@app/shared";
+import type { Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
@@ -9,18 +9,18 @@ import { UiIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 type QuoteMetaProps = {
+  chapter: Nullable<string>;
   isCompact?: boolean;
-  quote: QuoteView;
+  page: Nullable<number>;
   trailing?: ReactNode;
 };
 
-export function QuoteMeta({ isCompact = false, quote, trailing }: QuoteMetaProps) {
+export function QuoteMeta({ chapter, isCompact = false, page, trailing }: QuoteMetaProps) {
   const t = useTranslations("quotes.card");
 
-  const parts = [
-    quote.chapter?.trim(),
-    quote.page === null ? undefined : t("pageLabel", { page: quote.page }),
-  ].filter((part): part is string => part !== undefined && part.length > 0);
+  const parts = [chapter?.trim(), page === null ? undefined : t("pageLabel", { page })].filter(
+    (part): part is string => part !== undefined && part.length > 0,
+  );
 
   if (parts.length === 0 && trailing === undefined) return null;
 

@@ -72,6 +72,7 @@ async function createSeries(token: string): Promise<SeriesSetup> {
     newSeries: { name: "Dune Saga" },
     ownershipStatus: "owned",
     partNumber: 1,
+    readingStatus: "finished",
     title: "Dune",
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -81,6 +82,7 @@ async function createSeries(token: string): Promise<SeriesSetup> {
     bookType: "series_part",
     ownershipStatus: "owned",
     partNumber: 2,
+    readingStatus: "finished",
     seriesId,
     title: "Dune Messiah",
   });

@@ -65,7 +65,7 @@ export function QuotesQuickActions({
   );
 }
 
-export function QuotesSidebar() {
+export function QuotesSidebar({ onShowBookOnly }: { onShowBookOnly: (bookId: string) => void }) {
   const t = useTranslations("quotes.sidebar");
   const isSidebarOnScreen = useIsSidebarOnScreen();
 
@@ -78,7 +78,7 @@ export function QuotesSidebar() {
         <>
           <QuoteRediscoveryBlock isVisible />
 
-          <PostFinishQuotesBlock />
+          <PostFinishQuotesBlock onShowBookOnly={onShowBookOnly} />
         </>
       ) : null}
     </aside>

@@ -14,7 +14,6 @@ import { useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
-import { SpoilerGate } from "@/components/spoiler-gate";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,12 +24,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-import type { EventGuardReason } from "../model/event-guard";
+import type { EventGuardReason, TimelineGuardScope } from "../model/event-guard";
 
 import { useTimelineEvent } from "../api/use-timeline-event";
-import { eventGuardReason, GUARD_REASON_LABEL_KEYS } from "../model/event-guard";
+import {
+  eventGuardReason,
+  GUARD_REASON_LABEL_KEYS,
+  isEventShown,
+  visibleThreadStatus,
+} from "../model/event-guard";
 import { eventMoveTargets } from "../model/event-move-targets";
 import { eventTypeMeta } from "../model/event-type-meta";
+import { GuardedEventGate } from "./event-reveal-controls";
 import { TimelineImportanceChip } from "./timeline-importance-chip";
 import { TimelineLineChip } from "./timeline-line-chip";
 
@@ -39,28 +44,22 @@ const DETAIL_STYLES = {
 } as const;
 
 type EventDetailDialogProps = {
-  currentPage: Nullable<number>;
   eventId: Nullable<string>;
-  guardEnabled: boolean;
+  guard: Nullable<TimelineGuardScope>;
   onDelete: (event: TimelineEventDetailView) => void;
   onEdit: (event: TimelineEventDetailView) => void;
   onMove: (event: TimelineEventDetailView) => void;
   onOpenChange: (open: boolean) => void;
-  onRevealEvent: (eventId: string) => void;
-  revealedEventIds: ReadonlySet<string>;
   timelines: readonly TimelineView[];
 };
 
 export function EventDetailDialog({
-  currentPage,
   eventId,
-  guardEnabled,
+  guard,
   onDelete,
   onEdit,
   onMove,
   onOpenChange,
-  onRevealEvent,
-  revealedEventIds,
   timelines,
 }: EventDetailDialogProps) {
   const t = useTranslations("timeline");
@@ -68,15 +67,27 @@ export function EventDetailDialog({
   const [navigationStack, setNavigationStack] = useState<string[]>(
     eventId === null ? [] : [eventId],
   );
+  const [revealedInDialog, setRevealedInDialog] = useState<ReadonlySet<string>>(() => new Set());
 
   if (rootEventId !== eventId) {
     setRootEventId(eventId);
     setNavigationStack(eventId === null ? [] : [eventId]);
+    setRevealedInDialog(new Set());
   }
 
   const query = useTimelineEvent(navigationStack.at(-1) ?? null);
   const event = query.data;
   const canGoBack = navigationStack.length > 1;
+  const dialogScope: Nullable<TimelineGuardScope> =
+    guard === null
+      ? null
+      : {
+          ...guard,
+          grants: {
+            bulk: guard.grants.bulk,
+            eventIds: new Set([...guard.grants.eventIds, ...revealedInDialog]),
+          },
+        };
 
   function goBack() {
     setNavigationStack((stack) => (stack.length > 1 ? stack.slice(0, -1) : stack));
@@ -86,40 +97,53 @@ export function EventDetailDialog({
     setNavigationStack((stack) => [...stack, targetEventId]);
   }
 
-  const guardReason =
-    event === undefined || revealedEventIds.has(event.id)
-      ? null
-      : eventGuardReason({ currentPage, event, guardEnabled });
+  function revealInDialog(targetEventId: string) {
+    setRevealedInDialog((current) => new Set(current).add(targetEventId));
+  }
+
+  function renderBody() {
+    if (event === undefined || dialogScope === null) {
+      return (
+        <DialogPlaceholder
+          isError={query.isError}
+          onRetry={() => void query.refetch()}
+          retryLabel={t("states.retry")}
+          title={t(query.isError ? "states.errorText" : "states.loading")}
+        />
+      );
+    }
+
+    const guardReason = eventGuardReason({ event, scope: dialogScope });
+    if (guardReason !== null) {
+      return (
+        <GuardedEventBody
+          canGoBack={canGoBack}
+          onBack={goBack}
+          onReveal={() => revealInDialog(event.id)}
+          reason={guardReason}
+        />
+      );
+    }
+
+    return (
+      <EventDetailBody
+        canGoBack={canGoBack}
+        canMove={eventMoveTargets({ event, timelines }).length > 0}
+        event={event}
+        onBack={goBack}
+        onDelete={onDelete}
+        onEdit={onEdit}
+        onMove={onMove}
+        onNavigate={navigateTo}
+        scope={dialogScope}
+      />
+    );
+  }
 
   return (
     <Dialog onOpenChange={onOpenChange} open={eventId !== null}>
       <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[86vh] sm:max-w-2xl">
-        {event === undefined ? (
-          <DialogPlaceholder
-            isError={query.isError}
-            onRetry={() => void query.refetch()}
-            retryLabel={t("states.retry")}
-            title={t(query.isError ? "states.errorText" : "states.loading")}
-          />
-        ) : guardReason !== null ? (
-          <GuardedEventBody
-            canGoBack={canGoBack}
-            onBack={goBack}
-            onReveal={() => onRevealEvent(event.id)}
-            reason={guardReason}
-          />
-        ) : (
-          <EventDetailBody
-            canGoBack={canGoBack}
-            canMove={eventMoveTargets({ event, timelines }).length > 0}
-            event={event}
-            onBack={goBack}
-            onDelete={onDelete}
-            onEdit={onEdit}
-            onMove={onMove}
-            onNavigate={navigateTo}
-          />
-        )}
+        {renderBody()}
       </DialogContent>
     </Dialog>
   );
@@ -176,6 +200,7 @@ function EventDetailBody({
   onEdit,
   onMove,
   onNavigate,
+  scope,
 }: {
   canGoBack: boolean;
   canMove: boolean;
@@ -185,11 +210,16 @@ function EventDetailBody({
   onEdit: (event: TimelineEventDetailView) => void;
   onMove: (event: TimelineEventDetailView) => void;
   onNavigate: (eventId: string) => void;
+  scope: TimelineGuardScope;
 }) {
   const t = useTranslations("timeline");
   const tType = useTranslations("timeline.eventType");
   const tForm = useTranslations("timeline.form");
   const typeMeta = eventTypeMeta(event.eventType);
+  const isLinkShown = (preview: TimelineEventPreview) => isEventShown({ event: preview, scope });
+  const resolvedBy =
+    event.resolvedBy !== null && isLinkShown(event.resolvedBy) ? event.resolvedBy : null;
+  const resolves = event.resolves.filter(isLinkShown);
 
   const contextItems = [
     { label: tForm("chapterLabel"), value: event.chapter },
@@ -210,7 +240,7 @@ function EventDetailBody({
       entry,
       label: t(`relationTypeInverse.${entry.relationType}`),
     })),
-  ];
+  ].filter(({ entry }) => isLinkShown(entry.event));
 
   return (
     <>
@@ -222,7 +252,7 @@ function EventDetailBody({
             {tType(event.eventType)}
           </span>
           <TimelineImportanceChip importance={event.importance} />
-          <ThreadBadge status={event.threadStatus} />
+          <ThreadBadge status={visibleThreadStatus({ event, scope })} />
           {event.isSpoiler ? (
             <Badge variant="warning">
               <UiIcon name="eye-off" size={12} />
@@ -273,16 +303,16 @@ function EventDetailBody({
           </Field>
         )}
 
-        {event.resolvedBy === null ? null : (
+        {resolvedBy === null ? null : (
           <Field title={t("thread.resolvedBy")}>
-            <EventLinkRow event={event.resolvedBy} onNavigate={onNavigate} />
+            <EventLinkRow event={resolvedBy} onNavigate={onNavigate} />
           </Field>
         )}
 
-        {event.resolves.length === 0 ? null : (
+        {resolves.length === 0 ? null : (
           <Field title={t("detail.resolves")}>
             <div className="flex flex-col gap-1.5">
-              {event.resolves.map((preview) => (
+              {resolves.map((preview) => (
                 <EventLinkRow event={preview} key={preview.id} onNavigate={onNavigate} />
               ))}
             </div>
@@ -385,26 +415,17 @@ function GuardedEventBody({
   onReveal: () => void;
   reason: EventGuardReason;
 }) {
-  const t = useTranslations("timeline");
-  const reasonLabel = t(GUARD_REASON_LABEL_KEYS[reason]);
+  const t = useTranslations();
 
   return (
     <>
       <DialogHeader className="shrink-0 px-5 py-4 pr-14 sm:px-6 sm:pr-14">
         <BackButton canGoBack={canGoBack} onBack={onBack} />
-        <DialogTitle className="sr-only">{reasonLabel}</DialogTitle>
+        <DialogTitle className="sr-only">{t(GUARD_REASON_LABEL_KEYS[reason])}</DialogTitle>
       </DialogHeader>
 
       <div className="flex-1 px-5 pb-8 sm:px-6">
-        <SpoilerGate
-          action={
-            <Button className="h-11 sm:h-8" onClick={onReveal} size="sm" type="button">
-              {t("guarded.reveal")}
-            </Button>
-          }
-          description={t("guarded.gateDescription")}
-          title={reasonLabel}
-        />
+        <GuardedEventGate onReveal={onReveal} reason={reason} />
       </div>
     </>
   );

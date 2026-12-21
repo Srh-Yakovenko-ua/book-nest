@@ -30,35 +30,44 @@ type NoteFieldsProps = {
 
 type NoteFlag = "isFavorite" | "isPinned" | "isSpoiler";
 
-const NOTE_FLAG_FIELDS = [
-  {
-    help: "spoilerHelp",
-    helpId: NOTE_FORM_FIELD_IDS.spoilerHelp,
-    id: NOTE_FORM_FIELD_IDS.spoiler,
-    label: "spoiler",
-    name: "isSpoiler",
-  },
-  {
-    help: "favoriteHelp",
-    helpId: NOTE_FORM_FIELD_IDS.favoriteHelp,
-    id: NOTE_FORM_FIELD_IDS.favorite,
-    label: "favorite",
-    name: "isFavorite",
-  },
-  {
-    help: "pinnedHelp",
-    helpId: NOTE_FORM_FIELD_IDS.pinnedHelp,
-    id: NOTE_FORM_FIELD_IDS.pinned,
-    label: "pinned",
-    name: "isPinned",
-  },
-] as const satisfies readonly {
-  help: string;
-  helpId: string;
-  id: string;
-  label: string;
-  name: NoteFlag;
-}[];
+type NoteFlagGroup = keyof typeof NOTE_FLAG_GROUPS;
+
+const NOTE_FLAG_GROUPS = {
+  preferences: [
+    {
+      help: "favoriteHelp",
+      helpId: NOTE_FORM_FIELD_IDS.favoriteHelp,
+      id: NOTE_FORM_FIELD_IDS.favorite,
+      label: "favorite",
+      name: "isFavorite",
+    },
+    {
+      help: "pinnedHelp",
+      helpId: NOTE_FORM_FIELD_IDS.pinnedHelp,
+      id: NOTE_FORM_FIELD_IDS.pinned,
+      label: "pinned",
+      name: "isPinned",
+    },
+  ],
+  spoiler: [
+    {
+      help: "spoilerHelp",
+      helpId: NOTE_FORM_FIELD_IDS.spoilerHelp,
+      id: NOTE_FORM_FIELD_IDS.spoiler,
+      label: "spoiler",
+      name: "isSpoiler",
+    },
+  ],
+} as const satisfies Record<
+  string,
+  readonly {
+    help: string;
+    helpId: string;
+    id: string;
+    label: string;
+    name: NoteFlag;
+  }[]
+>;
 
 export function NoteCategoryFields({ control, errors, register }: NoteFieldsProps) {
   const t = useTranslations("notes.form");
@@ -123,12 +132,18 @@ export function NoteCategoryFields({ control, errors, register }: NoteFieldsProp
   );
 }
 
-export function NoteFlagFields({ control }: { control: NoteFormControl }) {
+export function NoteFlagFields({
+  control,
+  group,
+}: {
+  control: NoteFormControl;
+  group: NoteFlagGroup;
+}) {
   const t = useTranslations("notes.form");
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border px-3 py-2.5">
-      {NOTE_FLAG_FIELDS.map((flag) => (
+      {NOTE_FLAG_GROUPS[group].map((flag) => (
         <Controller
           control={control}
           key={flag.name}

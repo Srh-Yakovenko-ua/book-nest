@@ -3,8 +3,9 @@
 import type { Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { SpoilerEditBoundaryDialog } from "@/components/spoiler-edit-boundary-dialog";
 import { useReleaseOrphanedHistorySentinel } from "@/hooks/use-close-guard";
 import { assertNever } from "@/lib/assert-never";
 
@@ -14,16 +15,14 @@ import type {
   RelationshipDeleteOptions,
   RelationshipDetailsOpener,
   RelationshipDetailsTarget,
+  RelationshipEditAction,
   RelationshipRemoveBookDetailsAction,
 } from "../model/relationship-adapter";
 import type {
   RelationshipAuthoringContext,
   RelationshipEditorTarget,
 } from "../model/relationship-authoring";
-import type {
-  RelationshipExistingAction,
-  RelationshipExistingActionHandler,
-} from "../model/relationship-existing-action";
+import type { RelationshipExistingAction } from "../model/relationship-existing-action";
 import type { RelationshipEditorDialogProps } from "./relationship-editor-dialog";
 
 import { focusedElement } from "../model/relationship-return-focus";
@@ -40,12 +39,13 @@ export type RelationshipAuthoring = {
 export type RelationshipAuthoringActions = {
   onCreate: () => void;
   onDelete: RelationshipDeleteAction;
-  onEdit: (relationshipId: string) => void;
+  onEdit: RelationshipEditAction;
   onRemoveBookDetails: RelationshipRemoveBookDetailsAction;
 };
 
 type AuthoringArgs = RelationshipAuthoringContext & {
   fallbackFocusRef?: RelationshipEditorDialogProps["fallbackFocusRef"];
+  onManageRecords?: () => void;
   onOpenDetails?: RelationshipDetailsOpener;
 };
 
@@ -57,11 +57,13 @@ type AuthoringDialog =
       relationshipId: string;
       session: number;
     }
+  | { kind: "editBoundary"; open: boolean; relationshipId: string; session: number }
   | { kind: "editor"; open: boolean; session: number; target: RelationshipEditorTarget }
   | { kind: "removeBookState"; open: boolean; session: number; target: RemoveBookStateTarget };
 
 type AuthoringDialogRequest =
   | { kind: "delete"; options?: RelationshipDeleteOptions; relationshipId: string }
+  | { kind: "editBoundary"; relationshipId: string }
   | { kind: "editor"; target: RelationshipEditorTarget }
   | { kind: "removeBookState"; target: RemoveBookStateTarget };
 
@@ -76,6 +78,7 @@ type ExistingNavigation = {
 };
 
 type RelationshipEditRequest = {
+  hasHiddenValues: boolean;
   relationshipId: string;
   returnFocusTo: Nullable<HTMLElement>;
 };
@@ -87,6 +90,7 @@ type RemoveBookStateTarget = RelationshipBookDetails & {
 export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAuthoring {
   const [dialog, setDialog] = useState<Nullable<AuthoringDialog>>(null);
   const [editorOpener, setEditorOpener] = useState<Nullable<HTMLElement>>(null);
+  const isBoundaryConfirmedRef = useRef(false);
   useReleaseOrphanedHistorySentinel();
 
   function openDialog(request: AuthoringDialogRequest) {
@@ -95,6 +99,12 @@ export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAu
 
   function closeDialog() {
     setDialog((current) => (current === null ? null : { ...current, open: false }));
+  }
+
+  function closeDialogSession(session: number) {
+    setDialog((current) =>
+      current === null || current.session !== session ? current : { ...current, open: false },
+    );
   }
 
   function openEditor(target: RelationshipEditorTarget) {
@@ -106,10 +116,51 @@ export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAu
     openEditor(target);
   }
 
+  function requestEdit({
+    hasHiddenValues,
+    relationshipId,
+    returnFocusTo,
+  }: RelationshipEditRequest) {
+    setEditorOpener(returnFocusTo);
+    if (!hasHiddenValues) {
+      openEditor({ mode: "edit", relationshipId });
+      return;
+    }
+    isBoundaryConfirmedRef.current = false;
+    openDialog({ kind: "editBoundary", relationshipId });
+  }
+
+  function confirmEditBoundary() {
+    if (dialog?.kind !== "editBoundary") return;
+    isBoundaryConfirmedRef.current = true;
+    openEditor({ mode: "edit", relationshipId: dialog.relationshipId });
+  }
+
+  function returnFocusAfterEditBoundary(event: Event) {
+    if (isBoundaryConfirmedRef.current) {
+      event.preventDefault();
+      isBoundaryConfirmedRef.current = false;
+      return;
+    }
+    const target = editorOpener?.isConnected ? editorOpener : context.fallbackFocusRef?.current;
+    if (!target?.isConnected) return;
+    event.preventDefault();
+    target.focus({ preventScroll: true });
+  }
+
   function openExisting({ action, onOpenDetails }: ExistingNavigation) {
     switch (action.kind) {
       case "addBookDetails":
         openEditor({ bookId: action.bookId, mode: "edit", relationshipId: action.relationshipId });
+        return;
+      case "editOwned":
+        openEditor({ mode: "edit", relationshipId: action.relationshipId });
+        return;
+      case "manageRecords":
+        if (context.onManageRecords === undefined) return;
+        setEditorOpener(null);
+        closeDialog();
+        context.onManageRecords();
         return;
       case "openDetails":
         setEditorOpener(null);
@@ -130,10 +181,11 @@ export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAu
     onCreate: () =>
       openEditorReturningFocus({ returnFocusTo: focusedElement(), target: { mode: "create" } }),
     onDelete: (relationshipId, options) => openDialog({ kind: "delete", options, relationshipId }),
-    onEdit: (relationshipId) =>
-      openEditorReturningFocus({
-        returnFocusTo: focusedElement(),
-        target: { mode: "edit", relationshipId },
+    onEdit: (relationshipId, { hasHiddenValues, returnFocusTo }) =>
+      requestEdit({
+        hasHiddenValues,
+        relationshipId,
+        returnFocusTo: returnFocusTo ?? focusedElement(),
       }),
     onRemoveBookDetails: (target) => openDialog({ kind: "removeBookState", target }),
   };
@@ -147,71 +199,65 @@ export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAu
       : (target: RelationshipDetailsTarget) =>
           onOpenDetails({ ...target, returnFocusTo: target.returnFocusTo ?? editorOpener });
 
+  function renderDialog(): ReactNode {
+    if (dialog === null) return null;
+    switch (dialog.kind) {
+      case "delete":
+        return (
+          <DeleteRelationshipDialog
+            key={dialog.session}
+            onClose={closeDialog}
+            onCloseAutoFocus={dialog.options?.onCloseAutoFocus}
+            open={dialog.open}
+            relationshipId={dialog.relationshipId}
+          />
+        );
+      case "editBoundary":
+        return (
+          <SpoilerEditBoundaryDialog
+            key={dialog.session}
+            onCloseAutoFocus={returnFocusAfterEditBoundary}
+            onConfirm={confirmEditBoundary}
+            onOpenChange={(open) => {
+              if (!open) closeDialogSession(dialog.session);
+            }}
+            open={dialog.open}
+          />
+        );
+      case "editor":
+        return (
+          <RelationshipEditorDialog
+            {...context}
+            key={dialog.session}
+            onClose={closeDialog}
+            onManageCreated={(relationshipId) => openEditor({ mode: "edit", relationshipId })}
+            onOpenDetails={onOpenCreatedDetails}
+            onOpenExisting={onOpenExisting}
+            open={dialog.open}
+            returnFocusTo={editorOpener}
+            target={dialog.target}
+          />
+        );
+      case "removeBookState":
+        return (
+          <RemoveRelationshipBookStateDialog
+            bookId={dialog.target.bookId}
+            bookTitle={dialog.target.bookTitle}
+            key={dialog.session}
+            onClose={closeDialog}
+            onRemoved={closeDialog}
+            open={dialog.open}
+            relationshipId={dialog.target.relationshipId}
+          />
+        );
+      default:
+        return assertNever(dialog);
+    }
+  }
+
   return {
     actions,
-    dialogs: renderDialog({
-      closeDialog,
-      context,
-      dialog,
-      editorOpener,
-      onOpenDetails: onOpenCreatedDetails,
-      onOpenExisting,
-    }),
-    editReturningFocusTo: ({ relationshipId, returnFocusTo }) =>
-      openEditorReturningFocus({ returnFocusTo, target: { mode: "edit", relationshipId } }),
+    dialogs: renderDialog(),
+    editReturningFocusTo: requestEdit,
   };
-}
-
-function renderDialog({
-  closeDialog,
-  context,
-  dialog,
-  editorOpener,
-  onOpenDetails,
-  onOpenExisting,
-}: {
-  closeDialog: () => void;
-  context: AuthoringArgs;
-  dialog: Nullable<AuthoringDialog>;
-  editorOpener: Nullable<HTMLElement>;
-  onOpenDetails: RelationshipDetailsOpener | undefined;
-  onOpenExisting: RelationshipExistingActionHandler | undefined;
-}): ReactNode {
-  if (dialog === null) return null;
-  if (dialog.kind === "removeBookState") {
-    return (
-      <RemoveRelationshipBookStateDialog
-        bookId={dialog.target.bookId}
-        bookTitle={dialog.target.bookTitle}
-        key={dialog.session}
-        onClose={closeDialog}
-        onRemoved={closeDialog}
-        open={dialog.open}
-        relationshipId={dialog.target.relationshipId}
-      />
-    );
-  }
-  if (dialog.kind === "delete") {
-    return (
-      <DeleteRelationshipDialog
-        key={dialog.session}
-        onClose={closeDialog}
-        onCloseAutoFocus={dialog.options?.onCloseAutoFocus}
-        open={dialog.open}
-        relationshipId={dialog.relationshipId}
-      />
-    );
-  }
-  return (
-    <RelationshipEditorDialog
-      {...context}
-      key={dialog.session}
-      onClose={closeDialog}
-      onOpenDetails={onOpenDetails}
-      onOpenExisting={onOpenExisting}
-      open={dialog.open}
-      returnFocusTo={editorOpener}
-      target={dialog.target}
-    />
-  );
 }

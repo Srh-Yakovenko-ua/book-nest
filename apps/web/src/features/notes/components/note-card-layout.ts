@@ -1,8 +1,10 @@
+import type { SpoilerGateVariant } from "@/components/spoiler-gate";
+
 export type NoteCardLayout = keyof typeof NOTE_CARD_LAYOUT;
 
 type NoteCardLayoutSpec = {
   avatarLimit: number;
-  gate: string;
+  gate: SpoilerGateVariant;
   preview: string;
   shell: string;
   title: string;
@@ -29,7 +31,7 @@ const NOTE_CARD_TRIGGER_RADIUS = {
 export const NOTE_CARD_LAYOUT = {
   compact: {
     avatarLimit: 3,
-    gate: "gap-1 px-3 py-4 md:h-auto",
+    gate: "compact",
     preview: "line-clamp-3",
     shell:
       "relative isolate flex w-full min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3",
@@ -38,7 +40,7 @@ export const NOTE_CARD_LAYOUT = {
   },
   embedded: {
     avatarLimit: 6,
-    gate: "md:h-auto",
+    gate: "whole",
     preview: "line-clamp-5",
     shell: NOTE_CARD_SHELL,
     title: "text-base",
@@ -46,7 +48,7 @@ export const NOTE_CARD_LAYOUT = {
   },
   grid: {
     avatarLimit: 4,
-    gate: "md:h-auto",
+    gate: "whole",
     preview: "line-clamp-3",
     shell: NOTE_CARD_SHELL,
     title: "text-base",
@@ -54,7 +56,7 @@ export const NOTE_CARD_LAYOUT = {
   },
   list: {
     avatarLimit: 6,
-    gate: "md:h-auto",
+    gate: "whole",
     preview: "line-clamp-5",
     shell: NOTE_CARD_SHELL,
     title: "text-base",

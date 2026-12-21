@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
 import type { NoteCharacterContext } from "../model/note-characters";
 
@@ -86,15 +86,31 @@ describe("CharacterRecentNotes add button focus", () => {
 });
 
 describe("CharacterRecentNotes spoilers", () => {
-  it("names a spoiler note as a spoiler without its title or text", () => {
+  it("shows a spoiler row as a compact gate with only Show note, without its title, text or chapter", () => {
     renderWithProviders(
-      <RecentNotesHarness notes={[makeBookNote({ ...SPOILER_NOTE, isSpoiler: true })]} />,
+      <RecentNotesHarness
+        notes={[makeBookNote({ ...SPOILER_NOTE, chapter: "Розділ IX", isSpoiler: true })]}
+      />,
     );
 
-    expect(
-      screen.getByRole("heading", { level: 3, name: messages.notes.characterHub.spoilerTitle }),
-    ).toBeInTheDocument();
+    const row = within(screen.getByRole("listitem"));
+    expect(row.getByText(messages.common.spoiler.hidden)).toBeInTheDocument();
+    expect(row.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      messages.common.spoiler.showNote,
+    ]);
+    expect(row.queryByRole("heading")).not.toBeInTheDocument();
     expect(screen.queryByText(SPOILER_NOTE.title)).not.toBeInTheDocument();
     expect(screen.queryByText(SPOILER_NOTE.text)).not.toBeInTheDocument();
+    expect(screen.queryByText("Розділ IX")).not.toBeInTheDocument();
+  });
+
+  it("keeps the stretched title button for an ordinary row", () => {
+    renderWithProviders(<RecentNotesHarness notes={[makeBookNote(SPOILER_NOTE)]} />);
+
+    const row = within(screen.getByRole("listitem"));
+    expect(row.getByRole("heading", { level: 3, name: SPOILER_NOTE.title })).toBeInTheDocument();
+    expect(
+      row.queryByRole("button", { name: messages.common.spoiler.showNote }),
+    ).not.toBeInTheDocument();
   });
 });

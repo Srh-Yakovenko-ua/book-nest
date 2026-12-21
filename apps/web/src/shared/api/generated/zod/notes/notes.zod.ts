@@ -1073,7 +1073,10 @@ export const NotesControllerBookFacetsQueryParams = zod.object({
   customCategory: zod
     .array(zod.string().min(1).max(notesControllerBookFacetsQueryCustomCategoryItemMax))
     .max(notesControllerBookFacetsQueryCustomCategoryMax)
-    .optional(),
+    .optional()
+    .describe(
+      "Custom category filter; only notes not marked as a spoiler match it, since a spoiler note keeps its custom category hidden.",
+    ),
   author: zod
     .array(zod.uuid().regex(notesControllerBookFacetsQueryAuthorItemRegExp))
     .max(notesControllerBookFacetsQueryAuthorMax)
@@ -1099,11 +1102,28 @@ export const NotesControllerBookFacetsQueryParams = zod.object({
     .regex(notesControllerBookFacetsQueryContextCharacterIdRegExp)
     .optional()
     .describe(
-      "Fixed scope: only notes linked to this character, spoilers included. Never cleared by facet self-exclusion.",
+      "Fixed scope: only notes linked to this character, spoilers included. Without contextBookId or a book selection it keeps only notes of books the reader finished, or reads, paused or dropped at a known page. Never cleared by facet self-exclusion.",
     ),
-  hasChapter: zod.enum(["true", "false"]).optional(),
+  hasChapter: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Chapter presence filter; a note marked as a spoiler matches neither value, since its chapter stays hidden.",
+    ),
   hasPage: zod.enum(["true", "false"]).optional(),
-  search: zod.string().max(notesControllerBookFacetsQuerySearchMax).optional(),
+  includeHiddenSearch: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Own archive opt-in, off by default: when true a note marked as a spoiler may also match the search by its own title, text, chapter or custom category. It never widens the scope, the filters, the facet options or the sort, and is rejected together with contextBookId or contextCharacterId.",
+    ),
+  search: zod
+    .string()
+    .max(notesControllerBookFacetsQuerySearchMax)
+    .optional()
+    .describe(
+      "Search text. A note marked as a spoiler matches only by its book or series metadata or its page, never by its own title, text, chapter or custom category, unless the own archive sets includeHiddenSearch.",
+    ),
   searchIn: zod
     .enum(["notes_and_book", "notes"])
     .default(notesControllerBookFacetsQuerySearchInDefault),
@@ -1175,7 +1195,7 @@ export const NotesControllerBookFacetsResponse = zod.object({
       }),
     )
     .describe(
-      "Custom categories used by notes of the scope, with their note counts. Standard and custom categories are one logical dimension: both lists answer to search and every other advanced filter, never to the selected categories, custom categories or the quick filter.",
+      "Custom categories used by non-spoiler notes of the scope, with their note counts. Standard and custom categories are one logical dimension: both lists answer to search and every other advanced filter, never to the selected categories, custom categories or the quick filter.",
     ),
   quickCounts: zod
     .object({
@@ -2234,7 +2254,10 @@ export const NotesControllerSeriesFacetsQueryParams = zod.object({
   customCategory: zod
     .array(zod.string().min(1).max(notesControllerSeriesFacetsQueryCustomCategoryItemMax))
     .max(notesControllerSeriesFacetsQueryCustomCategoryMax)
-    .optional(),
+    .optional()
+    .describe(
+      "Custom category filter; only notes not marked as a spoiler match it, since a spoiler note keeps its custom category hidden.",
+    ),
   author: zod
     .array(zod.uuid().regex(notesControllerSeriesFacetsQueryAuthorItemRegExp))
     .max(notesControllerSeriesFacetsQueryAuthorMax)
@@ -2243,11 +2266,23 @@ export const NotesControllerSeriesFacetsQueryParams = zod.object({
     .array(zod.string().min(1).max(notesControllerSeriesFacetsQueryGenreItemMax))
     .max(notesControllerSeriesFacetsQueryGenreMax)
     .optional(),
+  includeHiddenSearch: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Own archive opt-in, off by default: when true a note marked as a spoiler may also match the search by its own title, text, chapter or custom category. It never widens the scope, the filters, the facet options or the sort, and is rejected together with contextBookId or contextCharacterId.",
+    ),
   reading: zod
     .array(zod.enum(["completed", "empty", "in_progress", "not_started"]))
     .max(notesControllerSeriesFacetsQueryReadingMax)
     .optional(),
-  search: zod.string().max(notesControllerSeriesFacetsQuerySearchMax).optional(),
+  search: zod
+    .string()
+    .max(notesControllerSeriesFacetsQuerySearchMax)
+    .optional()
+    .describe(
+      "Search text. A note marked as a spoiler matches only by its book or series metadata or its page, never by its own title, text, chapter or custom category, unless the own archive sets includeHiddenSearch.",
+    ),
   series: zod
     .array(zod.uuid().regex(notesControllerSeriesFacetsQuerySeriesItemRegExp))
     .max(notesControllerSeriesFacetsQuerySeriesMax)
@@ -2324,7 +2359,7 @@ export const NotesControllerSeriesFacetsResponse = zod.object({
       }),
     )
     .describe(
-      "Custom categories used by notes of the scope, with their note counts. Standard and custom categories are one logical dimension: both lists answer to search and every other advanced filter, never to the selected categories, custom categories or the quick filter.",
+      "Custom categories used by non-spoiler notes of the scope, with their note counts. Standard and custom categories are one logical dimension: both lists answer to search and every other advanced filter, never to the selected categories, custom categories or the quick filter.",
     ),
   quickCounts: zod
     .object({
@@ -2545,7 +2580,10 @@ export const NotesControllerListBookArchiveQueryParams = zod.object({
   customCategory: zod
     .array(zod.string().min(1).max(notesControllerListBookArchiveQueryCustomCategoryItemMax))
     .max(notesControllerListBookArchiveQueryCustomCategoryMax)
-    .optional(),
+    .optional()
+    .describe(
+      "Custom category filter; only notes not marked as a spoiler match it, since a spoiler note keeps its custom category hidden.",
+    ),
   author: zod
     .array(zod.uuid().regex(notesControllerListBookArchiveQueryAuthorItemRegExp))
     .max(notesControllerListBookArchiveQueryAuthorMax)
@@ -2571,11 +2609,28 @@ export const NotesControllerListBookArchiveQueryParams = zod.object({
     .regex(notesControllerListBookArchiveQueryContextCharacterIdRegExp)
     .optional()
     .describe(
-      "Fixed scope: only notes linked to this character, spoilers included. Never cleared by facet self-exclusion.",
+      "Fixed scope: only notes linked to this character, spoilers included. Without contextBookId or a book selection it keeps only notes of books the reader finished, or reads, paused or dropped at a known page. Never cleared by facet self-exclusion.",
     ),
-  hasChapter: zod.enum(["true", "false"]).optional(),
+  hasChapter: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Chapter presence filter; a note marked as a spoiler matches neither value, since its chapter stays hidden.",
+    ),
   hasPage: zod.enum(["true", "false"]).optional(),
-  search: zod.string().max(notesControllerListBookArchiveQuerySearchMax).optional(),
+  includeHiddenSearch: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Own archive opt-in, off by default: when true a note marked as a spoiler may also match the search by its own title, text, chapter or custom category. It never widens the scope, the filters, the facet options or the sort, and is rejected together with contextBookId or contextCharacterId.",
+    ),
+  search: zod
+    .string()
+    .max(notesControllerListBookArchiveQuerySearchMax)
+    .optional()
+    .describe(
+      "Search text. A note marked as a spoiler matches only by its book or series metadata or its page, never by its own title, text, chapter or custom category, unless the own archive sets includeHiddenSearch.",
+    ),
   searchIn: zod
     .enum(["notes_and_book", "notes"])
     .default(notesControllerListBookArchiveQuerySearchInDefault),
@@ -2829,7 +2884,10 @@ export const NotesControllerListSeriesArchiveQueryParams = zod.object({
   customCategory: zod
     .array(zod.string().min(1).max(notesControllerListSeriesArchiveQueryCustomCategoryItemMax))
     .max(notesControllerListSeriesArchiveQueryCustomCategoryMax)
-    .optional(),
+    .optional()
+    .describe(
+      "Custom category filter; only notes not marked as a spoiler match it, since a spoiler note keeps its custom category hidden.",
+    ),
   author: zod
     .array(zod.uuid().regex(notesControllerListSeriesArchiveQueryAuthorItemRegExp))
     .max(notesControllerListSeriesArchiveQueryAuthorMax)
@@ -2838,11 +2896,23 @@ export const NotesControllerListSeriesArchiveQueryParams = zod.object({
     .array(zod.string().min(1).max(notesControllerListSeriesArchiveQueryGenreItemMax))
     .max(notesControllerListSeriesArchiveQueryGenreMax)
     .optional(),
+  includeHiddenSearch: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Own archive opt-in, off by default: when true a note marked as a spoiler may also match the search by its own title, text, chapter or custom category. It never widens the scope, the filters, the facet options or the sort, and is rejected together with contextBookId or contextCharacterId.",
+    ),
   reading: zod
     .array(zod.enum(["completed", "empty", "in_progress", "not_started"]))
     .max(notesControllerListSeriesArchiveQueryReadingMax)
     .optional(),
-  search: zod.string().max(notesControllerListSeriesArchiveQuerySearchMax).optional(),
+  search: zod
+    .string()
+    .max(notesControllerListSeriesArchiveQuerySearchMax)
+    .optional()
+    .describe(
+      "Search text. A note marked as a spoiler matches only by its book or series metadata or its page, never by its own title, text, chapter or custom category, unless the own archive sets includeHiddenSearch.",
+    ),
   series: zod
     .array(zod.uuid().regex(notesControllerListSeriesArchiveQuerySeriesItemRegExp))
     .max(notesControllerListSeriesArchiveQuerySeriesMax)

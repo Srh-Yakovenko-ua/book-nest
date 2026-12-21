@@ -633,6 +633,14 @@ function pickerOptionLabels(category: StandardCategory): string[] {
   });
 }
 
+async function reachOwnedDuplicate(): Promise<HTMLElement> {
+  queueCreateReplies(jsonResponse(SERVER_REPLIES.duplicate, 409));
+  await renderCreateFromAuthoring(CREATE_CONTEXTS.book);
+  await chooseGuardianship();
+  await userEvent.click(createButton());
+  return screen.findByRole("button", { name: editor.existing.actions.editOwned });
+}
+
 function recordResizeObservers(): (target: Element) => void {
   const observers: RecordingResizeObserver[] = [];
 
@@ -702,6 +710,26 @@ async function scrollListBy(distance: number) {
 
 async function scrollTypePortion() {
   await scrollListBy(LIST_METRICS.rowHeight * STANDARD_CATALOG.portionRows);
+}
+
+function serveOwnedLookup(items: ReturnType<typeof makeEditableRelationship>[]): URL[] {
+  const lookups: URL[] = [];
+  const fixtureFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), "http://localhost");
+    if (url.pathname !== `${CREATE_API.relationships}/owned`) return fixtureFetch(input, init);
+    lookups.push(url);
+    return Promise.resolve(
+      jsonResponse({
+        items,
+        page: 1,
+        pagesCount: items.length === 0 ? 0 : 1,
+        pageSize: 100,
+        totalCount: items.length,
+      }),
+    );
+  });
+  return lookups;
 }
 
 function shownTypeCategories(): StandardCategory[] {
@@ -2116,7 +2144,7 @@ describe("RelationshipEditorDialog create: save errors", () => {
     expect(combobox(editor.participants.source)).toHaveAttribute("aria-invalid", "false");
   });
 
-  it("R25 R57 returns to the type with the edit hint and keeps the draft", async () => {
+  it("R25 R57 M14 W84 keeps the draft and says the record already exists when no listed relationship matches", async () => {
     queueCreateReplies(jsonResponse(SERVER_REPLIES.duplicate, 409));
     const { onClose } = renderCreate(CREATE_CONTEXTS.book);
 
@@ -2133,6 +2161,10 @@ describe("RelationshipEditorDialog create: save errors", () => {
     expect(combobox(editor.participants.target)).toHaveTextContent(CIRI.name);
     expect(createBodies()).toHaveLength(1);
     await waitFor(() => expect(pairRequests()).toHaveLength(2));
+    expect(await screen.findByText(editor.existing.ownedDuplicate)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: editor.existing.actions.editOwned }),
+    ).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(descriptionField()).toHaveValue(CREATE_DESCRIPTION);
   });
@@ -2807,6 +2839,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
       ).not.toBeInTheDocument();
     });
     expect(combobox(editor.type.label)).toHaveAccessibleDescription(editor.errors.duplicateCreate);
+    expect(screen.queryByText(editor.existing.ownedDuplicate)).not.toBeInTheDocument();
   });
 
   it("E2.4 R25 keeps the general duplicate message when two relationships match", async () => {
@@ -2847,6 +2880,67 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
       screen.getAllByRole("button", { name: editor.existing.actions.openDetails }),
     ).toHaveLength(2);
     expect(combobox(editor.type.label)).toHaveAccessibleDescription(editor.errors.duplicateCreate);
+    expect(screen.queryByText(editor.existing.ownedDuplicate)).not.toBeInTheDocument();
+  });
+
+  it("M14 W84 W85 offers to open the existing record when no listed relationship matches", async () => {
+    await reachOwnedDuplicate();
+
+    expect(screen.getByText(editor.existing.ownedDuplicate)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: editor.existing.actions.editOwned }),
+    ).toBeInTheDocument();
+  });
+
+  it("M14 W47 asks before looking up the owned record and looks nothing up on cancel", async () => {
+    const lookups = serveOwnedLookup([]);
+    const openOwned = await reachOwnedDuplicate();
+
+    await userEvent.click(openOwned);
+    const consent = await screen.findByRole("alertdialog", { name: copy.owner.manage });
+    expect(consent).toHaveTextContent(copy.owner.consent);
+    await userEvent.click(
+      within(consent).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
+
+    await waitFor(() => expect(openOwned).toHaveFocus());
+    expect(lookups).toEqual([]);
+  });
+
+  it("M14 looks up the owned record by pair and type after consent and opens it in the editor", async () => {
+    respondToEditable(makeEditableRelationship({ id: EXISTING_IDS.conflict }));
+    const lookups = serveOwnedLookup([makeEditableRelationship({ id: EXISTING_IDS.conflict })]);
+    const openOwned = await reachOwnedDuplicate();
+
+    await userEvent.click(openOwned);
+    const consent = await screen.findByRole("alertdialog", { name: copy.owner.manage });
+    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
+
+    expect(await screen.findByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
+    expect(lookups).toHaveLength(1);
+    const [lookup] = lookups;
+    expect(
+      [
+        lookup?.searchParams.get("characterId"),
+        lookup?.searchParams.get("otherCharacterId"),
+      ].sort(),
+    ).toEqual([GERALT.id, CIRI.id].sort());
+    expect(lookup?.searchParams.getAll("relationshipTypes")).toContain("guardian_of");
+  });
+
+  it("M14 W100 keeps the editor and the draft when no owned record matches", async () => {
+    const lookups = serveOwnedLookup([]);
+    const openOwned = await reachOwnedDuplicate();
+
+    await userEvent.click(openOwned);
+    const consent = await screen.findByRole("alertdialog", { name: copy.owner.manage });
+    await userEvent.click(within(consent).getByRole("button", { name: copy.owner.confirm }));
+
+    expect(await screen.findByText(copy.owner.lookupError)).toBeInTheDocument();
+    expect(lookups).toHaveLength(1);
+    expect(screen.getByRole("dialog", { name: editor.createTitle })).toBeInTheDocument();
+    expect(combobox(editor.participants.target)).toHaveTextContent(CIRI.name);
+    expect(createBodies()).toHaveLength(1);
   });
 
   it("D2 shows the duplicate message with an action that opens the match once the role matches", async () => {
@@ -3482,6 +3576,31 @@ describe("RelationshipEditorDialog create: success", () => {
       relationshipId: EXISTING_IDS.created,
       returnFocusTo: screen.getByRole("button", { name: copy.toolbar.create }),
     });
+  });
+
+  it("M14 W82 W83 confirms a whole-hidden relationship as a saved record with a manage action", async () => {
+    queueCreateReplies(jsonResponse(makeEditableRelationship({ id: EXISTING_IDS.created }), 201));
+    respondToEditable(makeEditableRelationship({ id: EXISTING_IDS.created }));
+    await renderCreateFromAuthoring(CREATE_CONTEXTS.book);
+
+    await chooseGuardianship();
+    await openSection("spoilers");
+    await userEvent.click(screen.getByRole("switch", { name: editor.spoilers.relationship }));
+    await userEvent.click(createButton());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
+
+    expect(toast.success).toHaveBeenCalledWith(copy.toast.saved, {
+      action: { label: copy.toast.manageRecord, onClick: expect.any(Function) },
+    });
+    expect(toast.success).not.toHaveBeenCalledWith(copy.toast.created, expect.anything());
+    const action = lastToastAction();
+    renderWithProviders(
+      <button onClick={action.onClick} type="button">
+        {action.label}
+      </button>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: copy.toast.manageRecord }));
+    expect(await screen.findByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
   });
 
   it("E3.4 announces the created relationship without an action when nothing can open it", async () => {

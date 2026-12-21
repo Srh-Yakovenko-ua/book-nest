@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import type { ConfirmationPhase } from "@/components/destructive-confirmation";
 
 import { UiIcon } from "@/components/icons";
+import { SpoilerEditBoundaryDialog } from "@/components/spoiler-edit-boundary-dialog";
 import { TooltipHint } from "@/components/tooltip-hint";
 import { Button } from "@/components/ui/button";
 import { classifyMutationError } from "@/lib/api-errors";
@@ -25,7 +26,7 @@ import { useDeleteNote } from "../api/use-delete-note";
 import { useUpdateNote } from "../api/use-update-note";
 import { useNoteFullView } from "../hooks/use-note-full-view";
 import { useNoteToggles } from "../hooks/use-note-toggles";
-import { noteCategoryLabel } from "../model/note-category-label";
+import { safeNoteCategoryLabel } from "../model/note-category-label";
 import { linkedCharacterIds } from "../model/note-characters";
 import { noteEntityRefFromNote } from "../model/note-entity";
 import { useNoteDeletionFeedback } from "../model/use-note-deletion-feedback";
@@ -66,11 +67,11 @@ export function NoteArchiveCard({
   const tCategories = useTranslations("notes.categories");
   const tCommon = useTranslations("common");
   const [isEditOpen, setEditOpen] = useState(false);
+  const [isEditBoundaryOpen, setEditBoundaryOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const [deleteRejected, setDeleteRejected] = useState(false);
   const [isUnlinkOpen, setUnlinkOpen] = useState(false);
   const [unlinkRejected, setUnlinkRejected] = useState(false);
-  const [hasOpenedHiddenText, setOpenedHiddenText] = useState(false);
   const articleRef = useRef<HTMLElement>(null);
   const menuTriggerRef = useRef<Nullable<HTMLButtonElement>>(null);
   const isUnlinkConfirmedRef = useRef(false);
@@ -90,13 +91,26 @@ export function NoteArchiveCard({
   const linkedIds = linkedCharacterIds(note);
   const canUnlink =
     characterContext !== undefined && linkedIds.includes(characterContext.characterId);
-  const category = noteCategoryLabel(note, (value) => tCategories(value));
+  const category = safeNoteCategoryLabel(note, (value) => tCategories(value));
   const isTitleBesideActions = !hasEntityHeader && category === null;
-  const isTextHidden = note.isSpoiler && !hasOpenedHiddenText;
 
-  function openHiddenText(trigger: HTMLButtonElement) {
-    setOpenedHiddenText(true);
-    fullView.openFrom(trigger);
+  function startEdit() {
+    if (note.isSpoiler) {
+      setEditBoundaryOpen(true);
+      return;
+    }
+    setEditOpen(true);
+  }
+
+  function confirmHiddenEdit() {
+    setEditBoundaryOpen(false);
+    setEditOpen(true);
+  }
+
+  function returnFocusAfterEditBoundary(event: Event) {
+    event.preventDefault();
+    if (isEditOpen) return;
+    menuTriggerRef.current?.focus();
   }
 
   async function onConfirmDelete() {
@@ -264,9 +278,8 @@ export function NoteArchiveCard({
             </Button>
           </TooltipHint>
           <NoteActionsMenu
-            isTextHidden={isTextHidden}
             onDelete={() => setDeleteOpen(true)}
-            onEdit={entity === null ? null : () => setEditOpen(true)}
+            onEdit={entity === null ? null : startEdit}
             onUnlink={canUnlink ? () => setUnlinkOpen(true) : undefined}
             triggerRef={menuTriggerRef}
           />
@@ -276,7 +289,7 @@ export function NoteArchiveCard({
       {isTitleBesideActions ? null : openTrigger}
 
       {note.isSpoiler ? (
-        <NoteSpoilerGate entityType={note.entityType} layout={layout} onOpen={openHiddenText} />
+        <NoteSpoilerGate onOpen={fullView.openFrom} variant={NOTE_CARD_LAYOUT[layout].gate} />
       ) : (
         <NotePreview
           layout={layout}
@@ -312,6 +325,15 @@ export function NoteArchiveCard({
         open={fullView.isOpen}
         triggerRef={fullView.triggerRef}
       />
+
+      {entity === null ? null : (
+        <SpoilerEditBoundaryDialog
+          onCloseAutoFocus={returnFocusAfterEditBoundary}
+          onConfirm={confirmHiddenEdit}
+          onOpenChange={setEditBoundaryOpen}
+          open={isEditBoundaryOpen}
+        />
+      )}
 
       {entity === null ? null : (
         <NoteFormDialog

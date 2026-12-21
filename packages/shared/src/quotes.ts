@@ -1,7 +1,7 @@
 import { isAfter, parseISO } from "date-fns";
 import { z } from "zod";
 
-import { createPaginatedSchema, paginationQueryFields } from "./common.js";
+import { BooleanQuerySchema, createPaginatedSchema, paginationQueryFields } from "./common.js";
 import { CountSchema, isoDay, queryStringArray } from "./internal.js";
 import { MediaViewSchema } from "./media.js";
 import { TRASH_PAGE_SIZE_DEFAULT, TrashDeletionResultSchema } from "./trash.js";
@@ -98,7 +98,17 @@ const quotesDatasetQueryFields = {
   bookId: z.uuid().optional(),
   createdFrom: isoDay().optional(),
   createdTo: isoDay().optional(),
-  q: z.string().trim().max(QUOTE_INPUT_LIMITS.searchMax).optional(),
+  includeHiddenSearch: BooleanQuerySchema.optional().describe(
+    "Own quotes archive opt-in, off by default: when true a quote marked as a spoiler may also match q by its own text, comment or chapter. It never widens the scope, the filters, the counts by hidden values or the sort.",
+  ),
+  q: z
+    .string()
+    .trim()
+    .max(QUOTE_INPUT_LIMITS.searchMax)
+    .optional()
+    .describe(
+      "Search text. A quote marked as a spoiler matches only by its book metadata or its page, never by its own text, comment or chapter, unless includeHiddenSearch is set.",
+    ),
   searchIn: QuoteSearchScopeSchema.default(QuoteSearchScopeSchema.enum.quotes_and_book),
 };
 
@@ -249,12 +259,14 @@ export const QuotesFacetsViewSchema = z.object({
     .number()
     .int()
     .nonnegative()
-    .describe("Quotes of the scope that carry a comment."),
+    .describe(
+      "Quotes of the scope not marked as a spoiler that carry a comment; a spoiler quote keeps its comment hidden and counts in neither comment bucket.",
+    ),
   withoutCommentCount: z
     .number()
     .int()
     .nonnegative()
-    .describe("Quotes of the scope that carry no comment."),
+    .describe("Quotes of the scope not marked as a spoiler that carry no comment."),
   withoutSpoilerCount: z
     .number()
     .int()

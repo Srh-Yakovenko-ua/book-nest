@@ -53,6 +53,7 @@ export type QuotesDatasetInput = {
   bookIds: string[] | undefined;
   createdFrom: string | undefined;
   createdTo: string | undefined;
+  includeHiddenSearch: boolean;
   search: string | undefined;
   searchIn: QuoteSearchScope;
   userId: string;
@@ -350,7 +351,7 @@ export class QuotesRepository {
           (count(*))::int AS "total",
           (count(*) FILTER (WHERE quote.is_favorite = true))::int AS "favorites",
           (count(*) FILTER (WHERE quote.is_spoiler = true))::int AS "spoiler",
-          (count(*) FILTER (WHERE quote.comment IS NOT NULL))::int AS "withComment"
+          (count(*) FILTER (WHERE quote.comment IS NOT NULL AND quote.is_spoiler = false))::int AS "withComment"
         FROM quotes quote
         JOIN books book ON book.id = quote.book_id
         WHERE quote.user_id = ${userId}::uuid
@@ -420,6 +421,7 @@ export class QuotesRepository {
 
 const ID_TIEBREAKER: Prisma.QuoteOrderByWithRelationInput = { id: "asc" };
 const RECENT_TIEBREAKER: Prisma.QuoteOrderByWithRelationInput = { createdAt: "desc" };
+const QUOTE_UNMARKED_WHERE: Prisma.QuoteWhereInput = { isSpoiler: false };
 
 const QUOTE_SORT_ORDER_BY: Record<QuoteSort, Prisma.QuoteOrderByWithRelationInput[]> = {
   book_author: [{ book: { firstAuthorName: "asc" } }, RECENT_TIEBREAKER, ID_TIEBREAKER],
@@ -444,12 +446,14 @@ function applyQuoteFilter(filter: QuoteFilter, where: Prisma.QuoteWhereInput): v
       return;
     case "with_comment":
       where.comment = { not: null };
+      where.isSpoiler = false;
       return;
     case "with_spoiler":
       where.isSpoiler = true;
       return;
     case "without_comment":
       where.comment = null;
+      where.isSpoiler = false;
       return;
     default: {
       const _exhaustiveCheck: never = filter;
@@ -479,6 +483,7 @@ function buildQuotesDatasetWhere({
   bookIds,
   createdFrom,
   createdTo,
+  includeHiddenSearch,
   search,
   searchIn,
   userId,
@@ -500,16 +505,18 @@ function buildQuotesDatasetWhere({
   }
 
   if (search !== undefined) {
-    where.OR = buildQuoteSearchConditions({ search, searchIn });
+    where.OR = buildQuoteSearchConditions({ includeHiddenSearch, search, searchIn });
   }
 
   return where;
 }
 
 function buildQuoteSearchConditions({
+  includeHiddenSearch,
   search,
   searchIn,
 }: {
+  includeHiddenSearch: boolean;
   search: string;
   searchIn: QuoteSearchScope;
 }): Prisma.QuoteWhereInput[] {
@@ -518,10 +525,15 @@ function buildQuoteSearchConditions({
     searchIn === QuoteSearchScopeSchema.enum.quotes
       ? []
       : buildBookTextSearchConditions(search).map((condition) => ({ book: condition }));
-  const conditions: Prisma.QuoteWhereInput[] = [
+  const ownTextConditions: Prisma.QuoteWhereInput[] = [
     { text: contains },
     { comment: contains },
     { chapter: contains },
+  ];
+  const conditions: Prisma.QuoteWhereInput[] = [
+    includeHiddenSearch
+      ? { OR: ownTextConditions }
+      : { AND: [QUOTE_UNMARKED_WHERE, { OR: ownTextConditions }] },
     ...bookConditions,
   ];
 

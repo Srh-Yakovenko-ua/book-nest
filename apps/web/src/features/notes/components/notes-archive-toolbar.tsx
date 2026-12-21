@@ -19,6 +19,7 @@ import { notesAdvancedValues } from "../model/notes-archive-query";
 import { NotesActiveFilters } from "./notes-active-filters";
 import { NotesAdvancedFilters } from "./notes-advanced-filters";
 import { NotesCollectionToolbar } from "./notes-collection-toolbar";
+import { NotesHiddenSearchField } from "./notes-hidden-search-field";
 
 type NotesArchiveToolbarProps = {
   draftScopeKey?: string;
@@ -44,6 +45,7 @@ export function NotesArchiveToolbar({
   const t = useTranslations("notes.archive");
   const { config, state } = query;
   const filterDraft = useNotesFilterDraft({
+    hiddenSearch: query.hiddenSearch,
     onApply: query.applyAdvanced,
     scopeKey: draftScopeKey,
     values: notesAdvancedValues(state),
@@ -83,7 +85,16 @@ export function NotesArchiveToolbar({
             status: facetsStatus,
           }}
           filterDraft={filterDraft}
-        />
+        >
+          {query.hiddenSearch === undefined ? null : (
+            <NotesHiddenSearchField
+              checked={filterDraft.draft.includeHiddenSearch ?? false}
+              onCheckedChange={(includeHiddenSearch) =>
+                filterDraft.patchDraft({ includeHiddenSearch })
+              }
+            />
+          )}
+        </NotesAdvancedFilters>
       }
       onClearAll={onClearAll}
       query={query}

@@ -147,6 +147,7 @@ async function createBook(token: string, title = "Dune"): Promise<string> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
     ownershipStatus: "owned",
+    readingStatus: "finished",
     title,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -169,6 +170,7 @@ async function createSeriesFirstBook(
     newSeries: { name: seriesName },
     ownershipStatus: "owned",
     partNumber: 1,
+    readingStatus: "finished",
     title: "Dune",
   });
   expect(res.status).toBe(HttpStatus.CREATED);

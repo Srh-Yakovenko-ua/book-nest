@@ -6,11 +6,13 @@ import { useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
 
+import { toRelationshipRevealControl } from "../model/relationship-reveal";
 import { RelationshipRevealButton } from "./relationship-reveal-button";
 
 type RelationshipBookStateDescriptionProps = {
   canRevealDescription: boolean;
   isRevealPending: boolean;
+  onHideDescription?: () => void;
   onRevealDescription: (state: SafeBookStateView) => void;
   state: SafeBookStateView;
 };
@@ -18,6 +20,7 @@ type RelationshipBookStateDescriptionProps = {
 export function RelationshipBookStateDescription({
   canRevealDescription,
   isRevealPending,
+  onHideDescription,
   onRevealDescription,
   state,
 }: RelationshipBookStateDescriptionProps) {
@@ -26,9 +29,20 @@ export function RelationshipBookStateDescription({
   return (
     <>
       {state.description === null ? null : (
-        <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-foreground">
-          {state.description}
-        </p>
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-foreground">
+            {state.description}
+          </p>
+          {onHideDescription === undefined ? null : (
+            <RelationshipRevealButton
+              action="hide"
+              control={toRelationshipRevealControl({ action: "hide", stateId: state.id })}
+              onClick={onHideDescription}
+            >
+              {t("hideDescription")}
+            </RelationshipRevealButton>
+          )}
+        </div>
       )}
 
       {state.descriptionHidden ? (
@@ -39,8 +53,10 @@ export function RelationshipBookStateDescription({
           </p>
           {canRevealDescription ? (
             <RelationshipRevealButton
+              action="show"
+              control={toRelationshipRevealControl({ action: "show", stateId: state.id })}
               isPending={isRevealPending}
-              onReveal={() => onRevealDescription(state)}
+              onClick={() => onRevealDescription(state)}
             >
               {t("revealDescription")}
             </RelationshipRevealButton>

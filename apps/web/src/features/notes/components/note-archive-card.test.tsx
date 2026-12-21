@@ -27,6 +27,8 @@ vi.mock("sonner", () => ({
 
 type CharacterViewport = "phone" | "wide";
 
+const spoilerCopy = messages.common.spoiler;
+
 const fetchMock = vi.fn();
 
 const NOTE_DELETION_RECEIPT = {
@@ -295,19 +297,55 @@ describe("NoteArchiveCard spoilers", () => {
     renderCard(makeBookNote({ isSpoiler: true }));
 
     expect(screen.queryByText(NOTE_FIXTURE.text)).not.toBeInTheDocument();
-    expect(screen.getByText("Ця нотатка містить спойлер")).toBeInTheDocument();
+    expect(screen.getByText(spoilerCopy.hidden)).toBeInTheDocument();
   });
 
-  it("warns about book events on a book note", () => {
-    renderCard(makeBookNote({ isSpoiler: true }));
+  it.each([
+    { entity: "book", note: makeBookNote({ isSpoiler: true }) },
+    { entity: "series", note: makeSeriesNote({ isSpoiler: true }) },
+  ])("explains the whole gate of a $entity note with the shared description", ({ note }) => {
+    renderCard(note);
 
-    expect(screen.getByText("Вона може розкрити важливі події книги.")).toBeInTheDocument();
+    expect(screen.getByText(spoilerCopy.wholeDescription)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: spoilerCopy.showNote })).toBeInTheDocument();
   });
 
-  it("warns about series events on a series note", () => {
-    renderCard(makeSeriesNote({ isSpoiler: true }));
+  it("drops the repeated description from the compact gate", () => {
+    renderCard(makeBookNote({ isSpoiler: true }), "compact");
 
-    expect(screen.getByText("Вона може розкрити важливі події серії.")).toBeInTheDocument();
+    expect(screen.getByText(spoilerCopy.hidden)).toBeInTheDocument();
+    expect(screen.queryByText(spoilerCopy.wholeDescription)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: spoilerCopy.showNote })).toBeInTheDocument();
+  });
+
+  it("shows the generic category and the page but keeps the custom category and the chapter off a masked card", () => {
+    renderCard(
+      makeBookNote({
+        category: "other",
+        chapter: "Розділ III",
+        customCategory: "Смерть Лето",
+        isSpoiler: true,
+        page: 87,
+      }),
+    );
+
+    expect(screen.getByText(messages.notes.categories.other)).toBeInTheDocument();
+    expect(screen.getByText("стор. 87")).toBeInTheDocument();
+    expect(screen.queryByText("Смерть Лето")).not.toBeInTheDocument();
+    expect(screen.queryByText("Розділ III")).not.toBeInTheDocument();
+  });
+
+  it("masks the note again once the Full View closes", async () => {
+    renderCard(makeBookNote({ isSpoiler: true, title: "Видіння Пола" }));
+
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showNote }));
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(screen.queryByText(NOTE_FIXTURE.text)).not.toBeInTheDocument();
+    expect(screen.queryByText("Видіння Пола")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: spoilerCopy.showNote })).toBeInTheDocument();
   });
 
   it("does not reveal the text inline when the gate is opened", async () => {
@@ -749,30 +787,85 @@ describe("NoteArchiveCard actions menu", () => {
     expect(actions).not.toHaveFocus();
   });
 
-  it("keeps editing disabled with the reason shown while a spoiler note is still hidden", async () => {
+  it("asks before the editor of a masked note opens", async () => {
     renderCard(makeBookNote({ isSpoiler: true }));
 
     await userEvent.click(screen.getByRole("button", { name: messages.notes.card.menu }));
+    const edit = await screen.findByRole("menuitem", { name: noteActions.edit });
+    expect(edit).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(edit);
 
-    const edit = await screen.findByRole("menuitem", { name: /^Редагувати/ });
-    expect(edit).toHaveAttribute("aria-disabled", "true");
-    expect(within(edit).getByText(noteActions.hiddenTextReason)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("alertdialog", { name: spoilerCopy.editBoundary.title }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: messages.notes.form.editTitle }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(NOTE_FIXTURE.text)).not.toBeInTheDocument();
   });
 
-  it("enables editing once the hidden text has been opened", async () => {
+  it("still asks for the boundary after the hidden text was opened and closed", async () => {
     renderCard(makeBookNote({ isSpoiler: true }));
-    await userEvent.click(
-      screen.getByRole("button", { name: messages.notes.card.spoilerGate.show }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: spoilerCopy.showNote }));
     await screen.findByRole("dialog");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await userEvent.click(screen.getByRole("button", { name: messages.notes.card.menu }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: noteActions.edit }));
 
-    const edit = await screen.findByRole("menuitem", { name: noteActions.edit });
-    expect(edit).not.toHaveAttribute("aria-disabled");
-    expect(within(edit).queryByText(noteActions.hiddenTextReason)).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("alertdialog", { name: spoilerCopy.editBoundary.title }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: messages.notes.form.editTitle }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("returns focus to the actions menu and opens no editor when the boundary is cancelled", async () => {
+    renderCard(makeBookNote({ isSpoiler: true }));
+    const actions = screen.getByRole("button", { name: messages.notes.card.menu });
+
+    await userEvent.click(actions);
+    await userEvent.click(await screen.findByRole("menuitem", { name: noteActions.edit }));
+    const boundary = await screen.findByRole("alertdialog", {
+      name: spoilerCopy.editBoundary.title,
+    });
+    await userEvent.click(
+      within(boundary).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
+
+    await waitFor(() => expect(actions).toHaveFocus());
+    expect(
+      screen.queryByRole("dialog", { name: messages.notes.form.editTitle }),
+    ).not.toBeInTheDocument();
+    expect(noteCall("PATCH")).toBeUndefined();
+  });
+
+  it("opens the edit form once the boundary is confirmed", async () => {
+    renderCard(makeBookNote({ isSpoiler: true }));
+
+    await userEvent.click(screen.getByRole("button", { name: messages.notes.card.menu }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: noteActions.edit }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: spoilerCopy.editBoundary.confirm }),
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: messages.notes.form.editTitle }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the edit form of an ordinary note without the boundary", async () => {
+    renderCard(makeBookNote());
+
+    await userEvent.click(screen.getByRole("button", { name: messages.notes.card.menu }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: noteActions.edit }));
+
+    expect(
+      await screen.findByRole("dialog", { name: messages.notes.form.editTitle }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   it("leaves no separator between unlinking and deleting in a character profile", async () => {

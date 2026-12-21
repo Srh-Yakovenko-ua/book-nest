@@ -6,6 +6,7 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 import type { RecapNoteRow } from "../domain/series-before-continuation.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { READER_AGGREGATE_SOURCE_BOOK_WHERE } from "../../../core/database/reader-source-book.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 
 const seriesShapeSelect = {
@@ -84,7 +85,10 @@ export class SeriesBeforeContinuationRepository {
       by: ["bookId"],
       where: {
         ...SOFT_DELETE_SCOPE.active,
-        book: { ...SOFT_DELETE_SCOPE.active, seriesId: { in: seriesIds } },
+        book: {
+          AND: [SOFT_DELETE_SCOPE.active, READER_AGGREGATE_SOURCE_BOOK_WHERE],
+          seriesId: { in: seriesIds },
+        },
         entityType: "book",
         userId,
       },
@@ -112,7 +116,7 @@ export class SeriesBeforeContinuationRepository {
       select: { bookId: true, id: true, isFavorite: true, isPinned: true, updatedAt: true },
       where: {
         ...SOFT_DELETE_SCOPE.active,
-        book: SOFT_DELETE_SCOPE.active,
+        book: { AND: [SOFT_DELETE_SCOPE.active, READER_AGGREGATE_SOURCE_BOOK_WHERE] },
         bookId: { in: bookIds },
         entityType: "book",
         userId,

@@ -330,3 +330,113 @@ describe("GET /api/notes/books acceptance gaps", () => {
     expect(listIds(withSeriesKey.body)).toContain(hyperionNoteId);
   });
 });
+
+describe("GET /api/notes/books spoiler-safe search", () => {
+  const HIDDEN_TERM = "quasar";
+
+  async function createMarkedNote(token: string, bookId: string): Promise<string> {
+    return createBookNote(token, bookId, {
+      category: "other",
+      chapter: "Quasar gate",
+      customCategory: "Quasar",
+      isSpoiler: true,
+      text: "The quasar burns at the end",
+      title: "Quasar reveal",
+    });
+  }
+
+  it("does not match a spoiler note by its own title, text, chapter or custom category", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { author: "Frank Herbert", title: "Dune" });
+    await createMarkedNote(accessToken, bookId);
+    await createBookNote(accessToken, bookId, { text: "Desert walk" });
+
+    const res = await authed("get", `${BOOK_ARCHIVE_PATH}?search=${HIDDEN_TERM}`, accessToken);
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(res.body.totalCount).toBe(0);
+    expect(res.body.items).toEqual([]);
+  });
+
+  it("matches a spoiler note by its own fields when the owner opts in to hidden search", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { author: "Frank Herbert", title: "Dune" });
+    const markedId = await createMarkedNote(accessToken, bookId);
+    await createBookNote(accessToken, bookId, { text: "Desert walk" });
+
+    const res = await authed(
+      "get",
+      `${BOOK_ARCHIVE_PATH}?search=${HIDDEN_TERM}&includeHiddenSearch=true`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.OK);
+    expect(listIds(res.body)).toEqual([markedId]);
+    expect(res.body.items[0].isSpoiler).toBe(true);
+  });
+
+  it("still matches a spoiler note by its book title and author", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { author: "Frank Herbert", title: "Dune" });
+    const markedId = await createMarkedNote(accessToken, bookId);
+    const otherBookId = await createBook(accessToken, { author: "Dan Simmons", title: "Hyperion" });
+    await createBookNote(accessToken, otherBookId, { text: "Pilgrims" });
+
+    const byTitle = await authed("get", `${BOOK_ARCHIVE_PATH}?search=dune`, accessToken);
+    const byAuthor = await authed("get", `${BOOK_ARCHIVE_PATH}?search=herbert`, accessToken);
+
+    expect(listIds(byTitle.body)).toEqual([markedId]);
+    expect(listIds(byAuthor.body)).toEqual([markedId]);
+  });
+
+  it("never matches a spoiler note through the custom category filter", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { author: "Frank Herbert", title: "Dune" });
+    await createMarkedNote(accessToken, bookId);
+    const visibleId = await createBookNote(accessToken, bookId, {
+      category: "other",
+      customCategory: "Nebula",
+      text: "Open sky",
+    });
+
+    const res = await authed(
+      "get",
+      `${BOOK_ARCHIVE_PATH}?customCategory=Quasar&customCategory=Nebula`,
+      accessToken,
+    );
+
+    expect(res.body.totalCount).toBe(1);
+    expect(listIds(res.body)).toEqual([visibleId]);
+  });
+
+  it("keeps a spoiler note out of both chapter presence filters", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { author: "Frank Herbert", title: "Dune" });
+    await createMarkedNote(accessToken, bookId);
+    await createBookNote(accessToken, bookId, { isSpoiler: true, text: "Unchaptered twist" });
+    const visibleId = await createBookNote(accessToken, bookId, { text: "Desert walk" });
+
+    const withChapter = await authed("get", `${BOOK_ARCHIVE_PATH}?hasChapter=true`, accessToken);
+    const withoutChapter = await authed(
+      "get",
+      `${BOOK_ARCHIVE_PATH}?hasChapter=false`,
+      accessToken,
+    );
+
+    expect(withChapter.body.totalCount).toBe(0);
+    expect(listIds(withoutChapter.body)).toEqual([visibleId]);
+  });
+
+  it("rejects the hidden search opt-in together with a book context", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken, { author: "Frank Herbert", title: "Dune" });
+
+    const res = await authed(
+      "get",
+      `${BOOK_ARCHIVE_PATH}?contextBookId=${bookId}&search=${HIDDEN_TERM}&includeHiddenSearch=true`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.BAD_REQUEST);
+  });
+});

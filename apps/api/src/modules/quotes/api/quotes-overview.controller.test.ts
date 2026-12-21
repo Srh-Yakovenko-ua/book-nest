@@ -1,4 +1,4 @@
-import type { QuotesOverviewView } from "@app/shared";
+import type { QuotesOverviewView, ReadingStatus } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
 import { QuotesOverviewViewSchema } from "@app/shared";
@@ -19,6 +19,8 @@ import { QUOTE_PURGE_QUEUE_NAME } from "../domain/quote-purge.js";
 import { QuotesModule } from "../quotes.module.js";
 
 const ELIGIBLE_AGE_DAYS = 40;
+
+const KNOWN_PAGE = 10;
 
 const queueStub = {
   add: (): Promise<void> => Promise.resolve(),
@@ -84,7 +86,10 @@ async function countImpressions(): Promise<number> {
   return prisma.quoteRediscoveryImpression.count();
 }
 
-async function createBook(accessToken: string): Promise<string> {
+async function createBook(
+  accessToken: string,
+  readingStatus: ReadingStatus = "reading",
+): Promise<string> {
   const res = await request(app.getHttpServer())
     .post("/api/books")
     .set("Authorization", `Bearer ${accessToken}`)
@@ -92,6 +97,19 @@ async function createBook(accessToken: string): Promise<string> {
   if (res.status !== HttpStatus.CREATED) {
     throw new Error(`book creation failed: ${res.status} ${JSON.stringify(res.body)}`);
   }
+  await prisma.book.update({
+    data: {
+      readingStatus,
+      ...(readingStatus === "reading"
+        ? {
+            readingProgress: {
+              upsert: { create: { currentPage: KNOWN_PAGE }, update: { currentPage: KNOWN_PAGE } },
+            },
+          }
+        : {}),
+    },
+    where: { id: res.body.id },
+  });
   return res.body.id;
 }
 
@@ -323,6 +341,49 @@ describe("POST /api/quotes/rediscovery/impression", () => {
     const stranger = await context.registerVerifyAndLogin({ email: "stranger@example.com" });
 
     await impress(stranger.accessToken, { quoteId }).expect(HttpStatus.NOT_FOUND);
+    await expect(countImpressions()).resolves.toBe(0);
+  });
+});
+
+describe("quote memory draws only from eligible source books", () => {
+  async function seedBookQuotes(
+    accessToken: string,
+    readingStatus: ReadingStatus,
+  ): Promise<{ bookId: string; quoteIds: string[] }> {
+    const bookId = await createBook(accessToken, readingStatus);
+    const quoteIds = [
+      await addOldQuote({ accessToken, bookId, text: `${readingStatus} line one` }),
+      await addOldQuote({ accessToken, bookId, text: `${readingStatus} line two` }),
+    ];
+    return { bookId, quoteIds };
+  }
+
+  it("returns no memory quote when every quoted book is unread or dropped without a known page", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    await seedBookQuotes(accessToken, "not_started");
+    await seedBookQuotes(accessToken, "dnf");
+
+    const { memoryQuote } = await overviewBody(accessToken);
+
+    expect(memoryQuote).toBeNull();
+  });
+
+  it("picks the memory quote from the finished book only", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const finished = await seedBookQuotes(accessToken, "finished");
+    await seedBookQuotes(accessToken, "want_to_read");
+
+    const { memoryQuote } = await overviewBody(accessToken);
+
+    expect(finished.quoteIds).toContain(memoryQuote?.id);
+  });
+
+  it("refuses an impression on a quote whose book is no longer eligible", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookId, quoteIds } = await seedBookQuotes(accessToken, "finished");
+    await prisma.book.update({ data: { readingStatus: "not_started" }, where: { id: bookId } });
+
+    await impress(accessToken, { quoteId: quoteIds[0] }).expect(HttpStatus.NOT_FOUND);
     await expect(countImpressions()).resolves.toBe(0);
   });
 });

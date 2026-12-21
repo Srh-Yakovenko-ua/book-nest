@@ -14,6 +14,15 @@ import { CharactersModule } from "../characters.module.js";
 
 const MISSING_ID = "99999999-9999-4999-8999-999999999999";
 
+const READING_STATES = {
+  finished: { readingStatus: "finished" },
+  notStarted: { readingStatus: "not_started" },
+  pausedAt30: { readingProgress: { currentPage: 30 }, readingStatus: "paused" },
+  readingAt70: { readingProgress: { currentPage: 70 }, readingStatus: "reading" },
+} as const;
+
+type ReadingState = (typeof READING_STATES)[keyof typeof READING_STATES];
+
 let context: AuthTestContext;
 let app: INestApplication;
 
@@ -52,6 +61,7 @@ async function addSeriesBook(
   seriesId: string,
   partNumber: number,
   title: string,
+  state: ReadingState = READING_STATES.finished,
 ): Promise<string> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
@@ -60,6 +70,7 @@ async function addSeriesBook(
     partNumber,
     seriesId,
     title,
+    ...state,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
   return res.body.id;
@@ -70,6 +81,7 @@ async function createBook(token: string, overrides: Record<string, unknown> = {}
     authors: [{ name: "Frank Herbert" }],
     ownershipStatus: "owned",
     title: "Foundation",
+    ...READING_STATES.finished,
     ...overrides,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
@@ -94,6 +106,7 @@ async function createInBook(
 async function createSeriesFirstBook(
   token: string,
   seriesName: string,
+  state: ReadingState = READING_STATES.finished,
 ): Promise<{ bookId: string; seriesId: string }> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
@@ -102,9 +115,16 @@ async function createSeriesFirstBook(
     ownershipStatus: "owned",
     partNumber: 1,
     title: "Dune",
+    ...state,
   });
   expect(res.status).toBe(HttpStatus.CREATED);
   return { bookId: res.body.id, seriesId: res.body.series.id };
+}
+
+async function defaultReadingContext(token: string, seriesId: string): Promise<unknown> {
+  const res = await authed("get", `/api/series/${seriesId}/reading-context/default`, token);
+  expect(res.status).toBe(HttpStatus.OK);
+  return res.body;
 }
 
 async function linkExisting(
@@ -121,12 +141,16 @@ async function linkExisting(
   expect(res.status).toBe(HttpStatus.CREATED);
 }
 
-async function markFinished(token: string, bookId: string): Promise<void> {
-  const res = await authed("post", `/api/books/${bookId}/reading-status`, token).send({
-    date: "2026-01-01",
-    status: "finished",
-  });
-  expect(res.status).toBe(HttpStatus.OK);
+async function seedSeriesParts(
+  token: string,
+  [firstState, ...laterStates]: readonly [ReadingState, ...ReadingState[]],
+): Promise<{ bookIds: string[]; seriesId: string }> {
+  const { bookId, seriesId } = await createSeriesFirstBook(token, "Dune Saga", firstState);
+  const bookIds = [bookId];
+  for (const [index, state] of laterStates.entries()) {
+    bookIds.push(await addSeriesBook(token, seriesId, index + 2, `Dune part ${index + 2}`, state));
+  }
+  return { bookIds, seriesId };
 }
 
 describe("character details reading-mode masking", () => {
@@ -390,31 +414,77 @@ describe("character details reading-mode masking", () => {
 });
 
 describe("series default reading context", () => {
+  it("anchors on the only book in progress past a finished part", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { bookIds, seriesId } = await seedSeriesParts(accessToken, [
+      READING_STATES.finished,
+      READING_STATES.readingAt70,
+      READING_STATES.notStarted,
+    ]);
+
+    expect(await defaultReadingContext(accessToken, seriesId)).toEqual({
+      contextBookId: bookIds[1],
+      partNumber: 2,
+      source: "current_book",
+    });
+  });
+
   it("resolves the last finished book with the greatest part number", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const { bookId: firstBook, seriesId } = await createSeriesFirstBook(accessToken, "Dune Saga");
-    const secondBook = await addSeriesBook(accessToken, seriesId, 2, "Dune Messiah");
-    await addSeriesBook(accessToken, seriesId, 3, "Children of Dune");
-    await markFinished(accessToken, firstBook);
-    await markFinished(accessToken, secondBook);
+    const { bookIds, seriesId } = await seedSeriesParts(accessToken, [
+      READING_STATES.finished,
+      READING_STATES.finished,
+      READING_STATES.notStarted,
+    ]);
 
-    const res = await authed("get", `/api/series/${seriesId}/reading-context/default`, accessToken);
-    expect(res.status).toBe(HttpStatus.OK);
-    expect(res.body).toEqual({
-      contextBookId: secondBook,
+    expect(await defaultReadingContext(accessToken, seriesId)).toEqual({
+      contextBookId: bookIds[1],
       partNumber: 2,
       source: "last_finished_book",
     });
   });
 
-  it("falls back to the first book when nothing is finished", async () => {
+  it("resolves a finished later part even when the earlier parts are unread", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const { bookId: firstBook, seriesId } = await createSeriesFirstBook(accessToken, "Dune Saga");
-    await addSeriesBook(accessToken, seriesId, 2, "Dune Messiah");
+    const { bookIds, seriesId } = await seedSeriesParts(accessToken, [
+      READING_STATES.notStarted,
+      READING_STATES.notStarted,
+      READING_STATES.finished,
+    ]);
 
-    const res = await authed("get", `/api/series/${seriesId}/reading-context/default`, accessToken);
-    expect(res.status).toBe(HttpStatus.OK);
-    expect(res.body).toEqual({ contextBookId: firstBook, partNumber: 1, source: "first_book" });
+    expect(await defaultReadingContext(accessToken, seriesId)).toEqual({
+      contextBookId: bookIds[2],
+      partNumber: 3,
+      source: "last_finished_book",
+    });
+  });
+
+  it("leaves the choice to the reader when two books are in progress", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { seriesId } = await seedSeriesParts(accessToken, [
+      READING_STATES.readingAt70,
+      READING_STATES.pausedAt30,
+    ]);
+
+    expect(await defaultReadingContext(accessToken, seriesId)).toEqual({
+      contextBookId: null,
+      partNumber: null,
+      source: "ambiguous",
+    });
+  });
+
+  it("picks no book when nothing in the series is started", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const { seriesId } = await seedSeriesParts(accessToken, [
+      READING_STATES.notStarted,
+      READING_STATES.notStarted,
+    ]);
+
+    expect(await defaultReadingContext(accessToken, seriesId)).toEqual({
+      contextBookId: null,
+      partNumber: null,
+      source: "none",
+    });
   });
 
   it("returns 404 for a foreign or missing series", async () => {

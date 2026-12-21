@@ -6,7 +6,7 @@ import type {
   ReadingStatus,
 } from "@app/shared";
 
-import { BookCharacterImportanceSchema } from "@app/shared";
+import { BookCharacterImportanceSchema, UNREAD_READING_STATUSES } from "@app/shared";
 import {
   type inferParserType,
   parseAsArrayOf,
@@ -78,6 +78,10 @@ export function hasActiveRosterFilters(state: CharactersRosterState): boolean {
 
 export function hasActiveRosterSearch(state: CharactersRosterState): boolean {
   return state.characterSearch.trim() !== "";
+}
+
+export function requiresBookContextConsent(book: Pick<BookView, "readingStatus">): boolean {
+  return UNREAD_READING_STATUSES.some((status) => status === book.readingStatus);
 }
 
 export function rosterDisplayName(character: CharacterSummaryView): string {

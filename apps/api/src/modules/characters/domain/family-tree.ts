@@ -174,7 +174,6 @@ export function collectVisibleFamilyEdges({
     mode: "all",
     nodes,
     readerContext,
-    revealEdgeIds: new Set(),
     typeFilter: null,
   }).filter((edge) => !edge.typeHidden && edge.type !== null);
 }

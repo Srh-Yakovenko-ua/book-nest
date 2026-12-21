@@ -19,7 +19,7 @@ import {
   RelationshipDirectionalitySchema,
   RelationshipTypeSchema,
 } from "@app/shared";
-import { max } from "date-fns";
+import { compareAsc, max } from "date-fns";
 
 import type {
   RelationshipBookStateSource,
@@ -29,8 +29,11 @@ import type { ContentPosition } from "./reading-position.js";
 
 import { assertNever } from "../../../core/assert-never.js";
 import { UKRAINIAN_COLLATION } from "../../../core/ukrainian-collation.js";
-import { pickEffectiveBookState } from "./character-relationship.mapper.js";
-import { contentDeclaresPosition, hasReaderReachedContent } from "./reading-position.js";
+import {
+  contentDeclaresPosition,
+  hasAnyReaderUnit,
+  hasReaderReachedContent,
+} from "./reading-position.js";
 
 export type MaskedEdgeSemantics = {
   category: Nullable<RelationshipCategory>;
@@ -158,7 +161,10 @@ export function hasReaderReachedMarker({
     case "finished":
       return true;
     case "position":
-      return hasReaderReachedContent({ content, reader: position.reader });
+      return (
+        hasAnyReaderUnit(position.reader) &&
+        hasReaderReachedContent({ content, reader: position.reader })
+      );
     case "unknown":
       return false;
     default:
@@ -403,6 +409,25 @@ function compareAsOfHistory(left: PermittedBookState, right: PermittedBookState)
   );
 }
 
+function compareEffectiveRank({
+  books,
+  left,
+  right,
+}: {
+  books: ReadonlyMap<string, ReaderBook>;
+  left: RelationshipBookStateSource;
+  right: RelationshipBookStateSource;
+}): number {
+  return (
+    comparePartNumberDescNullsLast(
+      books.get(left.bookId)?.partNumber ?? null,
+      books.get(right.bookId)?.partNumber ?? null,
+    ) ||
+    compareAsc(right.createdAt, left.createdAt) ||
+    compareStrings(right.id, left.id)
+  );
+}
+
 function compareGlobalHistory(left: PermittedBookState, right: PermittedBookState): number {
   return standaloneRank(left.book) - standaloneRank(right.book) || compareAsOfHistory(left, right);
 }
@@ -418,6 +443,13 @@ function comparePartNumberAscNullsLast(left: Nullable<number>, right: Nullable<n
     return -1;
   }
   return left - right;
+}
+
+function comparePartNumberDescNullsLast(left: Nullable<number>, right: Nullable<number>): number {
+  if (left === null || right === null) {
+    return comparePartNumberAscNullsLast(left, right);
+  }
+  return right - left;
 }
 
 function compareStrings(left: string, right: string): number {
@@ -541,11 +573,10 @@ function projectAsOf({
   relationship: ProjectableRelationship;
 }): Nullable<RelationshipReaderProjection> {
   const allowedStates = relationship.bookStates.filter((state) => books.has(state.bookId));
-  const effectiveState = pickEffectiveBookState({
-    partNumberById: partNumbersOf(books),
-    states: allowedStates,
-  });
-  if (effectiveState === null) {
+  const [effectiveState] = [...allowedStates].sort((left, right) =>
+    compareEffectiveRank({ books, left, right }),
+  );
+  if (effectiveState === undefined) {
     return null;
   }
   const effective = permitBookState({ books, state: effectiveState });

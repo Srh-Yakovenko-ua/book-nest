@@ -106,7 +106,11 @@ export function QuoteFullViewDialog({
           {quote.text}
         </blockquote>
 
-        <QuoteMeta quote={quote} trailing={quote.isSpoiler ? <QuoteSpoilerBadge /> : undefined} />
+        <QuoteMeta
+          chapter={quote.chapter}
+          page={quote.page}
+          trailing={quote.isSpoiler ? <QuoteSpoilerBadge /> : undefined}
+        />
 
         <QuoteComment text={quote.comment} />
       </DialogContent>

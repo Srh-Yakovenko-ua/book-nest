@@ -11,20 +11,25 @@ import { RelationshipStateBadges } from "./relationship-state-badges";
 type RelationshipBookStateItemProps = {
   canRevealDescription: boolean;
   isRevealPending: boolean;
+  onHideDescription?: () => void;
   onRevealDescription: (state: SafeBookStateView) => void;
   state: SafeBookStateView;
 };
 
 type RelationshipHistoryProps = {
   canRevealDescription: boolean;
+  onHideDescription?: () => void;
   onRevealDescription: (state: SafeBookStateView) => void;
+  revealedStateId?: Nullable<string>;
   revealPendingStateId: Nullable<string>;
   states: SafeBookStateView[];
 };
 
 export function RelationshipHistory({
   canRevealDescription,
+  onHideDescription,
   onRevealDescription,
+  revealedStateId = null,
   revealPendingStateId,
   states,
 }: RelationshipHistoryProps) {
@@ -42,6 +47,7 @@ export function RelationshipHistory({
               canRevealDescription={canRevealDescription}
               isRevealPending={revealPendingStateId === state.id}
               key={state.id}
+              onHideDescription={revealedStateId === state.id ? onHideDescription : undefined}
               onRevealDescription={onRevealDescription}
               state={state}
             />
@@ -55,6 +61,7 @@ export function RelationshipHistory({
 function RelationshipBookStateItem({
   canRevealDescription,
   isRevealPending,
+  onHideDescription,
   onRevealDescription,
   state,
 }: RelationshipBookStateItemProps) {
@@ -90,6 +97,7 @@ function RelationshipBookStateItem({
       <RelationshipBookStateDescription
         canRevealDescription={canRevealDescription}
         isRevealPending={isRevealPending}
+        onHideDescription={onHideDescription}
         onRevealDescription={onRevealDescription}
         state={state}
       />

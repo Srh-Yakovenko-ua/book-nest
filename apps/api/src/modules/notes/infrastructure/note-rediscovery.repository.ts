@@ -6,7 +6,12 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 import type { NoteRediscoveryScope, NoteSourceRef } from "../domain/note-rediscovery.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { READER_AGGREGATE_SOURCE_BOOK_WHERE } from "../../../core/database/reader-source-book.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
+
+const REDISCOVERABLE_SOURCE_BOOK = {
+  AND: [SOFT_DELETE_SCOPE.active, READER_AGGREGATE_SOURCE_BOOK_WHERE],
+} satisfies Prisma.BookWhereInput;
 
 const bookNoteCandidateSelect = {
   bookId: true,
@@ -298,7 +303,7 @@ function buildEligibleBookNoteWhere({
 }): Prisma.NoteWhereInput {
   return {
     ...SOFT_DELETE_SCOPE.active,
-    book: SOFT_DELETE_SCOPE.active,
+    book: REDISCOVERABLE_SOURCE_BOOK,
     bookId: { not: null },
     createdAt: { lt: createdBefore },
     entityType: "book",
@@ -341,7 +346,7 @@ function buildEligibleSeriesPoolWhere({
 function buildPoolBookNoteWhere(seriesIds: string[]): Prisma.NoteWhereInput {
   return {
     book: {
-      ...SOFT_DELETE_SCOPE.active,
+      ...REDISCOVERABLE_SOURCE_BOOK,
       series: { ...SOFT_DELETE_SCOPE.active, id: { in: seriesIds } },
       seriesId: { in: seriesIds },
     },

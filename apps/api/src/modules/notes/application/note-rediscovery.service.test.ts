@@ -54,6 +54,7 @@ function authed(method: "get" | "post", path: string, token: string): request.Te
 async function createBook(token: string, title: string): Promise<string> {
   const res = await authed("post", "/api/books", token).send({
     authors: [{ name: "Frank Herbert" }],
+    readingStatus: "finished",
     title,
   });
   expect(res.status).toBe(HttpStatus.CREATED);

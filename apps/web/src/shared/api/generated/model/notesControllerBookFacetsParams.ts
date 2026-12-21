@@ -8,6 +8,7 @@
 import type { NotesControllerBookFacetsCategoryItem } from "./notesControllerBookFacetsCategoryItem";
 import type { NotesControllerBookFacetsHasChapter } from "./notesControllerBookFacetsHasChapter";
 import type { NotesControllerBookFacetsHasPage } from "./notesControllerBookFacetsHasPage";
+import type { NotesControllerBookFacetsIncludeHiddenSearch } from "./notesControllerBookFacetsIncludeHiddenSearch";
 import type { NotesControllerBookFacetsSearchIn } from "./notesControllerBookFacetsSearchIn";
 
 export type NotesControllerBookFacetsParams = {
@@ -16,6 +17,7 @@ export type NotesControllerBookFacetsParams = {
    */
   category?: NotesControllerBookFacetsCategoryItem[];
   /**
+   * Custom category filter; only notes not marked as a spoiler match it, since a spoiler note keeps its custom category hidden.
    * @maxItems 100
    * @items.minLength 1
    * @items.maxLength 100
@@ -43,13 +45,21 @@ export type NotesControllerBookFacetsParams = {
    */
   contextBookId?: string;
   /**
-   * Fixed scope: only notes linked to this character, spoilers included. Never cleared by facet self-exclusion.
+   * Fixed scope: only notes linked to this character, spoilers included. Without contextBookId or a book selection it keeps only notes of books the reader finished, or reads, paused or dropped at a known page. Never cleared by facet self-exclusion.
    * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
    */
   contextCharacterId?: string;
+  /**
+   * Chapter presence filter; a note marked as a spoiler matches neither value, since its chapter stays hidden.
+   */
   hasChapter?: NotesControllerBookFacetsHasChapter;
   hasPage?: NotesControllerBookFacetsHasPage;
   /**
+   * Own archive opt-in, off by default: when true a note marked as a spoiler may also match the search by its own title, text, chapter or custom category. It never widens the scope, the filters, the facet options or the sort, and is rejected together with contextBookId or contextCharacterId.
+   */
+  includeHiddenSearch?: NotesControllerBookFacetsIncludeHiddenSearch;
+  /**
+   * Search text. A note marked as a spoiler matches only by its book or series metadata or its page, never by its own title, text, chapter or custom category, unless the own archive sets includeHiddenSearch.
    * @maxLength 100
    */
   search?: string;

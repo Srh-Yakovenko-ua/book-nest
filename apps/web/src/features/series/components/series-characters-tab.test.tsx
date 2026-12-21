@@ -76,6 +76,21 @@ const BOOKS = {
 
 const SERIES = makeSeriesDetailsView({ books: [BOOKS.first, BOOKS.second, BOOKS.third] });
 
+const UNREAD_BOOK = makeSeriesBookView({
+  id: "5e1b0a00-0000-4000-8000-000000000004",
+  partNumber: 4,
+  readingStatus: "not_started",
+  title: "Залізне полум'я",
+});
+
+const SERIES_WITH_UNREAD = makeSeriesDetailsView({
+  books: [BOOKS.first, BOOKS.second, UNREAD_BOOK],
+});
+
+const NO_POSITION = { contextBookId: null, partNumber: null, source: "none" } as const;
+
+const widerContext = messages.common.spoiler.widerContext;
+
 const API = {
   cast: `/api/series/${SERIES.id}/characters`,
   defaultContext: `/api/series/${SERIES.id}/reading-context/default`,
@@ -186,6 +201,12 @@ function openLabel(item: CharacterRelationshipListItemView): string {
     .replace("{target}", item.relationship.target.name);
 }
 
+async function openUnreadFromChooser(): Promise<HTMLElement> {
+  await screen.findByRole("combobox", { name: charactersCopy.context.label });
+  await chooseContextBook(UNREAD_BOOK);
+  return screen.findByRole("alertdialog", { name: widerContext.title });
+}
+
 async function pickParticipant({ name, slot }: { name: string; slot: string }) {
   await userEvent.click(screen.getByRole("combobox", { name: slot }));
   await userEvent.click(await screen.findByRole("option", { name: endingWith(name) }));
@@ -273,14 +294,21 @@ describe("SeriesCharactersTab reading context", () => {
     expect(requestedUrls().filter((url) => url.searchParams.has("includeFuture"))).toEqual([]);
   });
 
-  it("starts from the first book when the server knows no reading position", async () => {
-    respondToDefaultContext = () => json({ contextBookId: null, partNumber: null, source: "none" });
+  it.each(["none", "ambiguous"] as const)(
+    "M07 W36 asks to choose a book and reads no cast when the default source is %s",
+    async (source) => {
+      respondToDefaultContext = () => json({ ...NO_POSITION, source });
 
-    renderTab();
+      renderTab();
 
-    expect(await screen.findByRole("heading", { name: GERALT.name })).toBeInTheDocument();
-    expect(castContextIds()).toEqual([BOOKS.first.id]);
-  });
+      expect(
+        await screen.findByRole("combobox", { name: charactersCopy.context.label }),
+      ).toHaveTextContent(widerContext.chooseBook);
+      expect(getRequests(API.defaultContext)).toHaveLength(1);
+      expect(castContextIds()).toEqual([]);
+      expect(screen.queryByRole("radiogroup", { name: viewModes.label })).not.toBeInTheDocument();
+    },
+  );
 
   it("skips the server default when the URL names a book of the series", async () => {
     renderTab({ search: `?tab=characters&charactersBookId=${BOOKS.third.id}` });
@@ -432,6 +460,122 @@ describe("SeriesCharactersTab relationships", () => {
       }),
     ]);
     expect(getRequests(`/api/books/${BOOKS.third.id}/characters`).length).toBeGreaterThan(0);
+  });
+});
+
+describe("SeriesCharactersTab protected context", () => {
+  beforeEach(() => {
+    respondToDefaultContext = () => json(NO_POSITION);
+  });
+
+  it("M07 reads the cast as of a read book at once when the reader chooses it", async () => {
+    renderTab({ details: SERIES_WITH_UNREAD });
+    await screen.findByRole("combobox", { name: charactersCopy.context.label });
+
+    await chooseContextBook(BOOKS.first);
+
+    expect(await screen.findByRole("heading", { name: GERALT.name })).toBeInTheDocument();
+    expect(castContextIds()).toEqual([BOOKS.first.id]);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("M07 W40 W41 asks before an unread book, naming it, and reads nothing for it", async () => {
+    renderTab({ details: SERIES_WITH_UNREAD });
+
+    const consent = await openUnreadFromChooser();
+
+    expect(consent).toHaveTextContent(
+      widerContext.description.replace("{book}", UNREAD_BOOK.title),
+    );
+    expect(castContextIds()).toEqual([]);
+  });
+
+  it("M07 keeps the URL and reads nothing when the reader cancels the wider context", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderTab({ details: SERIES_WITH_UNREAD, onUrlUpdate: (event) => events.push(event) });
+    const consent = await openUnreadFromChooser();
+
+    await userEvent.click(
+      within(consent).getByRole("button", { name: messages.common.confirmation.cancel }),
+    );
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(castContextIds()).toEqual([]);
+    expect(events.some((event) => event.searchParams.has("charactersBookId"))).toBe(false);
+  });
+
+  it("M07 W43 W48 opens the unread book after consent and says whose context is open", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderTab({ details: SERIES_WITH_UNREAD, onUrlUpdate: (event) => events.push(event) });
+    const consent = await openUnreadFromChooser();
+
+    await userEvent.click(within(consent).getByRole("button", { name: widerContext.confirm }));
+
+    expect(
+      await screen.findByText(widerContext.active.replace("{book}", UNREAD_BOOK.title)),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: widerContext.returnProtected })).toBeInTheDocument();
+    await waitFor(() => expect(castContextIds()).toEqual([UNREAD_BOOK.id]));
+    expect(lastUrl(events).get("charactersBookId")).toBe(UNREAD_BOOK.id);
+  });
+
+  it("M07 W48 drops the unread book from the URL and focuses the book chooser", async () => {
+    const events: UrlUpdateEvent[] = [];
+    renderTab({ details: SERIES_WITH_UNREAD, onUrlUpdate: (event) => events.push(event) });
+    const consent = await openUnreadFromChooser();
+    await userEvent.click(within(consent).getByRole("button", { name: widerContext.confirm }));
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: widerContext.returnProtected }),
+    );
+
+    await waitFor(() => expect(contextSelect()).toHaveFocus());
+    expect(lastUrl(events).has("charactersBookId")).toBe(false);
+    expect(
+      screen.queryByText(widerContext.active.replace("{book}", UNREAD_BOOK.title)),
+    ).not.toBeInTheDocument();
+  });
+
+  it("M07 asks again for the unread book after the reader moved to a read one", async () => {
+    renderTab({ details: SERIES_WITH_UNREAD });
+    const consent = await openUnreadFromChooser();
+    await userEvent.click(within(consent).getByRole("button", { name: widerContext.confirm }));
+    await screen.findByRole("button", { name: widerContext.returnProtected });
+    await chooseContextBook(BOOKS.first);
+    await waitFor(() => expect(castContextIds()).toContain(BOOKS.first.id));
+
+    await chooseContextBook(UNREAD_BOOK);
+
+    expect(
+      await screen.findByRole("alertdialog", { name: widerContext.title }),
+    ).toBeInTheDocument();
+  });
+
+  it("M07 W35 W42 keeps an unread book named by the URL locked and reads no cast for it", async () => {
+    renderTab({
+      details: SERIES_WITH_UNREAD,
+      search: `?tab=characters&charactersBookId=${UNREAD_BOOK.id}`,
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: widerContext.unavailable }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: widerContext.confirm })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: widerContext.chooseBook })).toBeInTheDocument();
+    expect(castContextIds()).toEqual([]);
+  });
+
+  it("M07 W42 opens the wider-context question from the locked state", async () => {
+    renderTab({
+      details: SERIES_WITH_UNREAD,
+      search: `?tab=characters&charactersBookId=${UNREAD_BOOK.id}`,
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: widerContext.confirm }));
+
+    expect(await screen.findByRole("alertdialog", { name: widerContext.title })).toHaveTextContent(
+      widerContext.description.replace("{book}", UNREAD_BOOK.title),
+    );
   });
 });
 

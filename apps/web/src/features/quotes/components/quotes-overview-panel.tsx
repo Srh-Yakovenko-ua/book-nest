@@ -24,6 +24,7 @@ type QuotesOverviewPanelProps = {
   isLoading: boolean;
   onAddQuote: () => void;
   onClearFilters: () => void;
+  onShowBookOnly: (bookId: string) => void;
   onShowFavorites: () => void;
   onShowRecent: () => void;
   onShowWithComment: () => void;
@@ -34,6 +35,7 @@ export function QuotesOverviewPanel({
   isLoading,
   onAddQuote,
   onClearFilters,
+  onShowBookOnly,
   onShowFavorites,
   onShowRecent,
   onShowWithComment,
@@ -55,7 +57,7 @@ export function QuotesOverviewPanel({
             isVisible
             onOpenFullView={(quote) => panel.closeThen(() => setFullViewQuote(quote))}
           />
-          <PostFinishQuotesBlock runAction={panel.closeThen} />
+          <PostFinishQuotesBlock onShowBookOnly={onShowBookOnly} runAction={panel.closeThen} />
         </div>
       ),
       id: "overview",

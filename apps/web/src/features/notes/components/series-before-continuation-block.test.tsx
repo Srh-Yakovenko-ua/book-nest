@@ -176,7 +176,7 @@ describe("SeriesBeforeContinuationBlock recap notes", () => {
     );
 
     expect(screen.queryByText("Пол стає імператором.")).not.toBeInTheDocument();
-    expect(block().getByText("Ця нотатка містить спойлер")).toBeInTheDocument();
+    expect(block().getByText("Спойлер приховано")).toBeInTheDocument();
   });
 
   it("opens the full view of a spoiler note from its gate", async () => {
@@ -257,7 +257,7 @@ describe("SeriesBeforeContinuationBlock recap notes", () => {
     );
 
     expect(screen.queryByText("Імператор Пол")).not.toBeInTheDocument();
-    expect(within(firstRecapItem()).getByText("Ця нотатка містить спойлер")).toBeInTheDocument();
+    expect(within(firstRecapItem()).getByText("Спойлер приховано")).toBeInTheDocument();
   });
 });
 

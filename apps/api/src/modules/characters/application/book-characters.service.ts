@@ -51,6 +51,7 @@ import { CharacterAccessAsserter } from "./character-access.asserter.js";
 import { CharacterDetailsAssembler } from "./character-details.assembler.js";
 import { CharacterImpactAssessor } from "./character-impact.assessor.js";
 import { CharacterViewMapper } from "./character-view.mapper.js";
+import { RelationshipReaderScopeResolver } from "./relationship-reader-scope.resolver.js";
 
 @Injectable()
 export class BookCharactersService {
@@ -61,6 +62,7 @@ export class BookCharactersService {
     private readonly detailsAssembler: CharacterDetailsAssembler,
     private readonly accessAsserter: CharacterAccessAsserter,
     private readonly impactAssessor: CharacterImpactAssessor,
+    private readonly scopeResolver: RelationshipReaderScopeResolver,
   ) {}
 
   async bookCharacterSuggestions({
@@ -76,18 +78,23 @@ export class BookCharactersService {
     if (context === null) {
       throw new NotFoundError("Book not found", { code: CHARACTER_ERROR_CODES.bookNotFound });
     }
-    const window = await this.resolveReadingContextWindowFor({ query, userId });
+    const [window, aggregateBookIds] = await Promise.all([
+      this.resolveReadingContextWindowFor({ query, userId }),
+      this.scopeResolver.resolveAggregateBookIds({ bookIds: undefined, userId }),
+    ]);
     const exclusions = await this.resolveSuggestionExclusions({
       seriesId: context.seriesId,
       userId,
       window,
     });
+    const windowBookIds = window.kind === "context_books" ? [...window.allowedBookIds] : [];
     const rows = await this.charactersRepository.listSuggestions({
       bookId,
       exclusions,
       limit: query.limit,
       search: normalizeSearch(query.q),
       seriesId: context.seriesId,
+      sourceBookIds: [...new Set([...aggregateBookIds, ...windowBookIds])],
       userId,
     });
     return { suggestions: rows.map((row) => this.viewMapper.toGlobalSummaryView(row)) };

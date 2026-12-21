@@ -14,6 +14,7 @@ describe("EventCard", () => {
         event={makeTimelineEventView({ importance: "key", title: "Битва під Содденом" })}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus={null}
       />,
     );
 
@@ -30,6 +31,7 @@ describe("EventCard", () => {
         event={makeTimelineEventView({ id: "event-7", title: "Дуель на мосту" })}
         onOpen={onOpen}
         showTimelineName={false}
+        threadStatus={null}
       />,
     );
 
@@ -50,6 +52,7 @@ describe("EventCard", () => {
         })}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus={null}
       />,
     );
 
@@ -66,6 +69,7 @@ describe("EventCard", () => {
         event={makeTimelineEventView({ pageNumber: 42 })}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus={null}
       />,
     );
 
@@ -79,6 +83,7 @@ describe("EventCard", () => {
         event={makeTimelineEventView({ pageNumber: null, timelineName: "Флешбеки" })}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus={null}
       />,
     );
 
@@ -93,6 +98,7 @@ describe("EventCard", () => {
         event={makeTimelineEventView({ chapter: "Розділ 4", pageNumber: 128 })}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus={null}
       />,
     );
 
@@ -107,6 +113,7 @@ describe("EventCard", () => {
         event={makeTimelineEventView({ chapter: "Розділ 4", storyTime: "Третій день подорожі" })}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus={null}
       />,
     );
 
@@ -121,6 +128,7 @@ describe("EventCard", () => {
         event={makeTimelineEventView({ threadStatus: "open" })}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus="open"
       />,
     );
 
@@ -134,10 +142,25 @@ describe("EventCard", () => {
         event={makeTimelineEventView({ threadStatus: "resolved" })}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus="resolved"
       />,
     );
 
     expect(screen.getByText("Розв’язано")).toBeInTheDocument();
+  });
+
+  it("shows only the thread status it may disclose, not the raw saved one", () => {
+    renderWithProviders(
+      <EventCard
+        contextMode="full"
+        event={makeTimelineEventView({ resolvedByEventId: "resolver", threadStatus: "resolved" })}
+        onOpen={vi.fn()}
+        showTimelineName={false}
+        threadStatus={null}
+      />,
+    );
+
+    expect(screen.queryByText("Розв’язано")).not.toBeInTheDocument();
   });
 
   it("keeps the internal event details out of the card", () => {
@@ -150,6 +173,7 @@ describe("EventCard", () => {
         })}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus={null}
       />,
     );
 
@@ -160,12 +184,26 @@ describe("EventCard", () => {
   it("shows the timeline name only in the multi-line layout", () => {
     const event = makeTimelineEventView({ timelineName: "Флешбеки" });
     const { rerender } = renderWithProviders(
-      <EventCard contextMode="full" event={event} onOpen={vi.fn()} showTimelineName={false} />,
+      <EventCard
+        contextMode="full"
+        event={event}
+        onOpen={vi.fn()}
+        showTimelineName={false}
+        threadStatus={null}
+      />,
     );
 
     expect(screen.queryByText("Флешбеки")).not.toBeInTheDocument();
 
-    rerender(<EventCard contextMode="full" event={event} onOpen={vi.fn()} showTimelineName />);
+    rerender(
+      <EventCard
+        contextMode="full"
+        event={event}
+        onOpen={vi.fn()}
+        showTimelineName
+        threadStatus={null}
+      />,
+    );
 
     expect(screen.getByText("Флешбеки")).toBeInTheDocument();
   });
@@ -178,6 +216,7 @@ describe("EventCard", () => {
         event={makeTimelineEventView()}
         onOpen={vi.fn()}
         showTimelineName={false}
+        threadStatus={null}
       />,
     );
 

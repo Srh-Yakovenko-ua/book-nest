@@ -93,6 +93,7 @@ export function QuotesView() {
   const filterChips = useQuotesFilterChips({
     facets: facets.data,
     facetsStatus,
+    hiddenSearch: query.hiddenSearch,
     onApplyAdvanced: query.applyAdvanced,
     state: query.state,
   });
@@ -134,6 +135,7 @@ export function QuotesView() {
       isLoading={summary.isPending}
       onAddQuote={openCreate}
       onClearFilters={clearAll}
+      onShowBookOnly={query.showBookOnly}
       onShowFavorites={() => query.setFilter("favorites")}
       onShowRecent={() => query.setSort("newest")}
       onShowWithComment={() => query.setFilter("with_comment")}
@@ -256,7 +258,7 @@ export function QuotesView() {
           />
         </section>
 
-        {chrome.showMetrics ? <QuotesSidebar /> : null}
+        {chrome.showMetrics ? <QuotesSidebar onShowBookOnly={query.showBookOnly} /> : null}
       </div>
 
       <QuoteDialog mode="createWithBookPicker" onOpenChange={setAddOpen} open={addOpen} />

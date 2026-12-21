@@ -11,6 +11,8 @@ import type {
 
 const EXISTING_ACTION_VARIANT = {
   addBookDetails: "tonal",
+  editOwned: "outline",
+  manageRecords: "outline",
   openDetails: "outline",
 } as const satisfies Record<RelationshipExistingAction["kind"], "outline" | "tonal">;
 

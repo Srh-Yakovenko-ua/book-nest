@@ -1,6 +1,6 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
+import type { Nullable, RelationshipIdentity } from "@app/shared";
 
 import { collapseSpaces } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -43,6 +43,7 @@ import {
   resolveRelationshipDirectionality,
 } from "../model/relationship-form-input";
 import { buildRelationshipFormSchema } from "../model/relationship-form-schema";
+import { toRelationshipCreateIdentity } from "../model/relationship-pair-match";
 import { focusedElementOutside } from "../model/relationship-return-focus";
 import { toRelationshipRuleVerdict } from "../model/relationship-rule-findings";
 import { isRelationshipDuplicateError } from "../model/relationship-save-error";
@@ -63,12 +64,14 @@ import { RelationshipCreateFooter } from "./relationship-create-footer";
 import { RelationshipCreateMainFields } from "./relationship-create-main-fields";
 import { RelationshipEditorBody } from "./relationship-editor-shell";
 import { RelationshipFormRootError } from "./relationship-form-root-error";
+import { RelationshipOwnedDuplicateNotice } from "./relationship-owned-duplicate-notice";
 import { RelationshipRuleNotice } from "./relationship-rule-notice";
 import { RelationshipRuleStatus } from "./relationship-rule-status";
 
 type RelationshipCreateFormProps = {
   onCancel: () => void;
   onDraftChange: (draft: RelationshipDraftState) => void;
+  onManageCreated?: (relationshipId: string) => void;
   onOpenDetails?: RelationshipDetailsOpener;
   onOpenExisting?: RelationshipExistingNavigationHandler;
   onSaved: () => void;
@@ -78,6 +81,7 @@ type RelationshipCreateFormProps = {
 export function RelationshipCreateForm({
   onCancel,
   onDraftChange,
+  onManageCreated,
   onOpenDetails,
   onOpenExisting,
   onSaved,
@@ -92,6 +96,7 @@ export function RelationshipCreateForm({
   const bookContext = resolveRelationshipCreateBookContext(subject);
   const [role, setRole] = useState<Nullable<CreateOrientation>>(null);
   const [committedCustomName, setCommittedCustomName] = useState("");
+  const [ownedDuplicate, setOwnedDuplicate] = useState<Nullable<RelationshipIdentity>>(null);
 
   const form = useForm<RelationshipFormInput, unknown, RelationshipFormValues>({
     defaultValues: relationshipCreateDefaults({
@@ -192,6 +197,7 @@ export function RelationshipCreateForm({
   const rootErrorMessage = errors.root?.server?.message;
   const hasMessages =
     duplicate !== null ||
+    ownedDuplicate !== null ||
     ruleNotice !== null ||
     (rootErrorMessage !== undefined && rootErrorMessage !== "");
 
@@ -226,9 +232,51 @@ export function RelationshipCreateForm({
   }
 
   function clearStaleDuplicateError() {
+    setOwnedDuplicate(null);
     if (!flow.hasDuplicateError()) return;
     clearErrors("type");
     existing.clearConflict();
+  }
+
+  function announceCreated({
+    bookId,
+    isWholeHidden,
+    relationshipId,
+  }: {
+    bookId: Nullable<string>;
+    isWholeHidden: boolean;
+    relationshipId: string;
+  }) {
+    if (isWholeHidden) {
+      toast.success(
+        tToast("saved"),
+        onManageCreated === undefined
+          ? undefined
+          : {
+              action: {
+                label: tToast("manageRecord"),
+                onClick: () => onManageCreated(relationshipId),
+              },
+            },
+      );
+      return;
+    }
+    toast.success(
+      tToast("created"),
+      onOpenDetails === undefined
+        ? undefined
+        : {
+            action: {
+              label: tToast("open"),
+              onClick: (event) =>
+                onOpenDetails({
+                  bookId,
+                  relationshipId,
+                  returnFocusTo: focusedElementOutside(event.currentTarget),
+                }),
+            },
+          },
+    );
   }
 
   async function save(values: RelationshipFormValues) {
@@ -239,6 +287,7 @@ export function RelationshipCreateForm({
     const savedSemantics = toRelationshipCreateSemantics({ draft: values, orientation: role });
     if (savedSemantics === null) return;
     existing.clearConflict();
+    setOwnedDuplicate(null);
     try {
       const created = await createRelationship.mutateAsync(
         toCreateRelationshipRequest({
@@ -247,26 +296,17 @@ export function RelationshipCreateForm({
           semantics: savedSemantics,
         }),
       );
-      toast.success(
-        tToast("created"),
-        onOpenDetails === undefined
-          ? undefined
-          : {
-              action: {
-                label: tToast("open"),
-                onClick: (event) =>
-                  onOpenDetails({
-                    bookId: savedSemantics.bookId,
-                    relationshipId: created.id,
-                    returnFocusTo: focusedElementOutside(event.currentTarget),
-                  }),
-              },
-            },
-      );
+      announceCreated({
+        bookId: savedSemantics.bookId,
+        isWholeHidden: values.bookState.hideRelationshipAsSpoiler,
+        relationshipId: created.id,
+      });
       onSaved();
     } catch (error) {
       flow.reportSaveError(error);
-      if (isRelationshipDuplicateError(error)) await existing.resolveDuplicate(savedSemantics);
+      if (!isRelationshipDuplicateError(error)) return;
+      const isReaderMatch = await existing.resolveDuplicate(savedSemantics);
+      if (!isReaderMatch) setOwnedDuplicate(toRelationshipCreateIdentity(savedSemantics));
     }
   }
 
@@ -334,6 +374,12 @@ export function RelationshipCreateForm({
                 messageId={duplicateNotice.messageId}
                 onOpenExisting={openExisting}
                 ref={duplicateNoticeRef}
+              />
+            )}
+            {ownedDuplicate === null ? null : (
+              <RelationshipOwnedDuplicateNotice
+                identity={ownedDuplicate}
+                onOpenExisting={openExisting}
               />
             )}
             {ruleNotice === null ? null : (

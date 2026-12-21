@@ -19,6 +19,7 @@ import { characterNoteCreateTarget } from "./character-notes-tab";
 import { NoteEntityLocation } from "./note-entity-location";
 import { NoteFormDialog } from "./note-form-dialog";
 import { NoteFullViewDialog } from "./note-full-view-dialog";
+import { NoteSpoilerGate } from "./note-spoiler-gate";
 
 const RECENT_NOTES = {
   skeletonCount: 2,
@@ -166,7 +167,24 @@ function RecentNoteItem({
 }) {
   const t = useTranslations("notes.characterHub");
   const locale = useLocale();
-  const heading = note.isSpoiler ? t("spoilerTitle") : (note.title ?? t("untitled"));
+  const details = (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      {showsBook && note.book !== null ? (
+        <span className="min-w-0 truncate">{note.book.title}</span>
+      ) : null}
+      <NoteEntityLocation note={note} placement="card" />
+      <time dateTime={note.createdAt}>{formatDate(note.createdAt, locale)}</time>
+    </div>
+  );
+
+  if (note.isSpoiler) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5 py-2.5">
+        <NoteSpoilerGate onOpen={(trigger) => onOpen(note, trigger)} variant="compact" />
+        {details}
+      </div>
+    );
+  }
 
   return (
     <div className="relative -mx-2 flex min-w-0 flex-col gap-1 rounded-lg px-2 py-2.5 transition-colors hover:bg-accent">
@@ -176,26 +194,13 @@ function RecentNoteItem({
           onClick={(event) => onOpen(note, event.currentTarget)}
           type="button"
         >
-          <span className="line-clamp-1">{heading}</span>
+          <span className="line-clamp-1">{note.title ?? t("untitled")}</span>
         </button>
       </h3>
-      {note.isSpoiler ? (
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <UiIcon name="eye-off" size={14} />
-          {t("spoilerHint")}
-        </p>
-      ) : (
-        <p className="line-clamp-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-muted-foreground">
-          {note.text}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        {showsBook && note.book !== null ? (
-          <span className="min-w-0 truncate">{note.book.title}</span>
-        ) : null}
-        <NoteEntityLocation note={note} placement="card" />
-        <time dateTime={note.createdAt}>{formatDate(note.createdAt, locale)}</time>
-      </div>
+      <p className="line-clamp-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-line text-muted-foreground">
+        {note.text}
+      </p>
+      {details}
     </div>
   );
 }

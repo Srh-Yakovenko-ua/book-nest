@@ -101,7 +101,7 @@ const COPY = {
   results: messages.common.collection.results,
   retryNextPage: "Повторити",
   search: "Пошук у нотатках цієї книги",
-  spoilerGate: "Ця нотатка містить спойлер",
+  spoilerGate: "Спойлер приховано",
   tabHeading: "Нотатки",
 } as const;
 

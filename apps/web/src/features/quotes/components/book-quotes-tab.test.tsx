@@ -93,7 +93,7 @@ const COPY = {
   results: messages.common.collection.results,
   retry: "Повторити",
   search: "Пошук у цитатах цієї книги",
-  spoilerGate: "Ця цитата містить спойлер",
+  spoilerGate: "Спойлер приховано",
   tabHeading: "Цитати",
 } as const;
 
