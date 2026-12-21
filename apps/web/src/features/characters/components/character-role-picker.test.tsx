@@ -72,26 +72,26 @@ describe("CharacterRolePicker chips", () => {
     expect(
       screen.getByRole("button", { name: "Прибрати позначку спойлера з ролі «Протагоніст»" }),
     ).toHaveAttribute("aria-pressed", "true");
-    expect(
-      screen.getByRole("button", { name: "Позначити роль «Друг дитинства» як спойлер" }),
-    ).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Приховати роль «Друг дитинства»" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
   it("renames the spoiler toggle after its new state and flips its pressed state on each click", async () => {
     renderWithProviders(<RolePickerWithState initialRoles={[standardRole("protagonist")]} />);
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Позначити роль «Протагоніст» як спойлер" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Приховати роль «Протагоніст»" }));
     const unmark = screen.getByRole("button", {
       name: "Прибрати позначку спойлера з ролі «Протагоніст»",
     });
     expect(unmark).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(unmark);
 
-    expect(
-      screen.getByRole("button", { name: "Позначити роль «Протагоніст» як спойлер" }),
-    ).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Приховати роль «Протагоніст»" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
   });
 
   it("flips the spoiler flag of only the toggled role", async () => {
@@ -108,9 +108,7 @@ describe("CharacterRolePicker chips", () => {
       />,
     );
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Позначити роль «Антагоніст» як спойлер" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Приховати роль «Антагоніст»" }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith([
       standardRole("protagonist", true),
@@ -128,9 +126,7 @@ describe("CharacterRolePicker chips", () => {
       />,
     );
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Позначити роль «Протагоніст» як спойлер" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Приховати роль «Протагоніст»" }));
 
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
@@ -197,7 +193,7 @@ describe("CharacterRolePicker chips", () => {
     );
 
     const [spoiler, remove, ...rest] = screen.getAllByRole("button");
-    expect(spoiler).toHaveAccessibleName("Позначити роль «Протагоніст» як спойлер");
+    expect(spoiler).toHaveAccessibleName("Приховати роль «Протагоніст»");
     expect(remove).toHaveAccessibleName("Прибрати роль «Протагоніст»");
     expect(rest).toEqual([]);
   });
@@ -258,9 +254,7 @@ describe("CharacterRolePicker chip keyboard", () => {
     );
     await userEvent.tab({ shift: true });
     await userEvent.tab({ shift: true });
-    expect(
-      screen.getByRole("button", { name: "Позначити роль «Антагоніст» як спойлер" }),
-    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Приховати роль «Антагоніст»" })).toHaveFocus();
     expect(screen.getByRole("listbox")).toBeInTheDocument();
     await userEvent.keyboard("{Enter}");
 
@@ -305,9 +299,7 @@ describe("CharacterRolePicker chip keyboard", () => {
     );
 
     await userEvent.tab();
-    expect(
-      screen.getByRole("button", { name: "Позначити роль «Протагоніст» як спойлер" }),
-    ).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Приховати роль «Протагоніст»" })).toHaveFocus();
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     await userEvent.keyboard("{Enter}");
 
@@ -877,9 +869,7 @@ describe("CharacterRolePicker with legacy roles over the limit", () => {
       <CharacterRolePicker customRoles={[]} onChange={onChange} value={sevenRoles} />,
     );
 
-    await userEvent.click(
-      screen.getByRole("button", { name: "Позначити роль «Наставник» як спойлер" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Приховати роль «Наставник»" }));
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith([
       standardRole("protagonist"),

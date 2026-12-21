@@ -327,7 +327,7 @@ describe("access rules still hold for characters that are never hidden", () => {
       "post",
       `/api/books/${series.firstBook}/reading-status`,
       accessToken,
-    ).send({ date: "2026-01-01", status: "finished" });
+    ).send({ status: "finished" });
     expect(finished.status).toBe(HttpStatus.OK);
     const seriesListPath = `/api/series/${series.seriesId}/characters?contextBookId=${series.secondBook}`;
     const before = await getOk(accessToken, seriesListPath);

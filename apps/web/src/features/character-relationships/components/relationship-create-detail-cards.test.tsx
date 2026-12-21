@@ -619,7 +619,7 @@ describe("relationship create spoilers card", () => {
     );
   });
 
-  it("notes that full hiding takes priority while leaving the partial switches on and enabled", async () => {
+  it("notes that full hiding takes priority while disabling the partial switches and keeping their values", async () => {
     renderCreate(CREATE_CONTEXTS.book);
 
     await openSection("spoilers");
@@ -629,8 +629,9 @@ describe("relationship create spoilers card", () => {
 
     expect(screen.getByText(editor.spoilers.wholeRelationshipPriority)).toHaveRole("status");
     expect(spoilerSwitch(editor.spoilers.hideType)).toBeChecked();
-    expect(spoilerSwitch(editor.spoilers.hideType)).toBeEnabled();
-    expect(spoilerSwitch(editor.spoilers.hideDescription)).toBeEnabled();
+    expect(spoilerSwitch(editor.spoilers.hideType)).toBeDisabled();
+    expect(spoilerSwitch(editor.spoilers.hideDescription)).not.toBeChecked();
+    expect(spoilerSwitch(editor.spoilers.hideDescription)).toBeDisabled();
   });
 
   it("S02 P1-4 keeps the type in the author summary while the spoilers hide it from readers", async () => {

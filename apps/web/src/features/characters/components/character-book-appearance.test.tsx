@@ -434,7 +434,7 @@ describe("CharacterBookAppearance profile", () => {
   });
 
   it("V3 labels a hidden narrator flag by its neutral name, never as unreliable", async () => {
-    showAppearanceWith({ hiddenFields: ["unreliableNarrator"] });
+    showAppearanceWith({ hiddenFields: ["unreliableNarrator"], isPovCharacter: true });
 
     expect(
       await screen.findByText(messages.characters.spoiler.narratorReliability),

@@ -97,6 +97,8 @@ const SPECIES_OPTIONS = {
   },
 } as const satisfies Record<string, SpeciesOptionView>;
 
+const SPOILER_FLAG = messages.characters.spoiler.hide;
+
 const fetchMock = vi.fn();
 
 let bookDetailGate: Promise<void>;
@@ -427,9 +429,7 @@ describe("CharacterEditPage load and refresh failures", () => {
 
   async function refetchCharacterWith(status: number, queryClient: QueryClient) {
     characterStatus = status;
-    await act(() =>
-      queryClient.invalidateQueries({ queryKey: characterKeys.detailsScope("char-1") }),
-    );
+    await act(() => queryClient.invalidateQueries({ queryKey: characterKeys.ownerEdit("char-1") }));
   }
 
   it("offers a single retry when the first load fails and opens the editor once it succeeds", async () => {
@@ -452,6 +452,7 @@ describe("CharacterEditPage load and refresh failures", () => {
     async ({ status, title }) => {
       characterStatus = status;
       renderEdit("");
+      await confirmEditBoundary();
 
       expect(await screen.findByRole("heading", { level: 2, name: title })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Зберегти/ })).not.toBeInTheDocument();
@@ -794,8 +795,8 @@ describe("CharacterEditPage inheritance", () => {
     );
 
     expect(patchCount()).toBe(0);
-    expect(screen.getByRole("switch", { name: "Ім’я в цій книзі" })).toBeDisabled();
-    expect(screen.getByRole("switch", { name: "Ім’я в цій книзі" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: SPOILER_FLAG.displayName })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: SPOILER_FLAG.displayName })).not.toBeChecked();
 
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
@@ -1053,7 +1054,7 @@ describe("CharacterEditPage inheritance", () => {
 
       expect(within(species).getByRole("combobox")).toHaveValue("Мутантка");
       expect(within(species).getByText("Для книги")).toBeInTheDocument();
-      expect(screen.getByRole("switch", { name: "Вид у цій книзі" })).toBeChecked();
+      expect(screen.getByRole("switch", { name: SPOILER_FLAG.speciesOverride })).toBeChecked();
     });
 
     it("returns the book species to the main one and clears its spoiler mark once its own species is deleted", async () => {
@@ -1076,8 +1077,8 @@ describe("CharacterEditPage inheritance", () => {
       expect(await within(species).findByText("Відьмак")).toBeInTheDocument();
       expect(within(species).queryByRole("combobox")).not.toBeInTheDocument();
       expect(within(species).getByText("Основне")).toBeInTheDocument();
-      expect(screen.getByRole("switch", { name: "Вид у цій книзі" })).toBeDisabled();
-      expect(screen.getByRole("switch", { name: "Вид у цій книзі" })).not.toBeChecked();
+      expect(screen.getByRole("switch", { name: SPOILER_FLAG.speciesOverride })).toBeDisabled();
+      expect(screen.getByRole("switch", { name: SPOILER_FLAG.speciesOverride })).not.toBeChecked();
 
       await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
       await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
@@ -1186,7 +1187,7 @@ describe("CharacterEditPage inheritance", () => {
         const basics = editCard("Основне про персонажа");
 
         expect(within(basics).getByText(label)).toBeInTheDocument();
-        expect(within(basics).getByText("Приховано (спойлер)")).toBeInTheDocument();
+        expect(within(basics).getByText(messages.characters.spoiler.hidden)).toBeInTheDocument();
         expect(within(basics).queryByText(mainValue)).not.toBeInTheDocument();
         expect(within(basics).queryByRole("button", { name: mainValue })).not.toBeInTheDocument();
         expect(
@@ -1288,6 +1289,12 @@ describe("CharacterEditPage inheritance", () => {
 });
 
 describe("CharacterEditPage aliases", () => {
+  const spoilerCheckbox = messages.characters.aliases.editor.spoiler;
+
+  function markSpoilerName(name: string): string {
+    return messages.characters.aliases.spoilerToggle.markName.replace("{name}", name);
+  }
+
   function aliasGroup(title: string): HTMLElement {
     return screen.getByRole("group", { name: title });
   }
@@ -1433,9 +1440,7 @@ describe("CharacterEditPage aliases", () => {
     await userEvent.type(input, "Вовк");
     await userEvent.click(within(globalAliases()).getByRole("combobox", { name: "Тип імені" }));
     await userEvent.click(await screen.findByRole("option", { name: "Титул" }));
-    await userEvent.click(
-      within(globalAliases()).getByRole("checkbox", { name: "Це ім’я містить спойлер" }),
-    );
+    await userEvent.click(within(globalAliases()).getByRole("checkbox", { name: spoilerCheckbox }));
     await userEvent.click(within(globalAliases()).getByRole("button", { name: "Застосувати" }));
 
     expect(
@@ -1486,9 +1491,7 @@ describe("CharacterEditPage aliases", () => {
 
     await screen.findByDisplayValue("Ґеральт");
     await userEvent.click(
-      within(globalAliases()).getByRole("button", {
-        name: "Позначити ім’я «Білий Вовк» як спойлер",
-      }),
+      within(globalAliases()).getByRole("button", { name: markSpoilerName("Білий Вовк") }),
     );
 
     expect(
@@ -1796,7 +1799,7 @@ describe("CharacterEditPage aliases", () => {
     const [edit, spoiler, remove, add, ...rest] = within(globalAliases()).getAllByRole("button");
 
     expect(edit).toHaveAccessibleName("Змінити ім’я «Білий Вовк» (Прізвисько)");
-    expect(spoiler).toHaveAccessibleName("Позначити ім’я «Білий Вовк» як спойлер");
+    expect(spoiler).toHaveAccessibleName(markSpoilerName("Білий Вовк"));
     expect(remove).toHaveAccessibleName("Прибрати ім’я «Білий Вовк»");
     expect(add).toHaveAccessibleName("Додати ім’я");
     expect(rest).toEqual([]);
@@ -2046,23 +2049,17 @@ describe("CharacterEditPage aliases", () => {
       }),
     );
     await userEvent.click(
-      within(globalAliases()).getByRole("button", {
-        name: "Позначити ім’я «Білий Вовк» як спойлер",
-      }),
+      within(globalAliases()).getByRole("button", { name: markSpoilerName("Білий Вовк") }),
     );
 
-    const checkbox = within(globalAliases()).getByRole("checkbox", {
-      name: "Це ім’я містить спойлер",
-    });
+    const checkbox = within(globalAliases()).getByRole("checkbox", { name: spoilerCheckbox });
     expect(checkbox).toBeChecked();
 
     await userEvent.click(checkbox);
 
     expect(checkbox).not.toBeChecked();
     expect(
-      within(globalAliases()).getByRole("button", {
-        name: "Позначити ім’я «Білий Вовк» як спойлер",
-      }),
+      within(globalAliases()).getByRole("button", { name: markSpoilerName("Білий Вовк") }),
     ).toHaveAttribute("aria-pressed", "false");
 
     await userEvent.click(checkbox);
@@ -2078,9 +2075,7 @@ describe("CharacterEditPage aliases", () => {
     );
 
     expect(
-      within(globalAliases()).getByRole("button", {
-        name: "Позначити ім’я «Білий Вовк» як спойлер",
-      }),
+      within(globalAliases()).getByRole("button", { name: markSpoilerName("Білий Вовк") }),
     ).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: /Зберегти/ })).toBeDisabled();
   });
@@ -2463,7 +2458,7 @@ describe("CharacterEditPage aliases", () => {
       await userEvent.click(within(globalAliases()).getByRole("combobox", { name: "Тип імені" }));
       await userEvent.click(await screen.findByRole("option", { name: "Титул" }));
       await userEvent.click(
-        within(globalAliases()).getByRole("checkbox", { name: "Це ім’я містить спойлер" }),
+        within(globalAliases()).getByRole("checkbox", { name: spoilerCheckbox }),
       );
 
       expect(screen.getByRole("button", { name: /Зберегти/ })).toBeDisabled();
@@ -2664,8 +2659,6 @@ describe("CharacterEditPage narrative metadata", () => {
   });
 });
 
-const SPOILER_FLAG = messages.characters.spoiler.hide;
-
 const SPOILER_SWITCH_NAMES = [
   SPOILER_FLAG.displayName,
   SPOILER_FLAG.portrait,
@@ -2677,6 +2670,7 @@ const SPOILER_SWITCH_NAMES = [
 
 describe("CharacterEditPage spoilers", () => {
   it("M15 W52 W53 W54 W55 offers one flag per field, named after what it hides", async () => {
+    serveBookValues({ portrait: savedPortrait });
     renderEdit();
 
     await screen.findByDisplayValue("Опис у книзі");
@@ -2731,6 +2725,7 @@ describe("CharacterEditPage spoilers", () => {
   });
 
   it("offers no spoiler switch for the point of view or the first appearance", async () => {
+    serveBookValues({ portrait: savedPortrait });
     renderEdit();
 
     await screen.findByDisplayValue("Опис у книзі");
@@ -2845,7 +2840,7 @@ describe("CharacterEditPage edit boundary", () => {
 });
 
 describe("CharacterEditPage layout by mode", () => {
-  it("lays out the six book sections in reading order", async () => {
+  it("lays out the five book sections in reading order", async () => {
     renderEdit();
 
     await screen.findByDisplayValue("Опис у книзі");
@@ -2856,7 +2851,6 @@ describe("CharacterEditPage layout by mode", () => {
       "Роль у розповіді",
       "Моє ставлення",
       "Інші імена",
-      "Спойлери",
     ]);
     expect(groupTitles("Основне про персонажа")).toEqual(["Особливості в цій книзі"]);
     expect(groupTitles("Роль у розповіді")).toEqual(["Перша поява", "Перспектива та оповідь"]);
@@ -2874,7 +2868,6 @@ describe("CharacterEditPage layout by mode", () => {
     expect(scopeChips("Роль у розповіді")).toEqual(["Ця книга"]);
     expect(scopeChips("Моє ставлення")).toEqual(["Ця книга"]);
     expect(scopeChips("Інші імена")).toEqual(["Ця книга"]);
-    expect(scopeChips("Спойлери")).toEqual(["Ця книга"]);
   });
 
   it("marks every card of the general editor with the general scope", async () => {
@@ -3792,7 +3785,7 @@ describe("CharacterEditPage book image", () => {
 
     await screen.findByDisplayValue("Опис у книзі");
 
-    expect(within(imagesPanel()).getByText("Приховано (спойлер)")).toBeInTheDocument();
+    expect(within(imagesPanel()).getByText(messages.characters.spoiler.hidden)).toBeInTheDocument();
     expect(within(imagesPanel()).queryByRole("radiogroup")).not.toBeInTheDocument();
 
     await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
@@ -4712,6 +4705,8 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
     renderEdit();
 
     await screen.findByRole("heading", { name: "Ґеральт у книзі «Останнє бажання»" });
+    expect(screen.queryByRole("switch", { name: SPOILER_FLAG.portrait })).not.toBeInTheDocument();
+    await selectBookPortrait();
 
     for (const name of SPOILER_SWITCH_NAMES) {
       expect(spoilerSwitch(name)).toBeDisabled();
@@ -4768,7 +4763,7 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
     {
       clear: () => userEvent.clear(within(inheritedField("Ім’я в цій книзі")).getByRole("textbox")),
       flag: "displayNameIsSpoiler",
-      name: "Ім’я в цій книзі",
+      name: SPOILER_FLAG.displayName,
       refill: () =>
         userEvent.type(
           within(inheritedField("Ім’я в цій книзі")).getByRole("textbox"),
@@ -4776,15 +4771,9 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
         ),
     },
     {
-      clear: selectMainAvatar,
-      flag: "portraitIsSpoiler",
-      name: "Зображення в цій книзі",
-      refill: selectBookPortrait,
-    },
-    {
       clear: () => pickStatus("Не вказано"),
       flag: "statusIsSpoiler",
-      name: "Статус",
+      name: SPOILER_FLAG.status,
       refill: () => pickStatus("Мертвий"),
     },
     {
@@ -4795,7 +4784,7 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
           }),
         ),
       flag: "speciesOverrideIsSpoiler",
-      name: "Вид у цій книзі",
+      name: SPOILER_FLAG.speciesOverride,
       refill: async () => {
         await userEvent.click(
           within(inheritedField("Вид у цій книзі")).getByRole("button", {
@@ -4808,7 +4797,7 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
     {
       clear: () => userEvent.clear(screen.getByRole("textbox", { name: /^Дані в цій книзі/ })),
       flag: "descriptionIsSpoiler",
-      name: "Дані в цій книзі",
+      name: SPOILER_FLAG.description,
       refill: () =>
         userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), "Новий опис"),
     },
@@ -4816,7 +4805,7 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
       clear: () =>
         userEvent.clear(screen.getByRole("textbox", { name: /^Зовнішність у цій книзі/ })),
       flag: "appearanceNotesIsSpoiler",
-      name: "Зовнішність у цій книзі",
+      name: SPOILER_FLAG.appearanceNotes,
       refill: () =>
         userEvent.type(
           screen.getByRole("textbox", { name: /^Зовнішність у цій книзі/ }),
@@ -4845,6 +4834,25 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
       expect(bookPatchBody()).toHaveProperty(flag, false);
     },
   );
+
+  it("drops the portrait switch with the book portrait and brings it back off for good", async () => {
+    serveBookValues(filledSpoilerValues());
+    renderEdit();
+
+    await screen.findByDisplayValue("Вовк із Рівії");
+    expect(spoilerSwitch(SPOILER_FLAG.portrait)).toBeChecked();
+
+    await selectMainAvatar();
+    expect(screen.queryByRole("switch", { name: SPOILER_FLAG.portrait })).not.toBeInTheDocument();
+
+    await selectBookPortrait();
+    expect(spoilerSwitch(SPOILER_FLAG.portrait)).toBeEnabled();
+    expect(spoilerSwitch(SPOILER_FLAG.portrait)).not.toBeChecked();
+
+    await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
+    await waitFor(() => expect(bookPatchBody()).toBeDefined());
+    expect(bookPatchBody()).toHaveProperty("portraitIsSpoiler", false);
+  });
 });
 
 describe("CharacterEditPage leaving through an in-app link", () => {

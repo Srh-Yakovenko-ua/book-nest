@@ -431,8 +431,10 @@ describe("GET /api/character-relationships bookId next to contextBookId", () => 
   async function seedSharedAndScopeOnly(
     token: string,
   ): Promise<{ ged: string; scopeBookId: string; secondBookId: string; sharedEdge: string }> {
-    const scopeBookId = await createStandaloneBook(token, "Tehanu");
-    const secondBookId = await createStandaloneBook(token, "The Farthest Shore");
+    const scopeBookId = await createStandaloneBook(token, "Tehanu", { finished: true });
+    const secondBookId = await createStandaloneBook(token, "The Farthest Shore", {
+      finished: true,
+    });
     const [ged, tenar, lebannen] = await createCast(token, ["Ged", "Tenar", "Lebannen"]);
     const sharedEdge = await createEdge(token, {
       source: ged,
@@ -940,7 +942,9 @@ describe("GET /api/character-relationships search", () => {
 
   it("matches the other participant name of a type-hidden edge in the character scope", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const bookId = await createStandaloneBook(accessToken, "A Wizard of Earthsea");
+    const bookId = await createStandaloneBook(accessToken, "A Wizard of Earthsea", {
+      finished: true,
+    });
     const [hub, secret, open] = await createCast(accessToken, ["Ged", "Serret", "Vetch"]);
     const hiddenTypeEdge = await createEdge(accessToken, {
       source: hub,
@@ -1247,7 +1251,7 @@ describe("GET /api/character-relationships series scope", () => {
 
   it("carries an earlier part state forward when the context part has none", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const fixture = await seedSeriesEdges(accessToken);
+    const fixture = await seedSeriesEdges(accessToken, { part1: { finished: true } });
 
     const page = await listPage(
       accessToken,
@@ -1258,6 +1262,19 @@ describe("GET /api/character-relationships series scope", () => {
       bookId: fixture.part1,
       description: "Once",
     });
+  });
+
+  it("leaves out an earlier part the reader has not finished", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const fixture = await seedSeriesEdges(accessToken);
+
+    const page = await listPage(
+      accessToken,
+      seriesScope(fixture.seriesId, { contextBookId: fixture.part2 }),
+    );
+
+    expect(sorted(idsOf(page.items))).toEqual(sorted([fixture.evolving, fixture.unrelated]));
+    expect(itemOf(page, fixture.evolving).effectiveState?.bookId).toBe(fixture.part2);
   });
 
   it("does not fall back to an older state when the newest effective state is hidden", async () => {
@@ -1289,7 +1306,7 @@ describe("GET /api/character-relationships series scope", () => {
 
   it("counts only the edges eligible as of the context and never future parts", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const fixture = await seedSeriesEdges(accessToken);
+    const fixture = await seedSeriesEdges(accessToken, { part1: { finished: true } });
 
     const page = await listPage(
       accessToken,
@@ -1325,14 +1342,14 @@ describe("GET /api/character-relationships series scope", () => {
     expect(idsOf(page.items)).not.toContain(fixture.futureOnly);
   });
 
-  it("defaults to the first part when no part is finished", async () => {
+  it("lists nothing without a context when no part is started or finished", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const fixture = await seedSeriesEdges(accessToken);
 
     const page = await listPage(accessToken, seriesScope(fixture.seriesId));
 
-    expect(itemOf(page, fixture.evolving).effectiveState?.bookId).toBe(fixture.part1);
-    expect(itemOf(page, fixture.gatedLatest).effectiveState?.bookId).toBe(fixture.part1);
+    expect(page.items).toEqual([]);
+    expect(page.totalCount).toBe(0);
   });
 
   it("returns an empty page for a series without books", async () => {
@@ -1419,8 +1436,8 @@ async function seedGlobalEdges(token: string): Promise<GlobalEdges> {
     part1: { finished: true },
     part2: { finished: true },
   });
-  const alphaBookId = await createStandaloneBook(token, "Alpha Tale");
-  const betaBookId = await createStandaloneBook(token, "Beta Tale");
+  const alphaBookId = await createStandaloneBook(token, "Alpha Tale", { finished: true });
+  const betaBookId = await createStandaloneBook(token, "Beta Tale", { finished: true });
   const [hub, arha, cob, irian, lebannen] = await createCast(token, [
     "Ged",
     "Arha",
@@ -1962,7 +1979,7 @@ describe("authoring CRUD reflected in GET /api/character-relationships", () => {
   };
 
   async function seedAuthoredEdge(token: string): Promise<CrudFixture> {
-    const firstBook = await createStandaloneBook(token, "Alpha Tale");
+    const firstBook = await createStandaloneBook(token, "Alpha Tale", { finished: true });
     const secondBook = await createStandaloneBook(token, "Beta Tale");
     const [hub, tenar] = await createCast(token, ["Ged", "Tenar"]);
     const edgeId = await createEdge(token, {

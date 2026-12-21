@@ -357,12 +357,13 @@ describe("global catalog: hasSpoilers honors contextBookId", () => {
       { name: "Paul Atreides" },
       { displayName: "Muad'Dib", displayNameIsSpoiler: true },
     );
-    await createInBook(
-      accessToken,
-      futureBook,
-      { name: "The Ghola" },
-      { status: "dead", statusIsSpoiler: true },
-    );
+    const ghola = await createInBook(accessToken, contextBook, { name: "The Ghola" });
+    const linked = await authed("post", `/api/books/${futureBook}/characters`, accessToken).send({
+      bookProfile: { importance: "supporting", status: "dead", statusIsSpoiler: true },
+      characterId: ghola,
+      mode: "existing",
+    });
+    expect(linked.status).toBe(HttpStatus.CREATED);
 
     const plainContext = await authed(
       "get",

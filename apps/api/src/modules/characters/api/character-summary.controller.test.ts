@@ -256,7 +256,7 @@ describe("series character summary", () => {
       "totalVisibleCharacters",
     ]);
     expect(res.body.seriesId).toBe(seriesId);
-    expect(res.body.contextBookId).toBeNull();
+    expect(res.body.contextBookId).toBe(secondBook);
     expect(res.body.totalVisibleCharacters).toBe(2);
     expect(res.body.byImportance.central).toBe(2);
     expect(res.body.top.map((entry: { name: string }) => entry.name)).toEqual(["Alia", "Paul"]);

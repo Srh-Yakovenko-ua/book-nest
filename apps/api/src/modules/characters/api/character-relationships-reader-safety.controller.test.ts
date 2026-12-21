@@ -741,6 +741,7 @@ describe("independent reveal", () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const cast = await createCast(accessToken);
     const { firstBookId, secondBookId, seriesId } = await createSeries(accessToken);
+    await markFinished(accessToken, firstBookId);
     const relationship = await createEdge(accessToken, {
       source: cast.alice,
       states: [
@@ -829,6 +830,30 @@ describe("independent reveal", () => {
 
     expect(res.status).toBe(HttpStatus.NOT_FOUND);
     expect(res.body.code).toBe("relationship_not_found");
+  });
+
+  it("cannot reveal the description of an earlier part the reader has not finished", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const cast = await createCast(accessToken);
+    const { firstBookId, secondBookId, seriesId } = await createSeries(accessToken);
+    const relationship = await createEdge(accessToken, {
+      source: cast.alice,
+      states: [
+        { bookId: firstBookId, description: "unread twist", isDescriptionSpoiler: true },
+        { bookId: secondBookId },
+      ],
+      target: cast.bob,
+    });
+
+    const res = await authed(
+      "get",
+      `${RELATIONSHIPS}/${relationship.id}?scope=series&scopeId=${seriesId}&contextBookId=${secondBookId}&revealDescriptionBookStateId=${stateIdOf(relationship, firstBookId)}`,
+      accessToken,
+    );
+
+    expect(res.status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.body.code).toBe("relationship_book_state_not_found");
+    expect(JSON.stringify(res.body)).not.toContain("unread twist");
   });
 
   it("cannot reveal the description of a future book's state", async () => {
@@ -1051,7 +1076,7 @@ describe("series default reading context", () => {
     return { continuingId: continuing.id, firstBookId, laterId: later.id, secondBookId, seriesId };
   }
 
-  it("keeps the legacy series list to the first part when nothing is finished", async () => {
+  it("shows no relationship in the legacy series list when no part is started or finished", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const seed = await seedSeriesTimeline(accessToken);
 
@@ -1062,27 +1087,21 @@ describe("series default reading context", () => {
     );
 
     expect(res.status).toBe(HttpStatus.OK);
-    expect(listIds(res.body)).toEqual([seed.continuingId]);
-    expect(res.body[0].effectiveState).toMatchObject({
-      bookId: seed.firstBookId,
-      description: "allies",
-    });
-    expect(JSON.stringify(res.body)).not.toMatch(/enemies|rivals/);
+    expect(res.body).toEqual([]);
   });
 
-  it("keeps the series graph to the first part when nothing is finished", async () => {
+  it("shows no edge in the series graph when no part is started or finished", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const seed = await seedSeriesTimeline(accessToken);
 
     const res = await authed("get", `/api/series/${seed.seriesId}/character-graph`, accessToken);
 
     expect(res.status).toBe(HttpStatus.OK);
-    expect(edgeIds(res.body)).toEqual([seed.continuingId]);
-    expect(res.body.edges[0].status).toBe("active");
-    expect(JSON.stringify(res.body)).not.toMatch(/enemies|rivals/);
+    expect(edgeIds(res.body)).toEqual([]);
+    expect(JSON.stringify(res.body)).not.toMatch(/allies|enemies|rivals/);
   });
 
-  it("keeps series-scoped details to the first part when nothing is finished", async () => {
+  it("404s series-scoped details when no part is started or finished", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const seed = await seedSeriesTimeline(accessToken);
 
@@ -1097,12 +1116,9 @@ describe("series default reading context", () => {
       accessToken,
     );
 
-    expect(continuing.status).toBe(HttpStatus.OK);
-    expect(continuing.body.effectiveState.bookId).toBe(seed.firstBookId);
-    expect(continuing.body.history.map((state: { bookId: string }) => state.bookId)).toEqual([
-      seed.firstBookId,
-    ]);
+    expect(continuing.status).toBe(HttpStatus.NOT_FOUND);
     expect(later.status).toBe(HttpStatus.NOT_FOUND);
+    expect(JSON.stringify([continuing.body, later.body])).not.toMatch(/allies|enemies|rivals/);
   });
 
   it("follows the reading-context default forward once a later part is finished", async () => {
