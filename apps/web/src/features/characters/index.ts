@@ -1,5 +1,6 @@
 export { useBookCharacterSummary } from "./api/use-book-character-summary";
 export { BookCharactersPanel } from "./components/book-characters-panel";
+export { BookContextGate } from "./components/book-context-gate";
 export { CharacterCardSkeleton } from "./components/character-card-skeleton";
 export { CharacterDetailsPage } from "./components/character-details-page";
 export { CharacterEditPage } from "./components/character-edit-page";

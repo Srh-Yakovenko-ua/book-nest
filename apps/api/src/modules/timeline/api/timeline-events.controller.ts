@@ -14,6 +14,7 @@ import {
   ReorderTimelineEventInputSchema,
   TimelineEventsQuerySchema,
   TimelineOverviewQuerySchema,
+  TimelineRevealQuerySchema,
   UpdateTimelineEventInputSchema,
 } from "@app/shared";
 import {
@@ -61,6 +62,7 @@ import { MoveTimelineEventInputDto } from "./input-dto/move-timeline-event.input
 import { ReorderTimelineEventInputDto } from "./input-dto/reorder-timeline-event.input-dto.js";
 import { TimelineEventsQueryDto } from "./input-dto/timeline-events-query.input-dto.js";
 import { TimelineOverviewQueryDto } from "./input-dto/timeline-overview-query.input-dto.js";
+import { TimelineRevealQueryDto } from "./input-dto/timeline-reveal-query.input-dto.js";
 import { UpdateTimelineEventInputDto } from "./input-dto/update-timeline-event.input-dto.js";
 import { CreatedEventRelationViewDto } from "./view-dto/created-event-relation.view-dto.js";
 import { PaginatedTimelineEventsDto } from "./view-dto/paginated-timeline-events.view-dto.js";
@@ -170,12 +172,15 @@ export class TimelineEventsController {
   })
   @ApiOperation({ summary: "Get a timeline event with its relations" })
   @ApiParam({ description: "Event id", name: "eventId" })
+  @ApiQuery({ name: "revealAll", required: false })
+  @ApiQuery({ name: "revealTimelineId", required: false })
   @Get("api/timeline-events/:eventId")
   getEvent(
     @CurrentUser() user: AuthenticatedUser,
     @Param("eventId", ParseUUIDPipe) eventId: string,
+    @Query(new ZodQueryPipe(TimelineRevealQuerySchema)) query: TimelineRevealQueryDto,
   ): Promise<TimelineEventDetailView> {
-    return this.timelineEventService.getEvent(user.id, eventId);
+    return this.timelineEventService.getEvent({ eventId, query, userId: user.id });
   }
 
   @ApiBadRequestResponse({ description: "Validation failed" })

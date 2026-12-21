@@ -30,6 +30,7 @@ export function useUpdateTimelineEvent() {
     },
     onSuccess: (_event, { bookId }) => {
       void invalidateTimelineEventQueries(queryClient, { bookId });
+      void queryClient.invalidateQueries({ queryKey: timelineKeys.timelines(bookId) });
       void queryClient.invalidateQueries({ queryKey: timelineKeys.overview(bookId) });
       void invalidateTimelineLocations(queryClient, { bookId });
     },

@@ -8,12 +8,19 @@
 import type { TimelineOverviewViewDtoByTimelineItemColorKey } from "./timelineOverviewViewDtoByTimelineItemColorKey";
 
 export type TimelineOverviewViewDtoByTimelineItem = {
+  /** @nullable */
   colorKey: TimelineOverviewViewDtoByTimelineItemColorKey;
   /**
    * @minimum 0
    * @maximum 9007199254740991
    */
   count: number;
+  /**
+   * @maximum 9007199254740991
+   * @exclusiveMinimum 0
+   */
+  slot: number;
   timelineId: string;
-  timelineName: string;
+  /** @nullable */
+  timelineName: string | null;
 };

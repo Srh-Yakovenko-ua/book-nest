@@ -26,6 +26,7 @@ import { markerStyle } from "../model/color-key";
 import { isEditorTargetShown } from "../model/editor-target-guard";
 import { eventTypeMeta } from "../model/event-type-meta";
 import { createFilterState } from "../model/timeline-events-query";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 
 const EVENT_PICKER = {
   searchDebounceMs: 300,
@@ -249,6 +250,7 @@ function PickerResults({
 
 function PickerRow({ event, isSelected }: { event: TimelineEventView; isSelected: boolean }) {
   const t = useTranslations("timeline");
+  const lineLabel = useTimelineLineLabel();
   const optionId = useId();
   const typeMeta = eventTypeMeta(event.eventType);
 
@@ -271,7 +273,7 @@ function PickerRow({ event, isSelected }: { event: TimelineEventView; isSelected
               className="size-2 shrink-0 rounded-full"
               style={markerStyle(event.timelineColorKey)}
             />
-            <span className="truncate">{event.timelineName}</span>
+            <span className="truncate">{lineLabel.ofEvent(event)}</span>
           </span>
           {event.chapter === null ? null : <span className="truncate">{event.chapter}</span>}
           {event.pageNumber === null ? null : (

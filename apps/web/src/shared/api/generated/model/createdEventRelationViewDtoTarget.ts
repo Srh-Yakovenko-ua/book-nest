@@ -25,6 +25,13 @@ export type CreatedEventRelationViewDtoTarget = {
    */
   pageNumber: number | null;
   timelineId: string;
-  timelineName: string;
+  /** @nullable */
+  timelineName: string | null;
+  /**
+   * @maximum 9007199254740991
+   * @exclusiveMinimum 0
+   */
+  timelineSlot: number;
   title: string;
+  updatedAt: string;
 };

@@ -24,8 +24,8 @@ import type { BookRelationshipScope } from "./book-relationship-list";
 import { CHARACTERS_VIEW } from "../model/characters-view-mode";
 import { useBookCharactersAvailability } from "../model/use-book-characters-availability";
 import { useCharactersViewMode } from "../model/use-characters-view-mode";
-import { BookCharactersContextGate } from "./book-characters-context-gate";
 import { BookCharactersTab } from "./book-characters-tab";
+import { BookContextGate } from "./book-context-gate";
 import { BookRelationshipList } from "./book-relationship-list";
 import { CharactersErrorState } from "./characters-error-state";
 import { CharactersRosterSkeleton } from "./characters-roster-skeleton";
@@ -53,9 +53,9 @@ type PanelToolbarProps = {
 
 export function BookCharactersPanel({ book }: BookCharactersPanelProps) {
   return (
-    <BookCharactersContextGate book={book}>
+    <BookContextGate book={book} illustration="empty-characters">
       <BookCharactersPanelContent book={book} />
-    </BookCharactersContextGate>
+    </BookContextGate>
   );
 }
 

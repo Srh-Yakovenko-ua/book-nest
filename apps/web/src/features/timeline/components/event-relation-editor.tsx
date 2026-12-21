@@ -20,6 +20,7 @@ import { useCreateEventRelation } from "../api/use-create-event-relation";
 import { useDeleteEventRelation } from "../api/use-delete-event-relation";
 import { useTimelineEvent } from "../api/use-timeline-event";
 import { isEditorTargetShown } from "../model/editor-target-guard";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 import { TimelineEventSingleSelectPicker } from "./timeline-event-single-select-picker";
 
 const RELATION_CHIP_ORDER = [
@@ -40,7 +41,7 @@ export function EventRelationEditor({ bookId, eventId, guard }: EventRelationEdi
   const tInverse = useTranslations("timeline.relationTypeInverse");
   const tToast = useTranslations("timeline.toast");
 
-  const detailQuery = useTimelineEvent(eventId);
+  const detailQuery = useTimelineEvent(eventId, null);
   const createRelation = useCreateEventRelation();
   const deleteRelation = useDeleteEventRelation();
 
@@ -177,11 +178,12 @@ export function EventRelationEditor({ bookId, eventId, guard }: EventRelationEdi
 
 function RelationRowMeta({ entry }: { entry: TimelineEventRelationEntry }) {
   const t = useTranslations("timeline");
-  const { chapter, pageNumber, timelineName } = entry.event;
+  const lineLabel = useTimelineLineLabel();
+  const { chapter, pageNumber } = entry.event;
 
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <span className="truncate">{timelineName}</span>
+      <span className="truncate">{lineLabel.ofEvent(entry.event)}</span>
       {chapter === null ? null : <span className="truncate">{chapter}</span>}
       {pageNumber === null ? null : (
         <span className="tabular-nums">{t("list.page", { page: pageNumber })}</span>

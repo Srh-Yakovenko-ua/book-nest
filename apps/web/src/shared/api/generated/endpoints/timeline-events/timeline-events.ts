@@ -27,6 +27,7 @@ import type {
   ReorderTimelineEventInputDto,
   TimelineEventDetailViewDto,
   TimelineEventViewDto,
+  TimelineEventsControllerGetEventParams,
   TimelineEventsControllerListEventsParams,
   TimelineEventsControllerOverviewParams,
   TimelineLocationsViewDto,
@@ -715,8 +716,23 @@ export function useTimelineEventsControllerLocations<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getTimelineEventsControllerGetEventUrl = (eventId: string) => {
-  return `/api/timeline-events/${eventId}`;
+export const getTimelineEventsControllerGetEventUrl = (
+  eventId: string,
+  params?: TimelineEventsControllerGetEventParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/timeline-events/${eventId}?${stringifiedParams}`
+    : `/api/timeline-events/${eventId}`;
 };
 
 /**
@@ -724,10 +740,11 @@ export const getTimelineEventsControllerGetEventUrl = (eventId: string) => {
  */
 export const timelineEventsControllerGetEvent = async (
   eventId: string,
+  params?: TimelineEventsControllerGetEventParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<TimelineEventDetailViewDto> => {
   return customInstance<TimelineEventDetailViewDto>(
-    getTimelineEventsControllerGetEventUrl(eventId),
+    getTimelineEventsControllerGetEventUrl(eventId, params),
     {
       ...options,
       method: "GET",
@@ -735,8 +752,11 @@ export const timelineEventsControllerGetEvent = async (
   );
 };
 
-export const getTimelineEventsControllerGetEventQueryKey = (eventId: string) => {
-  return [`/api/timeline-events/${eventId}`] as const;
+export const getTimelineEventsControllerGetEventQueryKey = (
+  eventId: string,
+  params?: TimelineEventsControllerGetEventParams,
+) => {
+  return [`/api/timeline-events/${eventId}`, ...(params ? [params] : [])] as const;
 };
 
 export const getTimelineEventsControllerGetEventQueryOptions = <
@@ -744,6 +764,7 @@ export const getTimelineEventsControllerGetEventQueryOptions = <
   TError = void,
 >(
   eventId: string,
+  params?: TimelineEventsControllerGetEventParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerGetEvent>>, TError, TData>
@@ -753,11 +774,12 @@ export const getTimelineEventsControllerGetEventQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getTimelineEventsControllerGetEventQueryKey(eventId);
+  const queryKey =
+    queryOptions?.queryKey ?? getTimelineEventsControllerGetEventQueryKey(eventId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof timelineEventsControllerGetEvent>>> = ({
     signal,
-  }) => timelineEventsControllerGetEvent(eventId, { signal, ...requestOptions });
+  }) => timelineEventsControllerGetEvent(eventId, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -781,6 +803,7 @@ export function useTimelineEventsControllerGetEvent<
   TError = void,
 >(
   eventId: string,
+  params: undefined | TimelineEventsControllerGetEventParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerGetEvent>>, TError, TData>
@@ -802,6 +825,7 @@ export function useTimelineEventsControllerGetEvent<
   TError = void,
 >(
   eventId: string,
+  params?: TimelineEventsControllerGetEventParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerGetEvent>>, TError, TData>
@@ -823,6 +847,7 @@ export function useTimelineEventsControllerGetEvent<
   TError = void,
 >(
   eventId: string,
+  params?: TimelineEventsControllerGetEventParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerGetEvent>>, TError, TData>
@@ -840,6 +865,7 @@ export function useTimelineEventsControllerGetEvent<
   TError = void,
 >(
   eventId: string,
+  params?: TimelineEventsControllerGetEventParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelineEventsControllerGetEvent>>, TError, TData>
@@ -848,7 +874,7 @@ export function useTimelineEventsControllerGetEvent<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getTimelineEventsControllerGetEventQueryOptions(eventId, options);
+  const queryOptions = getTimelineEventsControllerGetEventQueryOptions(eventId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

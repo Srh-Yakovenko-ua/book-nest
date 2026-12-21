@@ -79,6 +79,7 @@ export function useRelationshipListAuthoring({
   }
 
   function requestOwnerView() {
+    if (ownerPhase === "owner") return;
     isConsentConfirmedRef.current = false;
     setOwnerPhase("consent");
   }
@@ -109,7 +110,7 @@ export function useRelationshipListAuthoring({
 
   const authoring = useRelationshipAuthoring({
     ...context,
-    onManageRecords: ownerAnchor === null ? undefined : () => setOwnerPhase("owner"),
+    onManageRecords: ownerAnchor === null ? undefined : requestOwnerView,
     onOpenDetails: openDetails,
   });
   const { onDelete } = authoring.actions;

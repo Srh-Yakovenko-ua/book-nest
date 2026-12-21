@@ -23,7 +23,7 @@ const THREAD_STATUS = {
 } as const;
 
 const eventGuardSelect = {
-  select: { bookId: true, isSpoiler: true, pageNumber: true, timelineId: true },
+  select: { bookId: true, isSpoiler: true, pageNumber: true, timelineId: true, updatedAt: true },
 } satisfies Prisma.BookTimelineEventDefaultArgs;
 
 const eventViewArgs = {
@@ -44,6 +44,7 @@ const eventPreviewSelect = {
     timeline: { select: { name: true } },
     timelineId: true,
     title: true,
+    updatedAt: true,
   },
 } satisfies Prisma.BookTimelineEventDefaultArgs;
 
@@ -110,6 +111,7 @@ export type EventScalarRow = Prisma.BookTimelineEventGetPayload<Record<string, n
 export type EventsFilter = {
   bookId: string;
   eventTypes: string[] | undefined;
+  exposedLineIds: string[];
   importances: string[] | undefined;
   recap: boolean;
   search: string | undefined;
@@ -260,7 +262,7 @@ export class TimelineEventRepository {
   ): Promise<Nullable<{ id: string }>> {
     return client.bookTimelineEvent.findFirst({
       select: { id: true },
-      where: { bookId, id: eventId },
+      where: { bookId, id: eventId, timeline: SOFT_DELETE_SCOPE.active },
     });
   }
 
@@ -632,12 +634,20 @@ function buildNarrativeFilters(filter: EventsFilter): EventWhere[] {
     filters.push({ pageNumber: { lte: readerPage, not: null } });
   }
   if (filter.search !== undefined) {
-    filters.push({ OR: buildSearchConditions(filter.search) });
+    filters.push({
+      OR: buildSearchConditions({ exposedLineIds: filter.exposedLineIds, search: filter.search }),
+    });
   }
   return filters;
 }
 
-function buildSearchConditions(search: string): EventWhere[] {
+function buildSearchConditions({
+  exposedLineIds,
+  search,
+}: {
+  exposedLineIds: string[];
+  search: string;
+}): EventWhere[] {
   const contains = { contains: search, mode: "insensitive" } as const;
   return [
     { title: contains },
@@ -645,7 +655,7 @@ function buildSearchConditions(search: string): EventWhere[] {
     { description: contains },
     { chapter: contains },
     { location: contains },
-    { timeline: { name: contains } },
+    { timeline: { name: contains }, timelineId: { in: exposedLineIds } },
   ];
 }
 

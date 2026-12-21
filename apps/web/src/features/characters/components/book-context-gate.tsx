@@ -5,8 +5,9 @@ import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
-import type { EmptyStateEntry } from "@/lib/empty-states";
+import type { EmptyStateEntry, EmptyStateIllustration } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
 import { UiIcon } from "@/components/icons";
@@ -22,42 +23,41 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { focusOnMount } from "@/lib/focus-on-mount";
 
 import { requiresBookContextConsent } from "../model/characters-roster-query";
 
-type BookCharactersContextGateProps = {
+type BookContextGateProps = {
   book: BookView;
   children: ReactNode;
+  illustration: EmptyStateIllustration;
 };
 
-export function BookCharactersContextGate({ book, children }: BookCharactersContextGateProps) {
+export function BookContextGate({ book, children, illustration }: BookContextGateProps) {
   const t = useTranslations("common.spoiler.widerContext");
   const tCommon = useTranslations("common.confirmation");
   const tHelp = useTranslations("settings.spoilerProtection.help");
   const [openedFor, setOpenedFor] = useState<Nullable<ReadingStatus>>(null);
   const [confirming, setConfirming] = useState(false);
-  const [returnedToProtected, setReturnedToProtected] = useState(false);
   const returnButtonRef = useRef<HTMLButtonElement>(null);
+  const primaryButtonRef = useRef<HTMLButtonElement>(null);
 
   if (!requiresBookContextConsent(book)) return children;
 
   const opened = openedFor === book.readingStatus;
   const lockedState: EmptyStateEntry = {
     desc: tHelp("sources"),
-    illu: "empty-characters",
+    illu: illustration,
     primary: { icon: "eye", label: t("confirm") },
     title: t("unavailable"),
   };
 
   function openContext() {
     setOpenedFor(book.readingStatus);
-    setReturnedToProtected(false);
   }
 
   function returnToProtected() {
-    setOpenedFor(null);
-    setReturnedToProtected(true);
+    flushSync(() => setOpenedFor(null));
+    primaryButtonRef.current?.focus();
   }
 
   return (
@@ -83,7 +83,7 @@ export function BookCharactersContextGate({ book, children }: BookCharactersCont
       ) : (
         <EmptyState
           onPrimary={() => setConfirming(true)}
-          primaryRef={returnedToProtected ? focusOnMount : undefined}
+          primaryRef={primaryButtonRef}
           state={lockedState}
         />
       )}
@@ -91,9 +91,9 @@ export function BookCharactersContextGate({ book, children }: BookCharactersCont
       <AlertDialog onOpenChange={setConfirming} open={confirming}>
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
-            if (!opened) return;
             event.preventDefault();
-            returnButtonRef.current?.focus();
+            const focusTarget = opened ? returnButtonRef.current : primaryButtonRef.current;
+            focusTarget?.focus();
           }}
         >
           <AlertDialogHeader>

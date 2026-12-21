@@ -20,6 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { markerStyle } from "../model/color-key";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 
 export type TimelineDeleteChoice =
   | { acknowledged: boolean; kind: "delete" }
@@ -164,6 +165,7 @@ function MoveTargetField({
   targetTimelineId: string;
 }) {
   const t = useTranslations("timeline.manage.deleteLine");
+  const lineLabel = useTimelineLineLabel();
   const validTarget = otherLines.some((line) => line.id === targetTimelineId);
   const targetId = useId();
 
@@ -187,7 +189,7 @@ function MoveTargetField({
                   className="size-2 rounded-full"
                   style={markerStyle(line.colorKey)}
                 />
-                {line.name}
+                {lineLabel.ofLine(line)}
               </SelectItem>
             ))}
           </SelectContent>

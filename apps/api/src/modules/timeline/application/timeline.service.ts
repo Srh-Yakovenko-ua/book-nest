@@ -7,12 +7,17 @@ import type {
   TimelineDeletionResult,
   TimelineImpactChangedDetails,
   TimelineListView,
+  TimelineRevealQuery,
   TimelineSummaryView,
   TimelineView,
   UpdateTimelineInput,
 } from "@app/shared";
 
-import { pickAvailablePaletteColor, TIMELINE_ERROR_CODES } from "@app/shared";
+import {
+  pickAvailablePaletteColor,
+  resolveTimelineReadingPosition,
+  TIMELINE_ERROR_CODES,
+} from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { TrashStamp } from "../../../core/trash-retention.js";
@@ -25,11 +30,18 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../core/exc
 import { isUniqueConstraintError } from "../../../core/prisma-errors.js";
 import { TRASH_RETENTION } from "../../../core/trash-retention.js";
 import { BookAccessService } from "../../books/index.js";
+import { toTimelineRevealScope } from "../domain/event-visibility.js";
 import { appendPosition, computeSparsePosition } from "../domain/sparse-position.js";
 import { emptyToNull } from "../domain/timeline-fields.js";
 import { toTimelineView } from "../domain/timeline.mapper.js";
 import { TimelineEventRepository } from "../infrastructure/timeline-event.repository.js";
 import { TimelineRepository, type TimelineRow } from "../infrastructure/timeline.repository.js";
+import {
+  loadLineProjection,
+  loadWriteLineProjection,
+  requireBookContext,
+  requireProjectedTimeline,
+} from "./timeline-line-projection.loader.js";
 import { TimelinePurgeScheduler } from "./timeline-purge.scheduler.js";
 
 @Injectable()
@@ -71,7 +83,14 @@ export class TimelineService {
       }
     });
 
-    return toTimelineView(created, 0);
+    const projection = await loadWriteLineProjection({
+      bookId,
+      repository: this.timelineRepository,
+      userId,
+    });
+    return requireProjectedTimeline(
+      toTimelineView({ eventsCount: 0, projection, timeline: created }),
+    );
   }
 
   async deleteTimeline(
@@ -129,8 +148,20 @@ export class TimelineService {
     };
   }
 
-  async listTimelines(userId: string, bookId: string): Promise<TimelineListView> {
-    await this.assertBookOwned(userId, bookId);
+  async listTimelines({
+    bookId,
+    query,
+    userId,
+  }: {
+    bookId: string;
+    query: TimelineRevealQuery;
+    userId: string;
+  }): Promise<TimelineListView> {
+    const context = await requireBookContext({
+      bookId,
+      repository: this.timelineRepository,
+      userId,
+    });
 
     let timelines = await this.timelineRepository.listWithCounts(bookId);
     if (timelines.length === 0) {
@@ -141,8 +172,20 @@ export class TimelineService {
       timelines = await this.timelineRepository.listWithCounts(bookId);
     }
 
+    const projection = await loadLineProjection({
+      bookId,
+      reader: resolveTimelineReadingPosition(context),
+      repository: this.timelineRepository,
+      reveal: toTimelineRevealScope({
+        revealAll: query.revealAll,
+        revealTimelineId: query.revealTimelineId,
+      }),
+    });
     return {
-      timelines: timelines.map((timeline) => toTimelineView(timeline, timeline._count.events)),
+      timelines: timelines.flatMap((timeline) => {
+        const view = toTimelineView({ eventsCount: timeline._count.events, projection, timeline });
+        return view === null ? [] : [view];
+      }),
     };
   }
 
@@ -183,7 +226,7 @@ export class TimelineService {
       await this.timelineRepository.setPosition({ position, timelineId: moving.id }, tx);
     });
 
-    return this.listTimelines(userId, bookId);
+    return this.listTimelines({ bookId, query: {}, userId });
   }
 
   async setDefault(
@@ -217,7 +260,7 @@ export class TimelineService {
       await this.timelineRepository.setDefault({ bookId: owned.bookId, timelineId }, tx);
     });
 
-    return this.listTimelines(userId, owned.bookId);
+    return this.listTimelines({ bookId: owned.bookId, query: {}, userId });
   }
 
   async summary(userId: string, bookId: string): Promise<TimelineSummaryView> {
@@ -263,8 +306,15 @@ export class TimelineService {
       throw this.mapUniqueNameError(error);
     }
 
-    const eventsCount = await this.timelineEventRepository.countInTimeline(timelineId);
-    return toTimelineView(updated, eventsCount);
+    const [eventsCount, projection] = await Promise.all([
+      this.timelineEventRepository.countInTimeline(timelineId),
+      loadWriteLineProjection({
+        bookId: owned.bookId,
+        repository: this.timelineRepository,
+        userId,
+      }),
+    ]);
+    return requireProjectedTimeline(toTimelineView({ eventsCount, projection, timeline: updated }));
   }
 
   private async assertBookOwned(userId: string, bookId: string): Promise<void> {

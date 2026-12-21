@@ -7,6 +7,7 @@ import type {
   TimelineEventView,
   TimelineOverviewQuery,
   TimelineOverviewView,
+  TimelineRevealQuery,
   UpdateTimelineEventInput,
 } from "@app/shared";
 
@@ -15,7 +16,11 @@ import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { UpdateEventFields } from "../domain/timeline-fields.js";
-import type { EventScalarRow, EventsFilter } from "../infrastructure/timeline-event.repository.js";
+import type {
+  EventScalarRow,
+  EventsFilter,
+  EventViewRow,
+} from "../infrastructure/timeline-event.repository.js";
 import type { BookReadingContext } from "../infrastructure/timeline.repository.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
@@ -23,15 +28,22 @@ import { NotFoundError, ValidationError } from "../../../core/exceptions/errors.
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { isRecordNotFoundError } from "../../../core/prisma-errors.js";
 import { assertPageWithinBook } from "../domain/assert-page-within-book.js";
-import { toTimelineRevealScope } from "../domain/event-visibility.js";
+import { NO_REVEAL, toTimelineRevealScope } from "../domain/event-visibility.js";
 import { importanceRank, resolveImportanceFilter } from "../domain/importance.js";
 import { appendPosition } from "../domain/sparse-position.js";
 import { applyTextFields, emptyToNull } from "../domain/timeline-fields.js";
+import { exposedLineIds } from "../domain/timeline-line-projection.js";
 import { buildTimelineOverview } from "../domain/timeline-overview.js";
 import { toEventDetailView, toEventView } from "../domain/timeline.mapper.js";
 import { TimelineEventRepository } from "../infrastructure/timeline-event.repository.js";
 import { TimelineRepository } from "../infrastructure/timeline.repository.js";
 import { requireOwnedEvent } from "./require-owned-event.js";
+import {
+  loadLineProjection,
+  loadWriteLineProjection,
+  requireBookContext,
+  requireProjectedEvent,
+} from "./timeline-line-projection.loader.js";
 
 @Injectable()
 export class TimelineEventService {
@@ -94,7 +106,13 @@ export class TimelineEventService {
       );
     });
 
-    return toEventView(created);
+    const projection = await loadLineProjection({
+      bookId,
+      reader: resolveTimelineReadingPosition(context),
+      repository: this.timelineRepository,
+      reveal: NO_REVEAL,
+    });
+    return requireProjectedEvent(toEventView({ projection, row: created }));
   }
 
   async deleteEvent(userId: string, eventId: string): Promise<void> {
@@ -105,12 +123,30 @@ export class TimelineEventService {
     }
   }
 
-  async getEvent(userId: string, eventId: string): Promise<TimelineEventDetailView> {
+  async getEvent({
+    eventId,
+    query,
+    userId,
+  }: {
+    eventId: string;
+    query: TimelineRevealQuery;
+    userId: string;
+  }): Promise<TimelineEventDetailView> {
     const detail = await this.timelineEventRepository.findOwnedDetail({ eventId, userId });
     if (detail === null) {
       throw new NotFoundError("Event not found", { code: TIMELINE_ERROR_CODES.eventNotFound });
     }
-    return toEventDetailView(detail);
+    const context = await this.requireBookContext(userId, detail.bookId);
+    const projection = await loadLineProjection({
+      bookId: detail.bookId,
+      reader: resolveTimelineReadingPosition(context),
+      repository: this.timelineRepository,
+      reveal: toTimelineRevealScope({
+        revealAll: query.revealAll,
+        revealTimelineId: query.revealTimelineId,
+      }),
+    });
+    return requireProjectedEvent(toEventDetailView({ projection, row: detail }));
   }
 
   async listEvents(
@@ -119,9 +155,21 @@ export class TimelineEventService {
     query: TimelineEventsQuery,
   ): Promise<Paginator<TimelineEventView>> {
     const context = await this.requireBookContext(userId, bookId);
+    const reader = resolveTimelineReadingPosition(context);
+    const reveal = toTimelineRevealScope({
+      revealAll: query.revealAll,
+      revealTimelineId: query.revealTimelineId,
+    });
+    const projection = await loadLineProjection({
+      bookId,
+      reader,
+      repository: this.timelineRepository,
+      reveal,
+    });
     const filter: EventsFilter = {
       bookId,
       eventTypes: query.eventType,
+      exposedLineIds: exposedLineIds(projection),
       importances: resolveImportanceFilter({
         importance: query.importance,
         important: query.important,
@@ -131,13 +179,7 @@ export class TimelineEventService {
       search: normalizeSearch(query.search),
       timelineId: query.timelineId,
       unresolved: query.unresolved ?? false,
-      visibility: {
-        reader: resolveTimelineReadingPosition(context),
-        reveal: toTimelineRevealScope({
-          revealAll: query.revealAll,
-          revealTimelineId: query.revealTimelineId,
-        }),
-      },
+      visibility: { reader, reveal },
       withoutChapter: query.withoutChapter ?? false,
     };
 
@@ -151,7 +193,10 @@ export class TimelineEventService {
     ]);
 
     return buildPaginator({
-      items: items.map(toEventView),
+      items: items.flatMap((row) => {
+        const view = toEventView({ projection, row });
+        return view === null ? [] : [view];
+      }),
       pageNumber: query.pageNumber,
       pageSize: query.pageSize,
       totalCount,
@@ -173,16 +218,23 @@ export class TimelineEventService {
       revealAll: query.revealAll,
       revealTimelineId: query.revealTimelineId,
     });
-    const [aggregate, timelines] = await Promise.all([
+    const [aggregate, timelines, projection] = await Promise.all([
       this.timelineEventRepository.aggregateOverview({
         bookId,
         visibility: { reader: readingPosition, reveal },
       }),
       this.timelineRepository.listWithCounts(bookId),
+      loadLineProjection({
+        bookId,
+        reader: readingPosition,
+        repository: this.timelineRepository,
+        reveal,
+      }),
     ]);
 
     return buildTimelineOverview({
       aggregate,
+      projection,
       readingPosition,
       timelines: timelines.map((timeline) => ({
         colorKey: timeline.colorKey,
@@ -231,23 +283,17 @@ export class TimelineEventService {
       });
     }
 
-    try {
-      const updated = await this.timelineEventRepository.update({ eventId, fields });
-      return toEventView(updated);
-    } catch (error) {
-      if (isRecordNotFoundError(error)) {
-        throw new NotFoundError("Event not found", { code: TIMELINE_ERROR_CODES.eventNotFound });
-      }
-      throw error;
-    }
+    const updated = await this.writeEventUpdate({ eventId, fields });
+    const projection = await loadWriteLineProjection({
+      bookId: updated.bookId,
+      repository: this.timelineRepository,
+      userId,
+    });
+    return requireProjectedEvent(toEventView({ projection, row: updated }));
   }
 
-  private async requireBookContext(userId: string, bookId: string): Promise<BookReadingContext> {
-    const context = await this.timelineRepository.findBookContext({ bookId, userId });
-    if (context === null) {
-      throw new NotFoundError("Book not found", { code: TIMELINE_ERROR_CODES.bookNotFound });
-    }
-    return context;
+  private requireBookContext(userId: string, bookId: string): Promise<BookReadingContext> {
+    return requireBookContext({ bookId, repository: this.timelineRepository, userId });
   }
 
   private requireOwnedEvent(
@@ -319,5 +365,22 @@ export class TimelineEventService {
       });
     }
     return defaultTimeline.id;
+  }
+
+  private async writeEventUpdate({
+    eventId,
+    fields,
+  }: {
+    eventId: string;
+    fields: UpdateEventFields;
+  }): Promise<EventViewRow> {
+    try {
+      return await this.timelineEventRepository.update({ eventId, fields });
+    } catch (error) {
+      if (isRecordNotFoundError(error)) {
+        throw new NotFoundError("Event not found", { code: TIMELINE_ERROR_CODES.eventNotFound });
+      }
+      throw error;
+    }
   }
 }

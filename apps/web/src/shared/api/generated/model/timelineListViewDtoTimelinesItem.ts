@@ -8,6 +8,7 @@
 import type { TimelineListViewDtoTimelinesItemColorKey } from "./timelineListViewDtoTimelinesItemColorKey";
 
 export type TimelineListViewDtoTimelinesItem = {
+  /** @nullable */
   colorKey: TimelineListViewDtoTimelinesItemColorKey;
   createdAt: string;
   /** @nullable */
@@ -19,11 +20,17 @@ export type TimelineListViewDtoTimelinesItem = {
   eventsCount: number;
   id: string;
   isDefault: boolean;
-  name: string;
+  /** @nullable */
+  name: string | null;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991
    */
   position: number;
+  /**
+   * @maximum 9007199254740991
+   * @exclusiveMinimum 0
+   */
+  slot: number;
   updatedAt: string;
 };

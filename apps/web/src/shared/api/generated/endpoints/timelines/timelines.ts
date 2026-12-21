@@ -28,6 +28,7 @@ import type {
   TimelineSummaryViewDto,
   TimelineViewDto,
   TimelinesControllerDeleteTimelineParams,
+  TimelinesControllerListTimelinesParams,
   TimelinesControllerListTrashParams,
   TimelinesControllerRestoreTimelineParams,
   UpdateTimelineInputDto,
@@ -52,8 +53,23 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getTimelinesControllerListTimelinesUrl = (bookId: string) => {
-  return `/api/books/${bookId}/timelines`;
+export const getTimelinesControllerListTimelinesUrl = (
+  bookId: string,
+  params?: TimelinesControllerListTimelinesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/books/${bookId}/timelines?${stringifiedParams}`
+    : `/api/books/${bookId}/timelines`;
 };
 
 /**
@@ -61,16 +77,23 @@ export const getTimelinesControllerListTimelinesUrl = (bookId: string) => {
  */
 export const timelinesControllerListTimelines = async (
   bookId: string,
+  params?: TimelinesControllerListTimelinesParams,
   options?: Parameters<typeof customInstance>[1],
 ): Promise<TimelineListViewDto> => {
-  return customInstance<TimelineListViewDto>(getTimelinesControllerListTimelinesUrl(bookId), {
-    ...options,
-    method: "GET",
-  });
+  return customInstance<TimelineListViewDto>(
+    getTimelinesControllerListTimelinesUrl(bookId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
 };
 
-export const getTimelinesControllerListTimelinesQueryKey = (bookId: string) => {
-  return [`/api/books/${bookId}/timelines`] as const;
+export const getTimelinesControllerListTimelinesQueryKey = (
+  bookId: string,
+  params?: TimelinesControllerListTimelinesParams,
+) => {
+  return [`/api/books/${bookId}/timelines`, ...(params ? [params] : [])] as const;
 };
 
 export const getTimelinesControllerListTimelinesQueryOptions = <
@@ -78,6 +101,7 @@ export const getTimelinesControllerListTimelinesQueryOptions = <
   TError = void,
 >(
   bookId: string,
+  params?: TimelinesControllerListTimelinesParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerListTimelines>>, TError, TData>
@@ -87,11 +111,12 @@ export const getTimelinesControllerListTimelinesQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getTimelinesControllerListTimelinesQueryKey(bookId);
+  const queryKey =
+    queryOptions?.queryKey ?? getTimelinesControllerListTimelinesQueryKey(bookId, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof timelinesControllerListTimelines>>> = ({
     signal,
-  }) => timelinesControllerListTimelines(bookId, { signal, ...requestOptions });
+  }) => timelinesControllerListTimelines(bookId, params, { signal, ...requestOptions });
 
   return {
     queryKey,
@@ -115,6 +140,7 @@ export function useTimelinesControllerListTimelines<
   TError = void,
 >(
   bookId: string,
+  params: undefined | TimelinesControllerListTimelinesParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerListTimelines>>, TError, TData>
@@ -136,6 +162,7 @@ export function useTimelinesControllerListTimelines<
   TError = void,
 >(
   bookId: string,
+  params?: TimelinesControllerListTimelinesParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerListTimelines>>, TError, TData>
@@ -157,6 +184,7 @@ export function useTimelinesControllerListTimelines<
   TError = void,
 >(
   bookId: string,
+  params?: TimelinesControllerListTimelinesParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerListTimelines>>, TError, TData>
@@ -174,6 +202,7 @@ export function useTimelinesControllerListTimelines<
   TError = void,
 >(
   bookId: string,
+  params?: TimelinesControllerListTimelinesParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof timelinesControllerListTimelines>>, TError, TData>
@@ -182,7 +211,7 @@ export function useTimelinesControllerListTimelines<
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getTimelinesControllerListTimelinesQueryOptions(bookId, options);
+  const queryOptions = getTimelinesControllerListTimelinesQueryOptions(bookId, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

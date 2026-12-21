@@ -14,25 +14,43 @@ export const TimelinesControllerListTimelinesParams = zod.object({
   bookId: zod.string().describe("Book id"),
 });
 
+export const timelinesControllerListTimelinesQueryRevealTimelineIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
+export const TimelinesControllerListTimelinesQueryParams = zod.object({
+  revealAll: zod.enum(["true", "false"]).optional(),
+  revealTimelineId: zod
+    .uuid()
+    .regex(timelinesControllerListTimelinesQueryRevealTimelineIdRegExp)
+    .optional(),
+});
+
 export const timelinesControllerListTimelinesResponseTimelinesItemEventsCountMin = 0;
 export const timelinesControllerListTimelinesResponseTimelinesItemEventsCountMax = 9007199254740991;
 
 export const timelinesControllerListTimelinesResponseTimelinesItemPositionMin = -9007199254740991;
 export const timelinesControllerListTimelinesResponseTimelinesItemPositionMax = 9007199254740991;
 
+export const timelinesControllerListTimelinesResponseTimelinesItemSlotExclusiveMin = 0;
+export const timelinesControllerListTimelinesResponseTimelinesItemSlotMax = 9007199254740991;
+
 export const TimelinesControllerListTimelinesResponse = zod.object({
   timelines: zod.array(
     zod.object({
-      colorKey: zod.enum([
-        "parchment",
-        "terracotta",
-        "honey",
-        "sage",
-        "forest",
-        "sky",
-        "lavender",
-        "rose",
-      ]),
+      colorKey: zod
+        .union([
+          zod.literal("parchment"),
+          zod.literal("terracotta"),
+          zod.literal("honey"),
+          zod.literal("sage"),
+          zod.literal("forest"),
+          zod.literal("sky"),
+          zod.literal("lavender"),
+          zod.literal("rose"),
+          zod.literal(null),
+        ])
+        .nullable(),
       createdAt: zod.string(),
       description: zod.string().nullable(),
       eventsCount: zod
@@ -41,11 +59,15 @@ export const TimelinesControllerListTimelinesResponse = zod.object({
         .max(timelinesControllerListTimelinesResponseTimelinesItemEventsCountMax),
       id: zod.string(),
       isDefault: zod.boolean(),
-      name: zod.string(),
+      name: zod.string().nullable(),
       position: zod
         .int()
         .min(timelinesControllerListTimelinesResponseTimelinesItemPositionMin)
         .max(timelinesControllerListTimelinesResponseTimelinesItemPositionMax),
+      slot: zod
+        .int()
+        .gt(timelinesControllerListTimelinesResponseTimelinesItemSlotExclusiveMin)
+        .max(timelinesControllerListTimelinesResponseTimelinesItemSlotMax),
       updatedAt: zod.string(),
     }),
   ),
@@ -76,17 +98,23 @@ export const timelinesControllerCreateTimelineResponseEventsCountMax = 900719925
 export const timelinesControllerCreateTimelineResponsePositionMin = -9007199254740991;
 export const timelinesControllerCreateTimelineResponsePositionMax = 9007199254740991;
 
+export const timelinesControllerCreateTimelineResponseSlotExclusiveMin = 0;
+export const timelinesControllerCreateTimelineResponseSlotMax = 9007199254740991;
+
 export const TimelinesControllerCreateTimelineResponse = zod.object({
-  colorKey: zod.enum([
-    "parchment",
-    "terracotta",
-    "honey",
-    "sage",
-    "forest",
-    "sky",
-    "lavender",
-    "rose",
-  ]),
+  colorKey: zod
+    .union([
+      zod.literal("parchment"),
+      zod.literal("terracotta"),
+      zod.literal("honey"),
+      zod.literal("sage"),
+      zod.literal("forest"),
+      zod.literal("sky"),
+      zod.literal("lavender"),
+      zod.literal("rose"),
+      zod.literal(null),
+    ])
+    .nullable(),
   createdAt: zod.string(),
   description: zod.string().nullable(),
   eventsCount: zod
@@ -95,11 +123,15 @@ export const TimelinesControllerCreateTimelineResponse = zod.object({
     .max(timelinesControllerCreateTimelineResponseEventsCountMax),
   id: zod.string(),
   isDefault: zod.boolean(),
-  name: zod.string(),
+  name: zod.string().nullable(),
   position: zod
     .int()
     .min(timelinesControllerCreateTimelineResponsePositionMin)
     .max(timelinesControllerCreateTimelineResponsePositionMax),
+  slot: zod
+    .int()
+    .gt(timelinesControllerCreateTimelineResponseSlotExclusiveMin)
+    .max(timelinesControllerCreateTimelineResponseSlotMax),
   updatedAt: zod.string(),
 });
 
@@ -174,19 +206,25 @@ export const timelinesControllerReorderTimelinesResponseTimelinesItemPositionMin
   -9007199254740991;
 export const timelinesControllerReorderTimelinesResponseTimelinesItemPositionMax = 9007199254740991;
 
+export const timelinesControllerReorderTimelinesResponseTimelinesItemSlotExclusiveMin = 0;
+export const timelinesControllerReorderTimelinesResponseTimelinesItemSlotMax = 9007199254740991;
+
 export const TimelinesControllerReorderTimelinesResponse = zod.object({
   timelines: zod.array(
     zod.object({
-      colorKey: zod.enum([
-        "parchment",
-        "terracotta",
-        "honey",
-        "sage",
-        "forest",
-        "sky",
-        "lavender",
-        "rose",
-      ]),
+      colorKey: zod
+        .union([
+          zod.literal("parchment"),
+          zod.literal("terracotta"),
+          zod.literal("honey"),
+          zod.literal("sage"),
+          zod.literal("forest"),
+          zod.literal("sky"),
+          zod.literal("lavender"),
+          zod.literal("rose"),
+          zod.literal(null),
+        ])
+        .nullable(),
       createdAt: zod.string(),
       description: zod.string().nullable(),
       eventsCount: zod
@@ -195,11 +233,15 @@ export const TimelinesControllerReorderTimelinesResponse = zod.object({
         .max(timelinesControllerReorderTimelinesResponseTimelinesItemEventsCountMax),
       id: zod.string(),
       isDefault: zod.boolean(),
-      name: zod.string(),
+      name: zod.string().nullable(),
       position: zod
         .int()
         .min(timelinesControllerReorderTimelinesResponseTimelinesItemPositionMin)
         .max(timelinesControllerReorderTimelinesResponseTimelinesItemPositionMax),
+      slot: zod
+        .int()
+        .gt(timelinesControllerReorderTimelinesResponseTimelinesItemSlotExclusiveMin)
+        .max(timelinesControllerReorderTimelinesResponseTimelinesItemSlotMax),
       updatedAt: zod.string(),
     }),
   ),
@@ -230,17 +272,23 @@ export const timelinesControllerUpdateTimelineResponseEventsCountMax = 900719925
 export const timelinesControllerUpdateTimelineResponsePositionMin = -9007199254740991;
 export const timelinesControllerUpdateTimelineResponsePositionMax = 9007199254740991;
 
+export const timelinesControllerUpdateTimelineResponseSlotExclusiveMin = 0;
+export const timelinesControllerUpdateTimelineResponseSlotMax = 9007199254740991;
+
 export const TimelinesControllerUpdateTimelineResponse = zod.object({
-  colorKey: zod.enum([
-    "parchment",
-    "terracotta",
-    "honey",
-    "sage",
-    "forest",
-    "sky",
-    "lavender",
-    "rose",
-  ]),
+  colorKey: zod
+    .union([
+      zod.literal("parchment"),
+      zod.literal("terracotta"),
+      zod.literal("honey"),
+      zod.literal("sage"),
+      zod.literal("forest"),
+      zod.literal("sky"),
+      zod.literal("lavender"),
+      zod.literal("rose"),
+      zod.literal(null),
+    ])
+    .nullable(),
   createdAt: zod.string(),
   description: zod.string().nullable(),
   eventsCount: zod
@@ -249,11 +297,15 @@ export const TimelinesControllerUpdateTimelineResponse = zod.object({
     .max(timelinesControllerUpdateTimelineResponseEventsCountMax),
   id: zod.string(),
   isDefault: zod.boolean(),
-  name: zod.string(),
+  name: zod.string().nullable(),
   position: zod
     .int()
     .min(timelinesControllerUpdateTimelineResponsePositionMin)
     .max(timelinesControllerUpdateTimelineResponsePositionMax),
+  slot: zod
+    .int()
+    .gt(timelinesControllerUpdateTimelineResponseSlotExclusiveMin)
+    .max(timelinesControllerUpdateTimelineResponseSlotMax),
   updatedAt: zod.string(),
 });
 
@@ -326,19 +378,25 @@ export const timelinesControllerSetDefaultResponseTimelinesItemEventsCountMax = 
 export const timelinesControllerSetDefaultResponseTimelinesItemPositionMin = -9007199254740991;
 export const timelinesControllerSetDefaultResponseTimelinesItemPositionMax = 9007199254740991;
 
+export const timelinesControllerSetDefaultResponseTimelinesItemSlotExclusiveMin = 0;
+export const timelinesControllerSetDefaultResponseTimelinesItemSlotMax = 9007199254740991;
+
 export const TimelinesControllerSetDefaultResponse = zod.object({
   timelines: zod.array(
     zod.object({
-      colorKey: zod.enum([
-        "parchment",
-        "terracotta",
-        "honey",
-        "sage",
-        "forest",
-        "sky",
-        "lavender",
-        "rose",
-      ]),
+      colorKey: zod
+        .union([
+          zod.literal("parchment"),
+          zod.literal("terracotta"),
+          zod.literal("honey"),
+          zod.literal("sage"),
+          zod.literal("forest"),
+          zod.literal("sky"),
+          zod.literal("lavender"),
+          zod.literal("rose"),
+          zod.literal(null),
+        ])
+        .nullable(),
       createdAt: zod.string(),
       description: zod.string().nullable(),
       eventsCount: zod
@@ -347,11 +405,15 @@ export const TimelinesControllerSetDefaultResponse = zod.object({
         .max(timelinesControllerSetDefaultResponseTimelinesItemEventsCountMax),
       id: zod.string(),
       isDefault: zod.boolean(),
-      name: zod.string(),
+      name: zod.string().nullable(),
       position: zod
         .int()
         .min(timelinesControllerSetDefaultResponseTimelinesItemPositionMin)
         .max(timelinesControllerSetDefaultResponseTimelinesItemPositionMax),
+      slot: zod
+        .int()
+        .gt(timelinesControllerSetDefaultResponseTimelinesItemSlotExclusiveMin)
+        .max(timelinesControllerSetDefaultResponseTimelinesItemSlotMax),
       updatedAt: zod.string(),
     }),
   ),

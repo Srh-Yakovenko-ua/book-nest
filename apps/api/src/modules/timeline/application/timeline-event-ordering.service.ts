@@ -13,6 +13,7 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 import type {
   EventPositionScope,
   EventScalarRow,
+  EventViewRow,
 } from "../infrastructure/timeline-event.repository.js";
 
 import { assertNotStale } from "../../../core/assert-not-stale.js";
@@ -24,6 +25,10 @@ import { toEventView } from "../domain/timeline.mapper.js";
 import { TimelineEventRepository } from "../infrastructure/timeline-event.repository.js";
 import { TimelineRepository } from "../infrastructure/timeline.repository.js";
 import { requireOwnedEvent } from "./require-owned-event.js";
+import {
+  loadWriteLineProjection,
+  requireProjectedEvent,
+} from "./timeline-line-projection.loader.js";
 
 @Injectable()
 export class TimelineEventOrderingService {
@@ -69,7 +74,7 @@ export class TimelineEventOrderingService {
       );
     });
 
-    return toEventView(moved);
+    return this.toWrittenEventView({ row: moved, userId });
   }
 
   async reorderEvent(
@@ -98,7 +103,7 @@ export class TimelineEventOrderingService {
       );
     });
 
-    return toEventView(reordered);
+    return this.toWrittenEventView({ row: reordered, userId });
   }
 
   private assertExpectedUpdatedAt(
@@ -344,5 +349,20 @@ export class TimelineEventOrderingService {
       });
     }
     return timelineOrder;
+  }
+
+  private async toWrittenEventView({
+    row,
+    userId,
+  }: {
+    row: EventViewRow;
+    userId: string;
+  }): Promise<TimelineEventView> {
+    const projection = await loadWriteLineProjection({
+      bookId: row.bookId,
+      repository: this.timelineRepository,
+      userId,
+    });
+    return requireProjectedEvent(toEventView({ projection, row }));
   }
 }

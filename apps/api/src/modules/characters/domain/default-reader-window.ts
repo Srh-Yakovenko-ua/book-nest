@@ -67,13 +67,13 @@ export function resolveAsOfSourceBookIds({
   seriesBooks: readonly ReaderSourceBook[];
 }): string[] {
   const anchorPart = anchor.partNumber;
-  if (anchorPart === null || sharesPartNumber({ book: anchor, seriesBooks })) {
+  const otherBooks = seriesBooks.filter((book) => book.id !== anchor.id);
+  if (anchorPart === null || hasAmbiguousOrderUpTo({ anchorPart, otherBooks })) {
     return [anchor.id];
   }
-  const earlierCompletedIds = seriesBooks
+  const earlierCompletedIds = otherBooks
     .filter(
       (book) =>
-        book.id !== anchor.id &&
         book.partNumber !== null &&
         book.partNumber < anchorPart &&
         readerSourceStageOf(book) === "finished",
@@ -102,6 +102,25 @@ export function resolveSeriesSourceAnchor<Book extends ReaderSourceBook>(
     : { anchor: latestFinished, source: "last_finished_book" };
 }
 
+function hasAmbiguousOrderUpTo({
+  anchorPart,
+  otherBooks,
+}: {
+  anchorPart: number;
+  otherBooks: readonly OrderedBook[];
+}): boolean {
+  if (otherBooks.some((book) => book.partNumber === null)) {
+    return true;
+  }
+  const partsUpToAnchor = [
+    anchorPart,
+    ...otherBooks.flatMap((book) =>
+      book.partNumber !== null && book.partNumber <= anchorPart ? [book.partNumber] : [],
+    ),
+  ];
+  return new Set(partsUpToAnchor).size !== partsUpToAnchor.length;
+}
+
 function hasKnownReadingProgress(book: Pick<ReaderSourceBook, "readingProgress">): boolean {
   const currentPage = book.readingProgress?.currentPage ?? null;
   return currentPage !== null && Number.isSafeInteger(currentPage) && currentPage > 0;
@@ -125,16 +144,4 @@ function pickUnambiguousLatest<Book extends OrderedBook>(books: readonly Book[])
   const latestPart = Math.max(...knownPartNumbers);
   const [latest, ...tiedWithLatest] = books.filter((book) => book.partNumber === latestPart);
   return tiedWithLatest.length === 0 && latest !== undefined ? latest : null;
-}
-
-function sharesPartNumber({
-  book,
-  seriesBooks,
-}: {
-  book: OrderedBook;
-  seriesBooks: readonly OrderedBook[];
-}): boolean {
-  return seriesBooks.some(
-    (candidate) => candidate.id !== book.id && candidate.partNumber === book.partNumber,
-  );
 }

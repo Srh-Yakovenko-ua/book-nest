@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { markerStyle } from "../model/color-key";
+import { hasHiddenLineMetadata, useTimelineLineLabel } from "../model/timeline-line-label";
 
 type ManageTimelineRowProps = {
   canMoveDown: boolean;
@@ -38,6 +39,8 @@ export function ManageTimelineRow({
   timeline,
 }: ManageTimelineRowProps) {
   const t = useTranslations("timeline.manage");
+  const name = useTimelineLineLabel().ofLine(timeline);
+  const isMetadataHidden = hasHiddenLineMetadata(timeline);
 
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
@@ -48,7 +51,7 @@ export function ManageTimelineRow({
       />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
-          <TruncatedText className="text-sm font-medium text-foreground" text={timeline.name} />
+          <TruncatedText className="text-sm font-medium text-foreground" text={name} />
           {timeline.isDefault ? (
             <Badge className="shrink-0" variant="secondary">
               {t("defaultBadge")}
@@ -58,11 +61,14 @@ export function ManageTimelineRow({
         <span className="text-xs text-muted-foreground tabular-nums">
           {t("eventCount", { count: timeline.eventsCount })}
         </span>
+        {isMetadataHidden ? (
+          <span className="text-xs text-muted-foreground">{t("hiddenLineHint")}</span>
+        ) : null}
       </div>
 
       <div className="order-last flex w-full shrink-0 items-center justify-end gap-1 sm:order-none sm:w-auto">
         <Button
-          aria-label={t("moveUp", { name: timeline.name })}
+          aria-label={t("moveUp", { name })}
           className="size-9"
           disabled={!canMoveUp || isBusy}
           onClick={() => onMove("up")}
@@ -72,7 +78,7 @@ export function ManageTimelineRow({
           <UiIcon name="arrow-up" size={16} />
         </Button>
         <Button
-          aria-label={t("moveDown", { name: timeline.name })}
+          aria-label={t("moveDown", { name })}
           className="size-9"
           disabled={!canMoveDown || isBusy}
           onClick={() => onMove("down")}
@@ -86,7 +92,7 @@ export function ManageTimelineRow({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
-            aria-label={t("rowMenu", { name: timeline.name })}
+            aria-label={t("rowMenu", { name })}
             className="size-9 shrink-0"
             size="icon-sm"
             variant="ghost"
@@ -95,7 +101,7 @@ export function ManageTimelineRow({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuItem disabled={isBusy} onSelect={() => onEdit(timeline)}>
+          <DropdownMenuItem disabled={isBusy || isMetadataHidden} onSelect={() => onEdit(timeline)}>
             <UiIcon name="edit" size={16} />
             {t("edit")}
           </DropdownMenuItem>

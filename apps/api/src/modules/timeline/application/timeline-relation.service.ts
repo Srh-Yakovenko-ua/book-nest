@@ -3,17 +3,28 @@ import type { CreatedEventRelationView, CreateEventRelationInput } from "@app/sh
 import { TIMELINE_ERROR_CODES } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
-import type { EventScalarRow } from "../infrastructure/timeline-event.repository.js";
+import type {
+  CreatedRelationRow,
+  EventScalarRow,
+} from "../infrastructure/timeline-event.repository.js";
 
 import { ConflictError, NotFoundError, ValidationError } from "../../../core/exceptions/errors.js";
 import { rethrowUniqueConstraintAs } from "../../../core/prisma-errors.js";
 import { toCreatedRelationView } from "../domain/timeline.mapper.js";
 import { TimelineEventRepository } from "../infrastructure/timeline-event.repository.js";
+import { TimelineRepository } from "../infrastructure/timeline.repository.js";
 import { requireOwnedEvent } from "./require-owned-event.js";
+import {
+  loadWriteLineProjection,
+  requireProjectedEvent,
+} from "./timeline-line-projection.loader.js";
 
 @Injectable()
 export class TimelineRelationService {
-  constructor(private readonly timelineEventRepository: TimelineEventRepository) {}
+  constructor(
+    private readonly timelineRepository: TimelineRepository,
+    private readonly timelineEventRepository: TimelineEventRepository,
+  ) {}
 
   async createRelation(
     userId: string,
@@ -36,22 +47,17 @@ export class TimelineRelationService {
       });
     }
 
-    try {
-      const created = await this.timelineEventRepository.createRelation({
-        relationType: input.relationType,
-        sourceEventId: eventId,
-        targetEventId: input.targetEventId,
-      });
-      return toCreatedRelationView(created);
-    } catch (error) {
-      rethrowUniqueConstraintAs({
-        error,
-        toError: () =>
-          new ConflictError("This relation already exists", {
-            code: TIMELINE_ERROR_CODES.duplicateRelation,
-          }),
-      });
-    }
+    const created = await this.writeRelation({
+      relationType: input.relationType,
+      sourceEventId: eventId,
+      targetEventId: input.targetEventId,
+    });
+    const projection = await loadWriteLineProjection({
+      bookId: source.bookId,
+      repository: this.timelineRepository,
+      userId,
+    });
+    return requireProjectedEvent(toCreatedRelationView({ projection, row: created }));
   }
 
   async deleteRelation(userId: string, relationId: string): Promise<void> {
@@ -66,5 +72,23 @@ export class TimelineRelationService {
 
   private requireOwnedEvent(userId: string, eventId: string): Promise<EventScalarRow> {
     return requireOwnedEvent({ eventId, repository: this.timelineEventRepository, userId });
+  }
+
+  private async writeRelation(data: {
+    relationType: string;
+    sourceEventId: string;
+    targetEventId: string;
+  }): Promise<CreatedRelationRow> {
+    try {
+      return await this.timelineEventRepository.createRelation(data);
+    } catch (error) {
+      rethrowUniqueConstraintAs({
+        error,
+        toError: () =>
+          new ConflictError("This relation already exists", {
+            code: TIMELINE_ERROR_CODES.duplicateRelation,
+          }),
+      });
+    }
   }
 }

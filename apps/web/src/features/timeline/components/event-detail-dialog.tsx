@@ -7,10 +7,10 @@ import type {
   TimelineThreadStatus,
   TimelineView,
 } from "@app/shared";
-import type { ReactNode } from "react";
+import type { ReactNode, RefCallback } from "react";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
@@ -24,18 +24,26 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-import type { EventGuardReason, TimelineGuardScope } from "../model/event-guard";
+import type {
+  EventGuardReason,
+  TimelineEventGrants,
+  TimelineGuardScope,
+} from "../model/event-guard";
+import type { TimelineProjection } from "../model/timeline-projection";
 
 import { useTimelineEvent } from "../api/use-timeline-event";
 import {
-  eventGuardReason,
+  eventVisibility,
+  grantEventReveal,
   GUARD_REASON_LABEL_KEYS,
   isEventShown,
+  revokeEventReveals,
   visibleThreadStatus,
 } from "../model/event-guard";
 import { eventMoveTargets } from "../model/event-move-targets";
 import { eventTypeMeta } from "../model/event-type-meta";
-import { GuardedEventGate } from "./event-reveal-controls";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
+import { EventHideButton, GuardedEventGate } from "./event-reveal-controls";
 import { TimelineImportanceChip } from "./timeline-importance-chip";
 import { TimelineLineChip } from "./timeline-line-chip";
 
@@ -48,8 +56,11 @@ type EventDetailDialogProps = {
   guard: Nullable<TimelineGuardScope>;
   onDelete: (event: TimelineEventDetailView) => void;
   onEdit: (event: TimelineEventDetailView) => void;
+  onHide: (eventId: string) => void;
   onMove: (event: TimelineEventDetailView) => void;
   onOpenChange: (open: boolean) => void;
+  projection: TimelineProjection;
+  revealSession: number;
   timelines: readonly TimelineView[];
 };
 
@@ -58,24 +69,34 @@ export function EventDetailDialog({
   guard,
   onDelete,
   onEdit,
+  onHide,
   onMove,
   onOpenChange,
+  projection,
+  revealSession,
   timelines,
 }: EventDetailDialogProps) {
   const t = useTranslations("timeline");
   const [rootEventId, setRootEventId] = useState(eventId);
+  const [seenRevealSession, setSeenRevealSession] = useState(revealSession);
   const [navigationStack, setNavigationStack] = useState<string[]>(
     eventId === null ? [] : [eventId],
   );
-  const [revealedInDialog, setRevealedInDialog] = useState<ReadonlySet<string>>(() => new Set());
+  const [revealedInDialog, setRevealedInDialog] = useState<TimelineEventGrants>(() => new Map());
+  const focusesToggledControlRef = useRef(false);
 
   if (rootEventId !== eventId) {
     setRootEventId(eventId);
     setNavigationStack(eventId === null ? [] : [eventId]);
-    setRevealedInDialog(new Set());
+    setRevealedInDialog(new Map());
   }
 
-  const query = useTimelineEvent(navigationStack.at(-1) ?? null);
+  if (seenRevealSession !== revealSession) {
+    setSeenRevealSession(revealSession);
+    setRevealedInDialog(new Map());
+  }
+
+  const query = useTimelineEvent(navigationStack.at(-1) ?? null, projection);
   const event = query.data;
   const canGoBack = navigationStack.length > 1;
   const dialogScope: Nullable<TimelineGuardScope> =
@@ -85,7 +106,7 @@ export function EventDetailDialog({
           ...guard,
           grants: {
             bulk: guard.grants.bulk,
-            eventIds: new Set([...guard.grants.eventIds, ...revealedInDialog]),
+            events: new Map([...guard.grants.events, ...revealedInDialog]),
           },
         };
 
@@ -97,8 +118,23 @@ export function EventDetailDialog({
     setNavigationStack((stack) => [...stack, targetEventId]);
   }
 
-  function revealInDialog(targetEventId: string) {
-    setRevealedInDialog((current) => new Set(current).add(targetEventId));
+  function revealInDialog(target: TimelineEventDetailView) {
+    focusesToggledControlRef.current = true;
+    setRevealedInDialog((current) => grantEventReveal({ event: target, grants: current }));
+  }
+
+  function hideInDialog(targetEventId: string) {
+    focusesToggledControlRef.current = true;
+    setRevealedInDialog((current) =>
+      revokeEventReveals({ eventIds: new Set([targetEventId]), grants: current }),
+    );
+    onHide(targetEventId);
+  }
+
+  function focusToggledControl(element: Nullable<HTMLButtonElement>) {
+    if (element === null || !focusesToggledControlRef.current) return;
+    focusesToggledControlRef.current = false;
+    element.focus();
   }
 
   function renderBody() {
@@ -113,14 +149,15 @@ export function EventDetailDialog({
       );
     }
 
-    const guardReason = eventGuardReason({ event, scope: dialogScope });
-    if (guardReason !== null) {
+    const visibility = eventVisibility({ event, scope: dialogScope });
+    if (visibility.kind === "masked") {
       return (
         <GuardedEventBody
           canGoBack={canGoBack}
           onBack={goBack}
-          onReveal={() => revealInDialog(event.id)}
-          reason={guardReason}
+          onReveal={() => revealInDialog(event)}
+          reason={visibility.reason}
+          revealRef={focusToggledControl}
         />
       );
     }
@@ -130,6 +167,11 @@ export function EventDetailDialog({
         canGoBack={canGoBack}
         canMove={eventMoveTargets({ event, timelines }).length > 0}
         event={event}
+        hide={
+          visibility.kind === "revealed" && visibility.grant === "event"
+            ? { onHide: () => hideInDialog(event.id), ref: focusToggledControl }
+            : null
+        }
         onBack={goBack}
         onDelete={onDelete}
         onEdit={onEdit}
@@ -195,6 +237,7 @@ function EventDetailBody({
   canGoBack,
   canMove,
   event,
+  hide,
   onBack,
   onDelete,
   onEdit,
@@ -205,6 +248,7 @@ function EventDetailBody({
   canGoBack: boolean;
   canMove: boolean;
   event: TimelineEventDetailView;
+  hide: Nullable<{ onHide: () => void; ref: RefCallback<HTMLButtonElement> }>;
   onBack: () => void;
   onDelete: (event: TimelineEventDetailView) => void;
   onEdit: (event: TimelineEventDetailView) => void;
@@ -215,6 +259,7 @@ function EventDetailBody({
   const t = useTranslations("timeline");
   const tType = useTranslations("timeline.eventType");
   const tForm = useTranslations("timeline.form");
+  const lineLabel = useTimelineLineLabel();
   const typeMeta = eventTypeMeta(event.eventType);
   const isLinkShown = (preview: TimelineEventPreview) => isEventShown({ event: preview, scope });
   const resolvedBy =
@@ -261,7 +306,7 @@ function EventDetailBody({
           ) : null}
           <TimelineLineChip
             colorKey={event.timelineColorKey}
-            name={event.timelineName}
+            name={lineLabel.ofEvent(event)}
             size="compact"
           />
         </div>
@@ -336,6 +381,9 @@ function EventDetailBody({
       </div>
 
       <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-border px-5 py-3 sm:flex-row sm:justify-end sm:px-6">
+        {hide === null ? null : (
+          <EventHideButton buttonRef={hide.ref} className="sm:mr-auto" onHide={hide.onHide} />
+        )}
         <div className="flex flex-col-reverse gap-2.5 sm:flex-row">
           <Button onClick={() => onDelete(event)} type="button" variant="destructive">
             <UiIcon name="trash" size={16} />
@@ -367,6 +415,7 @@ function EventLinkRow({
   onNavigate: (eventId: string) => void;
 }) {
   const t = useTranslations("timeline");
+  const lineLabel = useTimelineLineLabel();
 
   return (
     <button
@@ -385,7 +434,7 @@ function EventLinkRow({
         />
       </span>
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        <span className="truncate">{event.timelineName}</span>
+        <span className="truncate">{lineLabel.ofEvent(event)}</span>
         {event.chapter === null ? null : <span className="truncate">{event.chapter}</span>}
         {event.pageNumber === null ? null : (
           <span className="tabular-nums">{t("list.page", { page: event.pageNumber })}</span>
@@ -409,11 +458,13 @@ function GuardedEventBody({
   onBack,
   onReveal,
   reason,
+  revealRef,
 }: {
   canGoBack: boolean;
   onBack: () => void;
   onReveal: () => void;
   reason: EventGuardReason;
+  revealRef: RefCallback<HTMLButtonElement>;
 }) {
   const t = useTranslations();
 
@@ -425,7 +476,7 @@ function GuardedEventBody({
       </DialogHeader>
 
       <div className="flex-1 px-5 pb-8 sm:px-6">
-        <GuardedEventGate onReveal={onReveal} reason={reason} />
+        <GuardedEventGate onReveal={onReveal} reason={reason} revealRef={revealRef} />
       </div>
     </>
   );

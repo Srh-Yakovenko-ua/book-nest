@@ -12,6 +12,8 @@ import {
   TimelineImportanceSchema,
 } from "@app/shared";
 
+import type { TimelineLineProjection } from "./timeline-line-projection.js";
+
 export type OverviewAggregateInput = {
   byImportance: { count: number; importance: string }[];
   byType: { count: number; eventType: string }[];
@@ -33,10 +35,12 @@ type PositionSplit = Record<TimelineEventPositionStatus, number>;
 
 export function buildTimelineOverview({
   aggregate,
+  projection,
   readingPosition,
   timelines,
 }: {
   aggregate: OverviewAggregateInput;
+  projection: TimelineLineProjection;
   readingPosition: TimelineReadingPosition;
   timelines: OverviewTimelineInput[];
 }): TimelineOverviewView {
@@ -50,12 +54,7 @@ export function buildTimelineOverview({
       count: row.count,
       importance: TimelineImportanceSchema.parse(row.importance),
     })),
-    byTimeline: timelines.map((timeline) => ({
-      colorKey: TimelineColorKeySchema.parse(timeline.colorKey),
-      count: timeline.eventsCount,
-      timelineId: timeline.id,
-      timelineName: timeline.name,
-    })),
+    byTimeline: toLineDistribution({ projection, timelines }),
     byType: aggregate.byType.map((row) => ({
       count: row.count,
       eventType: TimelineEventTypeSchema.parse(row.eventType),
@@ -88,4 +87,28 @@ function splitByReadingPosition({
     },
     { future: 0, reached: 0, unknown: 0 },
   );
+}
+
+function toLineDistribution({
+  projection,
+  timelines,
+}: {
+  projection: TimelineLineProjection;
+  timelines: OverviewTimelineInput[];
+}): TimelineOverviewView["byTimeline"] {
+  return timelines.flatMap((timeline) => {
+    const line = projection.get(timeline.id);
+    if (line === undefined) {
+      return [];
+    }
+    return [
+      {
+        colorKey: line.exposed ? TimelineColorKeySchema.parse(timeline.colorKey) : null,
+        count: timeline.eventsCount,
+        slot: line.slot,
+        timelineId: timeline.id,
+        timelineName: line.exposed ? timeline.name : null,
+      },
+    ];
+  });
 }

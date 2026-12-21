@@ -45,7 +45,12 @@ import { useBookTimelines } from "../api/use-book-timelines";
 import { useTimelineEvents } from "../api/use-timeline-events";
 import { useTimelineOverview } from "../api/use-timeline-overview";
 import { useTimelineSummary } from "../api/use-timeline-summary";
-import { eventGuardReason, NO_REVEAL_GRANTS } from "../model/event-guard";
+import {
+  eventGuardReason,
+  grantEventReveal,
+  NO_REVEAL_GRANTS,
+  revokeEventReveals,
+} from "../model/event-guard";
 import { eventMoveTargets } from "../model/event-move-targets";
 import { resolveTimelineEmptyState } from "../model/timeline-empty-state";
 import {
@@ -54,6 +59,7 @@ import {
   normalizeSortForMode,
   sortForModeChange,
 } from "../model/timeline-events-query";
+import { hasHiddenLineMetadata, useTimelineLineLabel } from "../model/timeline-line-label";
 import { readerProgressOf } from "../model/timeline-projection";
 import { timelineReorderAvailability } from "../model/timeline-reorder";
 import {
@@ -100,8 +106,9 @@ type RefetchableQuery = {
   refetch: () => Promise<unknown>;
 };
 
-type ScopedRevealGrants = {
+type RevealSession = {
   grants: TimelineRevealGrants;
+  id: number;
   scopeKey: string;
 };
 
@@ -117,7 +124,21 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
   const tCommon = useTranslations("common");
   const { setTimelineId, setView, timelineId, view } = useTimelineUrlState();
 
-  const timelinesQuery = useBookTimelines(book.id);
+  const readerProgress = readerProgressOf(book);
+  const revealScopeKey = JSON.stringify([book.id, timelineId, readerProgress]);
+  const [revealSession, setRevealSession] = useState<RevealSession>(() => ({
+    grants: NO_REVEAL_GRANTS,
+    id: 0,
+    scopeKey: revealScopeKey,
+  }));
+  if (revealSession.scopeKey !== revealScopeKey) {
+    setRevealSession(restartedRevealSession({ scopeKey: revealScopeKey, session: revealSession }));
+  }
+  const grants =
+    revealSession.scopeKey === revealScopeKey ? revealSession.grants : NO_REVEAL_GRANTS;
+  const projection: TimelineProjection = { bulk: grants.bulk, reader: readerProgress };
+
+  const timelinesQuery = useBookTimelines(book.id, projection);
   const summaryQuery = useTimelineSummary(book.id);
   const bookPageShowsRefetchBanner = useBook(book.id, { enabled: false }).isRefetchError;
 
@@ -130,17 +151,10 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
   const storedView = useSyncExternalStore(subscribeViewMode, readTimelineViewMode, () => null);
   const viewMode = view ?? storedView ?? DEFAULT_TIMELINE_VIEW_MODE;
 
-  const readerProgress = readerProgressOf(book);
-  const revealScopeKey = JSON.stringify([lineSelection, readerProgress]);
-  const [revealState, setRevealState] = useState<ScopedRevealGrants>(() => ({
-    grants: NO_REVEAL_GRANTS,
-    scopeKey: revealScopeKey,
-  }));
-  const grants = revealState.scopeKey === revealScopeKey ? revealState.grants : NO_REVEAL_GRANTS;
+  const lineLabel = useTimelineLineLabel();
   const toggledEventIdRef = useRef<Nullable<string>>(null);
   const [announcement, setAnnouncement] = useState("");
 
-  const projection: TimelineProjection = { bulk: grants.bulk, reader: readerProgress };
   const overviewQuery = useTimelineOverview(book.id, projection);
 
   const [filters, setFilters] = useState<TimelineEventsFilterState>(() =>
@@ -252,16 +266,17 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
   }
 
   function updateGrants(update: (current: TimelineRevealGrants) => TimelineRevealGrants) {
-    setRevealState((state) => ({
-      grants: update(state.scopeKey === revealScopeKey ? state.grants : NO_REVEAL_GRANTS),
-      scopeKey: revealScopeKey,
-    }));
+    setRevealSession((session) =>
+      session.scopeKey === revealScopeKey
+        ? { ...session, grants: update(session.grants) }
+        : session,
+    );
   }
 
   function dropEventGrants(eventIds: ReadonlySet<string>) {
     updateGrants((current) => ({
       ...current,
-      eventIds: new Set([...current.eventIds].filter((eventId) => !eventIds.has(eventId))),
+      events: revokeEventReveals({ eventIds, grants: current.events }),
     }));
   }
 
@@ -277,8 +292,13 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
       setAnnouncement(tCommon("spoiler.concealed"));
     },
     reveal: (eventId) => {
+      const event = events.find((candidate) => candidate.id === eventId);
+      if (event === undefined) return;
       toggledEventIdRef.current = eventId;
-      updateGrants((current) => ({ ...current, eventIds: new Set(current.eventIds).add(eventId) }));
+      updateGrants((current) => ({
+        ...current,
+        events: grantEventReveal({ event, grants: current.events }),
+      }));
       setAnnouncement(tCommon("spoiler.revealed"));
     },
   };
@@ -294,16 +314,17 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
   }
 
   function restoreSpoilers() {
-    updateGrants(() => NO_REVEAL_GRANTS);
+    setRevealSession((session) => restartedRevealSession({ scopeKey: session.scopeKey, session }));
     setAnnouncement(tCommon("spoiler.concealed"));
   }
 
   function bulkRevealControl(): TimelineBulkRevealControl {
-    const scopeLabel =
+    const selectedLine =
       lineSelection.kind === "line"
-        ? (timelines.find((line) => line.id === lineSelection.timelineId)?.name ??
-          t("bulkReveal.allLines"))
-        : t("bulkReveal.allLines");
+        ? timelines.find((line) => line.id === lineSelection.timelineId)
+        : undefined;
+    const scopeLabel =
+      selectedLine === undefined ? t("bulkReveal.allLines") : lineLabel.ofLine(selectedLine);
     if (grants.bulk !== null) return { kind: "active", onRestore: restoreSpoilers, scopeLabel };
     if (lineSelection.kind === "unresolved") return { kind: "unavailable" };
     return { kind: "available", onConfirm: revealAllInScope, scopeLabel };
@@ -314,15 +335,14 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
   }
 
   function dropLineGrants(deletedTimelineId: string) {
-    const lineEventIds = new Set(
-      events.filter((event) => event.timelineId === deletedTimelineId).map((event) => event.id),
-    );
     updateGrants((current) => ({
       bulk:
         current.bulk?.kind === "line" && current.bulk.timelineId === deletedTimelineId
           ? null
           : current.bulk,
-      eventIds: new Set([...current.eventIds].filter((eventId) => !lineEventIds.has(eventId))),
+      events: new Map(
+        [...current.events].filter(([, grant]) => grant.timelineId !== deletedTimelineId),
+      ),
     }));
   }
 
@@ -650,10 +670,13 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
           setOpenEventId(null);
           setEventDialog({ event, mode: "edit" });
         }}
+        onHide={(eventId) => dropEventGrants(new Set([eventId]))}
         onMove={setMoveTarget}
         onOpenChange={(open) => {
           if (!open) setOpenEventId(null);
         }}
+        projection={projection}
+        revealSession={revealSession.id}
         timelines={timelines}
       />
 
@@ -696,7 +719,10 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
           onClose={() => setManagement({ mode: "closed" })}
           onCreate={() => setManagement({ mode: "create" })}
           onDelete={(timeline) => setManagement({ mode: "delete", timeline })}
-          onEdit={(timeline) => setManagement({ mode: "edit", timeline })}
+          onEdit={(timeline) => {
+            if (!hasHiddenLineMetadata(timeline)) setManagement({ mode: "edit", timeline });
+          }}
+          projection={projection}
         />
       ) : null}
 
@@ -732,6 +758,16 @@ function lineSelectionOf({
   if (timelineId === null) return { kind: "all" };
   if (activeTimelineId === null) return { kind: "unresolved" };
   return { kind: "line", timelineId: activeTimelineId };
+}
+
+function restartedRevealSession({
+  scopeKey,
+  session,
+}: {
+  scopeKey: string;
+  session: RevealSession;
+}): RevealSession {
+  return { grants: NO_REVEAL_GRANTS, id: session.id + 1, scopeKey };
 }
 
 function subscribeViewMode(onChange: () => void) {

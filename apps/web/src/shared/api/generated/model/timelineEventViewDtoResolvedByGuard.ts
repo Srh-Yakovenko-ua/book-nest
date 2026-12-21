@@ -19,4 +19,5 @@ export type TimelineEventViewDtoResolvedByGuard = {
    */
   pageNumber: number | null;
   timelineId: string;
+  updatedAt: string;
 } | null;

@@ -12,6 +12,7 @@ import { PageTabs, PageTabsPanel } from "@/components/page-tabs";
 import { Badge } from "@/components/ui/badge";
 import {
   BookCharactersPanel,
+  BookContextGate,
   requiresBookContextConsent,
   toCharacterBookContext,
   useBookCharacterSummary,
@@ -47,11 +48,10 @@ export function BookDetailsView({ book, titleRef }: BookDetailsViewProps) {
   const tNotes = useTranslations("notes");
   const tQuotes = useTranslations("quotes");
   const [tab, setTab] = useQueryState("tab", tabParser);
-  const charactersLocked = requiresBookContextConsent(book);
+  const storyLocked = requiresBookContextConsent(book);
   const charactersSummary = useBookCharacterSummary(book.id, toCharacterBookContext(book), {
-    enabled: !charactersLocked,
+    enabled: !storyLocked,
   });
-  const timelineSummaryQuery = useTimelineSummary(book.id);
   const notesScrollMemory = useBookTabScrollMemory(book.id);
   const quotesScrollMemory = useBookTabScrollMemory(book.id);
 
@@ -63,18 +63,26 @@ export function BookDetailsView({ book, titleRef }: BookDetailsViewProps) {
 
   const items: PageTabsItem[] = [
     { label: t("reading.tabOverview"), value: "overview" },
-    { badge: tabCountBadge(book.notesCount), label: tNotes("bookTab.tab"), value: "notes" },
-    { badge: tabCountBadge(book.quotesCount), label: tQuotes("bookTab.tab"), value: "quotes" },
+    {
+      badge: storyLocked ? undefined : tabCountBadge(book.notesCount),
+      label: tNotes("bookTab.tab"),
+      value: "notes",
+    },
+    {
+      badge: storyLocked ? undefined : tabCountBadge(book.quotesCount),
+      label: tQuotes("bookTab.tab"),
+      value: "quotes",
+    },
     { label: t("readingHistory.tab"), value: "history" },
     {
-      badge: charactersLocked
+      badge: storyLocked
         ? undefined
         : tabCountBadge(charactersSummary.data?.totalVisibleCharacters),
       label: tCharacters("tab"),
       value: "characters",
     },
     {
-      badge: tabCountBadge(timelineSummaryQuery.data?.totalEvents),
+      badge: storyLocked ? undefined : <TimelineTabBadge bookId={book.id} />,
       label: t("timeline.tab"),
       value: "timeline",
     },
@@ -98,10 +106,14 @@ export function BookDetailsView({ book, titleRef }: BookDetailsViewProps) {
             <BookDetailsEdition book={book} />
           </PageTabsPanel>
           <PageTabsPanel value="notes">
-            <BookNotesTab book={book} key={book.id} scrollMemory={notesScrollMemory} />
+            <BookContextGate book={book} illustration="empty-notes" key={book.id}>
+              <BookNotesTab book={book} scrollMemory={notesScrollMemory} />
+            </BookContextGate>
           </PageTabsPanel>
           <PageTabsPanel value="quotes">
-            <BookQuotesTab book={book} key={book.id} scrollMemory={quotesScrollMemory} />
+            <BookContextGate book={book} illustration="empty-quotes" key={book.id}>
+              <BookQuotesTab book={book} scrollMemory={quotesScrollMemory} />
+            </BookContextGate>
           </PageTabsPanel>
           <PageTabsPanel value="history">
             <ReadingHistoryTab book={book} isActive={tab === "history"} key={book.id} />
@@ -110,7 +122,9 @@ export function BookDetailsView({ book, titleRef }: BookDetailsViewProps) {
             <BookCharactersPanel book={book} key={book.id} />
           </PageTabsPanel>
           <PageTabsPanel value="timeline">
-            <BookTimelineBlock book={book} key={book.id} />
+            <BookContextGate book={book} illustration="empty-series" key={book.id}>
+              <BookTimelineBlock book={book} />
+            </BookContextGate>
           </PageTabsPanel>
         </PageTabs>
       </div>
@@ -131,6 +145,12 @@ function tabCountBadge(count: number | undefined): ReactNode {
       </Badge>
     </>
   );
+}
+
+function TimelineTabBadge({ bookId }: { bookId: string }) {
+  const summaryQuery = useTimelineSummary(bookId);
+
+  return tabCountBadge(summaryQuery.data?.totalEvents);
 }
 
 function toDetailTab(value: string): DetailTab {

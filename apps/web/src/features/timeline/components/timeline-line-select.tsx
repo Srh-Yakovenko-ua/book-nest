@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 
 import { markerStyle } from "../model/color-key";
+import { useTimelineLineLabel } from "../model/timeline-line-label";
 
 const ALL_LINES_VALUE = "all";
 
@@ -30,6 +31,7 @@ export function TimelineLineSelect({
   totalEvents,
 }: TimelineLineSelectProps) {
   const t = useTranslations("timeline");
+  const lineLabel = useTimelineLineLabel();
   const orderedLines = [...timelines].sort((first, second) => first.position - second.position);
 
   return (
@@ -55,7 +57,7 @@ export function TimelineLineSelect({
               className="size-2 shrink-0 rounded-full"
               style={markerStyle(line.colorKey)}
             />
-            <span className="line-clamp-2 min-w-0">{line.name}</span>
+            <span className="line-clamp-2 min-w-0">{lineLabel.ofLine(line)}</span>
             <span className="shrink-0 text-muted-foreground tabular-nums">{line.eventsCount}</span>
           </SelectItem>
         ))}
