@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,7 +16,11 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 
+import { useReadFreshBook } from "../api/use-book";
 import { useCancelDelivery } from "../api/use-delivery";
 import { useDeliveryErrorText } from "../hooks/use-delivery-error-text";
 
@@ -36,15 +41,22 @@ export function CancelDeliveryDialog({
   onOpenChange,
   open,
 }: CancelDeliveryDialogProps) {
+  const [isSaving, setIsSaving] = useState(false);
+
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog onOpenChange={(next) => !isSaving && onOpenChange(next)} open={open}>
+      <DialogContent
+        aria-busy={isSaving}
+        className="sm:max-w-md"
+        onOpenAutoFocus={keepFocusInDialogWhileDisabled}
+      >
         {open ? (
           <CancelForm
             bookId={bookId}
             bookTitle={bookTitle}
             deliveryId={deliveryId}
             onDone={() => onOpenChange(false)}
+            onPendingChange={setIsSaving}
           />
         ) : null}
       </DialogContent>
@@ -57,36 +69,46 @@ function CancelForm({
   bookTitle,
   deliveryId,
   onDone,
+  onPendingChange,
 }: {
   bookId: string;
   bookTitle: string;
   deliveryId: string;
   onDone: () => void;
+  onPendingChange: (isPending: boolean) => void;
 }) {
   const t = useTranslations("books.details.delivery.cancelDialog");
   const deliveryErrorText = useDeliveryErrorText();
   const cancelDelivery = useCancelDelivery();
+  const readFreshBook = useReadFreshBook();
+  const { isChecking, notice, submit } = useSubmissionOutcome();
   const [keepAsWantToBuy, setKeepAsWantToBuy] = useState(true);
   const [cancelReason, setCancelReason] = useState("");
   const [serverError, setServerError] = useState<null | string>(null);
 
   function onConfirm() {
     setServerError(null);
+    onPendingChange(true);
     const trimmedReason = cancelReason.trim();
-    cancelDelivery.mutate(
-      {
-        deliveryId,
-        id: bookId,
-        payload: {
-          cancelReason: trimmedReason.length > 0 ? trimmedReason : undefined,
-          keepAsWantToBuy,
-        },
+    const request = {
+      deliveryId,
+      id: bookId,
+      payload: {
+        cancelReason: trimmedReason.length > 0 ? trimmedReason : undefined,
+        keepAsWantToBuy,
       },
-      {
-        onError: (error) => setServerError(deliveryErrorText(error)),
-        onSuccess: onDone,
+    };
+    void submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) setServerError(deliveryErrorText(error));
+        else toast.error(deliveryErrorText(error));
       },
-    );
+      onSaved: ({ isMounted }) => {
+        if (isMounted) onDone();
+      },
+      verify: async () => (await readFreshBook(bookId)).delivery.active?.id !== deliveryId,
+      write: () => cancelDelivery.mutateAsync(request).finally(() => onPendingChange(false)),
+    });
   }
 
   return (
@@ -134,12 +156,19 @@ function CancelForm({
         </p>
       )}
 
+      <UnknownOutcomeNotice state={notice} />
+
       <DialogFooter>
-        <Button onClick={onDone} type="button" variant="secondary">
+        <Button
+          disabled={cancelDelivery.isPending}
+          onClick={onDone}
+          type="button"
+          variant="secondary"
+        >
           {t("keep")}
         </Button>
         <Button
-          disabled={cancelDelivery.isPending}
+          disabled={cancelDelivery.isPending || isChecking}
           loading={cancelDelivery.isPending}
           onClick={onConfirm}
           type="button"

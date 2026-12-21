@@ -1,5 +1,12 @@
-import type { CreateBookInput, FavoritesSummaryView, Nullable, UpdateBookInput } from "@app/shared";
+import type {
+  BookView,
+  CreateBookInput,
+  FavoritesSummaryView,
+  Nullable,
+  UpdateBookInput,
+} from "@app/shared";
 
+import { resolveEditGuardKeys } from "@app/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import type { TransactionRunner } from "../../../core/database/transaction-runner.js";
@@ -22,6 +29,7 @@ import { fakeOf } from "../../../test/fake.js";
 import { SingleBookOrderService } from "../../delivery/index.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
+import { buildBookEditGuard } from "../domain/book-edit-guard.js";
 import { BookCoverCleanup } from "./book-cover-cleanup.js";
 import { BookViewAssembler } from "./book-view-assembler.js";
 import { BooksService } from "./books.service.js";
@@ -44,6 +52,7 @@ const OTHER_LOAN_CONTACT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab";
 
 type Repository = {
   acquireBookLock: ReturnType<typeof vi.fn>;
+  acquireUserQueueLock: ReturnType<typeof vi.fn>;
   countActiveBookNotes: ReturnType<typeof vi.fn>;
   countActiveBookQuotes: ReturnType<typeof vi.fn>;
   countForLibrary: ReturnType<typeof vi.fn>;
@@ -52,6 +61,7 @@ type Repository = {
   findOwnedById: ReturnType<typeof vi.fn>;
   findOwnedByIdOrThrow: ReturnType<typeof vi.fn>;
   listForLibrary: ReturnType<typeof vi.fn>;
+  lockActiveOwnedBooks: ReturnType<typeof vi.fn>;
   recentPurchaseStores: ReturnType<typeof vi.fn>;
   updateOwned: ReturnType<typeof vi.fn>;
 };
@@ -134,6 +144,7 @@ function buildService(
     assertCreatableRelations: ReturnType<typeof vi.fn>;
     assertUpdatableRelations: ReturnType<typeof vi.fn>;
     mapSeriesPartNumberWriteError: ReturnType<typeof vi.fn>;
+    materializeCatalogAuthors: ReturnType<typeof vi.fn>;
     resolveAuthors: ReturnType<typeof vi.fn>;
     resolveForCreate: ReturnType<typeof vi.fn>;
     resolveForUpdate: ReturnType<typeof vi.fn>;
@@ -141,9 +152,11 @@ function buildService(
   repository: Repository;
   service: BooksService;
   singleBookOrder: { applyBlock: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+  update: (input: UpdateBookInput) => Promise<BookView>;
 } {
   const repository = {
     acquireBookLock: vi.fn().mockResolvedValue(undefined),
+    acquireUserQueueLock: vi.fn().mockResolvedValue(undefined),
     countActiveBookNotes: vi.fn().mockResolvedValue(overrides.countActiveBookNotes ?? 0),
     countActiveBookQuotes: vi.fn().mockResolvedValue(overrides.countActiveBookQuotes ?? 0),
     countForLibrary: vi.fn().mockResolvedValue(overrides.countForLibrary ?? 0),
@@ -162,6 +175,9 @@ function buildService(
     findOwnedById: vi.fn().mockResolvedValue(overrides.findOwnedById ?? null),
     findOwnedByIdOrThrow: vi.fn().mockResolvedValue(overrides.findOwnedById ?? bookRow()),
     listForLibrary: vi.fn().mockResolvedValue(overrides.listForLibrary ?? []),
+    lockActiveOwnedBooks: vi
+      .fn()
+      .mockResolvedValue(overrides.findOwnedById === null ? [] : [BOOK_ID]),
     recentPurchaseStores: vi.fn().mockResolvedValue(overrides.recentPurchaseStores ?? []),
     updateOwned: vi.fn().mockResolvedValue(overrides.updateOwned ?? bookRow()),
   };
@@ -172,6 +188,9 @@ function buildService(
     mapSeriesPartNumberWriteError: vi
       .fn()
       .mockImplementation(({ error }: { error: unknown }) => Promise.resolve(error)),
+    materializeCatalogAuthors: vi
+      .fn()
+      .mockImplementation((input: unknown) => Promise.resolve(input)),
     resolveAuthors: vi
       .fn()
       .mockResolvedValue({ authorIds: [AUTHOR_ID], firstAuthorName: "Frank Herbert" }),
@@ -224,7 +243,16 @@ function buildService(
     userSettingsContext,
   );
 
-  return { coverCleanup, relationsResolver, repository, service, singleBookOrder };
+  const editGuard = buildBookEditGuard(overrides.findOwnedById ?? bookRow());
+  const update = (input: UpdateBookInput): Promise<BookView> =>
+    service.update(USER_ID, BOOK_ID, {
+      ...input,
+      expectedEdit: Object.fromEntries(
+        resolveEditGuardKeys(input).map((guardKey) => [guardKey, editGuard[guardKey]]),
+      ),
+    });
+
+  return { coverCleanup, relationsResolver, repository, service, singleBookOrder, update };
 }
 
 function loanRow(
@@ -344,10 +372,10 @@ describe("BooksService.create", () => {
 
     await service.create(USER_ID, input);
 
-    expect(relationsResolver.resolveAuthors).toHaveBeenCalledWith({
-      references: input.authors,
-      userId: USER_ID,
-    });
+    expect(relationsResolver.resolveAuthors).toHaveBeenCalledWith(
+      { references: input.authors, userId: USER_ID },
+      TX,
+    );
     expect(relationsResolver.resolveForCreate).toHaveBeenCalledWith(
       {
         input,
@@ -756,13 +784,13 @@ describe("BooksService quotes count outside getById", () => {
   });
 
   it("does not count quotes or return quotesCount when a book is updated", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       countActiveBookQuotes: 11,
       findOwnedById: bookRow(),
       updateOwned: bookRow({ title: "Updated Title" }),
     });
 
-    const view = await service.update(USER_ID, BOOK_ID, { title: "Updated Title" });
+    const view = await update({ title: "Updated Title" });
 
     expect(repository.countActiveBookQuotes).not.toHaveBeenCalled();
     expect(view).not.toHaveProperty("quotesCount");
@@ -780,13 +808,13 @@ describe("BooksService notes count outside getById", () => {
   });
 
   it("does not count notes or return notesCount when a book is updated", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       countActiveBookNotes: 11,
       findOwnedById: bookRow(),
       updateOwned: bookRow({ title: "Updated Title" }),
     });
 
-    const view = await service.update(USER_ID, BOOK_ID, { title: "Updated Title" });
+    const view = await update({ title: "Updated Title" });
 
     expect(repository.countActiveBookNotes).not.toHaveBeenCalled();
     expect(view).not.toHaveProperty("notesCount");
@@ -796,12 +824,12 @@ describe("BooksService notes count outside getById", () => {
 describe("BooksService cover replacement on update", () => {
   it("delegates cover cleanup for the previous cover when it is replaced", async () => {
     const previousCoverMediaId = "88888888-8888-4888-8888-888888888802";
-    const { coverCleanup, service } = buildService({
+    const { coverCleanup, update } = buildService({
       findOwnedById: bookRow({ coverMediaId: previousCoverMediaId }),
       updateOwned: bookRow({ coverMediaId: MEDIA_ID }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { coverMediaId: MEDIA_ID });
+    await update({ coverMediaId: MEDIA_ID });
 
     expect(coverCleanup.deleteIfOrphaned).toHaveBeenCalledWith({
       mediaId: previousCoverMediaId,
@@ -810,12 +838,12 @@ describe("BooksService cover replacement on update", () => {
   });
 
   it("does not run cover cleanup when the cover is unchanged", async () => {
-    const { coverCleanup, service } = buildService({
+    const { coverCleanup, update } = buildService({
       findOwnedById: bookRow({ coverMediaId: null }),
       updateOwned: bookRow(),
     });
 
-    await service.update(USER_ID, BOOK_ID, { title: "Renamed" });
+    await update({ title: "Renamed" });
 
     expect(coverCleanup.deleteIfOrphaned).not.toHaveBeenCalled();
   });
@@ -831,105 +859,186 @@ describe("BooksService.update", () => {
     expect(repository.updateOwned).not.toHaveBeenCalled();
   });
 
-  it("assigns only the provided scalar fields on top of the resolver field patch", async () => {
+  it("rejects a guarded field without an expected value before writing", async () => {
     const { repository, service } = buildService({ findOwnedById: bookRow() });
 
-    await service.update(USER_ID, BOOK_ID, { title: "Renamed" });
+    await expect(service.update(USER_ID, BOOK_ID, { title: "New" })).rejects.toMatchObject({
+      code: "book_edit_guard_required",
+      status: 400,
+    });
+    expect(repository.updateOwned).not.toHaveBeenCalled();
+  });
+
+  it("rejects an edit whose expected value no longer matches the locked row", async () => {
+    const { relationsResolver, repository, update } = buildService({
+      findOwnedById: bookRow({ title: "Opened title" }),
+    });
+    repository.findOwnedByIdOrThrow.mockResolvedValue(bookRow({ title: "Newer title" }));
+
+    await expect(update({ title: "Mine" })).rejects.toMatchObject({
+      code: "book_edit_conflict",
+      details: { conflictKeys: ["title"] },
+      status: 409,
+    });
+    expect(relationsResolver.assertUpdatableRelations).not.toHaveBeenCalled();
+    expect(repository.updateOwned).not.toHaveBeenCalled();
+  });
+
+  it("takes the queue, book and row locks in that order before one read of the book", async () => {
+    const { repository, update } = buildService({ findOwnedById: bookRow() });
+
+    await update({ readingStatus: "finished" });
+
+    const order = [
+      repository.acquireUserQueueLock,
+      repository.acquireBookLock,
+      repository.lockActiveOwnedBooks,
+      repository.findOwnedByIdOrThrow,
+      repository.updateOwned,
+    ].map((step) => step.mock.invocationCallOrder[0]);
+    expect(order).toEqual([...order].sort((left, right) => Number(left) - Number(right)));
+    expect(repository.findOwnedByIdOrThrow).toHaveBeenCalledTimes(1);
+    expect(repository.findOwnedById).not.toHaveBeenCalled();
+  });
+
+  it("locks the book for a pages-only edit without taking the queue lock", async () => {
+    const { repository, update } = buildService({ findOwnedById: bookRow() });
+
+    await update({ pagesCount: 412 });
+
+    expect(repository.acquireBookLock).toHaveBeenCalledWith(BOOK_ID, TX);
+    expect(repository.lockActiveOwnedBooks).toHaveBeenCalledTimes(1);
+    expect(repository.acquireUserQueueLock).not.toHaveBeenCalled();
+  });
+
+  it("leaves the loan, purchase and delivery blocks alone when the edit does not carry them", async () => {
+    const { repository, service, singleBookOrder } = buildService({
+      findOwnedById: bookRow({ ownershipStatus: "none" }),
+    });
+
+    await service.update(USER_ID, BOOK_ID, { isFavorite: true });
+
+    const data = updateDataFromFirstCall(repository);
+    expect(data.loanInfo).toEqual({ kind: "skip" });
+    expect(data.purchaseInfo).toEqual({ skip: true });
+    expect(singleBookOrder.applyBlock).not.toHaveBeenCalled();
+  });
+
+  it("accepts a smaller page count when the same edit clears the current page", async () => {
+    const { repository, update } = buildService({
+      findOwnedById: bookRow({
+        pagesCount: 300,
+        readingProgress: progressRow({ currentPage: 150 }),
+        readingStatus: "reading",
+      }),
+    });
+
+    await update({ pagesCount: 100, readingProgress: { currentPage: null } });
+
+    expect(updateDataFromFirstCall(repository).readingProgress).toMatchObject({
+      update: { currentPage: null },
+    });
+  });
+
+  it("assigns only the provided scalar fields on top of the resolver field patch", async () => {
+    const { repository, update } = buildService({ findOwnedById: bookRow() });
+
+    await update({ title: "Renamed" });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ title: "Renamed" });
   });
 
   it("passes through an explicit null to clear a nullable scalar field", async () => {
-    const { repository, service } = buildService({ findOwnedById: bookRow() });
+    const { repository, update } = buildService({ findOwnedById: bookRow() });
 
-    await service.update(USER_ID, BOOK_ID, { dedication: null });
+    await update({ dedication: null });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ dedication: null });
   });
 
   it("stamps favoriteAddedAt when the book becomes a favorite", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({ favoriteAddedAt: null, isFavorite: false }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { isFavorite: true });
+    await update({ isFavorite: true });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ favoriteAddedAt: expect.any(Date), isFavorite: true });
   });
 
   it("clears favoriteAddedAt when the book stops being a favorite", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({
         favoriteAddedAt: new Date("2026-01-01T10:00:00.000Z"),
         isFavorite: true,
       }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { isFavorite: false });
+    await update({ isFavorite: false });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ favoriteAddedAt: null, isFavorite: false });
   });
 
   it("leaves favoriteAddedAt untouched when an already-favorite book is edited", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({
         favoriteAddedAt: new Date("2026-01-01T10:00:00.000Z"),
         isFavorite: true,
       }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { isFavorite: true, title: "Renamed" });
+    await update({ isFavorite: true, title: "Renamed" });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ title: "Renamed" });
   });
 
   it("does not touch favorite fields when isFavorite is omitted", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({
         favoriteAddedAt: new Date("2026-01-01T10:00:00.000Z"),
         isFavorite: true,
       }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { title: "Renamed" });
+    await update({ title: "Renamed" });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ title: "Renamed" });
   });
 
   it("sets the dedication favorite without touching the book favorite", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({ dedication: "For my family", isFavorite: false }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { isFavoriteDedication: true });
+    await update({ isFavoriteDedication: true });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ isFavoriteDedication: true });
   });
 
   it("leaves the dedication favorite untouched when only the book favorite changes", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({ dedication: "For my family", isFavorite: false }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { isFavorite: true });
+    await update({ isFavorite: true });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ favoriteAddedAt: expect.any(Date), isFavorite: true });
   });
 
   it("sets both favorite states in a single update", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({ dedication: "For my family", isFavorite: false }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { isFavorite: true, isFavoriteDedication: true });
+    await update({ isFavorite: true, isFavoriteDedication: true });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({
@@ -940,47 +1049,47 @@ describe("BooksService.update", () => {
   });
 
   it("normalizes an empty dedication to null", async () => {
-    const { repository, service } = buildService({ findOwnedById: bookRow() });
+    const { repository, update } = buildService({ findOwnedById: bookRow() });
 
-    await service.update(USER_ID, BOOK_ID, { dedication: "" });
+    await update({ dedication: "" });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ dedication: null });
   });
 
   it("clears the dedication favorite when the dedication is cleared", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({ dedication: "For my family", isFavoriteDedication: true }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { dedication: null });
+    await update({ dedication: null });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ dedication: null, isFavoriteDedication: false });
   });
 
   it("lets the auto-reset override a dedication favorite sent in the same clearing patch", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({ dedication: "For my family", isFavoriteDedication: true }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { dedication: "", isFavoriteDedication: true });
+    await update({ dedication: "", isFavoriteDedication: true });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ dedication: null, isFavoriteDedication: false });
   });
 
   it("leaves the dedication favorite untouched on an unrelated patch without a dedication", async () => {
-    const { repository, service } = buildService({ findOwnedById: bookRow() });
+    const { repository, update } = buildService({ findOwnedById: bookRow() });
 
-    await service.update(USER_ID, BOOK_ID, { title: "Renamed" });
+    await update({ title: "Renamed" });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.fields).toEqual({ title: "Renamed" });
   });
 
   it("threads the resolver output into the repository update payload", async () => {
-    const { relationsResolver, repository, service } = buildService({ findOwnedById: bookRow() });
+    const { relationsResolver, repository, update } = buildService({ findOwnedById: bookRow() });
     relationsResolver.resolveForUpdate.mockResolvedValue(
       resolvedUpdate({
         authorIds: [AUTHOR_ID_B],
@@ -990,7 +1099,7 @@ describe("BooksService.update", () => {
       }),
     );
 
-    await service.update(USER_ID, BOOK_ID, { title: "Renamed" });
+    await update({ title: "Renamed" });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.authorIds).toEqual([AUTHOR_ID_B]);
@@ -1004,20 +1113,20 @@ describe("BooksService.update", () => {
   });
 
   it("marks the loan block returned when ownership moves away from a loan status", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({ ownershipStatus: "borrowed_from_someone" }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { ownershipStatus: "owned" });
+    await update({ ownershipStatus: "owned" });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.loanInfo).toMatchObject({ kind: "return" });
   });
 
   it("builds the purchase block when ownership becomes want_to_buy", async () => {
-    const { repository, service } = buildService({ findOwnedById: bookRow() });
+    const { repository, update } = buildService({ findOwnedById: bookRow() });
 
-    await service.update(USER_ID, BOOK_ID, {
+    await update({
       ownershipStatus: "want_to_buy",
       purchaseInfo: { storeName: "Yakaboo" },
     });
@@ -1042,9 +1151,9 @@ describe("BooksService.update", () => {
   });
 
   it("builds the reading-progress block when the status becomes reading", async () => {
-    const { repository, service } = buildService({ findOwnedById: bookRow() });
+    const { repository, update } = buildService({ findOwnedById: bookRow() });
 
-    await service.update(USER_ID, BOOK_ID, {
+    await update({
       readingProgress: { currentPage: 30 },
       readingStatus: "reading",
     });
@@ -1057,17 +1166,17 @@ describe("BooksService.update", () => {
   });
 
   it("uses the stored reading status when validating current page so a payload-only page is checked against the db pages", async () => {
-    const { service } = buildService({
+    const { update } = buildService({
       findOwnedById: bookRow({ pagesCount: 100, readingStatus: "reading" }),
     });
 
     const input: UpdateBookInput = { readingProgress: { currentPage: 150 } };
 
-    await expect(service.update(USER_ID, BOOK_ID, input)).rejects.toBeInstanceOf(BadRequestError);
+    await expect(update(input)).rejects.toBeInstanceOf(BadRequestError);
   });
 
   it("merges the payload page against the stored pages count for the cross-field check", async () => {
-    const { service } = buildService({
+    const { update } = buildService({
       findOwnedById: bookRow({
         pagesCount: 100,
         readingProgress: progressRow({ currentPage: 150 }),
@@ -1075,41 +1184,39 @@ describe("BooksService.update", () => {
       }),
     });
 
-    await expect(service.update(USER_ID, BOOK_ID, { pagesCount: 120 })).rejects.toBeInstanceOf(
-      BadRequestError,
-    );
+    await expect(update({ pagesCount: 120 })).rejects.toBeInstanceOf(BadRequestError);
   });
 
   it("does not run the page check when the merged status does not use reading progress", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({ pagesCount: 100, readingStatus: "not_started" }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { pagesCount: 50 });
+    await update({ pagesCount: 50 });
 
     expect(repository.updateOwned).toHaveBeenCalledTimes(1);
   });
 
   it("returns the mapped view from the reread row", async () => {
-    const { service } = buildService({
+    const { update } = buildService({
       findOwnedById: bookRow(),
       updateOwned: bookRow({ title: "Updated Title" }),
     });
 
-    const view = await service.update(USER_ID, BOOK_ID, { title: "Updated Title" });
+    const view = await update({ title: "Updated Title" });
 
     expect(view).toMatchObject({ id: BOOK_ID, title: "Updated Title" });
   });
 
   it("emits a partial loan update that omits absent sub-fields and carries only the provided one", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({
         loans: [loanRow({ note: null, personName: "Olha" })],
         ownershipStatus: "borrowed_from_someone",
       }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { loanInfo: { note: "return next week" } });
+    await update({ loanInfo: { note: "return next week" } });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.loanInfo).toEqual({
@@ -1137,28 +1244,28 @@ describe("BooksService.update", () => {
   });
 
   it("emits an explicit null in the partial loan update so a sub-field is cleared", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({
         loans: [loanRow({ note: "old note", personName: "Olha" })],
         ownershipStatus: "borrowed_from_someone",
       }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { loanInfo: { note: null } });
+    await update({ loanInfo: { note: null } });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.loanInfo).toMatchObject({ update: { note: null } });
   });
 
   it("retakes the name and contact snapshot when the loan moves to another contact", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({
         loans: [loanRow({ contact: "olha@example.com", personName: "Olha" })],
         ownershipStatus: "borrowed_from_someone",
       }),
     });
 
-    await service.update(USER_ID, BOOK_ID, {
+    await update({
       loanInfo: { loanContactId: OTHER_LOAN_CONTACT_ID, personName: "Taras" },
     });
 
@@ -1169,7 +1276,7 @@ describe("BooksService.update", () => {
   });
 
   it("emits a partial reading-progress update that preserves untouched sub-fields", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({
         pagesCount: 400,
         readingProgress: progressRow({ currentPage: 10, rating: 4 }),
@@ -1177,7 +1284,7 @@ describe("BooksService.update", () => {
       }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { readingProgress: { currentPage: 50 } });
+    await update({ readingProgress: { currentPage: 50 } });
 
     const data = updateDataFromFirstCall(repository);
     expect(data.readingProgress).toMatchObject({
@@ -1186,28 +1293,28 @@ describe("BooksService.update", () => {
   });
 
   it("allows a status-only switch between loan statuses when a loan row already has a person name", async () => {
-    const { repository, service } = buildService({
+    const { repository, update } = buildService({
       findOwnedById: bookRow({
         loans: [loanRow({ personName: "Olha" })],
         ownershipStatus: "borrowed_from_someone",
       }),
     });
 
-    await service.update(USER_ID, BOOK_ID, { ownershipStatus: "lent_to_someone" });
+    await update({ ownershipStatus: "lent_to_someone" });
 
     expect(repository.updateOwned).toHaveBeenCalledTimes(1);
   });
 
   it("rejects a switch to a loan status when neither payload nor existing row has a person name", async () => {
-    const { service } = buildService({ findOwnedById: bookRow() });
+    const { update } = buildService({ findOwnedById: bookRow() });
 
-    await expect(
-      service.update(USER_ID, BOOK_ID, { ownershipStatus: "borrowed_from_someone" }),
-    ).rejects.toBeInstanceOf(BadRequestError);
+    await expect(update({ ownershipStatus: "borrowed_from_someone" })).rejects.toBeInstanceOf(
+      BadRequestError,
+    );
   });
 
   it("rejects lowering the page count below a stored current page", async () => {
-    const { service } = buildService({
+    const { update } = buildService({
       findOwnedById: bookRow({
         pagesCount: 300,
         readingProgress: progressRow({ currentPage: 250 }),
@@ -1215,23 +1322,19 @@ describe("BooksService.update", () => {
       }),
     });
 
-    await expect(service.update(USER_ID, BOOK_ID, { pagesCount: 200 })).rejects.toBeInstanceOf(
-      BadRequestError,
-    );
+    await expect(update({ pagesCount: 200 })).rejects.toBeInstanceOf(BadRequestError);
   });
 
   it("propagates a resolver rejection and does not update the book", async () => {
-    const { relationsResolver, repository, service } = buildService({ findOwnedById: bookRow() });
+    const { relationsResolver, repository, update } = buildService({ findOwnedById: bookRow() });
     relationsResolver.resolveForUpdate.mockRejectedValue(new BadRequestError("Invalid genres"));
 
-    await expect(
-      service.update(USER_ID, BOOK_ID, { genres: ["not-a-real-genre"] }),
-    ).rejects.toBeInstanceOf(BadRequestError);
+    await expect(update({ genres: ["not-a-real-genre"] })).rejects.toBeInstanceOf(BadRequestError);
     expect(repository.updateOwned).not.toHaveBeenCalled();
   });
 
   it("throws the error mapped by the resolver when the repository update raises", async () => {
-    const { relationsResolver, repository, service } = buildService({
+    const { relationsResolver, repository, update } = buildService({
       findOwnedById: bookRow({ partNumber: 3, seriesId: SERIES_ID }),
     });
     const original = new Error("write failed");
@@ -1242,9 +1345,7 @@ describe("BooksService.update", () => {
     relationsResolver.mapSeriesPartNumberWriteError.mockResolvedValue(mapped);
     repository.updateOwned.mockRejectedValue(original);
 
-    await expect(
-      service.update(USER_ID, BOOK_ID, { partNumber: 2 } as UpdateBookInput),
-    ).rejects.toBe(mapped);
+    await expect(update({ partNumber: 2 } as UpdateBookInput)).rejects.toBe(mapped);
     expect(relationsResolver.mapSeriesPartNumberWriteError).toHaveBeenCalledWith({
       error: original,
       excludeBookId: BOOK_ID,

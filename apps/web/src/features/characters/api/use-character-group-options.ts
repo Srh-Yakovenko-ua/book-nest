@@ -15,8 +15,10 @@ export function useCharacterGroupOptions(enabled: boolean) {
   return useQuery({
     enabled,
     placeholderData: keepPreviousData,
-    queryFn: async () =>
-      PaginatedCharacterGroupSummarySchema.parse(await characterGroupsControllerList(params)),
+    queryFn: async ({ signal }) =>
+      PaginatedCharacterGroupSummarySchema.parse(
+        await characterGroupsControllerList(params, { signal }),
+      ),
     queryKey: characterKeys.groupOptions(params),
   });
 }

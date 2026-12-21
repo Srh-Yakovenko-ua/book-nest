@@ -15,9 +15,10 @@ import { Illustration } from "@/components/illustration";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefreshingRegion } from "@/components/refreshing-region";
 import { Button } from "@/components/ui/button";
-import { BOOK_CREATE_PATH, useLibraryPresence } from "@/features/books";
+import { BOOK_CREATE_PATH, useLibraryPresence, useToggleFavorite } from "@/features/books";
 import { useGenres } from "@/features/genres";
 import { ListGoalCard } from "@/features/reading-goals";
+import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { Link, useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { collectionResultsStatus } from "@/lib/collection-results";
@@ -26,7 +27,6 @@ import { cn } from "@/lib/utils";
 import type { ListBookItemProps } from "../model/list-book-item";
 import type { ListDetailEmptyReason, ListDetailQueryState } from "../model/list-detail-query";
 
-import { useToggleListBookFavorite } from "../api/use-list-book-actions";
 import { useListFacets } from "../api/use-list-facets";
 import { useMoveListBook, useMoveListBookToPosition } from "../api/use-list-membership";
 import { useListOverview } from "../api/use-list-overview";
@@ -120,7 +120,8 @@ export function ListDetailsView({
   const removal = useListBookRemoval(id);
   const moveBook = useMoveListBook(id);
   const moveBookToPosition = useMoveListBookToPosition(id);
-  const toggleFavorite = useToggleListBookFavorite(id);
+  const toggleFavorite = useToggleFavorite();
+  const showWriteFailure = useWriteFailureToast();
   const requestHeadingFocus = useListHeadingFocusStore((state) => state.request);
 
   const [addBooksOpen, setAddBooksOpen] = useState(false);
@@ -213,6 +214,13 @@ export function ListDetailsView({
     updatedAt: firstPage.updatedAt,
   };
 
+  function changeFavorite(book: ListBookView) {
+    if (toggleFavorite.isBookPending(book.id)) return;
+    toggleFavorite
+      .mutateAsync({ id: book.id, isFavorite: !book.isFavorite })
+      .catch((error: unknown) => showWriteFailure({ error, rejected: t("toast.error") }));
+  }
+
   function clearAll() {
     setSearchResetKey((key) => key + 1);
     listQuery.clearAll();
@@ -279,11 +287,7 @@ export function ListDetailsView({
       onMove: (direction) => handleMove(book, direction),
       onRemove: () => handleRemove(book),
       onRemovedWhileFocused: () => focusAfterRemoval(index),
-      onToggleFavorite: () =>
-        toggleFavorite.mutate(
-          { bookId: book.id, isFavorite: !book.isFavorite },
-          { onError: () => toast.error(t("toast.error")) },
-        ),
+      onToggleFavorite: () => changeFavorite(book),
       reorder,
       selection: selectionMode
         ? { isSelected: selectedIds.has(book.id), onToggle: () => toggleSelected(book.id) }
@@ -414,7 +418,9 @@ export function ListDetailsView({
         <section className="flex min-w-0 flex-col gap-6 lg:gap-8">
           {renderBooks()}
 
-          {selectionMode && books.length > 0 ? <ListBulkActions books={books} listId={id} /> : null}
+          {selectionMode && books.length > 0 ? (
+            <ListBulkActions books={books} listId={id} onFocusBook={focusAfterRemoval} />
+          ) : null}
         </section>
 
         <ListSidebar>

@@ -11,6 +11,7 @@ import type {
   OverviewWishlistBookRow,
 } from "../domain/publisher-overview.mapper.js";
 
+import { completedBookSql } from "../../../core/database/completed-book.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma } from "../../../generated/prisma/client.js";
@@ -103,9 +104,7 @@ export class PublisherOverviewRepository {
         s.name AS "name",
         s.status AS "status",
         (count(b.id))::int AS "booksCount",
-        (count(b.id) FILTER (
-          WHERE b.reading_status IN (${Prisma.join(PUBLISHER_BOOK_STATUSES.read)})
-        ))::int AS "readCount"
+        (count(b.id) FILTER (WHERE ${completedBookSql("b")}))::int AS "readCount"
       FROM books b
       JOIN series s ON s.id = b.series_id
       WHERE ${activePublisherBooks({ publisherId, userId })}

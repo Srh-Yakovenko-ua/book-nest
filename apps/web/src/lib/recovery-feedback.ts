@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { RecoveryToastAction } from "@/components/recovery-toast-action";
 import { RecoveryTrashLink } from "@/components/recovery-trash-link";
-import { getAuthBridge } from "@/lib/auth-bridge";
+import { captureSession, isCurrentSession, type SessionScope } from "@/lib/auth-bridge";
 import { createLogger } from "@/lib/logger";
 
 const logger = createLogger("recovery-feedback");
@@ -33,7 +33,7 @@ export type FeedbackMessage = {
 
 export type FeedbackSession = {
   readonly epoch: number;
-  readonly ownerId: Nullable<string>;
+  readonly scope: SessionScope;
 };
 
 export type RecoveryDurability =
@@ -86,7 +86,7 @@ const recovery: RecoveryRegistry = {
 };
 
 export function captureFeedbackSession(): FeedbackSession {
-  return { epoch: recovery.epoch, ownerId: currentUserId() };
+  return { epoch: recovery.epoch, scope: captureSession() };
 }
 
 export function clearRecoveryFeedback() {
@@ -100,7 +100,7 @@ export function clearRecoveryFeedback() {
 }
 
 export function isFeedbackSessionCurrent(session: FeedbackSession): boolean {
-  return session.epoch === recovery.epoch && session.ownerId === currentUserId();
+  return session.epoch === recovery.epoch && isCurrentSession(session.scope);
 }
 
 export function reserveTransientRecovery(
@@ -127,7 +127,7 @@ export function showRecoveryToast(request: RecoveryToastRequest): Nullable<strin
   recovery.sequence += 1;
   const id = `recovery-${recovery.sequence}`;
   const holdsSlot = consumeSlot(durability);
-  if (session.ownerId === null || !holdsSlot) {
+  if (session.scope.userId === null || !holdsSlot) {
     presentFeedback({ id, message });
     return id;
   }
@@ -209,10 +209,6 @@ function admitQueued() {
 function consumeSlot(durability: RecoveryDurability): boolean {
   if (durability.kind === "trash") return true;
   return recovery.reserved.delete(durability.reservation);
-}
-
-function currentUserId(): Nullable<string> {
-  return getAuthBridge()?.getUserId() ?? null;
 }
 
 function fallBackNewestQueuedTrashEntry(): boolean {

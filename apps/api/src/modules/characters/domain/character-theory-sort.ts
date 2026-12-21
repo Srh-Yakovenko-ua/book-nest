@@ -6,8 +6,8 @@ export const THEORY_LIST_ORDER_BY: Record<
   CharacterTheorySort,
   Prisma.CharacterTheoryOrderByWithRelationInput[]
 > = {
-  newest: [{ createdAt: "desc" }],
-  oldest: [{ createdAt: "asc" }],
-  recently_updated: [{ updatedAt: "desc" }],
-  status: [{ status: "asc" }, { createdAt: "desc" }],
+  newest: [{ createdAt: "desc" }, { id: "asc" }],
+  oldest: [{ createdAt: "asc" }, { id: "asc" }],
+  recently_updated: [{ updatedAt: "desc" }, { id: "asc" }],
+  status: [{ status: "asc" }, { createdAt: "desc" }, { id: "asc" }],
 };

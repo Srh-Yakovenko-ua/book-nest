@@ -93,6 +93,19 @@ describe("EditListDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("sends an emptied description as null so the server clears it", async () => {
+    renderDialog({ id: "list-9" });
+
+    await userEvent.clear(screen.getByRole("textbox", { name: "Опис" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+
+    await waitFor(() => expect(updateCall()).toBeDefined());
+    expect(JSON.parse(String(updateCall()?.[1].body))).toEqual({
+      description: null,
+      name: "Осіннє читання",
+    });
+  });
+
   it("surfaces a duplicate-name error when the server responds with a conflict", async () => {
     respondToUpdate = () => jsonResponse({ message: "duplicate" }, 409);
     const onOpenChange = vi.fn();

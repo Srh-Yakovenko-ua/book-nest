@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import { expect, userEvent, waitFor } from "storybook/test";
 
+import { useAuthStore } from "../model/auth-store";
 import { AuthLayout } from "./auth-layout";
 import { LoginForm } from "./login-form";
 
@@ -20,6 +21,9 @@ function mockFetch(handler: (path: string, init?: RequestInit) => Promise<Respon
 }
 
 const meta = {
+  beforeEach: () => {
+    useAuthStore.setState(useAuthStore.getInitialState(), true);
+  },
   component: LoginForm,
   decorators: [
     (Story) => (
@@ -91,5 +95,36 @@ export const EmailNotVerified: Story = {
       await expect(canvas.getByText(/підтвердіть свою|verify your email/i)).toBeVisible();
     });
     await expect(canvas.getByRole("button", { name: /надіслати повторно|resend/i })).toBeVisible();
+  },
+};
+
+export const SessionExpired: Story = {
+  beforeEach: () => {
+    useAuthStore.getState().clearSession("expired");
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/сеанс завершився|session has ended/i)).toBeVisible();
+  },
+};
+
+export const SignOutUnconfirmed: Story = {
+  beforeEach: () => {
+    useAuthStore.getState().clearSession("sign-out-unconfirmed");
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: /повторити вихід|retry sign-out/i }),
+    ).toBeVisible();
+  },
+};
+
+export const SessionRecovering: Story = {
+  beforeEach: () => {
+    useAuthStore.getState().setStatus("recovering");
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: /спробувати ще раз|try again/i }),
+    ).toBeVisible();
   },
 };

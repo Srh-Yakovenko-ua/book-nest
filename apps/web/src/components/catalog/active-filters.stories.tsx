@@ -8,7 +8,7 @@ import { type ActiveFilterChip, ActiveFilters } from "./active-filters";
 const LABELS: Record<string, string> = {
   "genre:fantasy": "Фентезі",
   q: "Пошук: крило",
-  "status:finished": "Прочитано",
+  "status:finished": "Завершено",
 };
 
 function Harness() {
@@ -41,15 +41,15 @@ type Story = StoryObj<typeof meta>;
 export const Populated: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Пошук: крило")).toBeVisible();
-    await expect(canvas.getByText("Прочитано")).toBeVisible();
+    await expect(canvas.getByText("Завершено")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Скинути все" })).toBeVisible();
   },
 };
 
 export const RemoveOne: Story = {
   play: async ({ canvas }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Видалити фільтр: Прочитано" }));
-    await waitFor(() => expect(canvas.queryByText("Прочитано")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Видалити фільтр: Завершено" }));
+    await waitFor(() => expect(canvas.queryByText("Завершено")).toBeNull());
     await expect(canvas.getByText("Фентезі")).toBeVisible();
   },
   render: () => <Harness />,

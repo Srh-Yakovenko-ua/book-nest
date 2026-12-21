@@ -16,8 +16,12 @@ export function useListDetail(id: string, params: ListDetailBooksParams) {
     initialPageParam: 1,
     placeholderData: (previousData, previousQuery) =>
       previousQuery?.queryKey[2] === id ? previousData : undefined,
-    queryFn: async ({ pageParam }): Promise<CustomListDetail> => {
-      const response = await listDetailsControllerDetail(id, { ...params, pageNumber: pageParam });
+    queryFn: async ({ pageParam, signal }): Promise<CustomListDetail> => {
+      const response = await listDetailsControllerDetail(
+        id,
+        { ...params, pageNumber: pageParam },
+        { signal },
+      );
       return CustomListDetailSchema.parse(response);
     },
     queryKey: [...listKeys.detail(id), params],

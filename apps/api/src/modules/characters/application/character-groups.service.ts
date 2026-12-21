@@ -74,6 +74,7 @@ export class CharacterGroupsService {
 
     const detailsRow = await this.transactionRunner.run(async (tx) => {
       if (members.length > 0) {
+        await this.accessAsserter.guardAgainstMerge({ userId }, tx);
         await this.accessAsserter.assertCharactersOwned(
           {
             characterIds: members.map((member) => member.characterId),
@@ -257,6 +258,7 @@ export class CharacterGroupsService {
     }
 
     const detailsRow = await this.transactionRunner.run(async (tx) => {
+      await this.accessAsserter.guardAgainstMerge({ userId }, tx);
       const group = await this.characterGroupsRepository.findOwnedGroupBare(
         { groupId, userId },
         tx,

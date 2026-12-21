@@ -8,8 +8,8 @@ import { deliveryKeys } from "./delivery-keys";
 export function useInTransitFacets(enabled: boolean) {
   return useQuery({
     enabled,
-    queryFn: async () =>
-      InTransitFacetsViewSchema.parse(await deliveryReadControllerInTransitFacets()),
+    queryFn: async ({ signal }) =>
+      InTransitFacetsViewSchema.parse(await deliveryReadControllerInTransitFacets({ signal })),
     queryKey: deliveryKeys.inTransit.facets,
   });
 }

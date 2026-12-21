@@ -31,6 +31,10 @@ export function countDistinctGenres(rows: GenreCountRow[]): number {
   return new Set(rows.map((row) => row.key)).size;
 }
 
+export function countGenreAssignments(rows: GenreCountRow[]): number {
+  return rows.reduce((total, row) => total + row.count, 0);
+}
+
 export function nameGenreFacets({
   nameByKey,
   rows,

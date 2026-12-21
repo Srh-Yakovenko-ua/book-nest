@@ -10,6 +10,7 @@ import type { OpenLibraryAuthorDetail } from "../../authors/infrastructure/open-
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { OpenLibraryClient } from "../../authors/infrastructure/open-library.client.js";
@@ -137,11 +138,12 @@ function trashBook(accessToken: string, bookId: string): request.Test {
     .set("Authorization", `Bearer ${accessToken}`);
 }
 
-function updateBook(accessToken: string, id: string, body: Record<string, unknown>): request.Test {
-  return request(app.getHttpServer())
-    .patch(`/api/books/${id}`)
-    .set("Authorization", `Bearer ${accessToken}`)
-    .send(body);
+function updateBook(
+  accessToken: string,
+  bookId: string,
+  body: Record<string, unknown>,
+): Promise<request.Response> {
+  return patchGuardedBook({ accessToken, app, body, bookId });
 }
 
 async function updatedAtOf(listId: string): Promise<Date> {
@@ -316,8 +318,9 @@ describe("book_lists updatedAt on membership writes via the book form", () => {
     });
     const before = await stampOldUpdatedAt(gifts.id);
 
-    await updateBook(accessToken, book.body.id, { listIds: [gifts.id] }).expect(200);
+    const updated = await updateBook(accessToken, book.body.id, { listIds: [gifts.id] });
 
+    expect(updated.status).toBe(200);
     const after = await updatedAtOf(gifts.id);
     expect(after.getTime()).toBeGreaterThan(before.getTime());
   });
@@ -332,8 +335,9 @@ describe("book_lists updatedAt on membership writes via the book form", () => {
     });
     const before = await stampOldUpdatedAt(gifts.id);
 
-    await updateBook(accessToken, book.body.id, { listIds: [] }).expect(200);
+    const updated = await updateBook(accessToken, book.body.id, { listIds: [] });
 
+    expect(updated.status).toBe(200);
     const after = await updatedAtOf(gifts.id);
     expect(after.getTime()).toBeGreaterThan(before.getTime());
   });

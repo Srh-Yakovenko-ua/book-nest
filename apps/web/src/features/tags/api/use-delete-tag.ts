@@ -21,12 +21,12 @@ export function useDeleteTag() {
     mutationFn: ({ expectedImpact, tagId }: DeleteTagInput) =>
       tagsControllerDelete(tagId, { expectedImpact }),
     onError: (error, { tagId }, session) => {
+      if (session === undefined || !isFeedbackSessionCurrent(session)) return;
       if (classifyMutationError(error).kind === "unknown") {
         void tagChangeEffects.tagsChanged(queryClient, { change: "deleted" });
         return;
       }
       if (!(error instanceof ApiError) || error.code !== TAG_ERROR_CODES.impactChanged) return;
-      if (session === undefined || !isFeedbackSessionCurrent(session)) return;
       const queryKey = tagsKeys.deletionPreview(tagId);
       const details = TagImpactChangedDetailsSchema.safeParse(error.details);
       if (details.success) {

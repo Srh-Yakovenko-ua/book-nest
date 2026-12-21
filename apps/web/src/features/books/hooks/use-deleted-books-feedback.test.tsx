@@ -120,8 +120,8 @@ beforeEach(() => {
   restoreReplies.clear();
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => reader.userId,
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.reject(new Error("no refresh")),
   });
   for (const tone of TONES) vi.spyOn(toast, tone);

@@ -85,6 +85,19 @@ type OwnedOrderRef = {
 export class BookOrdersRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async acquireOrderLock(
+    { orderId, userId }: OwnedOrderRef,
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await client.$executeRaw`
+      SELECT book_order.id
+      FROM book_orders book_order
+      WHERE book_order.id = ${orderId}::uuid
+        AND book_order.user_id = ${userId}::uuid
+      FOR UPDATE
+    `;
+  }
+
   create(
     { items, order, shipments, userId }: CreateBookOrderInput,
     client?: Prisma.TransactionClient,

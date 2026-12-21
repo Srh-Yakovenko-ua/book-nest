@@ -7,6 +7,7 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 import type { AuthorModel } from "../../../generated/prisma/models.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { runInClient } from "../../../core/database/run-in-client.js";
 import { visibleToUser } from "../../../core/database/two-tier-visibility.js";
 
 const RecentAuthorIdRowSchema = z.object({ authorId: z.string() });
@@ -86,15 +87,22 @@ export class AuthorsRepository {
     });
   }
 
-  findBaseByIds({ ids, userId }: VisibleByIdsInput): Promise<{ id: string; name: string }[]> {
-    return this.prisma.author.findMany({
+  findBaseByIds(
+    { ids, userId }: VisibleByIdsInput,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<{ id: string; name: string }[]> {
+    return client.author.findMany({
       select: { id: true, name: true },
       where: { id: { in: ids }, ...visibleToUser(userId) },
     });
   }
 
-  findByNormalized(userId: string, normalizedName: string): Promise<Nullable<AuthorModel>> {
-    return this.prisma.author.findFirst({
+  findByNormalized(
+    userId: string,
+    normalizedName: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<AuthorModel>> {
+    return client.author.findFirst({
       where: { normalizedName, ...visibleToUser(userId) },
     });
   }
@@ -127,8 +135,12 @@ export class AuthorsRepository {
     return this.prisma.author.findFirst({ where: { userId: null, wikidataId } });
   }
 
-  findVisibleById(userId: string, id: string): Promise<Nullable<AuthorModel>> {
-    return this.prisma.author.findFirst({
+  findVisibleById(
+    userId: string,
+    id: string,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<AuthorModel>> {
+    return client.author.findFirst({
       where: { id, ...visibleToUser(userId) },
     });
   }
@@ -179,13 +191,11 @@ export class AuthorsRepository {
     });
   }
 
-  upsertByNormalized({
-    locale,
-    name,
-    normalizedName,
-    userId,
-  }: UpsertCustomAuthorInput): Promise<AuthorModel> {
-    return this.prisma.$transaction(async (tx) => {
+  upsertByNormalized(
+    { locale, name, normalizedName, userId }: UpsertCustomAuthorInput,
+    client?: Prisma.TransactionClient,
+  ): Promise<AuthorModel> {
+    return runInClient({ client, prisma: this.prisma }, async (tx) => {
       const author = await tx.author.upsert({
         create: { name, normalizedName, searchText: normalizedName, userId },
         update: { normalizedName },

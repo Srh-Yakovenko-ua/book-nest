@@ -26,6 +26,7 @@ export function useHomeActiveBooks({
     queryFn: async ({ pageParam, signal }): Promise<HomeActiveBooksPage> =>
       HomeActiveBooksPageSchema.parse(await homeControllerGetActiveBooks(pageParam, { signal })),
     queryKey: homeKeys.activeBooks(),
+    refetchOnWindowFocus: true,
   });
   const { pages } = query.data;
 

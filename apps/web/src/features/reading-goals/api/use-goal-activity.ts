@@ -28,9 +28,13 @@ export function useGoalActivity({ activityType, goalId }: UseGoalActivityParams)
   >({
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       ReadingGoalActivityResponseSchema.parse(
-        await readingGoalsControllerListActivity(goalId, { ...params, cursor: pageParam }),
+        await readingGoalsControllerListActivity(
+          goalId,
+          { ...params, cursor: pageParam },
+          { signal },
+        ),
       ),
     queryKey: goalKeys.activity(goalId, params),
   });

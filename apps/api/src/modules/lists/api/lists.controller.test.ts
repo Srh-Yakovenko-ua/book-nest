@@ -121,6 +121,7 @@ describe("GET /api/lists/summary", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
+      attentionTotal: 0,
       averageBooksPerList: 0,
       emptyListCount: 0,
       largestListBookCount: 0,
@@ -151,6 +152,7 @@ describe("GET /api/lists/summary", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
+      attentionTotal: 3,
       averageBooksPerList: 1,
       emptyListCount: 1,
       largestListBookCount: 2,
@@ -162,6 +164,23 @@ describe("GET /api/lists/summary", () => {
       totalListCount: 3,
       totalMembershipCount: 3,
       uniqueBookCount: 2,
+    });
+  });
+
+  it("counts a list with two reasons once and leaves a healthy list out", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    await createList({ name: "Empty and undescribed", userId });
+    const healthy = await createList({ description: "Kept tidy", name: "Healthy", userId });
+    const book = await createBook(userId, false);
+    await addBookToList(healthy, book.bookId, 0);
+
+    const res = await getSummary(accessToken);
+
+    expect(res.body).toMatchObject({
+      attentionTotal: 1,
+      emptyListCount: 1,
+      noDescriptionListCount: 1,
+      staleListCount: 0,
     });
   });
 
@@ -189,6 +208,7 @@ describe("GET /api/lists/summary", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
+      attentionTotal: 1,
       averageBooksPerList: 1,
       emptyListCount: 0,
       largestListBookCount: 1,
@@ -287,7 +307,7 @@ describe("PATCH /api/lists/:listId", () => {
     expect(res.status).toBe(401);
   });
 
-  it("renames a list and clears the description when it is omitted", async () => {
+  it("renames a list and keeps the description when it is omitted", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const listId = await createList({ description: "cozy", name: "Autumn reads", userId });
 
@@ -297,8 +317,26 @@ describe("PATCH /api/lists/:listId", () => {
       .send({ name: "Winter reads" });
 
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ description: null, id: listId, name: "Winter reads" });
+    expect(res.body).toMatchObject({ description: "cozy", id: listId, name: "Winter reads" });
   });
+
+  it.each([{ description: null }, { description: "" }, { description: "warm" }])(
+    "stores exactly the description that was sent: $description",
+    async ({ description }) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const listId = await createList({ description: "cozy", name: "Autumn reads", userId });
+
+      const res = await request(app.getHttpServer())
+        .patch(`/api/lists/${listId}`)
+        .set("Authorization", `Bearer ${accessToken}`)
+        .send({ description, name: "Autumn reads" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.description).toBe(description);
+      const stored = await prisma.bookList.findUniqueOrThrow({ where: { id: listId } });
+      expect(stored.description).toBe(description);
+    },
+  );
 
   it("does not error when the title is unchanged on the same list", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();

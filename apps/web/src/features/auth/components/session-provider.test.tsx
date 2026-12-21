@@ -1,14 +1,15 @@
-import type { UserView } from "@app/shared";
+import type { Nullable, UserView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useQuery } from "@tanstack/react-query";
-import { act } from "react";
+import { act, Fragment } from "react";
 import { toast, Toaster } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getAuthBridge } from "@/lib/auth-bridge";
 import { renderWithProviders, screen, waitFor } from "@/test-utils";
 
+import { recordSessionChange } from "../lib/session-change";
 import { useAuthStore } from "../model/auth-store";
 import { SessionProvider, useSession } from "./session-provider";
 
@@ -40,6 +41,8 @@ const cachedBooks = {
   queryKey: ["/api/books", "list"],
 };
 
+const signOutMarkerKey = "book-nest:sign-out-pending";
+
 const fetchMock = vi.fn();
 
 function fetchSignedInShelfTitle() {
@@ -53,6 +56,16 @@ async function mountSession(content: ReactNode = <span>app</span>) {
   return queryClient;
 }
 
+function passPage(type: "pagehide" | "pageshow") {
+  act(() => {
+    window.dispatchEvent(Object.assign(new Event(type), { persisted: true }));
+  });
+}
+
+function reportMarkerChange(newValue: Nullable<string>) {
+  window.dispatchEvent(new StorageEvent("storage", { key: signOutMarkerKey, newValue }));
+}
+
 function ShelfTitle() {
   const { data } = useQuery({ queryFn: fetchSignedInShelfTitle, queryKey: cachedBooks.queryKey });
   return <p>{data}</p>;
@@ -60,10 +73,12 @@ function ShelfTitle() {
 
 function SignedInOnly({ children }: { children: ReactNode }) {
   const { user } = useSession();
-  return user === null ? null : children;
+  const generation = useAuthStore((state) => state.generation);
+  return user === null ? null : <Fragment key={generation}>{children}</Fragment>;
 }
 
 beforeEach(() => {
+  localStorage.clear();
   useAuthStore.setState({ accessToken: null, status: "unauthenticated", user: null });
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
@@ -87,13 +102,18 @@ afterEach(() => {
 });
 
 describe("SessionProvider", () => {
-  it("drops the cached server data when the session refresh fails", async () => {
+  it("drops the cached server data when the server confirms the session is over", async () => {
     const queryClient = await mountSession();
     act(() => useAuthStore.getState().setSession("token-a", readers.first));
     queryClient.setQueryData(cachedBooks.queryKey, cachedBooks.data);
 
-    act(() => getAuthBridge()?.onRefreshFailed());
+    await act(async () => {
+      await getAuthBridge()
+        ?.refresh()
+        .catch(() => undefined);
+    });
 
+    expect(useAuthStore.getState().status).toBe("expired");
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
   });
 
@@ -127,18 +147,85 @@ describe("SessionProvider", () => {
     act(() => useAuthStore.getState().setSession("token-a", readers.first));
     queryClient.setQueryData(cachedBooks.queryKey, cachedBooks.data);
 
-    act(() => useAuthStore.getState().setSession("token-a-rotated", { ...readers.first }));
+    act(() => {
+      useAuthStore.getState().renewSession("token-a-rotated", { ...readers.first });
+    });
 
     expect(queryClient.getQueryData(cachedBooks.queryKey)).toEqual(cachedBooks.data);
   });
 
-  it("keeps the cached server data when a reader signs in from a signed-out state", async () => {
+  it("drops the cached server data when the same reader signs in again", async () => {
+    const queryClient = await mountSession();
+    act(() => useAuthStore.getState().setSession("token-a", readers.first));
+    queryClient.setQueryData(cachedBooks.queryKey, cachedBooks.data);
+
+    act(() => useAuthStore.getState().setSession("token-b", { ...readers.first }));
+
+    expect(queryClient.getQueryData(cachedBooks.queryKey)).toBeUndefined();
+  });
+
+  it("drops what was cached while signed out when a reader signs in", async () => {
     const queryClient = await mountSession();
     queryClient.setQueryData(cachedBooks.queryKey, cachedBooks.data);
 
     act(() => useAuthStore.getState().setSession("token-a", readers.first));
 
-    expect(queryClient.getQueryData(cachedBooks.queryKey)).toEqual(cachedBooks.data);
+    expect(queryClient.getQueryData(cachedBooks.queryKey)).toBeUndefined();
+  });
+
+  it("ends the session when another tab starts signing out", async () => {
+    await mountSession();
+    act(() => useAuthStore.getState().setSession("token-a", readers.first));
+
+    act(() => {
+      localStorage.setItem(signOutMarkerKey, "other-tab-sign-out");
+      reportMarkerChange("other-tab-sign-out");
+    });
+    expect(useAuthStore.getState()).toMatchObject({ status: "sign-out-unconfirmed", user: null });
+
+    act(() => {
+      localStorage.removeItem(signOutMarkerKey);
+      reportMarkerChange(null);
+    });
+    expect(useAuthStore.getState().status).toBe("unauthenticated");
+  });
+
+  it("ends the session of a tab that hears about a sign-out only after it finished", async () => {
+    await mountSession();
+    act(() => useAuthStore.getState().setSession("token-a", readers.first));
+
+    act(() => reportMarkerChange("other-tab-sign-out"));
+    expect(useAuthStore.getState().status).toBe("authenticated");
+
+    act(() => reportMarkerChange(null));
+    expect(useAuthStore.getState()).toMatchObject({ status: "unauthenticated", user: null });
+  });
+
+  it("checks a page restored from the browser cache without closing it first", async () => {
+    await mountSession(<SignedInOnly>private shelf</SignedInOnly>);
+    act(() => useAuthStore.getState().setSession("token-a", readers.first));
+    expect(screen.getByText("private shelf")).toBeInTheDocument();
+
+    passPage("pagehide");
+    passPage("pageshow");
+
+    expect(screen.getByText("private shelf")).toBeInTheDocument();
+    await waitFor(() => expect(useAuthStore.getState().status).toBe("expired"));
+    expect(screen.queryByText("private shelf")).not.toBeInTheDocument();
+  });
+
+  it("closes a restored page at once when the session changed while it was frozen", async () => {
+    await mountSession(<SignedInOnly>private shelf</SignedInOnly>);
+    act(() => useAuthStore.getState().setSession("token-a", readers.first));
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError("Failed to fetch")));
+
+    passPage("pagehide");
+    recordSessionChange();
+    passPage("pageshow");
+
+    expect(screen.queryByText("private shelf")).not.toBeInTheDocument();
+    await waitFor(() => expect(useAuthStore.getState().status).toBe("recovering"));
+    expect(useAuthStore.getState()).toMatchObject({ accessToken: null, user: null });
   });
 });
 
@@ -185,14 +272,13 @@ describe("SessionProvider toasts", () => {
     await waitFor(() => expect(screen.queryByText(undoToast.message)).not.toBeInTheDocument());
   });
 
-  it("keeps a toast shown while signed out when a reader signs in", async () => {
+  it("closes a toast left from before the reader signed in", async () => {
     await mountSession(<Toaster />);
     await showUndoToast();
 
     act(() => useAuthStore.getState().setSession("token-a", readers.first));
-    await waitPastToastExit();
 
-    expect(screen.getByText(undoToast.message)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(undoToast.message)).not.toBeInTheDocument());
   });
 
   it("keeps the reader's toast when the same reader gets a rotated token", async () => {
@@ -200,7 +286,9 @@ describe("SessionProvider toasts", () => {
     act(() => useAuthStore.getState().setSession("token-a", readers.first));
     await showUndoToast();
 
-    act(() => useAuthStore.getState().setSession("token-a-rotated", { ...readers.first }));
+    act(() => {
+      useAuthStore.getState().renewSession("token-a-rotated", { ...readers.first });
+    });
     await waitPastToastExit();
 
     expect(screen.getByText(undoToast.message)).toBeInTheDocument();

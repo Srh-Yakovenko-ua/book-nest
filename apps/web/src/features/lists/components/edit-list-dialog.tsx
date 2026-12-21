@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { emptyToNull } from "@/lib/empty-to-null";
 
 import { useUpdateList } from "../api/use-update-list";
 
@@ -72,10 +73,9 @@ function EditListForm({ list, onDone }: { list: CustomListCard; onDone: () => vo
     (description ?? "").trim() !== (list.description ?? "").trim();
 
   const onSubmit = handleSubmit((values) => {
-    const nextDescription = values.description?.trim();
     const payload: UpdateListInput = {
+      description: emptyToNull(values.description),
       name: values.name,
-      ...(nextDescription ? { description: nextDescription } : {}),
     };
     updateList.mutate(payload, {
       onError: (error) => {

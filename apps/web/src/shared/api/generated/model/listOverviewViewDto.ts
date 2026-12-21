@@ -25,6 +25,11 @@ export interface ListOverviewViewDto {
    * @minimum 0
    * @maximum 9007199254740991
    */
+  genreAssignmentsTotal?: number;
+  /**
+   * @minimum 0
+   * @maximum 9007199254740991
+   */
   genresCount: number;
   /**
    * @minimum 0

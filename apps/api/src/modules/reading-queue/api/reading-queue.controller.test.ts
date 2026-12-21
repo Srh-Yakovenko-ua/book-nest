@@ -9,6 +9,7 @@ import type { AuthTestContext } from "../../../test/auth-test-context.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { parseIsoDate, toZonedIsoDate } from "../../../core/iso-date.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { registerReaderInTimezone } from "../../../test/user-timezone.js";
 import { defaultUserToday } from "../../../test/user-today.js";
@@ -205,11 +206,8 @@ function updateBook(
   accessToken: string,
   bookId: string,
   body: Record<string, unknown>,
-): request.Test {
-  return request(app.getHttpServer())
-    .patch(`/api/books/${bookId}`)
-    .set("Authorization", `Bearer ${accessToken}`)
-    .send(body);
+): Promise<request.Response> {
+  return patchGuardedBook({ accessToken, app, body, bookId });
 }
 
 describe("GET /api/reading-queue filters", () => {
@@ -1266,6 +1264,36 @@ describe("GET /api/reading-queue/volume-summary", () => {
     expect(res.body.pace.pagesPerCalendarDay).not.toBeNull();
   });
 
+  it("drops a trashed book from the queue but keeps its past pages in the pace", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const trashedBook = await createOwnedBook(accessToken, {
+      addToReadingQueue: true,
+      pagesCount: 500,
+      title: "Trashed book",
+    });
+    await createOwnedBook(accessToken, {
+      addToReadingQueue: true,
+      pagesCount: 400,
+      title: "Kept book",
+    });
+    for (const daysAgo of [1, 3, 5]) {
+      await seedReadingEvent({
+        bookId: trashedBook,
+        date: subDays(new Date(), daysAgo),
+        pagesRead: 50,
+      });
+    }
+    const before = await getVolumeSummary(accessToken);
+
+    expect((await trashBook(accessToken, trashedBook)).status).toBe(200);
+    const after = await getVolumeSummary(accessToken);
+
+    expect(after.body.queueBooksCount).toBe(1);
+    expect(after.body.pages.knownRemaining).toBe(400);
+    expect(after.body.pace).toEqual(before.body.pace);
+    expect(after.body.pace.activeDaysInPeriod).toBe(3);
+  });
+
   it("counts the last 90 days of the reader's calendar and nothing older", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookId = await createOwnedBook(accessToken, {
@@ -1387,7 +1415,7 @@ describe("DELETE /api/reading-queue/:bookId removal receipt", () => {
   it("counts a bulk queue add in the guard version", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookA = await createOwnedBook(accessToken, { title: "A" });
-    expect((await bulkAddToQueue(accessToken, [bookA])).body).toEqual({ affected: 1 });
+    expect((await bulkAddToQueue(accessToken, [bookA])).body).toMatchObject({ affected: 1 });
 
     const receipt = await removeWithReceipt(accessToken, bookA);
 

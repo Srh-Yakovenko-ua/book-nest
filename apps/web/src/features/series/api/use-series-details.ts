@@ -14,8 +14,8 @@ type UseSeriesDetailsOptions = {
 export function useSeriesDetails(id: string, options: UseSeriesDetailsOptions = {}) {
   return useQuery({
     enabled: options.enabled ?? true,
-    queryFn: async (): Promise<SeriesDetailsView> => {
-      const response = await seriesControllerGetById(id);
+    queryFn: async ({ signal }): Promise<SeriesDetailsView> => {
+      const response = await seriesControllerGetById(id, { signal });
       return SeriesDetailsViewSchema.parse(response);
     },
     queryKey: seriesKeys.detail(id),

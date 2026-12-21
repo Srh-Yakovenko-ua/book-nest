@@ -17,6 +17,7 @@ const meta = {
     onChangeReadingStatus: () => {},
     onClear: () => {},
     onDelete: () => {},
+    onRemovedWhileFocused: () => {},
     onRemoveFavorite: () => {},
   },
   component: LibraryBulkBar,

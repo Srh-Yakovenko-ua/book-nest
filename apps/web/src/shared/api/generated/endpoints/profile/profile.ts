@@ -20,7 +20,9 @@ import type {
 
 import type {
   CreateSocialLinkInputDto,
+  ProfileViewDto,
   SettingsViewDto,
+  SocialLinkViewDto,
   UpdateProfileInputDto,
   UpdateSettingsInputDto,
   UpdateSocialLinkInputDto,
@@ -54,8 +56,8 @@ export const getProfileControllerGetProfileUrl = () => {
  */
 export const profileControllerGetProfile = async (
   options?: Parameters<typeof customInstance>[1],
-): Promise<void> => {
-  return customInstance<void>(getProfileControllerGetProfileUrl(), {
+): Promise<ProfileViewDto> => {
+  return customInstance<ProfileViewDto>(getProfileControllerGetProfileUrl(), {
     ...options,
     method: "GET",
   });
@@ -181,8 +183,8 @@ export const getProfileControllerUpdateProfileUrl = () => {
 export const profileControllerUpdateProfile = async (
   updateProfileInputDto: UpdateProfileInputDto,
   options?: Parameters<typeof customInstance>[1],
-): Promise<void> => {
-  return customInstance<void>(getProfileControllerUpdateProfileUrl(), {
+): Promise<ProfileViewDto> => {
+  return customInstance<ProfileViewDto>(getProfileControllerUpdateProfileUrl(), {
     ...options,
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -323,8 +325,8 @@ export const getSocialLinkControllerCreateUrl = () => {
 export const socialLinkControllerCreate = async (
   createSocialLinkInputDto: CreateSocialLinkInputDto,
   options?: Parameters<typeof customInstance>[1],
-): Promise<void> => {
-  return customInstance<void>(getSocialLinkControllerCreateUrl(), {
+): Promise<SocialLinkViewDto> => {
+  return customInstance<SocialLinkViewDto>(getSocialLinkControllerCreateUrl(), {
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...options?.headers },
@@ -463,8 +465,8 @@ export const socialLinkControllerUpdate = async (
   id: string,
   updateSocialLinkInputDto: UpdateSocialLinkInputDto,
   options?: Parameters<typeof customInstance>[1],
-): Promise<void> => {
-  return customInstance<void>(getSocialLinkControllerUpdateUrl(id), {
+): Promise<SocialLinkViewDto> => {
+  return customInstance<SocialLinkViewDto>(getSocialLinkControllerUpdateUrl(id), {
     ...options,
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...options?.headers },

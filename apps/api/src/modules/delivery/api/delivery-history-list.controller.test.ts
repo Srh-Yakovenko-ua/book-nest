@@ -209,6 +209,48 @@ describe("GET /api/delivery/books/history", () => {
     expect(page.totalBooksCount).toBe(0);
   });
 
+  it("sorts and filters an undated order by the day it was added in the reader's zone", async () => {
+    const { itemId: datedItemId } = await seedOneBookParcel("Dated");
+    const undatedBookId = await createBook({
+      accessToken: reader.accessToken,
+      app,
+      title: "Undated",
+    });
+    const undated = await createOrder({
+      accessToken: reader.accessToken,
+      app,
+      input: { items: [{ bookId: undatedBookId, price: 100 }], storeName: "Yakaboo" },
+    });
+    await app.get(PrismaService).bookOrder.update({
+      data: { createdAt: new Date("2026-02-28T22:30:00.000Z") },
+      where: { id: undated.id },
+    });
+
+    const newest = await history("tab=all&sort=newest_orders");
+    const oldest = await history("tab=all&sort=oldest_orders");
+    const march = await history("tab=all&from=2026-03-01&to=2026-03-31");
+    const february = await history("tab=all&from=2026-02-01&to=2026-02-28");
+
+    const bookItemIds = (page: typeof newest) =>
+      page.items.flatMap((group) =>
+        group.shipments.flatMap((shipment) => shipment.books.map((book) => book.id)),
+      );
+    const undatedItemId = itemOf({ bookId: undatedBookId, view: undated }).id;
+
+    expect({
+      february: bookItemIds(february),
+      march: bookItemIds(march),
+      newest: bookItemIds(newest),
+      oldest: bookItemIds(oldest),
+    }).toEqual({
+      february: [],
+      march: [undatedItemId],
+      newest: [undatedItemId, datedItemId],
+      oldest: [datedItemId, undatedItemId],
+    });
+    expect(march.items[0]?.order).toMatchObject({ orderDate: null, placedOn: "2026-03-01" });
+  });
+
   it("paginates orders and counts books in their own field", async () => {
     await seedSplitOrder();
 

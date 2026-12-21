@@ -9,8 +9,8 @@ import { deliveryKeys } from "./delivery-keys";
 
 export function bookOrderQueryOptions(orderId: string) {
   return queryOptions({
-    queryFn: async (): Promise<BookOrderView> =>
-      BookOrderViewSchema.parseAsync(await bookOrdersControllerFindById(orderId)),
+    queryFn: async ({ signal }): Promise<BookOrderView> =>
+      BookOrderViewSchema.parseAsync(await bookOrdersControllerFindById(orderId, { signal })),
     queryKey: deliveryKeys.orders.detail(orderId),
   });
 }

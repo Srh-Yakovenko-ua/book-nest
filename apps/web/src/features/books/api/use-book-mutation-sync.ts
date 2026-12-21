@@ -2,12 +2,30 @@ import type { BookView } from "@app/shared";
 
 import { useQueryClient } from "@tanstack/react-query";
 
+import { classifyMutationError } from "@/lib/api-errors";
+
+import type { BookChange } from "./book-change-families";
+
 import { bookChangeEffects } from "./book-change-effects";
 
-export function useBookMutationSync(change: "loanChanged" | "statusChanged" = "statusChanged") {
+type SavedBookChange = Extract<BookChange, "loanChanged" | "readingChanged" | "statusChanged">;
+
+export function useBookMutationSync(change: SavedBookChange = "statusChanged") {
   const queryClient = useQueryClient();
 
   return (book: BookView) => {
     void bookChangeEffects.bookSaved(queryClient, { book, change });
+  };
+}
+
+export function useBookWriteFailure(change: SavedBookChange = "statusChanged") {
+  const queryClient = useQueryClient();
+
+  return ({ error, id }: { error: unknown; id: string }) => {
+    if (classifyMutationError(error).kind === "unknown") {
+      void bookChangeEffects.booksChanged(queryClient, { changes: [change] });
+      return;
+    }
+    void bookChangeEffects.bookWriteFailed(queryClient, { bookId: id });
   };
 }

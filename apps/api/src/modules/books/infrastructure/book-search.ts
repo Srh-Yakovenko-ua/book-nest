@@ -3,6 +3,7 @@ import { normalizeSearch } from "@app/shared";
 import type { Prisma } from "../../../generated/prisma/client.js";
 
 import { escapeLikePattern } from "../../../core/database/like-pattern.js";
+import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 
 const MIN_SEARCH_LENGTH = 2;
 const ISBN_FRAGMENT_PATTERN = /^\d+$/;
@@ -29,7 +30,7 @@ export function buildBookSearchConditions({
     { title: { contains, mode: "insensitive" } },
     { originalTitle: { contains, mode: "insensitive" } },
     ...buildAuthorSearchConditions(search),
-    { series: { name: { contains, mode: "insensitive" } } },
+    { series: { ...SOFT_DELETE_SCOPE.active, name: { contains, mode: "insensitive" } } },
     ...(includePublisher ? buildPublisherSearchConditions(contains) : []),
     { tags: { some: { tag: { name: { contains, mode: "insensitive" } } } } },
     { translator: { contains, mode: "insensitive" } },

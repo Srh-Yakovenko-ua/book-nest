@@ -15,7 +15,7 @@ import type { NotesArchiveScope, NotesFacetDimension } from "../model/notes-arch
 import type { NotesDatasetParams } from "../model/notes-archive-query";
 
 import { fetchNotesArchiveFacets } from "./notes-archive-requests";
-import { notesKeys, sharesNotesReadScope } from "./notes-keys";
+import { canonicalNotesParams, notesKeys, sharesNotesReadScope } from "./notes-keys";
 
 export type NotesArchiveFacets = {
   categories: NoteCategoryFacet[];
@@ -38,7 +38,11 @@ export function useNotesFacets(
         ? previousData
         : undefined,
     queryFn: async ({ signal }): Promise<NotesArchiveFacets> => {
-      const response = await fetchNotesArchiveFacets({ params, scope, signal });
+      const response = await fetchNotesArchiveFacets({
+        params: canonicalNotesParams(params),
+        scope,
+        signal,
+      });
       return scope === "books"
         ? fromBookFacets(BookNotesFacetsViewSchema.parse(response))
         : fromSeriesFacets(SeriesNotesFacetsViewSchema.parse(response));

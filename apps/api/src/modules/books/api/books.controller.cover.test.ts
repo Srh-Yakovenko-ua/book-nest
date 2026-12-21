@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { MEDIA_QUEUE_NAME } from "../../media/domain/media-queue.js";
@@ -138,17 +139,21 @@ describe("Book cover integration", () => {
     });
     expect(created.body.cover).toBeNull();
 
-    const set = await request(app.getHttpServer())
-      .patch(`/api/books/${created.body.id}`)
-      .set("Authorization", `Bearer ${accessToken}`)
-      .send({ coverMediaId: media.body.id });
+    const set = await patchGuardedBook({
+      accessToken,
+      app,
+      body: { coverMediaId: media.body.id },
+      bookId: created.body.id,
+    });
     expect(set.status).toBe(200);
     expect(set.body.cover.id).toBe(media.body.id);
 
-    const cleared = await request(app.getHttpServer())
-      .patch(`/api/books/${created.body.id}`)
-      .set("Authorization", `Bearer ${accessToken}`)
-      .send({ coverMediaId: null });
+    const cleared = await patchGuardedBook({
+      accessToken,
+      app,
+      body: { coverMediaId: null },
+      bookId: created.body.id,
+    });
     expect(cleared.status).toBe(200);
     expect(cleared.body.cover).toBeNull();
   });
@@ -184,10 +189,12 @@ describe("Book cover integration", () => {
       title: "Dune",
     });
 
-    const cleared = await request(app.getHttpServer())
-      .patch(`/api/books/${created.body.id}`)
-      .set("Authorization", `Bearer ${accessToken}`)
-      .send({ coverMediaId: null });
+    const cleared = await patchGuardedBook({
+      accessToken,
+      app,
+      body: { coverMediaId: null },
+      bookId: created.body.id,
+    });
     expect(cleared.status).toBe(200);
 
     const deleted = await request(app.getHttpServer())

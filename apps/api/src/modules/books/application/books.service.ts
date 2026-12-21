@@ -3,11 +3,12 @@ import type {
   BookView,
   CreateBookInput,
   Nullable,
+  OwnershipStatus,
   ReadingStatus,
   UpdateBookInput,
 } from "@app/shared";
 
-import { isClosedReadingStatus, OwnershipStatusSchema, ReadingStatusSchema } from "@app/shared";
+import { isClosedReadingStatus, ReadingStatusSchema } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
@@ -36,6 +37,7 @@ import {
   resolveLoanBlock,
   resolvePurchaseBlock,
 } from "../domain/book-blocks.js";
+import { assertBookEditGuard, buildBookEditGuard } from "../domain/book-edit-guard.js";
 import {
   applyDedicationFields,
   applyFavoriteDedicationFields,
@@ -48,6 +50,7 @@ import {
   assertCurrentPageWithinPages,
   assertLoanPersonPresent,
 } from "../domain/book-update-guards.js";
+import { resolveOwnershipEdit } from "../domain/book-update-ownership.js";
 import { resolveUpdateReadingProgressBlock } from "../domain/book-update-reading-progress.js";
 import { resolveFavoriteChange } from "../domain/favorite.js";
 import { resolveReadingLifecycleDate } from "../domain/reading-lifecycle-date.js";
@@ -55,6 +58,7 @@ import { resolveWishlistAddedAtChange } from "../domain/wishlist-added-at.js";
 import {
   BooksRepository,
   type BookWithRelations,
+  type LoanBlockChange,
   type UpdateBookData,
 } from "../infrastructure/books.repository.js";
 import { BookCoverCleanup } from "./book-cover-cleanup.js";
@@ -62,10 +66,19 @@ import { BookRelationsResolver, type SeriesPlacement } from "./book-relations-re
 import { BookViewAssembler } from "./book-view-assembler.js";
 import { ReadingLifecycleCoordinator } from "./reading-lifecycle.coordinator.js";
 
-type LockedLifecycle = {
-  book: BookWithRelations;
+type BookUpdateAttempt = {
+  previousCoverMediaId: Nullable<string>;
+  seriesPlacement: SeriesPlacement;
+};
+
+type LifecycleEdit = {
   currentStatus: ReadingStatus;
   targetStatus: ReadingStatus;
+};
+
+const UNSTARTED_UPDATE_ATTEMPT: BookUpdateAttempt = {
+  previousCoverMediaId: null,
+  seriesPlacement: { partNumber: null, seriesId: null },
 };
 
 @Injectable()
@@ -83,9 +96,10 @@ export class BooksService {
     private readonly userSettingsContextService: UserSettingsContextService,
   ) {}
 
-  async create(userId: string, input: CreateBookInput): Promise<BookView> {
+  async create(userId: string, requested: CreateBookInput): Promise<BookView> {
     const now = new Date();
     const today = await this.userSettingsContextService.today(userId);
+    const input = await this.relationsResolver.materializeCatalogAuthors(requested);
     const favoriteChange = resolveFavoriteChange({ current: false, next: input.isFavorite, now });
     const wishlistChange = resolveWishlistAddedAtChange({
       current: null,
@@ -110,17 +124,16 @@ export class BooksService {
         ? buildReadingProgressData(input.readingProgress)
         : null;
 
-    const resolvedAuthors = await this.relationsResolver.resolveAuthors({
-      references: input.authors,
-      userId,
-    });
-
     await this.relationsResolver.assertCreatableRelations({ input, userId });
 
     let placement: SeriesPlacement = { partNumber: null, seriesId: null };
     let book: BookWithRelations;
     try {
       book = await this.transactionRunner.run(async (client) => {
+        const resolvedAuthors = await this.relationsResolver.resolveAuthors(
+          { references: input.authors, userId },
+          client,
+        );
         const resolved = await this.relationsResolver.resolveForCreate(
           { input, resolvedAuthors, userId },
           client,
@@ -235,109 +248,86 @@ export class BooksService {
       this.booksRepository.countActiveBookQuotes({ bookId, userId }),
       this.viewAssembler.forUser(userId),
     ]);
-    return { ...toBookView(book), notesCount, quotesCount };
+    return { ...toBookView(book), editGuard: buildBookEditGuard(book), notesCount, quotesCount };
   }
 
   async update(userId: string, bookId: string, input: UpdateBookInput): Promise<BookView> {
-    const current = await this.booksRepository.findOwnedById(userId, bookId);
-    if (current === null) {
-      throw new NotFoundError("Book not found");
-    }
-
-    const readingStatus = input.readingStatus ?? ReadingStatusSchema.parse(current.readingStatus);
-    const touchesLifecycle =
-      input.readingStatus !== undefined || input.readingProgress !== undefined;
-    const touchesQueue =
-      input.addToReadingQueue !== undefined ||
-      (input.readingStatus !== undefined && isClosedReadingStatus(input.readingStatus));
-    const today = await this.userSettingsContextService.today(userId);
-    const ownershipStatus =
-      input.ownershipStatus ?? OwnershipStatusSchema.parse(current.ownershipStatus);
-
-    assertCurrentPageWithinPages({ current, input, readingStatus });
-    assertLoanPersonPresent({ current, input, ownershipStatus });
-
     const now = new Date();
+    const today = await this.userSettingsContextService.today(userId);
+    const edit = await this.relationsResolver.materializeCatalogAuthors(input);
 
-    const resolvedAuthors =
-      input.authors === undefined
-        ? undefined
-        : await this.relationsResolver.resolveAuthors({ references: input.authors, userId });
-
-    await this.relationsResolver.assertUpdatableRelations({ input, userId });
-
-    const deliveryBlock = resolveDeliveryBlock({
-      deliveryInfo: input.deliveryInfo,
-      now,
-      ownershipStatus,
-    });
-
-    let seriesPlacement: SeriesPlacement = { partNumber: null, seriesId: null };
+    let attempt: BookUpdateAttempt = UNSTARTED_UPDATE_ATTEMPT;
     let book: BookWithRelations;
     try {
       book = await this.transactionRunner.run(async (client) => {
-        if (touchesQueue) {
-          await this.booksRepository.acquireUserQueueLock(userId, client);
+        const current = await this.lockForUpdate({ bookId, client, input: edit, userId });
+        attempt = { ...UNSTARTED_UPDATE_ATTEMPT, previousCoverMediaId: current.coverMediaId };
+
+        assertBookEditGuard({ book: current, input: edit });
+        assertCurrentPageWithinPages({ current, input: edit });
+        const ownership = resolveOwnershipEdit({ current, input: edit });
+        if (ownership.touchesLoan) {
+          assertLoanPersonPresent({
+            current,
+            input: edit,
+            ownershipStatus: ownership.ownershipStatus,
+          });
         }
-        const locked = touchesLifecycle
-          ? await this.lockLifecycle({
-              bookId,
-              client,
-              requestedStatus: input.readingStatus,
-              userId,
-            })
-          : null;
+        await this.relationsResolver.assertUpdatableRelations({ input: edit, userId }, client);
+
+        const lifecycle = resolveLifecycleEdit({ current, input: edit });
         const readingProgressBlock: UpdateBookData["readingProgress"] =
-          locked === null
+          lifecycle === null
             ? { skip: true }
             : resolveUpdateReadingProgressBlock({
-                confirmedLosses: input.confirmedLosses ?? [],
+                confirmedLosses: edit.confirmedLosses ?? [],
                 date: today,
                 locked: {
-                  pagesCount: locked.book.pagesCount,
-                  progress: locked.book.readingProgress,
-                  readingStatus: locked.currentStatus,
+                  pagesCount: current.pagesCount,
+                  progress: current.readingProgress,
+                  readingStatus: lifecycle.currentStatus,
                 },
-                readingProgress: input.readingProgress,
-                targetStatus: locked.targetStatus,
+                readingProgress: edit.readingProgress,
+                targetStatus: lifecycle.targetStatus,
               });
+
+        const resolvedAuthors =
+          edit.authors === undefined
+            ? undefined
+            : await this.relationsResolver.resolveAuthors(
+                { references: edit.authors, userId },
+                client,
+              );
         const resolved = await this.relationsResolver.resolveForUpdate(
-          { bookId, current, input, resolvedAuthors, userId },
+          { bookId, current, input: edit, resolvedAuthors, userId },
           client,
         );
-        seriesPlacement = resolved.seriesPlacement;
+        attempt = {
+          previousCoverMediaId: current.coverMediaId,
+          seriesPlacement: resolved.seriesPlacement,
+        };
 
         const fields = resolved.fields;
-        assignScalarFields({ fields, input });
-        applyFavoriteFields({ current, fields, input, now });
-        applyFavoriteDedicationFields({ fields, input });
-        applyDedicationFields({ current, fields, input });
-        applyWishlistFields({ current, fields, input, now });
+        assignScalarFields({ fields, input: edit });
+        applyFavoriteFields({ current, fields, input: edit, now });
+        applyFavoriteDedicationFields({ fields, input: edit });
+        applyDedicationFields({ current, fields, input: edit });
+        applyWishlistFields({ current, fields, input: edit, now });
 
-        await this.singleBookOrderService.applyBlock(
-          { bookId, change: deliveryBlock, userId },
-          client,
-        );
-
-        const loanInfoInput =
-          ownershipStatusUsesLoan(ownershipStatus) && input.loanInfo !== undefined
-            ? input.loanInfo
-            : null;
-        const resolvedLoanInfo =
-          loanInfoInput === null
-            ? null
-            : {
-                loanContact: await this.loanContactResolver.resolve(
-                  {
-                    attached: current.loans[0] ?? null,
-                    loanContactId: loanInfoInput.loanContactId,
-                    personName: loanInfoInput.personName,
-                    userId,
-                  },
-                  client,
-                ),
-                loanInfo: loanInfoInput,
-              };
+        if (ownership.touchesDelivery) {
+          await this.singleBookOrderService.applyBlock(
+            {
+              bookId,
+              change: resolveDeliveryBlock({
+                deliveryInfo: edit.deliveryInfo,
+                now,
+                ownershipStatus: ownership.ownershipStatus,
+              }),
+              userId,
+            },
+            client,
+          );
+        }
 
         const updated = await this.booksRepository.updateOwned(
           userId,
@@ -346,11 +336,22 @@ export class BooksService {
             authorIds: resolved.authorIds,
             fields,
             listIds: resolved.listIds,
-            loanInfo: resolveLoanBlock({ now, ownershipStatus, resolvedLoanInfo }),
-            purchaseInfo: resolvePurchaseBlock({
-              ownershipStatus,
-              purchaseInfo: input.purchaseInfo,
-            }),
+            loanInfo: ownership.touchesLoan
+              ? await this.resolveLoanChange({
+                  client,
+                  current,
+                  input: edit,
+                  now,
+                  ownershipStatus: ownership.ownershipStatus,
+                  userId,
+                })
+              : { kind: "skip" },
+            purchaseInfo: ownership.touchesPurchase
+              ? resolvePurchaseBlock({
+                  ownershipStatus: ownership.ownershipStatus,
+                  purchaseInfo: edit.purchaseInfo,
+                })
+              : { skip: true },
             queueRemoval: resolved.queueRemoval,
             readingProgress: readingProgressBlock,
             tagIds: resolved.tagIds,
@@ -359,25 +360,27 @@ export class BooksService {
           client,
         );
 
-        if (locked !== null) {
-          const lockedProgress = locked.book.readingProgress;
+        if (lifecycle !== null) {
           const dates = mergeLifecycleDates({
-            current: lockedProgress,
-            input: input.readingProgress,
+            current: current.readingProgress,
+            input: edit.readingProgress,
           });
           await this.readingLifecycleCoordinator.apply(
             {
               bookId,
-              currentStatus: locked.currentStatus,
+              currentStatus: lifecycle.currentStatus,
               date: resolveReadingLifecycleDate({
                 dates,
-                readingStatus: locked.targetStatus,
+                readingStatus: lifecycle.targetStatus,
                 today,
               }),
               event: null,
-              existingStartedAt: lockedProgress?.startedAt ?? null,
-              rating: input.readingProgress?.rating ?? lockedProgress?.rating ?? null,
-              targetStatus: locked.targetStatus,
+              existingStartedAt: current.readingProgress?.startedAt ?? null,
+              rating: overrideOmitted(
+                edit.readingProgress?.rating,
+                current.readingProgress?.rating ?? null,
+              ),
+              targetStatus: lifecycle.targetStatus,
               userId,
             },
             client,
@@ -392,37 +395,86 @@ export class BooksService {
       throw await this.relationsResolver.mapSeriesPartNumberWriteError({
         error,
         excludeBookId: bookId,
-        placement: seriesPlacement,
+        placement: attempt.seriesPlacement,
         userId,
       });
     }
 
+    const { previousCoverMediaId } = attempt;
     if (
-      input.coverMediaId !== undefined &&
-      current.coverMediaId !== null &&
-      current.coverMediaId !== input.coverMediaId
+      edit.coverMediaId !== undefined &&
+      previousCoverMediaId !== null &&
+      previousCoverMediaId !== edit.coverMediaId
     ) {
-      await this.coverCleanup.deleteIfOrphaned({ mediaId: current.coverMediaId, userId });
+      await this.coverCleanup.deleteIfOrphaned({ mediaId: previousCoverMediaId, userId });
     }
 
     return this.viewAssembler.viewOf({ book, today: parseIsoDate(today) });
   }
 
-  private async lockLifecycle({
+  private async lockForUpdate({
     bookId,
     client,
-    requestedStatus,
+    input,
     userId,
   }: {
     bookId: string;
     client: Prisma.TransactionClient;
-    requestedStatus?: ReadingStatus;
+    input: UpdateBookInput;
     userId: string;
-  }): Promise<LockedLifecycle> {
+  }): Promise<BookWithRelations> {
+    const touchesQueue =
+      input.addToReadingQueue !== undefined ||
+      (input.readingStatus !== undefined && isClosedReadingStatus(input.readingStatus));
+    if (touchesQueue) {
+      await this.booksRepository.acquireUserQueueLock(userId, client);
+    }
     await this.booksRepository.acquireBookLock(bookId, client);
-    const book = await this.booksRepository.findOwnedByIdOrThrow(userId, bookId, client);
-    const currentStatus = ReadingStatusSchema.parse(book.readingStatus);
-    return { book, currentStatus, targetStatus: requestedStatus ?? currentStatus };
+
+    const lockedBookIds = await this.booksRepository.lockActiveOwnedBooks(
+      { bookIds: [bookId], userId },
+      client,
+    );
+    if (lockedBookIds.length === 0) {
+      throw new NotFoundError("Book not found");
+    }
+    return this.booksRepository.findOwnedByIdOrThrow(userId, bookId, client);
+  }
+
+  private async resolveLoanChange({
+    client,
+    current,
+    input,
+    now,
+    ownershipStatus,
+    userId,
+  }: {
+    client: Prisma.TransactionClient;
+    current: BookWithRelations;
+    input: UpdateBookInput;
+    now: Date;
+    ownershipStatus: OwnershipStatus;
+    userId: string;
+  }): Promise<LoanBlockChange> {
+    const { loanInfo } = input;
+    if (loanInfo === undefined || !ownershipStatusUsesLoan(ownershipStatus)) {
+      return resolveLoanBlock({ now, ownershipStatus, resolvedLoanInfo: null });
+    }
+
+    const loanContact = await this.loanContactResolver.resolve(
+      {
+        attached: current.loans[0] ?? null,
+        loanContactId: loanInfo.loanContactId,
+        personName: loanInfo.personName,
+        userId,
+      },
+      client,
+    );
+    return resolveLoanBlock({
+      now,
+      ownershipStatus,
+      resolvedLoanInfo: { loanContact, loanInfo },
+    });
   }
 }
 
@@ -451,6 +503,24 @@ function overrideDate(
   fallback: Nullable<Date>,
 ): Nullable<Date> {
   return value === undefined ? fallback : toCreateDate(value);
+}
+
+function overrideOmitted<TValue>(value: TValue | undefined, fallback: TValue): TValue {
+  return value === undefined ? fallback : value;
+}
+
+function resolveLifecycleEdit({
+  current,
+  input,
+}: {
+  current: BookWithRelations;
+  input: UpdateBookInput;
+}): Nullable<LifecycleEdit> {
+  if (input.readingStatus === undefined && input.readingProgress === undefined) {
+    return null;
+  }
+  const currentStatus = ReadingStatusSchema.parse(current.readingStatus);
+  return { currentStatus, targetStatus: input.readingStatus ?? currentStatus };
 }
 
 function toLifecycleDates(progress: Nullable<ReadingLifecycleDates>): ReadingLifecycleDates {

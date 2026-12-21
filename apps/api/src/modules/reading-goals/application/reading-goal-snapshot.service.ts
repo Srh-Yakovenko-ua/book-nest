@@ -5,7 +5,10 @@ import { isEqual } from "date-fns";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { ReadingGoalQualificationWindow } from "../domain/reading-goal-window.js";
-import type { ReadingGoalSnapshotBookInput } from "../infrastructure/reading-goal-books.repository.js";
+import type {
+  ReadingGoalSnapshotBookInput,
+  SnapshotBooksScope,
+} from "../infrastructure/reading-goal-books.repository.js";
 import type { ReadingGoalWithList } from "../infrastructure/reading-goals.repository.js";
 
 import { qualifiesForReadingGoal } from "../domain/reading-goal-progress.js";
@@ -24,6 +27,11 @@ export type ReadingGoalSnapshotCandidate = {
   position: number;
 };
 
+type LockQualificationsInput = SnapshotBooksScope & {
+  tx: Prisma.TransactionClient;
+  userId: string;
+};
+
 type ResyncInput = {
   goal: ReadingGoalWithList;
   timeZone: string;
@@ -37,6 +45,11 @@ type SeedInput = ResyncInput & {
 @Injectable()
 export class ReadingGoalSnapshotService {
   constructor(private readonly readingGoalBooksRepository: ReadingGoalBooksRepository) {}
+
+  async lockQualifications({ goalId, listId, tx, userId }: LockQualificationsInput): Promise<void> {
+    await this.readingGoalBooksRepository.acquireSnapshotBooksLock({ goalId, listId }, tx);
+    await this.readingGoalBooksRepository.acquireQualificationLock({ userId }, tx);
+  }
 
   async resync({ goal, timeZone, tx }: ResyncInput): Promise<ReadingGoalQualificationChange[]> {
     const rows = await this.readingGoalBooksRepository.findSnapshotProgress(

@@ -28,18 +28,24 @@ import { assertNever } from "../../../core/assert-never.js";
 import { ACTIVE_BOOK_SQL } from "../../../core/database/active-book-sql.js";
 import { ilikeContains } from "../../../core/database/like-pattern.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { READER_AGGREGATE_SOURCE_BOOK_WHERE } from "../../../core/database/reader-source-book.js";
+import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 
-type ListTagsCatalogInput = {
+type ListTagsCatalogInput = TagUsageScope & {
   criteria: TagsDatasetCriteria;
   filter: TagQuickFilter;
   skip: number;
   sort: TagSort;
   take: number;
-  userId: string;
 };
 
 type TagsDatasetCriteria = TagsCatalogFacetsQuery;
+
+type TagUsageScope = {
+  sourceBookIds: readonly string[];
+  userId: string;
+};
 
 const TagUsageRowSchema = z.object({
   booksCount: z.number().int(),
@@ -79,8 +85,24 @@ const TaggedEntityCountsRowSchema = z.object({
   totalCharactersCount: z.number().int(),
 });
 
-const visibleCharacter = (alias: Prisma.Sql): Prisma.Sql =>
-  Prisma.sql`${alias}.deleted_at IS NULL AND ${alias}.archived_at IS NULL`;
+const catalogCharacter = (sourceBookIds: readonly string[]): Prisma.Sql => Prisma.sql`
+  character_row.deleted_at IS NULL
+  AND character_row.archived_at IS NULL
+  AND (
+    NOT EXISTS (
+      SELECT 1
+      FROM book_characters appearance
+      JOIN books book ON book.id = appearance.book_id ${ACTIVE_BOOK_SQL}
+      WHERE appearance.character_id = character_row.id
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM book_characters appearance
+      WHERE appearance.character_id = character_row.id
+        AND appearance.book_id = ANY(${[...sourceBookIds]}::uuid[])
+    )
+  )
+`;
 
 const TAG_TYPE_RANK = Prisma.sql`CASE tag_usage.type ${Prisma.join(
   TagTypeSchema.options.map(
@@ -114,9 +136,9 @@ const TAG_USAGE_COLUMNS = Prisma.sql`
 export class TagsCatalogRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async aggregateSummary(userId: string): Promise<TagsSummaryAggregate> {
+  async aggregateSummary({ sourceBookIds, userId }: TagUsageScope): Promise<TagsSummaryAggregate> {
     const rows = await this.prisma.$queryRaw(Prisma.sql`
-      ${tagUsageCte(userId)},
+      ${tagUsageCte({ sourceBookIds, userId })},
       top_usage AS (
         SELECT coalesce(max(tag_usage.usage_count), 0)::int AS usage_count
         FROM tag_usage
@@ -183,13 +205,11 @@ export class TagsCatalogRepository {
 
   async countQuickFilters({
     criteria,
+    sourceBookIds,
     userId,
-  }: {
-    criteria: TagsDatasetCriteria;
-    userId: string;
-  }): Promise<TagQuickCounts> {
+  }: TagUsageScope & { criteria: TagsDatasetCriteria }): Promise<TagQuickCounts> {
     const rows = await this.prisma.$queryRaw(Prisma.sql`
-      ${tagUsageCte(userId)}
+      ${tagUsageCte({ sourceBookIds, userId })}
       SELECT
         count(*)::int AS "all",
         (count(*) FILTER (WHERE ${QUICK_FILTER_CONDITION.used}))::int AS "used",
@@ -203,7 +223,7 @@ export class TagsCatalogRepository {
     return counts;
   }
 
-  async countTaggedEntities(userId: string): Promise<TaggedEntityCounts> {
+  async countTaggedEntities({ sourceBookIds, userId }: TagUsageScope): Promise<TaggedEntityCounts> {
     const rows = await this.prisma.$queryRaw(Prisma.sql`
       SELECT
         (
@@ -226,13 +246,13 @@ export class TagsCatalogRepository {
         (
           SELECT count(*)
           FROM characters character_row
-          WHERE character_row.user_id = ${userId}::uuid AND ${visibleCharacter(Prisma.sql`character_row`)}
+          WHERE character_row.user_id = ${userId}::uuid AND ${catalogCharacter(sourceBookIds)}
         )::int AS "totalCharactersCount",
         (
           SELECT count(*)
           FROM characters character_row
           WHERE character_row.user_id = ${userId}::uuid
-            AND ${visibleCharacter(Prisma.sql`character_row`)}
+            AND ${catalogCharacter(sourceBookIds)}
             AND EXISTS (
               SELECT 1
               FROM character_tags character_tag
@@ -250,12 +270,13 @@ export class TagsCatalogRepository {
     filter,
     skip,
     sort,
+    sourceBookIds,
     take,
     userId,
   }: ListTagsCatalogInput): Promise<{ items: TagUsageAggregate[]; totalCount: number }> {
     const where = Prisma.sql`${datasetConditions(criteria)} AND ${QUICK_FILTER_CONDITION[filter]}`;
     const rows = await this.prisma.$queryRaw(Prisma.sql`
-      ${tagUsageCte(userId)}
+      ${tagUsageCte({ sourceBookIds, userId })}
       SELECT ${TAG_USAGE_COLUMNS}, (count(*) OVER ())::int AS "totalCount"
       FROM tag_usage
       WHERE ${where}
@@ -267,18 +288,24 @@ export class TagsCatalogRepository {
     const [firstRow] = z.array(TotalCountRowSchema).parse(rows);
     if (firstRow !== undefined) return { items, totalCount: firstRow.totalCount };
     if (skip === 0) return { items, totalCount: 0 };
-    return { items, totalCount: await this.countListed({ userId, where }) };
+    return { items, totalCount: await this.countListed({ sourceBookIds, userId, where }) };
+  }
+
+  async listSourceBookIds(userId: string): Promise<string[]> {
+    const books = await this.prisma.book.findMany({
+      select: { id: true },
+      where: { AND: [SOFT_DELETE_SCOPE.active, READER_AGGREGATE_SOURCE_BOOK_WHERE], userId },
+    });
+    return books.map((book) => book.id);
   }
 
   private async countListed({
+    sourceBookIds,
     userId,
     where,
-  }: {
-    userId: string;
-    where: Prisma.Sql;
-  }): Promise<number> {
+  }: TagUsageScope & { where: Prisma.Sql }): Promise<number> {
     const rows = await this.prisma.$queryRaw(Prisma.sql`
-      ${tagUsageCte(userId)}
+      ${tagUsageCte({ sourceBookIds, userId })}
       SELECT count(*)::int AS "totalCount"
       FROM tag_usage
       WHERE ${where}
@@ -327,7 +354,7 @@ function orderBy(sort: TagSort): Prisma.Sql {
   }
 }
 
-function tagUsageCte(userId: string): Prisma.Sql {
+function tagUsageCte({ sourceBookIds, userId }: TagUsageScope): Prisma.Sql {
   return Prisma.sql`
     WITH book_usage AS (
       SELECT book_tag.tag_id, count(DISTINCT book_tag.book_id)::int AS books_count
@@ -342,7 +369,7 @@ function tagUsageCte(userId: string): Prisma.Sql {
       FROM character_tags character_tag
       JOIN tags tag ON tag.id = character_tag.tag_id AND tag.user_id = ${userId}::uuid
       JOIN characters character_row
-        ON character_row.id = character_tag.character_id AND ${visibleCharacter(Prisma.sql`character_row`)}
+        ON character_row.id = character_tag.character_id AND ${catalogCharacter(sourceBookIds)}
       GROUP BY character_tag.tag_id
     ),
     tag_usage AS (

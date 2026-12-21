@@ -59,7 +59,7 @@ export const NewListInputSchema = z.object({
 export type NewListInput = z.infer<typeof NewListInputSchema>;
 
 export const UpdateListInputSchema = z.object({
-  description: ListDescriptionSchema.optional(),
+  description: ListDescriptionSchema.nullable().optional(),
   name: ListNameSchema,
 });
 
@@ -88,6 +88,7 @@ export type CustomListCard = z.infer<typeof CustomListCardSchema>;
 export const PaginatedCustomListsSchema = createPaginatedSchema(CustomListCardSchema);
 
 export const ListsSummaryViewSchema = z.object({
+  attentionTotal: z.number().int().nonnegative().optional(),
   averageBooksPerList: z.number().int().nonnegative(),
   emptyListCount: z.number().int().nonnegative(),
   largestListBookCount: z.number().int().nonnegative(),

@@ -96,6 +96,7 @@ export class ShipmentService {
         throw shipmentNotActiveError();
       }
 
+      await this.orderBooksRepository.lockActiveForShipment({ shipmentId, userId }, tx);
       const cancelled = await this.shipmentsRepository.cancelActive(
         {
           cancelledAt: plan.shipment.cancelledAt,
@@ -488,6 +489,7 @@ export class ShipmentService {
       return { outcome: "skipped", reason: RECEIVE_SKIP_REASON.not_active };
     }
 
+    await this.orderBooksRepository.lockActiveForShipment({ shipmentId, userId }, client);
     const received = await this.shipmentsRepository.receiveActive(
       { receivedAt: plan.shipment.receivedAt, shipmentId, userId },
       client,

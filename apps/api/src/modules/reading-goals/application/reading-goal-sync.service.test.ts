@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { AuthenticatedUser, AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
+import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import {
   addDaysToIsoDate,
   parseIsoDate,
@@ -228,7 +229,9 @@ async function restoreBook(title: string): Promise<void> {
 }
 
 function runSync(bookIds: string[]): Promise<void> {
-  return syncService.syncBooks({ bookIds, userId: owner.userId });
+  return app
+    .get(TransactionRunner)
+    .run((client) => syncService.syncBooks({ bookIds, client, userId: owner.userId }));
 }
 
 async function seedGoalWithBooks(

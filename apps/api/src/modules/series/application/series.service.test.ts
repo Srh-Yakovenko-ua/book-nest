@@ -520,10 +520,13 @@ describe("SeriesService.resolveForBook author linking", () => {
       TX,
     );
 
-    expect(authorsService.resolveReferences).toHaveBeenCalledWith({
-      references: [{ id: AUTHOR_A }, { id: AUTHOR_B }],
-      userId: USER_ID,
-    });
+    expect(authorsService.resolveReferences).toHaveBeenCalledWith(
+      {
+        references: [{ id: AUTHOR_A }, { id: AUTHOR_B }],
+        userId: USER_ID,
+      },
+      TX,
+    );
     expect(repository.createByNormalized).toHaveBeenCalledWith(
       {
         authorIds: [AUTHOR_A, AUTHOR_B],
@@ -552,10 +555,13 @@ describe("SeriesService.resolveForBook author linking", () => {
       TX,
     );
 
-    expect(authorsService.resolveReferences).toHaveBeenCalledWith({
-      references: [],
-      userId: USER_ID,
-    });
+    expect(authorsService.resolveReferences).toHaveBeenCalledWith(
+      {
+        references: [],
+        userId: USER_ID,
+      },
+      TX,
+    );
     expect(repository.createByNormalized).toHaveBeenCalledWith(
       expect.objectContaining({ authorIds: [AUTHOR_A, AUTHOR_B] }),
       TX,
@@ -1366,10 +1372,13 @@ describe("SeriesService.create", () => {
       status: "unknown",
     });
 
-    expect(resolveReferences).toHaveBeenCalledWith({
-      references: [{ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }],
-      userId: USER_ID,
-    });
+    expect(resolveReferences).toHaveBeenCalledWith(
+      {
+        references: [{ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }],
+        userId: USER_ID,
+      },
+      undefined,
+    );
     expect(repository.create).toHaveBeenCalledWith(
       expect.objectContaining({ authorIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"] }),
     );

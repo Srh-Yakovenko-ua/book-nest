@@ -8,6 +8,7 @@ import { LIBRARY_OVERVIEW } from "../domain/library-overview.js";
 import {
   buildCurrentlyReading,
   countDistinctGenres,
+  countGenreAssignments,
   LIST_OVERVIEW,
   selectTopGenres,
 } from "../domain/list-overview.js";
@@ -79,6 +80,7 @@ export class ListOverviewService {
       }),
       distinctAuthorsCount,
       finishedCount,
+      genreAssignmentsTotal: countGenreAssignments(genreRows),
       genresCount: countDistinctGenres(genreRows),
       inQueueCount,
       ownedCount,

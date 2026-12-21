@@ -34,6 +34,7 @@ function buildOrderRecords(count: number): OrderStatisticsRecord[] {
     items: [],
     orderDate: null,
     orderNumber: null,
+    placedOn: "2026-08-19",
     shipments: [],
     storeName: "Yakaboo",
     totalAmount: null,
@@ -138,6 +139,7 @@ describe("DeliveryStatisticsService.statistics", () => {
         ],
         orderDate: new Date("2026-08-01T00:00:00.000Z"),
         orderNumber: "A-1",
+        placedOn: "2026-08-01",
         shipments: [
           { cancelledAt: null, id: "shipment-1", receivedAt: null, status: "in_transit" },
         ],
@@ -207,6 +209,7 @@ describe("DeliveryStatisticsService.statistics", () => {
       currency: "EUR",
       orderState: "shipped",
       store: "Yakaboo",
+      timeZone: "UTC",
       userId: USER,
     });
   });
@@ -231,6 +234,7 @@ describe("DeliveryStatisticsService.statistics", () => {
       ],
       orderDate: new Date("2024-03-14T00:00:00.000Z"),
       orderNumber: null,
+      placedOn: "2024-03-14",
       shipments: [
         { cancelledAt: null, id: "shipment-moving", receivedAt: null, status: "in_transit" },
       ],
@@ -500,6 +504,7 @@ describe("DeliveryStatisticsService.statistics week start", () => {
       ],
       orderDate: new Date("2026-07-12T00:00:00.000Z"),
       orderNumber: null,
+      placedOn: "2026-07-12",
       shipments: [],
       storeName: "Yakaboo",
       totalAmount: 100,
@@ -544,6 +549,7 @@ describe("DeliveryStatisticsService.activeMoneyAge reader day", () => {
       ],
       orderDate: new Date("2026-08-12T00:00:00.000Z"),
       orderNumber: null,
+      placedOn: "2026-08-12",
       shipments: [],
       storeName: "Yakaboo",
       totalAmount: null,

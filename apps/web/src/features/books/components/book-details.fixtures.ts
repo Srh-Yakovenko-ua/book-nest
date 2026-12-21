@@ -1,4 +1,6 @@
-import type { BookDetailsView, BookView } from "@app/shared";
+import type { BookDetailsView, BookView, EditBookGuard } from "@app/shared";
+
+import { EDIT_BOOK_GUARD_KEYS, EditBookGuardSchema } from "@app/shared";
 
 export function makeBookDetailsView({
   notesCount = 0,
@@ -68,6 +70,13 @@ export function makeBookView(overrides: Partial<BookView> = {}): BookView {
     wishlistAddedAt: null,
     ...overrides,
   };
+}
+
+export function makeEditGuard(overrides: Partial<EditBookGuard> = {}): EditBookGuard {
+  return EditBookGuardSchema.parse({
+    ...Object.fromEntries(EDIT_BOOK_GUARD_KEYS.map((guardKey) => [guardKey, `${guardKey}-v1`])),
+    ...overrides,
+  });
 }
 
 export const DETAILS_GENRES_FIXTURE = [

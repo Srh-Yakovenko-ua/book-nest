@@ -77,8 +77,8 @@ beforeEach(() => {
     jsonResponse({ deletedAt: DELETED_AT, listId: LIST.id, purgeAt: "2027-01-18T10:00:00.000Z" });
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => "99999999-9999-4999-8999-999999999999",
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.reject(new Error("no refresh")),
   });
   vi.stubGlobal("fetch", fetchMock);

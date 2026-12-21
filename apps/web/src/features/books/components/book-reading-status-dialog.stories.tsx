@@ -36,8 +36,8 @@ export const ApplySelection: Story = {
   args: { onConfirm: fn(async () => {}) },
   play: async ({ args }) => {
     const body = within(document.body);
-    await waitFor(() => expect(body.getByRole("radio", { name: "Прочитано" })).toBeVisible());
-    await userEvent.click(body.getByRole("radio", { name: "Прочитано" }));
+    await waitFor(() => expect(body.getByRole("radio", { name: "Завершено" })).toBeVisible());
+    await userEvent.click(body.getByRole("radio", { name: "Завершено" }));
     await userEvent.click(body.getByRole("button", { name: "Застосувати" }));
     await waitFor(() => expect(args.onConfirm).toHaveBeenCalledWith("finished"));
   },

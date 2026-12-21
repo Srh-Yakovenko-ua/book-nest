@@ -9,12 +9,14 @@ import type {
 import { CHARACTER_THEORY_ERROR_CODES, normalizeSearch } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
+import type { Prisma } from "../../../generated/prisma/client.js";
 import type {
   CreateTheoryData,
   TheoryListFilter,
   UpdateTheoryData,
 } from "../infrastructure/character-theories.repository.js";
 
+import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { NotFoundError } from "../../../core/exceptions/errors.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { toCharacterTheoryView } from "../domain/character-theory.mapper.js";
@@ -37,6 +39,7 @@ export class CharacterTheoriesService {
     private readonly characterTheoriesRepository: CharacterTheoriesRepository,
     private readonly charactersRepository: CharactersRepository,
     private readonly accessAsserter: CharacterAccessAsserter,
+    private readonly transactionRunner: TransactionRunner,
   ) {}
 
   async create({
@@ -47,9 +50,14 @@ export class CharacterTheoriesService {
     userId: string;
   }): Promise<CharacterTheoryView> {
     await this.assertTargetsOwned({ input, userId });
-    const created = await this.characterTheoriesRepository.create(
-      this.buildCreateData({ input, userId }),
-    );
+    const data = this.buildCreateData({ input, userId });
+    const created = await this.transactionRunner.run(async (tx) => {
+      if (data.characterId !== null) {
+        await this.accessAsserter.guardAgainstMerge({ userId }, tx);
+        await this.assertCharacterOwned({ characterId: data.characterId, tx, userId });
+      }
+      return this.characterTheoriesRepository.create(data, tx);
+    });
     return toCharacterTheoryView(created);
   }
 
@@ -123,16 +131,21 @@ export class CharacterTheoriesService {
 
   private assertCharacterOwned({
     characterId,
+    tx,
     userId,
   }: {
     characterId: string;
+    tx: Prisma.TransactionClient;
     userId: string;
   }): Promise<void> {
-    return this.accessAsserter.assertCharacterOwned({
-      characterId,
-      notFoundCode: CHARACTER_THEORY_ERROR_CODES.characterNotFound,
-      userId,
-    });
+    return this.accessAsserter.assertCharacterOwned(
+      {
+        characterId,
+        notFoundCode: CHARACTER_THEORY_ERROR_CODES.characterNotFound,
+        userId,
+      },
+      tx,
+    );
   }
 
   private assertSeriesOwned({
@@ -156,9 +169,6 @@ export class CharacterTheoriesService {
     input: CreateCharacterTheoryInput;
     userId: string;
   }): Promise<void> {
-    if (input.characterId !== null && input.characterId !== undefined) {
-      await this.assertCharacterOwned({ characterId: input.characterId, userId });
-    }
     if (input.bookId !== null && input.bookId !== undefined) {
       await this.accessAsserter.assertBookOwned({
         bookId: input.bookId,

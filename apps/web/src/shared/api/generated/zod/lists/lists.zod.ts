@@ -88,6 +88,9 @@ export const ListsControllerListTrashResponse = zod.object({
 /**
  * @summary Get the current user book lists summary
  */
+export const listsControllerSummaryResponseAttentionTotalMin = 0;
+export const listsControllerSummaryResponseAttentionTotalMax = 9007199254740991;
+
 export const listsControllerSummaryResponseAverageBooksPerListMin = 0;
 export const listsControllerSummaryResponseAverageBooksPerListMax = 9007199254740991;
 
@@ -122,6 +125,11 @@ export const listsControllerSummaryResponseUniqueBookCountMin = 0;
 export const listsControllerSummaryResponseUniqueBookCountMax = 9007199254740991;
 
 export const ListsControllerSummaryResponse = zod.object({
+  attentionTotal: zod
+    .int()
+    .min(listsControllerSummaryResponseAttentionTotalMin)
+    .max(listsControllerSummaryResponseAttentionTotalMax)
+    .optional(),
   averageBooksPerList: zod
     .int()
     .min(listsControllerSummaryResponseAverageBooksPerListMin)
@@ -471,7 +479,7 @@ export const ListsControllerUpdateParams = zod.object({
 });
 
 export const ListsControllerUpdateBody = zod.object({
-  description: zod.string().optional(),
+  description: zod.string().nullish(),
   name: zod.string(),
 });
 
@@ -1420,6 +1428,9 @@ export const listDetailsControllerOverviewResponseDistinctAuthorsCountMax = 9007
 export const listDetailsControllerOverviewResponseFinishedCountMin = 0;
 export const listDetailsControllerOverviewResponseFinishedCountMax = 9007199254740991;
 
+export const listDetailsControllerOverviewResponseGenreAssignmentsTotalMin = 0;
+export const listDetailsControllerOverviewResponseGenreAssignmentsTotalMax = 9007199254740991;
+
 export const listDetailsControllerOverviewResponseGenresCountMin = 0;
 export const listDetailsControllerOverviewResponseGenresCountMax = 9007199254740991;
 
@@ -1968,6 +1979,11 @@ export const ListDetailsControllerOverviewResponse = zod.object({
     .int()
     .min(listDetailsControllerOverviewResponseFinishedCountMin)
     .max(listDetailsControllerOverviewResponseFinishedCountMax),
+  genreAssignmentsTotal: zod
+    .int()
+    .min(listDetailsControllerOverviewResponseGenreAssignmentsTotalMin)
+    .max(listDetailsControllerOverviewResponseGenreAssignmentsTotalMax)
+    .optional(),
   genresCount: zod
     .int()
     .min(listDetailsControllerOverviewResponseGenresCountMin)

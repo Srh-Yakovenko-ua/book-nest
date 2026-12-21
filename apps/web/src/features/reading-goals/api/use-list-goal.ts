@@ -11,8 +11,8 @@ const ListGoalSchema = ReadingGoalViewSchema.nullable();
 
 export function listGoalQueryOptions(listId: string) {
   return queryOptions({
-    queryFn: async (): Promise<Nullable<ReadingGoalView>> => {
-      const response: unknown = await readingGoalsControllerFindByList(listId);
+    queryFn: async ({ signal }): Promise<Nullable<ReadingGoalView>> => {
+      const response: unknown = await readingGoalsControllerFindByList(listId, { signal });
       return ListGoalSchema.parse(response ?? null);
     },
     queryKey: goalKeys.forList(listId),

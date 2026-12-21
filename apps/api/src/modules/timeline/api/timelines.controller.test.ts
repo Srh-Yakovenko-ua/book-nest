@@ -411,20 +411,68 @@ describe("timeline reorder", () => {
     expect(order.distinctPositions).toBe(4);
   });
 
-  it("places a line right after afterTimelineId when both neighbours are passed", async () => {
+  it("places a line between two adjacent neighbours", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookId = await createBook(accessToken);
     const initial = await listTimelines(accessToken, bookId);
     const defaultLine: TimelineView = initial.body.timelines[0];
-    await createTimeline(accessToken, bookId, { name: "A" });
-    const lineB = await createTimeline(accessToken, bookId, { name: "B" });
+    const lineA = await createTimeline(accessToken, bookId, { name: "A" });
+    await createTimeline(accessToken, bookId, { name: "B" });
     const lineC = await createTimeline(accessToken, bookId, { name: "C" });
 
     const moved = await moveTimeline(accessToken, bookId, lineC.body.id, {
       afterTimelineId: defaultLine.id,
-      beforeTimelineId: lineB.body.id,
+      beforeTimelineId: lineA.body.id,
     });
     expect(readOrder(moved).names).toEqual([defaultLine.name, "C", "A", "B"]);
+  });
+
+  it("ignores the moving line when it checks that the neighbours are adjacent", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const initial = await listTimelines(accessToken, bookId);
+    const defaultLine: TimelineView = initial.body.timelines[0];
+    const lineA = await createTimeline(accessToken, bookId, { name: "A" });
+    const lineB = await createTimeline(accessToken, bookId, { name: "B" });
+
+    const kept = await moveTimeline(accessToken, bookId, lineA.body.id, {
+      afterTimelineId: defaultLine.id,
+      beforeTimelineId: lineB.body.id,
+    });
+    expect(readOrder(kept).names).toEqual([defaultLine.name, "A", "B"]);
+  });
+
+  it("answers 409 and keeps the order when the neighbours are no longer adjacent", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const initial = await listTimelines(accessToken, bookId);
+    const defaultLine: TimelineView = initial.body.timelines[0];
+    const lineA = await createTimeline(accessToken, bookId, { name: "A" });
+    const lineB = await createTimeline(accessToken, bookId, { name: "B" });
+    const lineC = await createTimeline(accessToken, bookId, { name: "C" });
+
+    for (const neighbours of [
+      { afterTimelineId: defaultLine.id, beforeTimelineId: lineB.body.id },
+      { afterTimelineId: lineB.body.id, beforeTimelineId: lineA.body.id },
+    ]) {
+      const refused = await authed(
+        "post",
+        `/api/books/${bookId}/timelines/reorder`,
+        accessToken,
+      ).send({
+        ...neighbours,
+        expectedUpdatedAt: lineC.body.updatedAt,
+        timelineId: lineC.body.id,
+      });
+      expect(refused.status).toBe(HttpStatus.CONFLICT);
+      expect(refused.body.code).toBe("timeline_reorder_conflict");
+    }
+    expect(readOrder(await listTimelines(accessToken, bookId)).names).toEqual([
+      defaultLine.name,
+      "A",
+      "B",
+      "C",
+    ]);
   });
 });
 

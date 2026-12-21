@@ -44,8 +44,8 @@ function getSummary(accessToken: string, query = ""): request.Test {
 }
 
 async function seedLibrary(userId: string): Promise<void> {
-  const dune = await seed.book({ title: "Dune", userId });
-  const messiah = await seed.book({ title: "Messiah", userId });
+  const dune = await seed.book({ readingStatus: "finished", title: "Dune", userId });
+  const messiah = await seed.book({ readingStatus: "finished", title: "Messiah", userId });
   await seed.book({ title: "Untagged", userId });
   const trashed = await seed.book({ deletedAt: HIDDEN_AT, title: "Trashed", userId });
   const paul = await seed.character({ name: "Paul", userId });
@@ -119,7 +119,7 @@ describe("GET /api/tags/summary", () => {
     expect(res.body).toMatchObject({ taggedBooksCount: 2, totalBooksCount: 3 });
   });
 
-  it("B-SUM-04 counts unique visible tagged characters, including spoiler-hidden ones", async () => {
+  it("B-SUM-04 counts unique tagged characters the character catalog shows", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     await seedLibrary(userId);
 
@@ -128,9 +128,29 @@ describe("GET /api/tags/summary", () => {
     expect(res.body).toMatchObject({ taggedCharactersCount: 2, totalCharactersCount: 3 });
   });
 
+  it("leaves a character met only in an unread book out of both character totals", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const unread = await seed.book({ title: "Unread", userId });
+    const surprise = await seed.character({ name: "Surprise", userId });
+    await seed.appearIn({ bookIds: [unread.id], characterId: surprise.id });
+    const tag = await seed.tag({ name: "traitor", userId });
+    await seed.tagCharacters({ characterIds: [surprise.id], tagId: tag.id });
+
+    const res = await getSummary(accessToken);
+
+    expect(res.body).toMatchObject({
+      mostUsed: null,
+      taggedCharactersCount: 0,
+      totalCharactersCount: 0,
+    });
+  });
+
   it("B-SUM-05 counts a tagged character that appears in several books once", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
-    const books = [await seed.book({ userId }), await seed.book({ userId })];
+    const books = [
+      await seed.book({ readingStatus: "finished", userId }),
+      await seed.book({ readingStatus: "finished", userId }),
+    ];
     const paul = await seed.character({ name: "Paul", userId });
     await seed.appearIn({ bookIds: books.map((book) => book.id), characterId: paul.id });
     const tag = await seed.tag({ name: "chosen one", userId });

@@ -77,7 +77,9 @@ export function toZonedDayStart({
   isoDate: string;
   timeZone: string;
 }): Date {
-  return fromZonedTime(`${isoDate}T00:00:00.000`, timeZone);
+  const midnight = fromZonedTime(`${isoDate}T00:00:00.000`, timeZone);
+  const isMidnightSkipped = toZonedIsoDate({ instant: midnight, timeZone }) !== isoDate;
+  return isMidnightSkipped ? fromZonedTime(`${isoDate}T01:00:00.000`, timeZone) : midnight;
 }
 
 export function toZonedIsoDate({ instant, timeZone }: { instant: Date; timeZone: string }): string {

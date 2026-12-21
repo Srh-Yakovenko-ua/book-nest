@@ -12,8 +12,8 @@ import { wishlistKeys } from "./wishlist-keys";
 export function useWishlist(params?: BooksControllerWishlistParams) {
   return useQuery({
     placeholderData: keepPreviousData,
-    queryFn: async (): Promise<WishlistView> => {
-      const response = await booksControllerWishlist(params);
+    queryFn: async ({ signal }): Promise<WishlistView> => {
+      const response = await booksControllerWishlist(params, { signal });
       return WishlistViewSchema.parse(response);
     },
     queryKey: [...wishlistKeys.root, params],

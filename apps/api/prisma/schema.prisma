@@ -73,6 +73,7 @@ model User {
   readingGoalActivities       ReadingGoalActivity[]
   quoteRediscoveryImpressions QuoteRediscoveryImpression[]
   quotePostFinishReviews      QuotePostFinishReview[]
+  quoteCreateReceipts         QuoteCreateReceipt[]
   noteRediscoveryImpressions  NoteRediscoveryImpression[]
   notePostFinishReviews       NotePostFinishReview[]
 
@@ -928,6 +929,7 @@ model Quote {
   book       Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
 
   rediscoveryImpressions QuoteRediscoveryImpression[]
+  createReceipts         QuoteCreateReceipt[]
 
   @@index([bookId])
   @@index([userId])
@@ -964,6 +966,23 @@ model QuotePostFinishReview {
   @@unique([userId, readingCycleId])
   @@index([readingCycleId])
   @@map("quote_post_finish_reviews")
+}
+
+model QuoteCreateReceipt {
+  userId       String   @map("user_id") @db.Uuid
+  intentId     String   @map("intent_id") @db.Uuid
+  targetDigest String?  @map("target_digest")
+  quoteId      String?  @map("quote_id") @db.Uuid
+  acceptedAt   DateTime @default(now()) @map("accepted_at") @db.Timestamptz
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quote Quote? @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+
+  @@id([userId, intentId])
+  @@index([quoteId])
+  @@index([expiresAt])
+  @@map("quote_create_receipts")
 }
 
 model NoteRediscoveryImpression {

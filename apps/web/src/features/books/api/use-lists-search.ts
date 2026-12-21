@@ -13,11 +13,14 @@ export function useListsSearch(search: string) {
 
   return useQuery({
     placeholderData: keepPreviousData,
-    queryFn: async (): Promise<BookListView[]> => {
-      const response = await listsControllerSearch({
-        pageSize: LISTS_SEARCH_PAGE_SIZE,
-        search: trimmed.length > 0 ? trimmed : undefined,
-      });
+    queryFn: async ({ signal }): Promise<BookListView[]> => {
+      const response = await listsControllerSearch(
+        {
+          pageSize: LISTS_SEARCH_PAGE_SIZE,
+          search: trimmed.length > 0 ? trimmed : undefined,
+        },
+        { signal },
+      );
       return PaginatedCustomListsSchema.parse(response).items;
     },
     queryKey: listKeys.search(trimmed),

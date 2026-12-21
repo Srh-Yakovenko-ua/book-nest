@@ -21,6 +21,7 @@ const EMPTY_OVERVIEW = {
   currentlyReading: null,
   distinctAuthorsCount: 0,
   finishedCount: 0,
+  genreAssignmentsTotal: 0,
   genresCount: 0,
   inQueueCount: 0,
   ownedCount: 0,
@@ -238,6 +239,7 @@ describe("GET /api/lists/:listId/overview counters", () => {
       "currentlyReading",
       "distinctAuthorsCount",
       "finishedCount",
+      "genreAssignmentsTotal",
       "genresCount",
       "inQueueCount",
       "ownedCount",
@@ -422,6 +424,7 @@ describe("GET /api/lists/:listId/overview counters", () => {
       ...EMPTY_OVERVIEW,
       distinctAuthorsCount: 1,
       finishedCount: 1,
+      genreAssignmentsTotal: 1,
       genresCount: 1,
       inQueueCount: 1,
       ownedCount: 1,
@@ -463,6 +466,7 @@ describe("GET /api/lists/:listId/overview counters", () => {
       ...EMPTY_OVERVIEW,
       distinctAuthorsCount: 1,
       finishedCount: 1,
+      genreAssignmentsTotal: 1,
       genresCount: 1,
       inQueueCount: 1,
       ownedCount: 1,
@@ -495,6 +499,7 @@ describe("GET /api/lists/:listId/overview genres", () => {
       { count: 2, key: "scifi", name: "Наукова фантастика" },
       { count: 1, key: "history", name: "Історія" },
     ]);
+    expect(res.body.genreAssignmentsTotal).toBe(7);
   });
 
   it("counts every distinct genre of the list beyond the top three", async () => {

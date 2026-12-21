@@ -12,5 +12,6 @@ export function useHomeAttention() {
     queryFn: async ({ signal }): Promise<HomeAttentionView> =>
       HomeAttentionViewSchema.parse(await homeControllerGetAttention({ signal })),
     queryKey: homeKeys.attention(),
+    refetchOnWindowFocus: true,
   });
 }

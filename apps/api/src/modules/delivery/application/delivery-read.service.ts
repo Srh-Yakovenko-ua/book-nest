@@ -138,7 +138,7 @@ export class DeliveryReadService {
     return {
       ...buildPaginator({
         items: toOrderHistoryGroups(
-          rows.map((row) => this.toRowView({ row, today: bounds.today })),
+          rows.map((row) => this.toRowView({ row, timeZone, today: bounds.today })),
         ),
         pageNumber: query.pageNumber,
         pageSize: query.pageSize,
@@ -222,7 +222,7 @@ export class DeliveryReadService {
     ]);
 
     return buildPaginator({
-      items: rows.map((row) => this.toRowView({ row, today: bounds.today })),
+      items: rows.map((row) => this.toRowView({ row, timeZone, today: bounds.today })),
       pageNumber: query.pageNumber,
       pageSize: query.pageSize,
       totalCount,
@@ -296,7 +296,7 @@ export class DeliveryReadService {
         book.publisher === null ? null : { id: book.publisher.id, name: book.publisher.name },
       readingStatus: ReadingStatusSchema.parse(book.readingStatus),
       series:
-        book.series === null
+        book.series === null || book.series.deletedAt !== null
           ? null
           : {
               id: book.series.id,
@@ -353,8 +353,16 @@ export class DeliveryReadService {
     };
   }
 
-  private toRowView({ row, today }: { row: BookOrderItemRow; today: Date }): BookOrderItemRowView {
-    return toBookOrderItemRowView({ book: this.toBookPreview(row.book), row, today });
+  private toRowView({
+    row,
+    timeZone,
+    today,
+  }: {
+    row: BookOrderItemRow;
+    timeZone: string;
+    today: Date;
+  }): BookOrderItemRowView {
+    return toBookOrderItemRowView({ book: this.toBookPreview(row.book), row, timeZone, today });
   }
 
   private toUnreadBookPreview(book: ReceivedUnreadPreviewRow): DeliveryBookPreview {

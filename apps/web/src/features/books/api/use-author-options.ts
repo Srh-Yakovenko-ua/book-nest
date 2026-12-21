@@ -30,13 +30,16 @@ export function useAuthorOptions(search: string): AuthorOptions {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<AuthorSearchPage> => {
-      const response = await authorsControllerSearch({
-        locale,
-        pageNumber: pageParam,
-        pageSize: AUTHOR_OPTIONS_PAGE_SIZE,
-        search: trimmed.length > 0 ? trimmed : undefined,
-      });
+    queryFn: async ({ pageParam, signal }): Promise<AuthorSearchPage> => {
+      const response = await authorsControllerSearch(
+        {
+          locale,
+          pageNumber: pageParam,
+          pageSize: AUTHOR_OPTIONS_PAGE_SIZE,
+          search: trimmed.length > 0 ? trimmed : undefined,
+        },
+        { signal },
+      );
       return PaginatedAuthorsSchema.parse(response);
     },
     queryKey: authorKeys.options({ locale, search: trimmed }),

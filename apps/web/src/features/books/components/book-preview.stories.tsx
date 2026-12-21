@@ -57,7 +57,7 @@ export const WithStatusBadges: Story = {
     title: "Тіні забутих предків",
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Прочитано")).toBeVisible();
+    await expect(canvas.getByText("Завершено")).toBeVisible();
     await expect(canvas.getByText("Позичив у когось")).toBeVisible();
   },
 };
@@ -88,7 +88,7 @@ export const Rich: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Останнє бажання")).toBeVisible();
     await expect(canvas.getByText("Анджей Сапковський")).toBeVisible();
-    await expect(canvas.getByText("Прочитано")).toBeVisible();
+    await expect(canvas.getByText("Завершено")).toBeVisible();
     await expect(canvas.getByText("У наявності")).toBeVisible();
     await expect(canvas.getByText("Улюблене")).toBeVisible();
     await expect(canvas.getByText("У черзі читання")).toBeVisible();

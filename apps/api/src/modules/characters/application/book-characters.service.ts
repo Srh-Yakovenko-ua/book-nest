@@ -144,6 +144,7 @@ export class BookCharactersService {
     await this.accessAsserter.assertBookOwned({ bookId, userId });
 
     const detailsRow = await this.transactionRunner.run(async (tx) => {
+      await this.accessAsserter.guardAgainstMerge({ userId }, tx);
       const characterId = await this.resolveCharacterForBook({ bookId, input, tx, userId });
 
       const bookCharacterData = buildBookCharacterData({
@@ -323,6 +324,7 @@ export class BookCharactersService {
     await this.accessAsserter.assertBookOwned({ bookId, userId });
 
     const detailsRow = await this.transactionRunner.run(async (tx) => {
+      await this.accessAsserter.guardAgainstMerge({ userId }, tx);
       const bookCharacter = await this.charactersRepository.findOwnedBookCharacter(
         { bookId, characterId, userId },
         tx,

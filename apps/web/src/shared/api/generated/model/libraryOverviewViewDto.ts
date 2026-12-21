@@ -13,6 +13,11 @@ import type { LibraryOverviewViewDtoTopTagsItem } from "./libraryOverviewViewDto
 
 export interface LibraryOverviewViewDto {
   activeReading?: LibraryOverviewViewDtoActiveReading;
+  /**
+   * @minimum 0
+   * @maximum 9007199254740991
+   */
+  genreAssignmentsTotal?: number;
   recentlyAdded: LibraryOverviewViewDtoRecentlyAddedItem[];
   summary: LibraryOverviewViewDtoSummary;
   topGenres: LibraryOverviewViewDtoTopGenresItem[];

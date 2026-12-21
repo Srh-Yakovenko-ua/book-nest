@@ -16,7 +16,11 @@ import type {
   ShipmentModel,
 } from "../../../generated/prisma/models.js";
 
-import { toNullableIsoDate, toNullableIsoDateTime } from "../../../core/iso-date.js";
+import {
+  toNullableIsoDate,
+  toNullableIsoDateTime,
+  toZonedIsoDate,
+} from "../../../core/iso-date.js";
 import { getShipmentUiStatus } from "./delivery-ui-status.js";
 import { computeBookOrderDerivedStatus } from "./order-derived-status.js";
 import { resolveTrackingUrl } from "./tracking-url.js";
@@ -39,10 +43,12 @@ type RowOrderSource = BookOrderModel & {
 export function toBookOrderItemRowView({
   book,
   row,
+  timeZone,
   today,
 }: {
   book: BookPreview;
   row: BookOrderItemRowSource;
+  timeZone: string;
   today: Date;
 }): BookOrderItemRowView {
   const shipment = row.shipment;
@@ -52,7 +58,7 @@ export function toBookOrderItemRowView({
     cancelledAt: toNullableIsoDateTime(row.cancelledAt),
     cancelReason: row.cancelReason,
     id: row.id,
-    order: toRowOrderView(row.order),
+    order: toRowOrderView({ order: row.order, timeZone }),
     price: row.price === null ? null : row.price.toNumber(),
     receivedAt: toNullableIsoDateTime(row.receivedAt),
     shipment: shipment === null ? null : toRowShipmentView({ items: row.order.items, shipment }),
@@ -76,7 +82,14 @@ function isSettledItem(row: BookOrderItemRowSource): boolean {
   return row.cancelledAt !== null || row.receivedAt !== null;
 }
 
-function toRowOrderView(order: RowOrderSource): BookOrderItemRowOrderView {
+function toRowOrderView({
+  order,
+  timeZone,
+}: {
+  order: RowOrderSource;
+  timeZone: string;
+}): BookOrderItemRowOrderView {
+  const orderDate = toNullableIsoDate(order.orderDate);
   const deliveryPrice = order.deliveryPrice === null ? null : order.deliveryPrice.toNumber();
   const discount = order.discount === null ? null : order.discount.toNumber();
   const totalAmount = order.totalAmount === null ? null : order.totalAmount.toNumber();
@@ -107,8 +120,9 @@ function toRowOrderView(order: RowOrderSource): BookOrderItemRowOrderView {
     isFree: order.isFree,
     itemsCount: financials.itemsCount,
     note: order.note,
-    orderDate: toNullableIsoDate(order.orderDate),
+    orderDate,
     orderNumber: order.orderNumber,
+    placedOn: orderDate ?? toZonedIsoDate({ instant: order.createdAt, timeZone }),
     pricedItemsCount: financials.pricedItemsCount,
     storeName: order.storeName,
     totalAmount,

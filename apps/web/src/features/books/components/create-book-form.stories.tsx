@@ -199,7 +199,7 @@ export const FinishedRevealsRatingAndImpression: Story = {
   play: async ({ canvas }) => {
     mockFetch(taxonomyHandler());
 
-    await userEvent.click(canvas.getByRole("radio", { name: "Прочитано" }));
+    await userEvent.click(canvas.getByRole("radio", { name: "Завершено" }));
 
     await expect(canvas.getByLabelText("Дата завершення")).toBeVisible();
     await expect(canvas.getByLabelText("Враження")).toBeVisible();
@@ -245,7 +245,7 @@ export const SwitchingStatusPrunesPayload: Story = {
     const surface = within(document.body);
     await userEvent.click(await surface.findByText(/^Створити «/));
 
-    await userEvent.click(canvas.getByRole("radio", { name: "Прочитано" }));
+    await userEvent.click(canvas.getByRole("radio", { name: "Завершено" }));
     await userEvent.click(canvas.getByRole("slider", { name: "Оцінка" }));
     await userEvent.type(canvas.getByLabelText("Враження"), "Дуже зворушливо");
 

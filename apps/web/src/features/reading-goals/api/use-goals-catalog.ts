@@ -21,9 +21,9 @@ export function useGoalsCatalog(params: GoalsListParams) {
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       ReadingGoalListResponseSchema.parse(
-        await readingGoalsControllerList({ ...params, cursor: pageParam }),
+        await readingGoalsControllerList({ ...params, cursor: pageParam }, { signal }),
       ),
     queryKey: goalKeys.catalog(params),
   });

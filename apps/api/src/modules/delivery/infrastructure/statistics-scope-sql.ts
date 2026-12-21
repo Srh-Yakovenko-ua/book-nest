@@ -3,6 +3,7 @@ import type { BookOrderDerivedStatus, Currency } from "@app/shared";
 import { DEFAULT_CURRENCY } from "@app/shared";
 
 import { Prisma } from "../../../generated/prisma/client.js";
+import { orderPlacedOnSql } from "./order-placed-on-sql.js";
 import { orderStateSql } from "./order-state-sql.js";
 
 export type ActiveStatisticsScope = {
@@ -14,6 +15,7 @@ export type ActiveStatisticsScope = {
 
 export type StatisticsScope = ActiveStatisticsScope & {
   from: string | undefined;
+  timeZone: string;
   to: string | undefined;
 };
 
@@ -36,15 +38,16 @@ export function activeStatisticsScopeSql(scope: ActiveStatisticsScope): Prisma.S
   return Prisma.join([CARRIES_ACTIVE_BOOK, ...sharedConditions(scope)], " AND ");
 }
 
-export function statisticsScopeSql({ from, to, ...scope }: StatisticsScope): Prisma.Sql {
+export function statisticsScopeSql({ from, timeZone, to, ...scope }: StatisticsScope): Prisma.Sql {
   const conditions: Prisma.Sql[] = [CARRIES_LIVE_BOOK, ...sharedConditions(scope)];
+  const placedOn = orderPlacedOnSql(timeZone);
 
   if (from !== undefined) {
-    conditions.push(Prisma.sql`book_order.order_date >= ${from}::date`);
+    conditions.push(Prisma.sql`${placedOn} >= ${from}::date`);
   }
 
   if (to !== undefined) {
-    conditions.push(Prisma.sql`book_order.order_date <= ${to}::date`);
+    conditions.push(Prisma.sql`${placedOn} <= ${to}::date`);
   }
 
   return Prisma.join(conditions, " AND ");

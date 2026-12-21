@@ -20,10 +20,11 @@ export function useBookTimelines(bookId: string, projection: TimelineProjection)
         ? previousData
         : withoutLineMetadata(previousData);
     },
-    queryFn: async (): Promise<TimelineListView> => {
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<TimelineListView> => {
       const response = await timelinesControllerListTimelines(
         bookId,
         toRevealParams(projection.bulk),
+        { signal },
       );
       return TimelineListViewSchema.parse(response);
     },

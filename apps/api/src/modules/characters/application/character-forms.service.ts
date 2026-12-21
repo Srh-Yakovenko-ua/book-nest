@@ -9,11 +9,14 @@ import type {
 import { CHARACTER_FORM_ERROR_CODES, normalizeName } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
+import type { Prisma } from "../../../generated/prisma/client.js";
 import type {
   CharacterFormRow,
+  CreateCharacterFormData,
   UpdateCharacterFormData,
 } from "../infrastructure/character-forms.repository.js";
 
+import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { createLogger } from "../../../core/logger.js";
 import { rethrowUniqueConstraintAs } from "../../../core/prisma-errors.js";
@@ -31,6 +34,7 @@ export class CharacterFormsService {
     private readonly characterFormsRepository: CharacterFormsRepository,
     private readonly mediaService: MediaService,
     private readonly accessAsserter: CharacterAccessAsserter,
+    private readonly transactionRunner: TransactionRunner,
   ) {}
 
   async create({
@@ -45,15 +49,21 @@ export class CharacterFormsService {
     await this.assertCharacterOwned({ characterId, userId });
     await this.assertMediaOwned({ mediaId: input.portraitMediaId ?? null, userId });
 
-    const created = await this.insertForm({
-      characterId,
-      description: emptyToNull(input.description),
-      formType: input.formType,
-      isSpoiler: input.isSpoiler,
-      name: input.name,
-      normalizedName: normalizeName(input.name),
-      portraitMediaId: input.portraitMediaId ?? null,
-      position: input.position ?? 0,
+    const created = await this.transactionRunner.run(async (tx) => {
+      await this.lockOwnedCharacter({ characterId, tx, userId });
+      return this.insertForm({
+        data: {
+          characterId,
+          description: emptyToNull(input.description),
+          formType: input.formType,
+          isSpoiler: input.isSpoiler,
+          name: input.name,
+          normalizedName: normalizeName(input.name),
+          portraitMediaId: input.portraitMediaId ?? null,
+          position: input.position ?? 0,
+        },
+        tx,
+      });
     });
     return this.toFormView(created);
   }
@@ -79,9 +89,12 @@ export class CharacterFormsService {
     formId: string;
     userId: string;
   }): Promise<void> {
-    await this.assertCharacterOwned({ characterId, userId });
-    const existing = await this.findOwnedForm({ characterId, formId });
-    await this.characterFormsRepository.deleteById({ formId });
+    const existing = await this.transactionRunner.run(async (tx) => {
+      await this.lockOwnedCharacter({ characterId, tx, userId });
+      const form = await this.findOwnedForm({ characterId, formId, tx });
+      await this.characterFormsRepository.deleteById({ formId }, tx);
+      return form;
+    });
     await this.cleanupPortrait({ mediaId: existing.portraitMediaId, userId });
   }
 
@@ -97,15 +110,17 @@ export class CharacterFormsService {
     userId: string;
   }): Promise<CharacterFormView> {
     await this.assertCharacterOwned({ characterId, userId });
-    const existing = await this.findOwnedForm({ characterId, formId });
-
     if (input.portraitMediaId !== undefined) {
       await this.assertMediaOwned({ mediaId: input.portraitMediaId ?? null, userId });
     }
 
-    const updated = await this.applyUpdate({
-      data: this.buildUpdateData(input),
-      formId,
+    const { existing, updated } = await this.transactionRunner.run(async (tx) => {
+      await this.lockOwnedCharacter({ characterId, tx, userId });
+      const form = await this.findOwnedForm({ characterId, formId, tx });
+      return {
+        existing: form,
+        updated: await this.applyUpdate({ data: this.buildUpdateData(input), formId, tx }),
+      };
     });
 
     if (input.portraitMediaId !== undefined && input.portraitMediaId !== existing.portraitMediaId) {
@@ -117,12 +132,14 @@ export class CharacterFormsService {
   private async applyUpdate({
     data,
     formId,
+    tx,
   }: {
     data: UpdateCharacterFormData;
     formId: string;
+    tx: Prisma.TransactionClient;
   }): Promise<CharacterFormRow> {
     try {
-      return await this.characterFormsRepository.update({ data, formId });
+      return await this.characterFormsRepository.update({ data, formId }, tx);
     } catch (error) {
       rethrowUniqueConstraintAs({
         error,
@@ -136,16 +153,21 @@ export class CharacterFormsService {
 
   private assertCharacterOwned({
     characterId,
+    tx,
     userId,
   }: {
     characterId: string;
+    tx?: Prisma.TransactionClient;
     userId: string;
   }): Promise<void> {
-    return this.accessAsserter.assertCharacterOwned({
-      characterId,
-      notFoundCode: CHARACTER_FORM_ERROR_CODES.characterNotFound,
-      userId,
-    });
+    return this.accessAsserter.assertCharacterOwned(
+      {
+        characterId,
+        notFoundCode: CHARACTER_FORM_ERROR_CODES.characterNotFound,
+        userId,
+      },
+      tx,
+    );
   }
 
   private assertMediaOwned({
@@ -206,11 +228,13 @@ export class CharacterFormsService {
   private async findOwnedForm({
     characterId,
     formId,
+    tx,
   }: {
     characterId: string;
     formId: string;
+    tx: Prisma.TransactionClient;
   }): Promise<CharacterFormRow> {
-    const form = await this.characterFormsRepository.findOwnedById({ characterId, formId });
+    const form = await this.characterFormsRepository.findOwnedById({ characterId, formId }, tx);
     if (form === null) {
       throw new NotFoundError("Character form not found", {
         code: CHARACTER_FORM_ERROR_CODES.notFound,
@@ -219,18 +243,15 @@ export class CharacterFormsService {
     return form;
   }
 
-  private async insertForm(data: {
-    characterId: string;
-    description: Nullable<string>;
-    formType: string;
-    isSpoiler: boolean;
-    name: string;
-    normalizedName: string;
-    portraitMediaId: Nullable<string>;
-    position: number;
+  private async insertForm({
+    data,
+    tx,
+  }: {
+    data: CreateCharacterFormData;
+    tx: Prisma.TransactionClient;
   }): Promise<CharacterFormRow> {
     try {
-      return await this.characterFormsRepository.create(data);
+      return await this.characterFormsRepository.create(data, tx);
     } catch (error) {
       rethrowUniqueConstraintAs({
         error,
@@ -240,6 +261,19 @@ export class CharacterFormsService {
           }),
       });
     }
+  }
+
+  private async lockOwnedCharacter({
+    characterId,
+    tx,
+    userId,
+  }: {
+    characterId: string;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<void> {
+    await this.accessAsserter.guardAgainstMerge({ userId }, tx);
+    await this.assertCharacterOwned({ characterId, tx, userId });
   }
 
   private toFormView(row: CharacterFormRow): CharacterFormView {

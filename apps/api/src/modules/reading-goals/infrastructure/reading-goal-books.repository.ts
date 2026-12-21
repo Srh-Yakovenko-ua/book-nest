@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { ReadingGoalBookModel } from "../../../generated/prisma/models.js";
 
+import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { readerDaySql } from "../../../core/database/reader-day-sql.js";
 import { Prisma } from "../../../generated/prisma/client.js";
@@ -23,6 +24,11 @@ const SnapshotEntryRowSchema = z.object({
 export type ReadingGoalSnapshotBookInput = {
   bookId: string;
   position: number;
+};
+
+export type SnapshotBooksScope = {
+  goalId: Nullable<string>;
+  listId: Nullable<string>;
 };
 
 const snapshotBookArgs = {
@@ -101,6 +107,34 @@ type UpdateQualifiedFinishedAtInput = {
 @Injectable()
 export class ReadingGoalBooksRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  async acquireQualificationLock(
+    { userId }: { userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await acquireAdvisoryLock({ classId: ADVISORY_LOCK_CLASS.readingGoals, key: userId }, client);
+  }
+
+  async acquireSnapshotBooksLock(
+    { goalId, listId }: SnapshotBooksScope,
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await client.$executeRaw`
+      SELECT book.id
+      FROM books book
+      WHERE book.id IN (
+        SELECT goal_book.book_id
+        FROM reading_goal_books goal_book
+        WHERE goal_book.goal_id = ${goalId}::uuid
+        UNION
+        SELECT item.book_id
+        FROM book_list_items item
+        WHERE item.list_id = ${listId}::uuid
+      )
+      ORDER BY book.id
+      FOR KEY SHARE
+    `;
+  }
 
   countByGoal(
     { goalId }: { goalId: string },

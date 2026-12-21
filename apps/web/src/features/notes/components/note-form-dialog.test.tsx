@@ -128,6 +128,7 @@ const LIBRARY: {
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let account: { books: BookView[]; series: SeriesView[] };
+let respondToEntityNotes: () => Response;
 let respondToWrite: (call: WriteCall) => Promise<Response>;
 
 function bookDetailRequests(): string[] {
@@ -261,6 +262,7 @@ function writes(): WriteCall[] {
 
 beforeEach(() => {
   account = { books: LIBRARY.books, series: LIBRARY.series };
+  respondToEntityNotes = () => jsonResponse({ notes: [], totalCount: 0 });
   respondToWrite = (call) => Promise.resolve(jsonResponse(noteFromWrite(call)));
 
   fetchMock.mockReset();
@@ -281,6 +283,8 @@ beforeEach(() => {
       return Promise.resolve(page(account.series));
     if (method === "GET" && /^\/api\/books\/[^/?]+\/characters\?/.test(url))
       return Promise.resolve(page(ROSTER));
+    if (method === "GET" && /^\/api\/books\/[^/?]+\/notes$/.test(url))
+      return Promise.resolve(respondToEntityNotes());
     const chaptersBookId = /^\/api\/books\/([^/?]+)\/chapters$/.exec(url)?.[1];
     if (method === "GET" && chaptersBookId !== undefined)
       return Promise.resolve(jsonResponse({ chapters: LIBRARY.chapters[chaptersBookId] ?? [] }));
@@ -591,7 +595,7 @@ describe("NoteFormDialog changing the picked entity", () => {
 
 describe("NoteFormDialog failed submit", () => {
   beforeEach(() => {
-    respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 422));
   });
 
   it("keeps the dialog open and reports the failure", async () => {
@@ -638,6 +642,48 @@ describe("NoteFormDialog failed submit", () => {
       "/api/series/series-2/notes",
     ]);
     expect(writes()[1]?.body).toMatchObject({ text: DRAFT });
+  });
+});
+
+describe("NoteFormDialog when the answer to a create is lost", () => {
+  beforeEach(() => {
+    respondToWrite = () => Promise.reject(new TypeError("Failed to fetch"));
+  });
+
+  it("holds back a repeat until the notes of the book were read", async () => {
+    renderDialog({ entityType: "book", mode: "pick" });
+    await pickBook(/Дюна/);
+    await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
+    await submit(NAMES.submitCreate);
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(await screen.findByText(messages.common.filters.noResults)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveValue(DRAFT);
+    expect(toast.error).not.toHaveBeenCalled();
+
+    await submit(messages.common.outcome.check);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeEnabled(),
+    );
+    expect(writes()).toHaveLength(1);
+  });
+
+  it("names the note with the same text that the check found", async () => {
+    respondToEntityNotes = () =>
+      jsonResponse({
+        notes: [makeBookNote({ text: DRAFT, title: "Щойно збережена" })],
+        totalCount: 1,
+      });
+    renderDialog({ entityType: "book", mode: "pick" });
+    await pickBook(/Дюна/);
+    await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
+    await submit(NAMES.submitCreate);
+
+    expect(await screen.findByText("Щойно збережена")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeDisabled();
+    expect(writes()).toHaveLength(1);
   });
 });
 
@@ -786,7 +832,7 @@ describe("NoteFormDialog book edit", () => {
   });
 
   it("reports a failed edit and keeps the dialog open", async () => {
-    respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 422));
     const note = makeBookNote();
     renderDialog({ entity: bookEntity(note), mode: "edit", note });
 
@@ -851,7 +897,7 @@ describe("NoteFormDialog leaving the character context", () => {
   }
 
   async function saveFailedDetachingEdit() {
-    respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 422));
     await userEvent.click(await screen.findByRole("button", { name: removeCurrent }));
     await submit(NAMES.submitEdit);
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.notes.toast.updateError));
@@ -1205,7 +1251,7 @@ describe("NoteFormDialog invalidation", () => {
   });
 
   it("invalidates nothing when the create fails", async () => {
-    respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 422));
     const queryClient = createTestQueryClient();
     const spy = vi.spyOn(queryClient, "invalidateQueries");
     const note = makeBookNote();

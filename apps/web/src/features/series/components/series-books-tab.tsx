@@ -97,6 +97,7 @@ export function SeriesBooksTab({ details, onAddBook }: SeriesBooksTabProps) {
                   onStartReading={setStartTarget}
                   onUpdateProgress={setActiveProgressBookId}
                   seriesAuthors={details.authors}
+                  seriesId={details.id}
                   seriesName={details.name}
                   seriesPublishers={details.publishers}
                 />
@@ -150,10 +151,10 @@ function SeriesUpdateProgressController({
   const query = useBook(bookId);
 
   useEffect(() => {
-    if (!query.isError) return;
+    if (!query.isLoadingError) return;
     toast.error(tToast("error"));
     onClose();
-  }, [onClose, query.isError, tToast]);
+  }, [onClose, query.isLoadingError, tToast]);
 
   if (query.data === undefined) return null;
 

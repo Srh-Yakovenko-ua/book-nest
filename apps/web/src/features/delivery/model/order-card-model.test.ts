@@ -14,6 +14,7 @@ import { toDeliveryOrderCards, toSelectableShipments } from "./order-card-model"
 const locale = "en-US";
 
 const labels: DeliveryCardLabels = {
+  addedOn: (date) => `Date added: ${date}`,
   badge: (key) => key,
   free: "Free",
   orderStatus: (key) => key,
@@ -107,6 +108,20 @@ function makeShipment(
 }
 
 describe("toDeliveryOrderCards", () => {
+  it("labels the added day of an order without an order date", () => {
+    const [undated] = toDeliveryOrderCards(
+      [makeRow({ order: makeOrder({ orderDate: null, placedOn: "2026-07-20" }) })],
+      { labels, locale },
+    );
+    const [dated] = toDeliveryOrderCards(
+      [makeRow({ order: makeOrder({ orderDate: "2026-07-05", placedOn: "2026-07-05" }) })],
+      { labels, locale },
+    );
+
+    expect(undated?.orderDateText).toMatch(/^Date added: .*20/);
+    expect(dated?.orderDateText).not.toMatch(/Date added/);
+  });
+
   it("folds a single shipped book into one card with one shipment group", () => {
     const cards = toDeliveryOrderCards(
       [makeRow({ book: makeBook({ id: "book-1", title: "The Secret History" }) })],

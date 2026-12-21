@@ -29,6 +29,7 @@ import { TransactionRunner } from "../../../core/database/transaction-runner.js"
 import { BadRequestError, ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { emptyToNull } from "../domain/character-fields.js";
 import {
+  buildLineageLockKey,
   buildRelationshipLockKey,
   buildRelationshipPairLockKey,
   canonicalizeRelationshipEndpoints,
@@ -98,6 +99,7 @@ export class CharacterRelationshipsService {
     }
 
     const row = await this.transactionRunner.run(async (tx) => {
+      await this.accessAsserter.guardAgainstMerge({ userId }, tx);
       await this.assertCharactersOwned({
         characterIds: [canonical.sourceCharacterId, canonical.targetCharacterId],
         tx,
@@ -203,6 +205,7 @@ export class CharacterRelationshipsService {
   }): Promise<CharacterRelationshipDetailsView> {
     const now = new Date();
     const row = await this.transactionRunner.run(async (tx) => {
+      await this.accessAsserter.guardAgainstMerge({ userId }, tx);
       const existing = await this.relationshipsRepository.findOwnedRelationshipBare(
         { relationshipId, userId },
         tx,
@@ -394,6 +397,12 @@ export class CharacterRelationshipsService {
     tx: Prisma.TransactionClient;
     userId: string;
   }): Promise<void> {
+    if (isLineageRelationshipType(identity.type)) {
+      await this.relationshipsRepository.acquireRelationshipLock(
+        { key: buildLineageLockKey(userId) },
+        tx,
+      );
+    }
     await this.relationshipsRepository.acquireRelationshipLock(
       {
         key: buildRelationshipPairLockKey({

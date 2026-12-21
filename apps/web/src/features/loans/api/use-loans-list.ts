@@ -16,8 +16,8 @@ export function useLoansList(params: LoansListParams) {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<LoansPage> => {
-      const response = await loansControllerList({ ...params, pageNumber: pageParam });
+    queryFn: async ({ pageParam, signal }): Promise<LoansPage> => {
+      const response = await loansControllerList({ ...params, pageNumber: pageParam }, { signal });
       return PaginatedLoansSchema.parse(response);
     },
     queryKey: loanKeys.list(params),

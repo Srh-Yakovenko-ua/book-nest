@@ -2,11 +2,13 @@ import type { PaginatedTrashedQuotes, QuoteDeletionResult, TrashedQuotesQuery } 
 
 import { Injectable } from "@nestjs/common";
 
+import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { type HttpError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { parseRestoreGeneration, toRestoreMissError } from "../../../core/trash-restore.js";
 import { TRASH_RETENTION } from "../../../core/trash-retention.js";
 import { toTrashedQuoteView } from "../domain/trashed-quote.mapper.js";
+import { QuoteCreateReceiptsRepository } from "../infrastructure/quote-create-receipts.repository.js";
 import { QuotesRepository } from "../infrastructure/quotes.repository.js";
 import { QuotePurgeScheduler } from "./quote-purge.scheduler.js";
 
@@ -17,6 +19,8 @@ export class QuoteLifecycleService {
   constructor(
     private readonly quotesRepository: QuotesRepository,
     private readonly purgeScheduler: QuotePurgeScheduler,
+    private readonly receiptsRepository: QuoteCreateReceiptsRepository,
+    private readonly transactionRunner: TransactionRunner,
   ) {}
 
   async listTrash({
@@ -41,15 +45,15 @@ export class QuoteLifecycleService {
   }
 
   async purge({ quoteId, userId }: { quoteId: string; userId: string }): Promise<void> {
-    const quote = await this.quotesRepository.findForPurge({ quoteId, userId });
-    if (quote === null || quote.deletedAt === null) {
-      return;
-    }
+    const now = new Date();
+    await this.transactionRunner.run(async (tx) => {
+      const isOverdue = await this.quotesRepository.lockOverdue({ now, quoteId, userId }, tx);
+      if (!isOverdue) {
+        return;
+      }
 
-    await this.quotesRepository.hardDeleteIfTrashed({
-      now: new Date(),
-      quoteId,
-      userId,
+      await this.receiptsRepository.clearDigests({ quoteId, userId }, tx);
+      await this.quotesRepository.hardDeleteIfTrashed({ now, quoteId, userId }, tx);
     });
   }
 

@@ -21,7 +21,12 @@ import { Injectable } from "@nestjs/common";
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../core/exceptions/errors.js";
 import { addDaysToUtcDay } from "../../../core/iso-date.js";
-import { BookAccessService, BookReadingService, BookViewAssembler } from "../../books/index.js";
+import {
+  BookAccessService,
+  BookReadingService,
+  BookViewAssembler,
+  closedBookQueueError,
+} from "../../books/index.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { computeQueueInsertPosition } from "../domain/queue-position.js";
 import { isStartableFromQueue } from "../domain/queue-start-eligibility.js";
@@ -36,8 +41,6 @@ const ALREADY_IN_QUEUE_MESSAGE = "Книга вже є в черзі читан�
 const NOT_IN_QUEUE_MESSAGE = "Книга не в черзі читання";
 const INVALID_ORDER_MESSAGE = "Некоректний порядок черги";
 const BOOK_NOT_FOUND_MESSAGE = "Book not found";
-const CLOSED_BOOK_QUEUE_MESSAGE =
-  "A finished or abandoned book cannot be added to the reading queue";
 const STALE_QUEUE_START_MESSAGE =
   "Only an unread book that is still in the reading queue can be started from the queue";
 const STALE_QUEUE_RETURN_MESSAGE =
@@ -73,9 +76,7 @@ export class ReadingQueueService {
         });
       }
       if (isClosedReadingStatus(ReadingStatusSchema.parse(slot.readingStatus))) {
-        throw new ConflictError(CLOSED_BOOK_QUEUE_MESSAGE, {
-          code: READING_QUEUE_ERROR_CODES.CLOSED_STATUS,
-        });
+        throw closedBookQueueError();
       }
       const isGuardedReturn = input.expectedGuardVersion !== undefined;
       if (isGuardedReturn && slot.queueGeneration !== input.expectedGuardVersion) {
@@ -207,15 +208,18 @@ export class ReadingQueueService {
 
   async summary(userId: string): Promise<ReadingQueueSummaryView> {
     const rows = await this.readingQueueRepository.loadSummaryRows(userId);
-    const domainRows = rows.map<ReadingQueueSummaryDomainRow>((row) => ({
-      ownershipStatus: OwnershipStatusSchema.parse(row.ownershipStatus),
-      partNumber: row.partNumber,
-      seriesBooks: (row.series?.books ?? []).map((seriesBook) => ({
-        partNumber: seriesBook.partNumber,
-        readingStatus: ReadingStatusSchema.parse(seriesBook.readingStatus),
-      })),
-      seriesId: row.seriesId,
-    }));
+    const domainRows = rows.map<ReadingQueueSummaryDomainRow>((row) => {
+      const series = row.series === null || row.series.deletedAt !== null ? null : row.series;
+      return {
+        ownershipStatus: OwnershipStatusSchema.parse(row.ownershipStatus),
+        partNumber: row.partNumber,
+        seriesBooks: (series?.books ?? []).map((seriesBook) => ({
+          partNumber: seriesBook.partNumber,
+          readingStatus: ReadingStatusSchema.parse(seriesBook.readingStatus),
+        })),
+        seriesId: series?.id ?? null,
+      };
+    });
 
     return computeReadingQueueSummary(domainRows);
   }

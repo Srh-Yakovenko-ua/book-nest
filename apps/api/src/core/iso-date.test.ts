@@ -10,7 +10,28 @@ import {
   toIsoDate,
   toIsoDateFromIsoString,
   toZonedCalendarDay,
+  toZonedDayStart,
 } from "./iso-date.js";
+
+describe("toZonedDayStart", () => {
+  it.each([
+    { isoDate: "2026-03-29", start: "2026-03-28T22:00:00.000Z", timeZone: "Europe/Kyiv" },
+    { isoDate: "2026-03-30", start: "2026-03-29T21:00:00.000Z", timeZone: "Europe/Kyiv" },
+    { isoDate: "2026-10-26", start: "2026-10-25T22:00:00.000Z", timeZone: "Europe/Kyiv" },
+  ])("starts $isoDate in $timeZone at local midnight", ({ isoDate, start, timeZone }) => {
+    expect(toZonedDayStart({ isoDate, timeZone }).toISOString()).toBe(start);
+  });
+
+  it.each([
+    { isoDate: "2026-04-24", start: "2026-04-23T22:00:00.000Z", timeZone: "Africa/Cairo" },
+    { isoDate: "2026-09-06", start: "2026-09-06T04:00:00.000Z", timeZone: "America/Santiago" },
+  ])(
+    "starts $isoDate in $timeZone at 01:00 because the clocks skip midnight",
+    ({ isoDate, start, timeZone }) => {
+      expect(toZonedDayStart({ isoDate, timeZone }).toISOString()).toBe(start);
+    },
+  );
+});
 
 describe("iso-date", () => {
   it("round-trips a calendar date unchanged", () => {

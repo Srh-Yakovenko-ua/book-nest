@@ -42,9 +42,12 @@ export function useCompletedReadsSubset(subset: CompletedReadsSubset) {
   >({
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       ReadingStatisticsCompletedReadsSubsetPageSchema.parse(
-        await statisticsControllerGetCompletedReadsSubset({ ...params, cursor: pageParam }),
+        await statisticsControllerGetCompletedReadsSubset(
+          { ...params, cursor: pageParam },
+          { signal },
+        ),
       ),
     queryKey: statisticsKeys.completedReadsSubset(params),
   });

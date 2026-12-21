@@ -14,9 +14,13 @@ import type {
 import { normalizeSearch, toQuoteBookIds } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
+import type { Prisma } from "../../../generated/prisma/client.js";
+
 import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { MediaService } from "../../media/index.js";
+import { UserSettingsContextService } from "../../profile/index.js";
+import { type QuoteCreatedRange, toQuoteCreatedRange } from "../domain/quote-created-range.js";
 import { normalizeOptionalQuoteText } from "../domain/quote-text.js";
 import { toQuoteView } from "../domain/quote.mapper.js";
 import { buildQuotesFacets, toAuthorFacets, toBookFacets } from "../domain/quotes-facets.js";
@@ -29,6 +33,7 @@ import {
   type QuoteWithBook,
   type QuoteWriteData,
 } from "../infrastructure/quotes.repository.js";
+import { QuoteCreateIntentService } from "./quote-create-intent.service.js";
 import { QuoteLifecycleService } from "./quote-lifecycle.service.js";
 
 const BOOK_NOT_FOUND_MESSAGE = "Book not found";
@@ -41,6 +46,8 @@ export class QuotesService {
     private readonly quotesRepository: QuotesRepository,
     private readonly mediaService: MediaService,
     private readonly lifecycleService: QuoteLifecycleService,
+    private readonly createIntentService: QuoteCreateIntentService,
+    private readonly userSettingsContextService: UserSettingsContextService,
   ) {}
 
   async createForBook({
@@ -52,14 +59,20 @@ export class QuotesService {
     input: CreateQuoteInput;
     userId: string;
   }): Promise<QuoteView> {
-    const book = await this.findOwnedBookOrThrow(userId, bookId);
-    this.assertPageWithinBook(input.page, book.pagesCount);
+    const data = toWriteData(input);
+    const insert = (client?: Prisma.TransactionClient): Promise<QuoteWithBook> =>
+      this.insertForBook({ bookId, data, userId }, client);
 
-    const created = await this.quotesRepository.create({
-      bookId,
-      data: toWriteData(input),
-      userId,
-    });
+    const created =
+      input.createIntent === undefined
+        ? await insert()
+        : await this.createIntentService.createOnce({
+            bookId,
+            data,
+            insert,
+            intent: input.createIntent,
+            userId,
+          });
 
     return this.toView(created);
   }
@@ -73,7 +86,7 @@ export class QuotesService {
     quoteId: string;
     userId: string;
   }): Promise<QuoteDeletionResult> {
-    await this.findOwnedBookOrThrow(userId, bookId);
+    await this.findOwnedBookOrThrow({ bookId, userId });
     await this.findOwnedQuoteOrThrow({ bookId, quoteId, userId });
 
     return this.lifecycleService.softDelete({ quoteId, userId });
@@ -86,7 +99,7 @@ export class QuotesService {
     query: QuotesFacetsQuery;
     userId: string;
   }): Promise<QuotesFacetsView> {
-    const dataset = toQuotesDataset(query, userId);
+    const dataset = await this.toDataset({ query, userId });
 
     const [counts, bookCounts, authorBookCounts] = await Promise.all([
       this.quotesRepository.filterCounts(dataset),
@@ -112,7 +125,7 @@ export class QuotesService {
     query: QuotesQuery;
     userId: string;
   }): Promise<Paginator<QuoteView>> {
-    const filter = { ...toQuotesDataset(query, userId), filter: query.filter };
+    const filter = { ...(await this.toDataset({ query, userId })), filter: query.filter };
 
     const [items, totalCount] = await Promise.all([
       this.quotesRepository.list({
@@ -168,8 +181,11 @@ export class QuotesService {
     }
   }
 
-  private async findOwnedBookOrThrow(userId: string, bookId: string): Promise<OwnedBook> {
-    const book = await this.quotesRepository.findOwnedBook(userId, bookId);
+  private async findOwnedBookOrThrow(
+    { bookId, userId }: { bookId: string; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<OwnedBook> {
+    const book = await this.quotesRepository.findOwnedBook({ bookId, userId }, client);
     if (book === null) {
       throw new NotFoundError(BOOK_NOT_FOUND_MESSAGE);
     }
@@ -192,22 +208,52 @@ export class QuotesService {
     return quote;
   }
 
+  private async insertForBook(
+    { bookId, data, userId }: { bookId: string; data: QuoteWriteData; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<QuoteWithBook> {
+    const book = await this.findOwnedBookOrThrow({ bookId, userId }, client);
+    this.assertPageWithinBook(data.page, book.pagesCount);
+
+    return this.quotesRepository.create({ bookId, data, userId }, client);
+  }
+
+  private async resolveCreatedRange({
+    query,
+    userId,
+  }: {
+    query: QuotesFacetsQuery;
+    userId: string;
+  }): Promise<QuoteCreatedRange | undefined> {
+    const { createdFrom, createdTo } = query;
+    if (createdFrom === undefined && createdTo === undefined) {
+      return undefined;
+    }
+    const { timezone } = await this.userSettingsContextService.resolve(userId);
+    return toQuoteCreatedRange({ createdFrom, createdTo, timeZone: timezone });
+  }
+
+  private async toDataset({
+    query,
+    userId,
+  }: {
+    query: QuotesFacetsQuery;
+    userId: string;
+  }): Promise<QuotesDatasetInput> {
+    return {
+      authorIds: query.author,
+      bookIds: toQuoteBookIds(query),
+      createdRange: await this.resolveCreatedRange({ query, userId }),
+      includeHiddenSearch: query.includeHiddenSearch ?? false,
+      search: normalizeSearch(query.q),
+      searchIn: query.searchIn,
+      userId,
+    };
+  }
+
   private toView(quote: QuoteWithBook): QuoteView {
     return toQuoteView({ cover: this.mediaService.buildViewOrNull(quote.book.coverMedia), quote });
   }
-}
-
-function toQuotesDataset(query: QuotesFacetsQuery, userId: string): QuotesDatasetInput {
-  return {
-    authorIds: query.author,
-    bookIds: toQuoteBookIds(query),
-    createdFrom: query.createdFrom,
-    createdTo: query.createdTo,
-    includeHiddenSearch: query.includeHiddenSearch ?? false,
-    search: normalizeSearch(query.q),
-    searchIn: query.searchIn,
-    userId,
-  };
 }
 
 function toUpdateData(input: UpdateQuoteInput): QuoteUpdateData {

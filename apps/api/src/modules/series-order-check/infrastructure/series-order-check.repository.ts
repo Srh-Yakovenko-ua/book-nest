@@ -6,6 +6,7 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
+import { activeSeriesWhere } from "../../books/index.js";
 
 const READING_STATUSES_IN_PLAY = ["reading", "rereading"];
 
@@ -171,7 +172,7 @@ export class SeriesOrderCheckRepository {
       where: {
         ...SOFT_DELETE_SCOPE.active,
         OR: [{ queuePosition: { not: null } }, { readingStatus: { in: READING_STATUSES_IN_PLAY } }],
-        seriesId: { not: null },
+        series: { is: activeSeriesWhere(userId) },
         userId,
       },
     });

@@ -21,9 +21,9 @@ import type { DeliveryDateBounds } from "../domain/delivery-ui-status.js";
 
 import { assertNever } from "../../../core/assert-never.js";
 import { ilikeContains } from "../../../core/database/like-pattern.js";
-import { readerDaySql } from "../../../core/database/reader-day-sql.js";
 import { addDaysToIsoDate, toIsoDate } from "../../../core/iso-date.js";
 import { Prisma } from "../../../generated/prisma/client.js";
+import { orderPlacedOnSql } from "./order-placed-on-sql.js";
 import { orderStateSql } from "./order-state-sql.js";
 
 const SHIPMENT_STATUS = ShipmentStatusSchema.enum;
@@ -178,14 +178,17 @@ type OrderScopedCategorySql = {
   withoutPrice: Prisma.Sql;
 };
 
-const IN_TRANSIT_ORDER_SQL: Record<Exclude<InTransitSort, ExpectedDateSort>, Prisma.Sql> = {
-  author: Prisma.sql`book.first_author_name ASC`,
-  newest_orders: Prisma.sql`book_order.order_date DESC NULLS LAST`,
-  oldest_orders: Prisma.sql`book_order.order_date ASC NULLS LAST`,
-  price: Prisma.sql`${ORDER_EFFECTIVE_TOTAL_SQL} ASC NULLS LAST, book_order.id ASC`,
-  service: Prisma.sql`shipment.delivery_service_name ASC NULLS LAST`,
-  store: Prisma.sql`book_order.store_name ASC`,
-  title: Prisma.sql`book.title ASC`,
+const IN_TRANSIT_ORDER_SQL: Record<
+  Exclude<InTransitSort, ExpectedDateSort>,
+  (timeZone: string) => Prisma.Sql
+> = {
+  author: () => Prisma.sql`book.first_author_name ASC`,
+  newest_orders: (timeZone) => Prisma.sql`${orderPlacedOnSql(timeZone)} DESC`,
+  oldest_orders: (timeZone) => Prisma.sql`${orderPlacedOnSql(timeZone)} ASC`,
+  price: () => Prisma.sql`${ORDER_EFFECTIVE_TOTAL_SQL} ASC NULLS LAST, book_order.id ASC`,
+  service: () => Prisma.sql`shipment.delivery_service_name ASC NULLS LAST`,
+  store: () => Prisma.sql`book_order.store_name ASC`,
+  title: () => Prisma.sql`book.title ASC`,
 };
 
 const EXPECTED_DATE_ORDER_SQL: Record<ExpectedDateSort, (todayIso: string) => Prisma.Sql> = {
@@ -282,14 +285,16 @@ export function inTransitCategorySql({
 
 export function inTransitOrderSql({
   sort,
+  timeZone,
   todayIso,
 }: {
   sort: InTransitSort;
+  timeZone: string;
   todayIso: string;
 }): Prisma.Sql {
   const order = isExpectedDateSort(sort)
     ? EXPECTED_DATE_ORDER_SQL[sort](todayIso)
-    : plainInTransitOrderSql(sort);
+    : plainInTransitOrderSql({ sort, timeZone });
   return Prisma.sql`${order}, item.id ASC`;
 }
 
@@ -301,13 +306,6 @@ export function inTransitQuickFilterSql({
   key: InTransitQuickFilterKey;
 }): Prisma.Sql {
   return inTransitFilterSql({ categories, filter: key }) ?? Prisma.sql`TRUE`;
-}
-
-export function orderPlacedOnSql(timeZone: string): Prisma.Sql {
-  return Prisma.sql`COALESCE(
-    book_order.order_date,
-    ${readerDaySql({ instant: Prisma.sql`book_order.created_at`, timeZone })}
-  )`;
 }
 
 export function ordersWithActiveItemsSource({
@@ -628,11 +626,17 @@ function orderScopedCategorySql({
   };
 }
 
-function plainInTransitOrderSql(sort: Exclude<InTransitSort, ExpectedDateSort>): Prisma.Sql {
+function plainInTransitOrderSql({
+  sort,
+  timeZone,
+}: {
+  sort: Exclude<InTransitSort, ExpectedDateSort>;
+  timeZone: string;
+}): Prisma.Sql {
   if (!Object.hasOwn(IN_TRANSIT_ORDER_SQL, sort)) {
     throw new Error(`Unsupported in-transit sort: ${String(sort)}`);
   }
-  return IN_TRANSIT_ORDER_SQL[sort];
+  return IN_TRANSIT_ORDER_SQL[sort](timeZone);
 }
 
 function searchSql(search: string): Prisma.Sql {

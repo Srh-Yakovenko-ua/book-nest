@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 
 import { deliveryKeys } from "@/features/delivery/api/delivery-keys";
 import { loanKeys } from "@/features/loans/api/loan-keys";
+import { notesKeys } from "@/features/notes/api/notes-keys";
+import { quoteKeys } from "@/features/quotes/api/quote-keys";
 import { goalKeys } from "@/features/reading-goals/api/goal-keys";
 import { statisticsKeys } from "@/features/statistics/api/statistics-keys";
 import { staleFlags } from "@/test-query-cache";
@@ -35,6 +37,8 @@ const DEPENDENT_KEYS = [
   loanKeys.summary,
   goalKeys.overview,
   ["/api/books", "list", { page: 1 }],
+  quoteKeys.list({ filter: "all", pageSize: 12, sort: "newest" }),
+  notesKeys.bookOverview(),
 ] as const satisfies readonly QueryKey[];
 
 function seededClient(): QueryClient {
@@ -58,13 +62,13 @@ describe("settingsChangeEffects", () => {
   );
 
   it.each(["timezone", "weekStartDay"] as const)(
-    "refreshes statistics, deliveries, loans, goals and books after a %s save",
+    "refreshes statistics, deliveries, loans, goals, books, quotes and notes after a %s save",
     async (field) => {
       const client = seededClient();
 
       await settingsChangeEffects.settingsSaved(client, SAVES[field]);
 
-      expect(staleFlags(client, DEPENDENT_KEYS)).toEqual([true, true, true, true, true]);
+      expect(staleFlags(client, DEPENDENT_KEYS)).toEqual(DEPENDENT_KEYS.map(() => true));
     },
   );
 
@@ -73,6 +77,6 @@ describe("settingsChangeEffects", () => {
 
     await settingsChangeEffects.settingsSaved(client, SAVES.accentColor);
 
-    expect(staleFlags(client, DEPENDENT_KEYS)).toEqual([false, false, false, false, false]);
+    expect(staleFlags(client, DEPENDENT_KEYS)).toEqual(DEPENDENT_KEYS.map(() => false));
   });
 });

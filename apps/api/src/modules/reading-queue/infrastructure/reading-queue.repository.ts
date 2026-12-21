@@ -56,9 +56,10 @@ const summaryRowSelect = {
         select: { partNumber: true, readingStatus: true },
         where: SOFT_DELETE_SCOPE.active,
       },
+      deletedAt: true,
+      id: true,
     },
   },
-  seriesId: true,
 } satisfies Prisma.BookSelect;
 
 export type ReadingQueueSummaryRow = Prisma.BookGetPayload<{ select: typeof summaryRowSelect }>;
@@ -183,7 +184,6 @@ export class ReadingQueueRepository {
       FROM book_reading_progress_events e
       JOIN books b ON b.id = e.book_id
       WHERE b.user_id = ${userId}::uuid
-        AND b.deleted_at IS NULL
     `;
     const [row] = z.array(PaceAggregateRowSchema).parse(rows);
     return (

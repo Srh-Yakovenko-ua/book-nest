@@ -10,8 +10,14 @@ import { quoteKeys } from "@/features/quotes/api/quote-keys";
 import { timelineKeys } from "@/features/timeline/api/timeline-keys";
 import { queryClientWrapper, seededClient } from "@/test-query-cache";
 
-import { makeBookView } from "../components/book-details.fixtures";
-import { useUpdateBook } from "./use-update-book";
+import {
+  makeBookDetailsView,
+  makeBookView,
+  makeEditGuard,
+} from "../components/book-details.fixtures";
+import { isBookEditConflict } from "../model/book-edit-conflict";
+import { bookKeys } from "./book-keys";
+import { useFreshBookEdit, useUpdateBook } from "./use-update-book";
 
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -42,16 +48,62 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function saveBook(input: UpdateBookInput) {
+async function saveBook(input: UpdateBookInput, { fails = false } = {}) {
   const client = seededClient(READER_SOURCE_KEYS);
   const { result } = renderHook(() => useUpdateBook(BOOK_ID), {
     wrapper: queryClientWrapper(client),
   });
 
-  await act(() => result.current.mutateAsync(input));
+  await act(async () => {
+    const saving = result.current.mutateAsync({ ...input, expectedEdit: {} });
+    await (fails ? expect(saving).rejects.toThrow() : saving);
+  });
 
   return READER_SOURCE_KEYS.map((key) => client.getQueryData(key));
 }
+
+describe("useUpdateBook after a refusal", () => {
+  it("keeps the loaded book, because nothing was saved", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ message: "Bad request" }), { status: 400 })),
+    );
+    const client = seededClient([bookKeys.detail(BOOK_ID)]);
+    const { result } = renderHook(() => useUpdateBook(BOOK_ID), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      result.current.mutateAsync({ expectedEdit: {}, title: "Dune" }).catch(() => undefined),
+    );
+
+    expect(client.getQueryState(bookKeys.detail(BOOK_ID))?.isInvalidated).toBe(false);
+  });
+});
+
+describe("useFreshBookEdit", () => {
+  it("sends nothing when the book no longer matches what the reader saw", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(makeBookDetailsView({ editGuard: makeEditGuard(), id: BOOK_ID })),
+          { headers: { "Content-Type": "application/json" }, status: 200 },
+        ),
+      ),
+    );
+    const { result } = renderHook(
+      () => useFreshBookEdit({ id: BOOK_ID, isAsShown: (book) => book.series !== null }),
+      { wrapper: queryClientWrapper(seededClient([])) },
+    );
+
+    let failure: unknown;
+    await act(async () => {
+      failure = await result.current.mutateAsync({ bookType: "solo" }).catch((error) => error);
+    });
+
+    expect(isBookEditConflict(failure)).toBe(true);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toEqual([]);
+  });
+});
 
 describe("useUpdateBook reader sources", () => {
   it.each<[string, UpdateBookInput]>([
@@ -59,6 +111,46 @@ describe("useUpdateBook reader sources", () => {
     ["the reading progress", { readingProgress: { currentPage: 120 } }],
   ])("drops the story-context views when %s changes", async (_, input) => {
     expect(await saveBook(input)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
+  it.each<[string, UpdateBookInput]>([
+    ["another series", { seriesId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }],
+    ["a new series", { newSeries: { genres: [], name: "Dune", status: "unknown" } }],
+    ["another volume number", { partNumber: 2 }],
+    ["no series at all", { bookType: "solo" }],
+  ])("drops the characters of a series when the book gets %s", async (_, input) => {
+    expect(await saveBook(input)).toEqual([{}, {}, {}, {}, undefined]);
+  });
+
+  it("drops the story-context views when the answer to a progress save is lost", async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError("Failed to fetch")));
+
+    expect(await saveBook({ readingStatus: "finished" }, { fails: true })).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("keeps the story-context views when the server refuses the save", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ message: "Bad request" }), {
+          headers: { "Content-Type": "application/json" },
+          status: 400,
+        }),
+      ),
+    );
+
+    expect(await saveBook({ readingStatus: "finished" }, { fails: true })).toEqual([
+      {},
+      {},
+      {},
+      {},
+      {},
+    ]);
   });
 
   it.each<[string, UpdateBookInput]>([

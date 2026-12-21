@@ -11,7 +11,8 @@ import { assertNever } from "../../../core/assert-never.js";
 import { ilikeContains } from "../../../core/database/like-pattern.js";
 import { readerDaySql } from "../../../core/database/reader-day-sql.js";
 import { Prisma } from "../../../generated/prisma/client.js";
-import { ORDER_EFFECTIVE_TOTAL_SQL, orderPlacedOnSql } from "./in-transit-sql.js";
+import { ORDER_EFFECTIVE_TOTAL_SQL } from "./in-transit-sql.js";
+import { orderPlacedOnSql } from "./order-placed-on-sql.js";
 import { orderStateSql } from "./order-state-sql.js";
 
 export const HISTORY_ITEM_SOURCE = Prisma.sql`
@@ -56,12 +57,12 @@ const ITEM_RECEIVED_AT_SQL = Prisma.sql`item.received_at`;
 
 const ITEM_CANCELLED_AT_SQL = Prisma.sql`item.cancelled_at`;
 
-const HISTORY_ORDER_SQL: Record<BookOrderHistorySort, Prisma.Sql> = {
-  newest_orders: Prisma.sql`book_order.order_date DESC NULLS LAST`,
-  oldest_orders: Prisma.sql`book_order.order_date ASC NULLS LAST`,
-  price_asc: Prisma.sql`${ORDER_EFFECTIVE_TOTAL_SQL} ASC NULLS LAST`,
-  price_desc: Prisma.sql`${ORDER_EFFECTIVE_TOTAL_SQL} DESC NULLS LAST`,
-  recently_updated: Prisma.sql`GREATEST(
+const HISTORY_ORDER_SQL: Record<BookOrderHistorySort, (timeZone: string) => Prisma.Sql> = {
+  newest_orders: (timeZone) => Prisma.sql`${orderPlacedOnSql(timeZone)} DESC`,
+  oldest_orders: (timeZone) => Prisma.sql`${orderPlacedOnSql(timeZone)} ASC`,
+  price_asc: () => Prisma.sql`${ORDER_EFFECTIVE_TOTAL_SQL} ASC NULLS LAST`,
+  price_desc: () => Prisma.sql`${ORDER_EFFECTIVE_TOTAL_SQL} DESC NULLS LAST`,
+  recently_updated: () => Prisma.sql`GREATEST(
     book_order.updated_at,
     COALESCE(
       (SELECT max(touched.updated_at) FROM book_order_items touched WHERE touched.order_id = book_order.id),
@@ -72,7 +73,7 @@ const HISTORY_ORDER_SQL: Record<BookOrderHistorySort, Prisma.Sql> = {
       book_order.updated_at
     )
   ) DESC`,
-  store: Prisma.sql`book_order.store_name ASC`,
+  store: () => Prisma.sql`book_order.store_name ASC`,
 };
 
 const ORDER_SEARCH_COLUMNS: Prisma.Sql[] = [
@@ -207,11 +208,17 @@ export function historyFacetTabSql(tab: BookOrderHistoryTab): Prisma.Sql {
   return Prisma.join([LIVE_HISTORY_ITEM_SQL, historyTabSql(tab)], " AND ");
 }
 
-export function historyOrderSql(sort: BookOrderHistorySort): Prisma.Sql {
+export function historyOrderSql({
+  sort,
+  timeZone,
+}: {
+  sort: BookOrderHistorySort;
+  timeZone: string;
+}): Prisma.Sql {
   if (!Object.hasOwn(HISTORY_ORDER_SQL, sort)) {
     throw new Error(`Unsupported delivery history sort: ${String(sort)}`);
   }
-  return Prisma.sql`${HISTORY_ORDER_SQL[sort]}, book_order.id ASC`;
+  return Prisma.sql`${HISTORY_ORDER_SQL[sort](timeZone)}, book_order.id ASC`;
 }
 
 function anyOf(options: Prisma.Sql[]): Prisma.Sql {

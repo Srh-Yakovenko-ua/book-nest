@@ -128,8 +128,8 @@ beforeEach(() => {
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => null,
-    onRefreshFailed: () => {},
     refresh: () => Promise.resolve("refreshed-access-token"),
   });
 });

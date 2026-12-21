@@ -52,6 +52,7 @@ function makeOrder(overrides: Partial<OrderStatisticsRecord> = {}): OrderStatist
     items: [],
     orderDate: null,
     orderNumber: null,
+    placedOn: "2026-03-04",
     shipments: [],
     storeName: "Книгарня Є",
     totalAmount: null,

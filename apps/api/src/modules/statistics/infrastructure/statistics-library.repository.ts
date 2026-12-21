@@ -1,23 +1,19 @@
-import type { OwnershipStatus, ReadingStatus } from "@app/shared";
+import type { OwnershipStatus } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 
 import { ACTIVE_BOOK_SQL } from "../../../core/database/active-book-sql.js";
+import { COMPLETED_BOOK_WHERE } from "../../../core/database/completed-book.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { FIRST_COMPLETION_RELIABILITY, READING_CYCLE_STATE } from "../../books/index.js";
 
-const LIBRARY_BALANCE_STATUSES = {
-  owned: ["owned", "lent_to_someone"],
-  read: ["finished", "rereading"],
-  toBeRead: ["not_started", "want_to_read", "reading", "paused", "dnf"],
-} as const satisfies {
-  owned: readonly OwnershipStatus[];
-  read: readonly ReadingStatus[];
-  toBeRead: readonly ReadingStatus[];
-};
+const OWNED_LIBRARY_STATUSES = [
+  "owned",
+  "lent_to_someone",
+] as const satisfies readonly OwnershipStatus[];
 
 const ForecastSampleRowSchema = z.object({
   provenFirstCompletions: z.number().int().nonnegative(),
@@ -58,7 +54,7 @@ export class StatisticsLibraryRepository {
         AND cycle.state = ${READING_CYCLE_STATE.finished}
         AND cycle.finished_at >= ${since}::date
         ${ACTIVE_BOOK_SQL}
-        AND book.ownership_status IN (${Prisma.join(LIBRARY_BALANCE_STATUSES.owned)})
+        AND book.ownership_status IN (${Prisma.join(OWNED_LIBRARY_STATUSES)})
     `;
 
     const [row] = z.array(ForecastSampleRowSchema).parse(rows);
@@ -68,20 +64,15 @@ export class StatisticsLibraryRepository {
   async loadSnapshot(userId: string): Promise<LibrarySnapshot> {
     const ownedLibrary = {
       ...SOFT_DELETE_SCOPE.active,
-      ownershipStatus: { in: [...LIBRARY_BALANCE_STATUSES.owned] },
+      ownershipStatus: { in: [...OWNED_LIBRARY_STATUSES] },
       userId,
     };
 
-    const [ownedTotal, readCount, tbrCount] = await Promise.all([
-      this.prisma.book.count({ where: ownedLibrary }),
-      this.prisma.book.count({
-        where: { ...ownedLibrary, readingStatus: { in: [...LIBRARY_BALANCE_STATUSES.read] } },
-      }),
-      this.prisma.book.count({
-        where: { ...ownedLibrary, readingStatus: { in: [...LIBRARY_BALANCE_STATUSES.toBeRead] } },
-      }),
+    const [readCount, tbrCount] = await Promise.all([
+      this.prisma.book.count({ where: { ...ownedLibrary, ...COMPLETED_BOOK_WHERE } }),
+      this.prisma.book.count({ where: { ...ownedLibrary, NOT: COMPLETED_BOOK_WHERE } }),
     ]);
 
-    return { ownedTotal, readCount, tbrCount };
+    return { ownedTotal: readCount + tbrCount, readCount, tbrCount };
   }
 }

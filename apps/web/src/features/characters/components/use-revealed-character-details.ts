@@ -7,6 +7,8 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+
 import { characterDetailsQueryOptions, useCharacterDetails } from "../api/use-character-details";
 import {
   addRevealKey,
@@ -109,6 +111,7 @@ export function useRevealedCharacterDetails({
       if (maskedSignature !== requestedSignature) hasMaskedChanged = true;
     });
 
+    const session = captureSession();
     const revealed = await queryClient
       .fetchQuery({
         ...characterDetailsQueryOptions({
@@ -120,6 +123,8 @@ export function useRevealedCharacterDetails({
       })
       .catch(() => null)
       .finally(stopWatchingMasked);
+
+    if (!isCurrentSession(session)) return false;
 
     if (revealed === null) {
       toast.error(tToast("revealError"));

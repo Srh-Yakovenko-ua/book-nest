@@ -162,7 +162,7 @@ describe("AuthorsService.resolveOrCreate by name", () => {
 
     await service.resolveOrCreate(USER_ID, { name: "  FRANK   herbert  " });
 
-    expect(repository.findByNormalized).toHaveBeenCalledWith(USER_ID, "frank herbert");
+    expect(repository.findByNormalized).toHaveBeenCalledWith(USER_ID, "frank herbert", undefined);
   });
 
   it("upserts a custom author with the user id when no match exists", async () => {
@@ -175,12 +175,15 @@ describe("AuthorsService.resolveOrCreate by name", () => {
     const id = await service.resolveOrCreate(USER_ID, { name: "Frank Herbert" });
 
     expect(id).toBe(AUTHOR_ID);
-    expect(repository.upsertByNormalized).toHaveBeenCalledWith({
-      locale: "uk",
-      name: "Frank Herbert",
-      normalizedName: "frank herbert",
-      userId: USER_ID,
-    });
+    expect(repository.upsertByNormalized).toHaveBeenCalledWith(
+      {
+        locale: "uk",
+        name: "Frank Herbert",
+        normalizedName: "frank herbert",
+        userId: USER_ID,
+      },
+      undefined,
+    );
   });
 
   it("propagates errors raised by the upsert", async () => {
@@ -565,7 +568,10 @@ describe("AuthorsService.resolveReferences", () => {
       { id: GLOBAL_ID, name: "Neil Gaiman" },
     ]);
     expect(findBaseByIds).toHaveBeenCalledTimes(1);
-    expect(findBaseByIds).toHaveBeenCalledWith({ ids: [AUTHOR_ID, GLOBAL_ID], userId: USER_ID });
+    expect(findBaseByIds).toHaveBeenCalledWith(
+      { ids: [AUTHOR_ID, GLOBAL_ID], userId: USER_ID },
+      undefined,
+    );
   });
 
   it("de-duplicates references that resolve to the same id keeping the first occurrence", async () => {
@@ -579,7 +585,7 @@ describe("AuthorsService.resolveReferences", () => {
     });
 
     expect(result).toEqual([{ id: AUTHOR_ID, name: "Terry Pratchett" }]);
-    expect(findBaseByIds).toHaveBeenCalledWith({ ids: [AUTHOR_ID], userId: USER_ID });
+    expect(findBaseByIds).toHaveBeenCalledWith({ ids: [AUTHOR_ID], userId: USER_ID }, undefined);
   });
 
   it("backfills an empty name when the batched fetch omits a resolved id", async () => {

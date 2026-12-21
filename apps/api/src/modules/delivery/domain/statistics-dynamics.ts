@@ -25,7 +25,6 @@ import {
 
 import type { AmountAccumulator, ClassifiedOrder } from "./statistics-scope.js";
 
-import { toIsoDate } from "../../../core/iso-date.js";
 import { buildDrilldownBreakdown } from "./statistics-drilldown.js";
 import { addOrderAmount, totalsFromAmounts } from "./statistics-scope.js";
 
@@ -134,11 +133,7 @@ function bucketBoundsOfPeriod({
 }
 
 function datedOrders(orders: readonly ClassifiedOrder[]): DatedOrder[] {
-  return orders.flatMap((order) =>
-    order.record.orderDate === null
-      ? []
-      : [{ order, orderedOn: toIsoDate(order.record.orderDate) }],
-  );
+  return orders.map((order) => ({ order, orderedOn: order.record.placedOn }));
 }
 
 function endOfBucket({

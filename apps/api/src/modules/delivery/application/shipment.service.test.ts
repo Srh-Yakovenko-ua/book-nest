@@ -62,6 +62,7 @@ function buildService(overrides: {
   } as unknown as BookOrdersRepository;
   const books = {
     applyOwnership: vi.fn().mockResolvedValue(1),
+    lockActiveForShipment: vi.fn().mockResolvedValue([]),
     ...overrides.books,
   } as unknown as OrderBooksRepository;
   const resolver = {

@@ -5,6 +5,10 @@ import { renderHook } from "@testing-library/react";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import { makeCharacterDetails } from "@/features/characters/model/characters.fixtures";
+import { makeCustomListCard } from "@/features/lists/model/lists.fixtures";
+import { makeSeriesDetailsView } from "@/features/series/model/series.fixtures";
 import { createTestQueryClient, waitFor } from "@/test-utils";
 
 import { useRestoreTrashItem } from "./use-restore-trash-item";
@@ -146,6 +150,25 @@ describe("useRestoreTrashItem", () => {
 
     await waitFor(() => expect(summaryRequestCount()).toBe(2));
   });
+
+  it.each([
+    { body: makeBookView(), entityType: "book" },
+    { body: makeCustomListCard(), entityType: "book_list" },
+    { body: makeCharacterDetails(), entityType: "character" },
+    { body: makeSeriesDetailsView(), entityType: "series" },
+  ] as const)(
+    "reads the open trash once after a $entityType is restored",
+    async ({ body, entityType }) => {
+      restoreReply.current = () => jsonResponse(body);
+      const { result } = restoreHook();
+      await waitFor(() => expect(result.current.summary.isSuccess).toBe(true));
+
+      act(() => result.current.restore.mutate(trashItem({ entityType, id: "entity-1" })));
+
+      await waitFor(() => expect(result.current.restore.isSuccess).toBe(true));
+      expect(summaryRequestCount()).toBe(2);
+    },
+  );
 
   it("refreshes the trash when the restore finds a newer deletion", async () => {
     restoreReply.current = () =>

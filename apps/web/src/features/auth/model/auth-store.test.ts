@@ -16,7 +16,7 @@ const SIGNED_IN_USER: UserView = {
 };
 
 beforeEach(() => {
-  useAuthStore.setState({ accessToken: null, status: "loading", user: null });
+  useAuthStore.setState(useAuthStore.getInitialState(), true);
 });
 
 describe("useAuthStore updateUser", () => {
@@ -76,5 +76,60 @@ describe("useAuthStore updateUser", () => {
     unsubscribe();
 
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("useAuthStore generation", () => {
+  it("starts a new generation when the same reader signs in again", () => {
+    useAuthStore.getState().setSession("token-1", SIGNED_IN_USER);
+    const { generation } = useAuthStore.getState();
+
+    useAuthStore.getState().setSession("token-2", { ...SIGNED_IN_USER });
+
+    expect(useAuthStore.getState().generation).toBe(generation + 1);
+  });
+
+  it.each(["expired", "sign-out-unconfirmed", "signing-out", "unauthenticated"] as const)(
+    "ends the generation and forgets the reader when the session becomes %s",
+    (status) => {
+      useAuthStore.getState().setSession("token-1", SIGNED_IN_USER);
+      const { generation } = useAuthStore.getState();
+
+      useAuthStore.getState().clearSession(status);
+
+      expect(useAuthStore.getState()).toMatchObject({
+        accessToken: null,
+        generation: generation + 1,
+        status,
+        user: null,
+      });
+    },
+  );
+
+  it("keeps the generation when the token is renewed for the same reader", () => {
+    useAuthStore.getState().setSession("token-1", SIGNED_IN_USER);
+    useAuthStore.getState().setStatus("recovering");
+    const { generation } = useAuthStore.getState();
+
+    const isRenewed = useAuthStore.getState().renewSession("token-2", { ...SIGNED_IN_USER });
+
+    expect(isRenewed).toBe(true);
+    expect(useAuthStore.getState()).toMatchObject({
+      accessToken: "token-2",
+      generation,
+      status: "authenticated",
+    });
+  });
+
+  it("refuses to renew the session with another reader", () => {
+    useAuthStore.getState().setSession("token-1", SIGNED_IN_USER);
+    const before = useAuthStore.getState();
+
+    const isRenewed = useAuthStore
+      .getState()
+      .renewSession("token-2", { ...SIGNED_IN_USER, id: "user-2" });
+
+    expect(isRenewed).toBe(false);
+    expect(useAuthStore.getState()).toBe(before);
   });
 });

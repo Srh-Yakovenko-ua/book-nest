@@ -10,8 +10,8 @@ import { loanKeys } from "./loan-keys";
 export function useLoanContact(contactId: Nullable<string>) {
   return useQuery({
     enabled: contactId !== null,
-    queryFn: async (): Promise<LoanContactView> =>
-      LoanContactViewSchema.parse(await loanContactsControllerDetail(contactId ?? "")),
+    queryFn: async ({ signal }): Promise<LoanContactView> =>
+      LoanContactViewSchema.parse(await loanContactsControllerDetail(contactId ?? "", { signal })),
     queryKey: loanKeys.contacts.detail(contactId ?? ""),
   });
 }

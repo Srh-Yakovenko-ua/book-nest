@@ -5,6 +5,7 @@
  * REST API for the book-nest project
  * OpenAPI spec version: 1.0
  */
+import type { CreateQuoteInputDtoCreateIntent } from "./createQuoteInputDtoCreateIntent";
 
 export interface CreateQuoteInputDto {
   /**
@@ -17,6 +18,8 @@ export interface CreateQuoteInputDto {
    * @nullable
    */
   comment?: string | null;
+  /** Makes the create safe to repeat: the same intent with the same payload returns the quote it already created. */
+  createIntent?: CreateQuoteInputDtoCreateIntent;
   isFavorite?: boolean;
   isSpoiler?: boolean;
   /**

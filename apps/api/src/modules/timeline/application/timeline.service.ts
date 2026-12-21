@@ -210,10 +210,7 @@ export class TimelineService {
       assertNotStale({
         actual: moving.updatedAt,
         expected: input.expectedUpdatedAt,
-        toError: () =>
-          new ConflictError("The timeline order changed, reload and retry", {
-            code: TIMELINE_ERROR_CODES.reorderConflict,
-          }),
+        toError: timelineOrderChangedError,
       });
 
       const position = await this.resolveTimelinePosition({
@@ -433,6 +430,10 @@ export class TimelineService {
       otherLines,
     });
 
+    if (afterIndex !== null && beforeIndex !== null && beforeIndex !== afterIndex + 1) {
+      throw timelineOrderChangedError();
+    }
+
     const insertionIndex = afterIndex === null ? beforeIndex : afterIndex + 1;
     if (insertionIndex === null) {
       return { after: null, before: null };
@@ -477,9 +478,7 @@ export class TimelineService {
     if (second !== null) {
       return second;
     }
-    throw new ConflictError("The timeline order changed, reload and retry", {
-      code: TIMELINE_ERROR_CODES.reorderConflict,
-    });
+    throw timelineOrderChangedError();
   }
 }
 
@@ -487,5 +486,11 @@ function timelineImpactChangedError(details: TimelineImpactChangedDetails): Conf
   return new ConflictError("The timeline events changed since the deletion was confirmed", {
     code: TIMELINE_ERROR_CODES.impactChanged,
     details,
+  });
+}
+
+function timelineOrderChangedError(): ConflictError {
+  return new ConflictError("The timeline order changed, reload and retry", {
+    code: TIMELINE_ERROR_CODES.reorderConflict,
   });
 }

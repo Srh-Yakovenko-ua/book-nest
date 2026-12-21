@@ -11,6 +11,11 @@ export interface ListsSummaryViewDto {
    * @minimum 0
    * @maximum 9007199254740991
    */
+  attentionTotal?: number;
+  /**
+   * @minimum 0
+   * @maximum 9007199254740991
+   */
   averageBooksPerList: number;
   /**
    * @minimum 0

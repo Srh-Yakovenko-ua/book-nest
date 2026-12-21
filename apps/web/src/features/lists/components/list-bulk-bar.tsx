@@ -10,15 +10,18 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 import { keepToastsAbove } from "@/lib/toast-clearance";
 
 type ListBulkBarProps = {
+  id: string;
   isPending: boolean;
   loadedCount: number;
   onAddFavorite: () => void;
   onAddToList: () => void;
   onAddToQueue: () => void;
   onClear: () => void;
+  onRemovedWhileFocused: () => void;
   onRemoveFavorite: () => void;
   onRemoveFromList: () => void;
   onSelectAll: () => void;
@@ -27,12 +30,14 @@ type ListBulkBarProps = {
 };
 
 export function ListBulkBar({
+  id,
   isPending,
   loadedCount,
   onAddFavorite,
   onAddToList,
   onAddToQueue,
   onClear,
+  onRemovedWhileFocused,
   onRemoveFavorite,
   onRemoveFromList,
   onSelectAll,
@@ -40,6 +45,7 @@ export function ListBulkBar({
   selectionLimit,
 }: ListBulkBarProps) {
   const t = useTranslations("lists.details.selection");
+  const regionRef = useRefocusWhenRemoved<HTMLDivElement>(onRemovedWhileFocused);
   const selectableCount = Math.min(loadedCount, selectionLimit);
   const isLimitReached = loadedCount > selectionLimit && selectedCount >= selectionLimit;
   const actionsDisabled = isPending || selectedCount > selectionLimit;
@@ -51,8 +57,11 @@ export function ListBulkBar({
     >
       <div
         aria-label={t("regionLabel")}
-        className="flex flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-pop backdrop-blur-sm supports-[backdrop-filter]:bg-card/80 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+        className="flex flex-col gap-3 rounded-xl border border-border bg-card/95 p-3 shadow-pop backdrop-blur-sm outline-none focus-visible:ring-2 focus-visible:ring-ring supports-[backdrop-filter]:bg-card/80 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
+        id={id}
+        ref={regionRef}
         role="region"
+        tabIndex={-1}
       >
         <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-start">
           <div className="flex min-w-0 flex-col gap-0.5">

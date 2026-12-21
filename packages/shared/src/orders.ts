@@ -1076,6 +1076,12 @@ export const BookOrderItemRowOrderViewSchema = z.object({
   note: z.string().nullable().describe("The comment the user left on the whole order."),
   orderDate: z.string().nullable(),
   orderNumber: z.string().nullable(),
+  placedOn: z
+    .string()
+    .optional()
+    .describe(
+      "The reader-local day the order is filed under: orderDate, or the day the order was added when orderDate is null.",
+    ),
   pricedItemsCount: CountSchema.describe("How many of those books carry a price of their own."),
   storeName: z.string(),
   totalAmount: z.number().nullable(),
@@ -1335,6 +1341,12 @@ export const BookOrderStatisticsOrderIdentitySchema = z
     id: z.string(),
     orderDate: z.string().nullable(),
     orderNumber: z.string().nullable(),
+    placedOn: z
+      .string()
+      .optional()
+      .describe(
+        "The reader-local day the order is filed under: orderDate, or the day the order was added when orderDate is null.",
+      ),
     storeName: z.string(),
     totalAmount: z.number().nullable(),
   })

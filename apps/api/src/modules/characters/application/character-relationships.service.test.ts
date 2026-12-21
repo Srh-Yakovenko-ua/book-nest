@@ -23,6 +23,7 @@ import type { RelationshipRoleSuggestionsRepository } from "../infrastructure/re
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
 import {
+  buildLineageLockKey,
   buildRelationshipLockKey,
   buildRelationshipPairLockKey,
 } from "../domain/character-relationship-graph.js";
@@ -159,6 +160,7 @@ function createService(config: Config = {}): {
         });
       }
     },
+    guardAgainstMerge: vi.fn().mockResolvedValue(undefined),
   } as unknown as CharacterAccessAsserter;
   const contextService = {
     loadDetails: vi.fn().mockResolvedValue(makeDetailsRow()),
@@ -1213,6 +1215,56 @@ describe("CharacterRelationshipsService duplicate rule on create", () => {
         TX,
       ],
     ]);
+  });
+
+  it("takes the reader's lineage lock before the pair lock for a parental link", async () => {
+    const { acquireRelationshipLock, findLineageEdges, service } = createService();
+
+    await service.create({
+      input: baseInput({
+        category: "family",
+        directionality: "directed",
+        type: "biological_parent_of",
+      }),
+      userId: USER_ID,
+    });
+
+    expect(acquireRelationshipLock).toHaveBeenCalledTimes(3);
+    expect(acquireRelationshipLock).toHaveBeenNthCalledWith(
+      1,
+      { key: buildLineageLockKey(USER_ID) },
+      TX,
+    );
+    expect(Math.max(...acquireRelationshipLock.mock.invocationCallOrder)).toBeLessThan(
+      Math.min(...findLineageEdges.mock.invocationCallOrder),
+    );
+  });
+
+  it("takes the lineage lock when an update turns a link into a parental one", async () => {
+    const { acquireRelationshipLock, service } = createService({
+      existing: customEdge({
+        category: "social",
+        customType: null,
+        directionality: "directed",
+        type: "mentor_of",
+      }),
+    });
+
+    await service.update({
+      input: {
+        category: "family",
+        confirmWarnings: false,
+        type: "biological_parent_of",
+      },
+      relationshipId: REL_ID,
+      userId: USER_ID,
+    });
+
+    expect(acquireRelationshipLock).toHaveBeenNthCalledWith(
+      1,
+      { key: buildLineageLockKey(USER_ID) },
+      TX,
+    );
   });
 
   it("takes both locks before it looks up duplicates", async () => {

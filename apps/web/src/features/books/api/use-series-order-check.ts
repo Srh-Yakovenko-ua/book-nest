@@ -32,6 +32,7 @@ import type { SeriesOrderFixTarget } from "../model/series-order-check";
 
 import { bookChangeEffects } from "./book-change-effects";
 import { readingQueueKeys } from "./reading-queue-keys";
+import { queueWriteKeys } from "./reading-queue-write-keys";
 
 export function useApplySeriesOrderFix() {
   const queryClient = useQueryClient();
@@ -45,8 +46,9 @@ export function useApplySeriesOrderFix() {
       ApplySeriesOrderFixResponseSchema.parse(
         await seriesOrderCheckControllerApplyFix(fingerprint, input),
       ),
+    mutationKey: queueWriteKeys.all,
     onSettled: () => {
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["queueChanged"] });
+      void bookChangeEffects.readingQueueChanged(queryClient, { change: "queueChanged" });
     },
   });
 }

@@ -19,8 +19,11 @@ export function useSeriesList(params: SeriesControllerSearchParams = {}) {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<SeriesPage> => {
-      const response = await seriesControllerSearch({ ...listParams, pageNumber: pageParam });
+    queryFn: async ({ pageParam, signal }): Promise<SeriesPage> => {
+      const response = await seriesControllerSearch(
+        { ...listParams, pageNumber: pageParam },
+        { signal },
+      );
       return PaginatedSeriesSchema.parse(response);
     },
     queryKey: seriesKeys.list(listParams),

@@ -108,10 +108,11 @@ describe("changes of the reading position drop what the old position showed", ()
 
   it("drops it after a book edit that carries the reading status", async () => {
     const cached = await cachedAfter({
-      reply: {},
+      reply: makeBookView({ id: BOOK_ID }),
       useSave: () => {
         const { mutateAsync } = useUpdateBook(BOOK_ID);
-        return () => mutateAsync({ readingStatus: "not_started" });
+        return () =>
+          mutateAsync({ expectedEdit: { reading: "reading-v1" }, readingStatus: "not_started" });
       },
     });
 
@@ -120,10 +121,14 @@ describe("changes of the reading position drop what the old position showed", ()
 
   it("drops it after a book edit that carries only the progress", async () => {
     const cached = await cachedAfter({
-      reply: {},
+      reply: makeBookView({ id: BOOK_ID }),
       useSave: () => {
         const { mutateAsync } = useUpdateBook(BOOK_ID);
-        return () => mutateAsync({ readingProgress: { currentPage: 10 } });
+        return () =>
+          mutateAsync({
+            expectedEdit: { reading: "reading-v1" },
+            readingProgress: { currentPage: 10 },
+          });
       },
     });
 
@@ -144,10 +149,10 @@ describe("changes of the reading position drop what the old position showed", ()
 
   it("keeps it after a book edit that leaves the reading position alone", async () => {
     const cached = await cachedAfter({
-      reply: {},
+      reply: makeBookView({ id: BOOK_ID }),
       useSave: () => {
         const { mutateAsync } = useUpdateBook(BOOK_ID);
-        return () => mutateAsync({ genres: ["fantasy"] });
+        return () => mutateAsync({ expectedEdit: { genres: "genres-v1" }, genres: ["fantasy"] });
       },
     });
 

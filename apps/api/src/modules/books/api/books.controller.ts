@@ -313,11 +313,14 @@ export class BooksController {
     return this.booksService.getById(user.id, id);
   }
 
-  @ApiBadRequestResponse({ description: "Validation failed" })
+  @ApiBadRequestResponse({
+    description:
+      "Validation failed; code book_edit_guard_required: expectedEdit misses a block the request changes",
+  })
   @ApiBody({ type: UpdateBookInputDto })
   @ApiConflictResponse({
     description:
-      "A reading status change would clear a rating or impression missing from confirmedLosses",
+      "code book_edit_conflict: a changed block differs from expectedEdit, details.conflictKeys lists the blocks. Other conflicts: a reading status change would clear a rating or impression missing from confirmedLosses, or a finished or abandoned book is added to the reading queue",
   })
   @ApiNotFoundResponse({ description: "Book not found" })
   @ApiOkResponse({ description: "The updated book", type: BookViewDto })

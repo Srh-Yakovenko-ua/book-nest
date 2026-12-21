@@ -444,6 +444,8 @@ type StatisticsTestQuery = {
   to?: string;
 };
 
+const ADDED_JUST_AFTER_KYIV_MIDNIGHT = new Date("2026-02-28T22:30:00.000Z");
+
 const MONTH_END = { "2025-03": "2025-03-31", "2026-02": "2026-02-28", "2026-03": "2026-03-31" };
 
 function monthWindow(month: keyof typeof MONTH_END): { from: string; to: string } {
@@ -503,7 +505,7 @@ async function statisticsOf(query: StatisticsTestQuery = {}): Promise<BookOrderS
 
 const UNDATED_ORDER_PRICE = 450;
 
-async function createUndatedOrder(): Promise<void> {
+async function createUndatedOrder(addedAt?: Date): Promise<void> {
   const bookId = await createBook({
     accessToken: reader.accessToken,
     app,
@@ -519,6 +521,13 @@ async function createUndatedOrder(): Promise<void> {
       storeName: STATISTICS_FIXTURE_STORE.yakaboo,
     },
   });
+
+  if (addedAt !== undefined) {
+    await prisma.bookOrder.updateMany({
+      data: { createdAt: addedAt },
+      where: { orderDate: null, userId: reader.userId },
+    });
+  }
 }
 
 function totalsOf(view: BookOrderStatisticsView): Record<string, number> {
@@ -821,29 +830,32 @@ describe("GET /api/delivery/orders/statistics contract", () => {
     expect(totalsOf(after).UAH).toBe((totalsOf(before).UAH ?? 0) + UNDATED_ORDER_PRICE);
   });
 
-  it("gives an undated order no month to sit in", async () => {
-    await seedStatisticsFixture({ accessToken: reader.accessToken, app });
-    const before = await statisticsOf();
+  it("files an undated order under the month it was added in the reader's zone", async () => {
+    await createUndatedOrder(ADDED_JUST_AFTER_KYIV_MIDNIGHT);
 
-    await createUndatedOrder();
-    const after = await statisticsOf();
+    const { daily, monthly, topOrders } = await statisticsOf();
 
-    expect(after.monthly).toEqual(before.monthly);
-    expect(after.daily).toEqual(before.daily);
+    expect({
+      days: daily.map((day) => day.date),
+      months: monthly.map((month) => month.month),
+      top: topOrders.map(({ orderDate, placedOn }) => ({ orderDate, placedOn })),
+    }).toEqual({
+      days: ["2026-03-01"],
+      months: ["2026-03"],
+      top: [{ orderDate: null, placedOn: "2026-03-01" }],
+    });
   });
 
-  it("leaves an undated order out of a period it cannot be placed in", async () => {
-    await seedStatisticsFixture({ accessToken: reader.accessToken, app });
-    const currentMonth = monthWindow(STATISTICS_FIXTURE_MONTH.current);
-    const before = await statisticsOf(currentMonth);
+  it("counts an undated order in the period it was added in and in no other", async () => {
+    await createUndatedOrder(ADDED_JUST_AFTER_KYIV_MIDNIGHT);
 
-    await createUndatedOrder();
-    const after = await statisticsOf(currentMonth);
+    const addedMonth = await statisticsOf(monthWindow(STATISTICS_FIXTURE_MONTH.current));
+    const previousMonth = await statisticsOf(monthWindow(STATISTICS_FIXTURE_MONTH.previous));
 
-    expect(after.meta.currentSource.loadedOrdersCount).toBe(
-      before.meta.currentSource.loadedOrdersCount,
-    );
-    expect(totalsOf(after)).toEqual(totalsOf(before));
+    expect({
+      addedMonth: addedMonth.summary.ordersCount,
+      previousMonth: previousMonth.summary.ordersCount,
+    }).toEqual({ addedMonth: 1, previousMonth: 0 });
   });
 
   it("keeps every reader's statistics to their own orders", async () => {
@@ -880,7 +892,7 @@ describe("GET /api/delivery/orders/statistics calendar coverage", () => {
     });
   });
 
-  it("reports an order that never got a date as in scope but without a day", async () => {
+  it("reports an order that never got a date as in scope but without an order date", async () => {
     await seedStatisticsFixture({ accessToken: reader.accessToken, app });
     const before = await statisticsOf();
 
@@ -904,7 +916,7 @@ describe("GET /api/delivery/orders/statistics calendar coverage", () => {
       bucketedOrders: view.daily.reduce((sum, day) => sum + day.ordersCount, 0),
       inScope: view.calendarCoverage.ordersInScope,
     }).toEqual({
-      bucketedOrders: view.calendarCoverage.ordersWithOrderDate,
+      bucketedOrders: view.calendarCoverage.ordersInScope,
       inScope: view.summary.ordersCount,
     });
   });
@@ -921,16 +933,16 @@ describe("GET /api/delivery/orders/statistics calendar coverage", () => {
     }).toEqual({ excluded: 8, included: 9 });
   });
 
-  it("leaves an undated order out of the coverage of a period it cannot be placed in", async () => {
-    await seedStatisticsFixture({ accessToken: reader.accessToken, app });
-    const currentMonth = monthWindow(STATISTICS_FIXTURE_MONTH.current);
-    const before = await statisticsOf(currentMonth);
+  it("reports an undated order in the coverage of the period it was added in", async () => {
+    await createUndatedOrder(ADDED_JUST_AFTER_KYIV_MIDNIGHT);
 
-    await createUndatedOrder();
-    const after = await statisticsOf(currentMonth);
+    const view = await statisticsOf(monthWindow(STATISTICS_FIXTURE_MONTH.current));
 
-    expect(after.calendarCoverage).toEqual(before.calendarCoverage);
-    expect(after.calendarCoverage.ordersWithoutOrderDate).toBe(0);
+    expect(view.calendarCoverage).toEqual({
+      ordersInScope: 1,
+      ordersWithOrderDate: 0,
+      ordersWithoutOrderDate: 1,
+    });
   });
 });
 

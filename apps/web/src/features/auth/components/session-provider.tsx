@@ -5,13 +5,20 @@ import { type ReactNode, useEffect } from "react";
 import { registerAuthBridge } from "@/lib/auth-bridge";
 
 import { useClearPreviousUserState } from "../hooks/use-clear-previous-user-state";
+import {
+  followSignOutInAnotherTab,
+  recheckRestoredPage,
+  rememberFrozenSession,
+  restoreSession,
+} from "../lib/restore-session";
+import { watchSignOutMarker } from "../lib/sign-out-marker";
 import { singleFlightRefresh } from "../lib/single-flight-refresh";
 import { useAuthStore } from "../model/auth-store";
 
 registerAuthBridge({
   getAccessToken: () => useAuthStore.getState().accessToken,
+  getGeneration: () => useAuthStore.getState().generation,
   getUserId: () => useAuthStore.getState().user?.id ?? null,
-  onRefreshFailed: () => useAuthStore.getState().clearSession(),
   refresh: singleFlightRefresh,
 });
 
@@ -23,11 +30,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (bootstrapped) return;
     bootstrapped = true;
+    void restoreSession();
+  }, []);
 
-    const { clearSession, setStatus } = useAuthStore.getState();
-    setStatus("loading");
+  useEffect(() => watchSignOutMarker(followSignOutInAnotherTab), []);
 
-    void singleFlightRefresh().catch(() => clearSession());
+  useEffect(() => {
+    window.addEventListener("pagehide", rememberFrozenSession);
+    window.addEventListener("pageshow", recheckRestoredPage);
+    return () => {
+      window.removeEventListener("pagehide", rememberFrozenSession);
+      window.removeEventListener("pageshow", recheckRestoredPage);
+    };
   }, []);
 
   return children;

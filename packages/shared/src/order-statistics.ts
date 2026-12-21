@@ -512,7 +512,7 @@ export const StatisticsCalendarCoverageSchema = z
     ordersWithoutOrderDate: CountSchema,
   })
   .describe(
-    "How many of the orders the calendar could have drawn actually carry an order date. The counts describe the orders that survived the dataset filters inside the source that was actually loaded, so a truncated source lowers all three rather than making them disagree. An order with no order date is counted in ordersInScope and left out of the daily series, never bucketed under a substitute day.",
+    "How many of the orders the calendar could have drawn actually carry an order date. The counts describe the orders that survived the dataset filters inside the source that was actually loaded, so a truncated source lowers all three rather than making them disagree. An order with no order date still sits in the daily series, under the reader-local day it was added, and ordersWithoutOrderDate says how many orders are placed that way.",
   );
 
 export type StatisticsCalendarCoverage = z.infer<typeof StatisticsCalendarCoverageSchema>;

@@ -21,6 +21,7 @@ import { ListsAttentionBlock, ListsTipBlock } from "./lists-sidebar";
 type ListsOverviewPanelProps = {
   activeAttention: Nullable<ListAttentionReason>;
   attentionCounts: Record<ListAttentionReason, number> | undefined;
+  attentionTotal: number | undefined;
   onAttentionSelect: (reason: ListAttentionReason) => void;
   summaryCards: SummaryCard[];
 };
@@ -28,6 +29,7 @@ type ListsOverviewPanelProps = {
 export function ListsOverviewPanel({
   activeAttention,
   attentionCounts,
+  attentionTotal,
   onAttentionSelect,
   summaryCards,
 }: ListsOverviewPanelProps) {
@@ -36,9 +38,9 @@ export function ListsOverviewPanel({
   const panel = useMobilePageOverviewPanel();
 
   const isLoading = attentionCounts === undefined;
-  const attentionTotal = isLoading
+  const attentionBadge = isLoading
     ? undefined
-    : Object.values(attentionCounts).reduce((sum, count) => sum + count, 0);
+    : (attentionTotal ?? Object.values(attentionCounts).reduce((sum, count) => sum + count, 0));
 
   const tabs: MobilePageOverviewTab[] = [
     {
@@ -47,7 +49,7 @@ export function ListsOverviewPanel({
       label: t("tabs.overview"),
     },
     {
-      badge: attentionTotal,
+      badge: attentionBadge,
       content: (
         <div className="flex flex-col gap-4">
           <ListsAttentionBlock

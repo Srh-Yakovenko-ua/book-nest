@@ -47,11 +47,3 @@ export function refreshRelationshipsWhenOutcomeUnknown({
   if (classifyMutationError(error).kind !== "unknown") return;
   void refreshRelationships(queryClient);
 }
-
-export async function resetRelationshipReaderViews(queryClient: QueryClient): Promise<void> {
-  await Promise.all([
-    queryClient.resetQueries({ queryKey: relationshipKeys.all }),
-    queryClient.resetQueries({ queryKey: characterKeys.exploreSummaryScope() }),
-    queryClient.resetQueries({ queryKey: characterKeys.allBookSummariesScope() }),
-  ]);
-}

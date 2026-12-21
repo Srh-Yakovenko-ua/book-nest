@@ -60,8 +60,11 @@ export class CharacterTheoriesRepository {
     return this.prisma.characterTheory.count({ where: buildTheoriesWhere(filter) });
   }
 
-  create(data: CreateTheoryData): Promise<CharacterTheoryRow> {
-    return this.prisma.characterTheory.create({ data, include: theoryInclude });
+  create(
+    data: CreateTheoryData,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<CharacterTheoryRow> {
+    return client.characterTheory.create({ data, include: theoryInclude });
   }
 
   async deleteOwned({ theoryId, userId }: { theoryId: string; userId: string }): Promise<number> {

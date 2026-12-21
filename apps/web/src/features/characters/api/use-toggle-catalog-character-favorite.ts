@@ -4,6 +4,7 @@ import type { InfiniteData, QueryKey } from "@tanstack/react-query";
 import { CharacterDetailsViewSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { assertCurrentSession, captureSession } from "@/lib/auth-bridge";
 import { charactersControllerUpdateGlobal } from "@/shared/api/generated/endpoints/characters/characters";
 
 import type { CharactersCatalogPage } from "./use-characters-catalog";
@@ -41,7 +42,9 @@ export function useToggleCatalogCharacterFavorite() {
       }
     },
     onMutate: async ({ characterId, isFavorite }): Promise<ToggleCatalogFavoriteContext> => {
+      const scope = captureSession();
       await queryClient.cancelQueries(catalogScope);
+      assertCurrentSession(scope);
 
       const previousCatalogs = queryClient.getQueriesData<CatalogPages>(catalogScope);
 

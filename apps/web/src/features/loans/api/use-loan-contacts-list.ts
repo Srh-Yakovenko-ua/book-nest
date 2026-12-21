@@ -15,8 +15,11 @@ export function useLoanContactsList(params: LoanContactsListParams) {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<LoanContactsView> => {
-      const response = await loanContactsControllerList({ ...params, pageNumber: pageParam });
+    queryFn: async ({ pageParam, signal }): Promise<LoanContactsView> => {
+      const response = await loanContactsControllerList(
+        { ...params, pageNumber: pageParam },
+        { signal },
+      );
       return LoanContactsViewSchema.parse(response);
     },
     queryKey: loanKeys.contacts.list(params),

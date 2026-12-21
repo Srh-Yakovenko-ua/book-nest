@@ -127,8 +127,8 @@ beforeEach(() => {
   auth.userId = "reader-a";
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => auth.userId,
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.resolve("token"),
   });
 });

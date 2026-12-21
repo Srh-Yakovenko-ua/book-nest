@@ -14,26 +14,35 @@ import {
 } from "@/shared/api/generated/endpoints/books/books";
 
 import { bookChangeEffects } from "./book-change-effects";
-import { useBookMutationSync } from "./use-book-mutation-sync";
+import { bookWriteKeys } from "./book-write-keys";
+import { useBookMutationSync, useBookWriteFailure } from "./use-book-mutation-sync";
 
 export function useMarkBought() {
   const queryClient = useQueryClient();
   const sync = useBookMutationSync();
+  const bookWriteFailed = useBookWriteFailure();
 
   return useMutation({
     mutationFn: async (input: { id: string; payload: MarkBoughtInput }): Promise<BookView> =>
       BookViewSchema.parse(await bookOwnershipControllerMarkBought(input.id, input.payload)),
-    onError: (error) => refreshWishlistIfOutdated({ error, queryClient }),
+    mutationKey: bookWriteKeys.all,
+    onError: (error, { id }) => {
+      refreshWishlistIfOutdated({ error, queryClient });
+      bookWriteFailed({ error, id });
+    },
     onSuccess: sync,
   });
 }
 
 export function useMarkOwned() {
   const sync = useBookMutationSync();
+  const bookWriteFailed = useBookWriteFailure();
 
   return useMutation({
     mutationFn: async (id: string): Promise<BookView> =>
       BookViewSchema.parse(await bookOwnershipControllerMarkOwned(id)),
+    mutationKey: bookWriteKeys.all,
+    onError: (error, id) => bookWriteFailed({ error, id }),
     onSuccess: sync,
   });
 }
@@ -41,31 +50,42 @@ export function useMarkOwned() {
 export function useRemoveFromWishlist() {
   const queryClient = useQueryClient();
   const sync = useBookMutationSync();
+  const bookWriteFailed = useBookWriteFailure();
 
   return useMutation({
     mutationFn: async (id: string): Promise<BookView> =>
       BookViewSchema.parse(await bookOwnershipControllerRemoveFromWishlist(id)),
-    onError: (error) => refreshWishlistIfOutdated({ error, queryClient }),
+    mutationKey: bookWriteKeys.all,
+    onError: (error, id) => {
+      refreshWishlistIfOutdated({ error, queryClient });
+      bookWriteFailed({ error, id });
+    },
     onSuccess: sync,
   });
 }
 
 export function useRemoveOwned() {
   const sync = useBookMutationSync();
+  const bookWriteFailed = useBookWriteFailure();
 
   return useMutation({
     mutationFn: async (id: string): Promise<BookView> =>
       BookViewSchema.parse(await bookOwnershipControllerRemoveOwned(id)),
+    mutationKey: bookWriteKeys.all,
+    onError: (error, id) => bookWriteFailed({ error, id }),
     onSuccess: sync,
   });
 }
 
 export function useWantToBuy() {
   const sync = useBookMutationSync();
+  const bookWriteFailed = useBookWriteFailure();
 
   return useMutation({
     mutationFn: async (input: { id: string; payload: WantToBuyInput }): Promise<BookView> =>
       BookViewSchema.parse(await bookOwnershipControllerWantToBuy(input.id, input.payload)),
+    mutationKey: bookWriteKeys.all,
+    onError: (error, { id }) => bookWriteFailed({ error, id }),
     onSuccess: sync,
   });
 }

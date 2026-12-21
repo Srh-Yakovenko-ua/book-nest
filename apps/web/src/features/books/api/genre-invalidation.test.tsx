@@ -42,13 +42,15 @@ afterEach(() => {
 
 describe("book mutations and the Genres page", () => {
   it("refreshes Genre analytics and recent usage after a book edit", async () => {
-    replyWith({});
+    replyWith(makeBookView({ id: BOOK_ID }));
     const client = seededClient();
     const { result } = renderHook(() => useUpdateBook(BOOK_ID), {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync({ genres: ["fantasy"] }));
+    await act(() =>
+      result.current.mutateAsync({ expectedEdit: { genres: "genres-v1" }, genres: ["fantasy"] }),
+    );
 
     expect(derivedInvalidation(client)).toEqual([true, true, true, true]);
     expect(isInvalidated(client, GENRE_KEYS.recent)).toBe(true);
@@ -97,7 +99,7 @@ describe("book mutations and the Genres page", () => {
   });
 
   it("leaves Genre analytics alone when only a favorite changes", async () => {
-    replyWith({});
+    replyWith(makeBookView({ id: BOOK_ID, isFavorite: true }));
     const client = seededClient();
     const { result } = renderHook(() => useToggleFavorite(), {
       wrapper: queryClientWrapper(client),

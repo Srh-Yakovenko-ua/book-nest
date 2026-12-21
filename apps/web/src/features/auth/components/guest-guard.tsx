@@ -5,14 +5,14 @@ import { type ReactNode, useEffect } from "react";
 
 import { usePathname, useRouter } from "@/i18n/navigation";
 
+import { useGuardedSession } from "../hooks/use-guarded-session";
 import { safeInternalPath } from "../lib/safe-redirect";
 import { GuardFallback } from "./guard-fallback";
-import { useSession } from "./session-provider";
 
 const GUEST_GUARD_EXEMPT_PATHS = ["/verify-email"];
 
 export function GuestGuard({ children }: { children: ReactNode }) {
-  const { status } = useSession();
+  const { kind } = useGuardedSession();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -22,12 +22,12 @@ export function GuestGuard({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isExempt) return;
-    if (status !== "authenticated") return;
+    if (kind !== "signed-in") return;
     router.replace(target);
-  }, [isExempt, status, router, target]);
+  }, [isExempt, kind, router, target]);
 
   if (isExempt) return children;
-  if (status === "unauthenticated") return children;
+  if (kind === "signed-out" || kind === "recovering") return children;
 
   return <GuardFallback />;
 }

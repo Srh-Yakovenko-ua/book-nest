@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { ApiError } from "@/lib/http-client";
+import { SessionSupersededError } from "@/lib/auth-bridge";
+import { ApiError, RequestTimeoutError } from "@/lib/http-client";
 import { getQueryClient, shouldRetryQuery } from "@/lib/query-client";
 
 describe("shouldRetryQuery", () => {
@@ -19,6 +20,9 @@ describe("shouldRetryQuery", () => {
   it.each([
     { error: new Error("x"), kind: "a plain Error" },
     { error: "x", kind: "a non-Error value" },
+    { error: new RequestTimeoutError(), kind: "a request that ran out of time" },
+    { error: new DOMException("aborted", "AbortError"), kind: "a caller cancellation" },
+    { error: new SessionSupersededError(), kind: "a request of an ended session" },
   ])("does not retry $kind", ({ error }) => {
     expect(shouldRetryQuery(0, error)).toBe(false);
   });

@@ -31,6 +31,7 @@ import { CurrentUser, JwtProtected } from "../../auth/index.js";
 import { SocialLinkService } from "../application/social-link.service.js";
 import { CreateSocialLinkInputDto } from "./input-dto/create-social-link.input-dto.js";
 import { UpdateSocialLinkInputDto } from "./input-dto/update-social-link.input-dto.js";
+import { SocialLinkViewDto } from "./view-dto/social-link.view-dto.js";
 
 @ApiTags("profile")
 @Controller("api/profile/social-links")
@@ -40,7 +41,7 @@ export class SocialLinkController {
   @ApiBadRequestResponse({ description: "Validation failed" })
   @ApiBody({ type: CreateSocialLinkInputDto })
   @ApiConflictResponse({ description: "Platform or link already added" })
-  @ApiCreatedResponse({ description: "The created social link" })
+  @ApiCreatedResponse({ description: "The created social link", type: SocialLinkViewDto })
   @ApiOperation({ summary: "Add a social link to the current user profile" })
   @JwtProtected()
   @Post()
@@ -55,7 +56,7 @@ export class SocialLinkController {
   @ApiBody({ type: UpdateSocialLinkInputDto })
   @ApiConflictResponse({ description: "Platform or link already added" })
   @ApiNotFoundResponse({ description: "Social link not found" })
-  @ApiOkResponse({ description: "The updated social link" })
+  @ApiOkResponse({ description: "The updated social link", type: SocialLinkViewDto })
   @ApiOperation({ summary: "Update a social link of the current user profile" })
   @HttpCode(HTTP_STATUS.OK)
   @JwtProtected()

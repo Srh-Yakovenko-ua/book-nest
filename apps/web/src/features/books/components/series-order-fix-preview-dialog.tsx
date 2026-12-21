@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { cn } from "@/lib/utils";
 
 import type { SeriesOrderErrorKey, SeriesOrderFixTarget } from "../model/series-order-check";
@@ -55,16 +56,21 @@ export function SeriesOrderFixPreviewDialog({
   onSuccess,
   target,
 }: SeriesOrderFixPreviewDialogProps) {
+  const [isSaving, setIsSaving] = useState(false);
+
   return (
-    <Dialog onOpenChange={onOpenChange} open={target !== null}>
+    <Dialog onOpenChange={(next) => !isSaving && onOpenChange(next)} open={target !== null}>
       <DialogContent
+        aria-busy={isSaving}
         className="flex max-h-[85dvh] flex-col gap-4 overflow-hidden sm:max-w-lg"
         onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={keepFocusInDialogWhileDisabled}
       >
         {target === null ? null : (
           <FixPreview
             onCancel={() => onOpenChange(false)}
             onError={onError}
+            onPendingChange={setIsSaving}
             onSuccess={onSuccess}
             target={target}
           />
@@ -114,11 +120,13 @@ function BookCover({
 function FixPreview({
   onCancel,
   onError,
+  onPendingChange,
   onSuccess,
   target,
 }: {
   onCancel: () => void;
   onError: (key: SeriesOrderErrorKey) => void;
+  onPendingChange: (isPending: boolean) => void;
   onSuccess: () => void;
   target: SeriesOrderFixTarget;
 }) {
@@ -148,6 +156,7 @@ function FixPreview({
 
   function handleConfirm() {
     setErrorKey(null);
+    onPendingChange(true);
     applyFix.mutate(
       {
         fingerprint: target.fingerprint,
@@ -159,6 +168,7 @@ function FixPreview({
           setErrorKey(key);
           onError(key);
         },
+        onSettled: () => onPendingChange(false),
         onSuccess,
       },
     );

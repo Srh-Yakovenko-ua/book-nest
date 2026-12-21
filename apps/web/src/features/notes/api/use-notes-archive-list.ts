@@ -6,7 +6,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import type { NotesListParams } from "../model/notes-archive-query";
 
 import { fetchNotesArchivePage } from "./notes-archive-requests";
-import { notesKeys, sharesNotesReadScope } from "./notes-keys";
+import { canonicalNotesParams, notesKeys, sharesNotesReadScope } from "./notes-keys";
 
 type NotesArchivePage = Paginator<NoteView>;
 
@@ -23,7 +23,11 @@ export function useNotesArchiveList(params: NotesListParams) {
         : undefined,
     queryFn: async ({ pageParam, signal }): Promise<NotesArchivePage> =>
       PaginatedNotesSchema.parse(
-        await fetchNotesArchivePage({ pageNumber: pageParam, params, signal }),
+        await fetchNotesArchivePage({
+          pageNumber: pageParam,
+          params: canonicalNotesParams(params),
+          signal,
+        }),
       ),
     queryKey,
   });

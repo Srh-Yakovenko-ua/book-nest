@@ -176,7 +176,11 @@ export class SeriesRepository {
 
   countBooksInSeries(userId: string): Promise<number> {
     return this.prisma.book.count({
-      where: { ...SOFT_DELETE_SCOPE.active, seriesId: { not: null }, userId },
+      where: {
+        ...SOFT_DELETE_SCOPE.active,
+        series: { is: { ...SOFT_DELETE_SCOPE.active, userId } },
+        userId,
+      },
     });
   }
 
@@ -252,8 +256,11 @@ export class SeriesRepository {
     return this.prisma.book.findMany({
       where: {
         ...SOFT_DELETE_SCOPE.active,
-        series: { books: { some: { ...SOFT_DELETE_SCOPE.active, isFavorite: true, userId } } },
-        seriesId: { not: null },
+        series: {
+          ...SOFT_DELETE_SCOPE.active,
+          books: { some: { ...SOFT_DELETE_SCOPE.active, isFavorite: true, userId } },
+          userId,
+        },
         userId,
       },
       ...favoriteContinuationBookArgs,

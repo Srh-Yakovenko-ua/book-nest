@@ -16,6 +16,7 @@ export type SeriesWishlistAnchor = {
 
 export type WishlistCountsBookRow = {
   partNumber: Nullable<number>;
+  series: Nullable<{ deletedAt: Nullable<Date> }>;
   seriesId: Nullable<string>;
   wishlistAddedAt: Nullable<Date>;
 };
@@ -84,6 +85,9 @@ export function placeWishlistBookInSeries({
   book: WishlistCountsBookRow;
 }): Nullable<SeriesPlacement> {
   if (book.seriesId === null || book.partNumber === null) {
+    return null;
+  }
+  if (book.series === null || book.series.deletedAt !== null) {
     return null;
   }
 

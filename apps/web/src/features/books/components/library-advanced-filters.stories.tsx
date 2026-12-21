@@ -131,7 +131,7 @@ export const WithActiveFilters: Story = {
     await userEvent.click(trigger);
     const surface = within(document.body);
     await waitFor(() =>
-      expect(surface.getByRole("button", { name: "Прочитано" })).toHaveAttribute(
+      expect(surface.getByRole("button", { name: "Завершено" })).toHaveAttribute(
         "data-state",
         "on",
       ),
@@ -159,14 +159,14 @@ export const ClearInsideSheet: Story = {
     await userEvent.click(canvas.getByRole("button", { name: /Фільтри/ }));
     const surface = within(document.body);
     await waitFor(() =>
-      expect(surface.getByRole("button", { name: "Прочитано" })).toHaveAttribute(
+      expect(surface.getByRole("button", { name: "Завершено" })).toHaveAttribute(
         "data-state",
         "on",
       ),
     );
     await userEvent.click(surface.getByRole("button", { name: FILTER_COPY.reset }));
     await waitFor(() =>
-      expect(surface.getByRole("button", { name: "Прочитано" })).toHaveAttribute(
+      expect(surface.getByRole("button", { name: "Завершено" })).toHaveAttribute(
         "data-state",
         "off",
       ),
@@ -182,8 +182,8 @@ export const DefersUntilApply: Story = {
     const surface = within(document.body);
     await waitFor(() => expect(surface.getByText("Статус читання")).toBeVisible());
 
-    await userEvent.click(surface.getByRole("button", { name: "Прочитано" }));
-    await expect(surface.getByRole("button", { name: "Прочитано" })).toHaveAttribute(
+    await userEvent.click(surface.getByRole("button", { name: "Завершено" }));
+    await expect(surface.getByRole("button", { name: "Завершено" })).toHaveAttribute(
       "data-state",
       "on",
     );

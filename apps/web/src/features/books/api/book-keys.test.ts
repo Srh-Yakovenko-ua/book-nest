@@ -1,11 +1,31 @@
 import { describe, expect, it } from "vitest";
 
-import { bookKeys, sharesBookFacetsScope } from "./book-keys";
+import { bookKeys, matchesBookDeletePreview, sharesBookFacetsScope } from "./book-keys";
 
 const PUBLISHER = {
   first: "0b7e8f3a-5c2d-4e1f-9a6b-1c2d3e4f5a6b",
   second: "7d9c2e41-3b8a-4f6c-8e2d-5a1b9c0d7e3f",
 };
+
+const BOOK = {
+  first: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+  second: "9f8e7d6c-5b4a-4938-8271-6f5e4d3c2b1a",
+};
+
+describe("bookKeys.deletePreview", () => {
+  it("gives the same key to the same books in any order and with repeats", () => {
+    expect(bookKeys.deletePreview([BOOK.second, BOOK.first, BOOK.second])).toEqual(
+      bookKeys.deletePreview([BOOK.first, BOOK.second]),
+    );
+  });
+
+  it("still finds the preview by any book it covers", () => {
+    const queryKey = bookKeys.deletePreview([BOOK.second, BOOK.first]);
+
+    expect(matchesBookDeletePreview([BOOK.second])({ queryKey })).toBe(true);
+    expect(matchesBookDeletePreview([PUBLISHER.first])({ queryKey })).toBe(false);
+  });
+});
 
 describe("sharesBookFacetsScope", () => {
   it("keeps the previous facets when only the search changes inside the same scope", () => {

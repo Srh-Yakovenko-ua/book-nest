@@ -13,6 +13,11 @@ import type { SeriesOverviewViewDtoTopUnfinishedItem } from "./seriesOverviewVie
 export interface SeriesOverviewViewDto {
   almostRead?: SeriesOverviewViewDtoAlmostReadItem[];
   attentionCounts: SeriesOverviewViewDtoAttentionCounts;
+  /**
+   * @minimum 0
+   * @maximum 9007199254740991
+   */
+  attentionTotal?: number;
   booksInSeries: number;
   booksLeftInUnfinishedSeries?: number;
   finishedBooksInSeries?: number;

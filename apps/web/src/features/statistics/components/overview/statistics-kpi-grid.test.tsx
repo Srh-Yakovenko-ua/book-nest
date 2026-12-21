@@ -158,7 +158,7 @@ describe("StatisticsKpiGrid", () => {
       />,
     );
 
-    expect(kpiLink("Завершені читання")).toHaveAttribute(
+    expect(kpiLink("Завершені прочитання")).toHaveAttribute(
       "href",
       "/statistics?metric=reads&section=dynamics&tab=activity",
     );

@@ -5,12 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
+import { makeBookDetailsView } from "./book-details.fixtures";
 import { StartReadingDialog } from "./start-reading-dialog";
 
 const copy = messages.readingQueue.start;
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
-let startResponse: () => Response = () => jsonResponse(emptyQueue());
+let bookResponse: () => Promise<Response> | Response = () =>
+  jsonResponse(makeBookDetailsView({ id: "book-1" }));
+let startResponse: () => Promise<Response> | Response = () => jsonResponse(emptyQueue());
 
 function emptyQueue() {
   return { count: 0, items: [], totalCount: 0, totalPagesCount: 0 };
@@ -50,6 +53,9 @@ beforeEach(() => {
     const method = (init?.method ?? "GET").toUpperCase();
     if (url.includes("/api/profile/settings")) {
       return Promise.resolve(jsonResponse(defaultUserProfileSettings));
+    }
+    if (url.endsWith("/api/books/book-1") && method === "GET") {
+      return Promise.resolve(bookResponse());
     }
     if (url.includes("/start-reading") && method === "POST") {
       return Promise.resolve(startResponse());
@@ -99,6 +105,56 @@ describe("StartReadingDialog", () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(startRequest()).toBeUndefined();
+  });
+
+  it("cannot be dismissed while the start is on its way", async () => {
+    startResponse = () => new Promise<Response>(() => undefined);
+    const onOpenChange = vi.fn();
+    renderDialog(onOpenChange);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirm }));
+    await waitFor(() => expect(startRequest()).toBeDefined());
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true"));
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.getByRole("button", { name: copy.cancel })).toBeDisabled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("closes as started when the answer was lost but the book is being read", async () => {
+    startResponse = () => Promise.reject(new TypeError("Failed to fetch"));
+    bookResponse = () =>
+      jsonResponse(makeBookDetailsView({ id: "book-1", readingStatus: "reading" }));
+    const onOpenChange = vi.fn();
+    renderDialog(onOpenChange);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirm }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("holds back a second start while the first one is being checked", async () => {
+    startResponse = () => Promise.reject(new TypeError("Failed to fetch"));
+    bookResponse = () => new Promise<Response>(() => undefined);
+    renderDialog();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirm }));
+
+    expect(await screen.findByText(messages.common.outcome.checking)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: copy.confirm })).toBeDisabled();
+  });
+
+  it("asks to check the result when a lost start left the book unread", async () => {
+    startResponse = () => Promise.reject(new TypeError("Failed to fetch"));
+    bookResponse = () =>
+      jsonResponse(makeBookDetailsView({ id: "book-1", readingStatus: "not_started" }));
+    const onOpenChange = vi.fn();
+    renderDialog(onOpenChange);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirm }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("stays open with the stale-start message when the queue changed meanwhile", async () => {

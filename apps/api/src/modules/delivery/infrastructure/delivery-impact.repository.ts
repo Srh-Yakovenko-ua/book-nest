@@ -67,6 +67,7 @@ export class DeliveryImpactRepository {
               select: { partNumber: true, readingStatus: true },
               where: { ...SOFT_DELETE_SCOPE.active, userId },
             },
+            deletedAt: true,
           },
         },
       },
@@ -83,7 +84,7 @@ export class DeliveryImpactRepository {
       partNumber: row.partNumber,
       queuePriority:
         row.queuePriority === null ? null : QueuePrioritySchema.parse(row.queuePriority),
-      seriesBooks: (row.series?.books ?? []).map((book) => ({
+      seriesBooks: (row.series?.deletedAt === null ? row.series.books : []).map((book) => ({
         partNumber: book.partNumber,
         readingStatus: ReadingStatusSchema.parse(book.readingStatus),
       })),

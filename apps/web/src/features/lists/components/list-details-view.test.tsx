@@ -239,8 +239,8 @@ beforeEach(() => {
     jsonResponse({ alreadyPresent: [], bookCount: 1, rejected: [], returned: [] });
   registerAuthBridge({
     getAccessToken: () => null,
+    getGeneration: () => 0,
     getUserId: () => "99999999-9999-4999-8999-999999999999",
-    onRefreshFailed: () => undefined,
     refresh: () => Promise.reject(new Error("no refresh")),
   });
   libraryTotal = 3;
@@ -385,7 +385,7 @@ describe("ListDetailsView", () => {
     expect(screen.getByRole("radio", { name: "Усі 100" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Не розпочаті 62" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Читаю 4" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Прочитані 28" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Завершені 28" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Улюблені 9" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "У черзі 7" })).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Частина серії 5" })).toBeInTheDocument();
@@ -395,7 +395,7 @@ describe("ListDetailsView", () => {
     renderQuickFilterList({ counts: { all: 12, finished: 3 } });
 
     expect(screen.getByRole("radio", { name: "Усі 12" })).toBeEnabled();
-    expect(screen.getByRole("radio", { name: "Прочитані 3" })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: "Завершені 3" })).toBeEnabled();
     expect(screen.getByRole("radio", { name: "Улюблені 0" })).toBeEnabled();
     expect(screen.getByRole("radio", { name: "У черзі 0" })).toBeEnabled();
     expect(screen.getByRole("radio", { name: "Частина серії 0" })).toBeEnabled();
@@ -416,7 +416,7 @@ describe("ListDetailsView", () => {
     const { events, onUrlUpdate } = trackUrl();
     renderQuickFilterList({ onUrlUpdate, searchParams: { status: "reading" } });
 
-    const finished = screen.getByRole("radio", { name: "Прочитані 28" });
+    const finished = screen.getByRole("radio", { name: "Завершені 28" });
     expect(finished).toHaveAttribute("aria-checked", "false");
 
     await userEvent.click(finished);
@@ -458,7 +458,7 @@ describe("ListDetailsView", () => {
     renderQuickFilterList({ onUrlUpdate, searchParams: { tab: "reading" } });
 
     await userEvent.click(screen.getByRole("button", { name: FILTER_COPY.trigger }));
-    await userEvent.click(screen.getByRole("button", { name: "Прочитано" }));
+    await userEvent.click(screen.getByRole("button", { name: "Завершено" }));
     await userEvent.click(screen.getByRole("button", { name: FILTER_COPY.apply }));
 
     const params = lastSearchParams(events);
@@ -621,7 +621,7 @@ describe("ListDetailsView statistics cards", () => {
       jsonResponse(makeListOverviewView({ finishedCount: 0, inQueueCount: 0, ownedCount: 0 }));
     renderPopulatedList();
 
-    expect(await screen.findByText("Ще жодної прочитаної книги")).toBeInTheDocument();
+    expect(await screen.findByText("Ще жодної завершеної книги")).toBeInTheDocument();
     expect(screen.getByText("Жодної книги ще не заплановано")).toBeInTheDocument();
     expect(screen.getByText("Жодної книги ще немає у власності")).toBeInTheDocument();
   });
@@ -661,7 +661,7 @@ describe("ListDetailsView statistics cards", () => {
     expect(screen.queryByText("Усього книг")).not.toBeInTheDocument();
     expect(screen.queryByText("У черзі читання")).not.toBeInTheDocument();
     expect(screen.queryByText("Є у власності")).not.toBeInTheDocument();
-    expect(screen.queryByText("Ще жодної прочитаної книги")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ще жодної завершеної книги")).not.toBeInTheDocument();
   });
 });
 
@@ -957,11 +957,67 @@ describe("ListDetailsView bulk selection", () => {
 
     expect(screen.getByText("Вибрано 1 із 2 завантажених")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("radio", { name: "Прочитані 1" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Завершені 1" }));
 
     await waitFor(() =>
       expect(screen.queryByText("Вибрано 1 із 2 завантажених")).not.toBeInTheDocument(),
     );
+  });
+
+  it("keeps the unchanged books selected after a partial favorite and retries only the failed one", async () => {
+    const bookIds = {
+      changed: "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      failed: "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+    };
+    const favoriteBodies: unknown[] = [];
+    const favoriteAnswers = [
+      {
+        affected: 1,
+        items: [
+          { bookId: bookIds.changed, outcome: "succeeded" },
+          { bookId: bookIds.failed, outcome: "failed" },
+        ],
+      },
+      { affected: 1, items: [{ bookId: bookIds.failed, outcome: "succeeded" }] },
+    ];
+    const answerOthers = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).endsWith("/api/books/bulk/favorite")) return answerOthers?.(input, init);
+      favoriteBodies.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(jsonResponse(favoriteAnswers.shift()));
+    });
+    renderWithProviders(<Toaster />);
+    renderView([
+      makeCustomListDetail({
+        bookCount: 2,
+        books: {
+          items: [
+            makeListBookView({ id: bookIds.changed, position: 1, title: "Перша" }),
+            makeListBookView({ id: bookIds.failed, position: 2, title: "Друга" }),
+          ],
+          totalCount: 2,
+        },
+        quickCounts: quickCounts({ all: 2, not_started: 2 }),
+      }),
+    ]);
+
+    await enterSelection();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Перша»" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Друга»" }));
+    const bar = within(screen.getByRole("region", { name: SELECTION_COPY.regionLabel }));
+    await userEvent.click(bar.getByRole("button", { name: SELECTION_COPY.favoriteMenu }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: SELECTION_COPY.favorite }));
+
+    expect(await screen.findByText("Виконано: 1 із 2 · Не вдалося: 1")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Вибрати книгу «Перша»" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Вибрати книгу «Друга»" })).toBeChecked();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.books.library.bulkResult.retryFailed }),
+    );
+
+    await waitFor(() => expect(favoriteBodies).toHaveLength(2));
+    expect(favoriteBodies[1]).toEqual({ bookIds: [bookIds.failed], isFavorite: true });
   });
 
   it("reports a failed return after the bulk remove has closed the selection bar", async () => {

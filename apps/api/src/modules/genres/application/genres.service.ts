@@ -2,6 +2,8 @@ import type { GenreView } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
 
+import type { Prisma } from "../../../generated/prisma/client.js";
+
 import { BadRequestError } from "../../../core/exceptions/errors.js";
 import { toGenreView } from "../domain/genre.mapper.js";
 import { GenresRepository } from "../infrastructure/genres.repository.js";
@@ -10,9 +12,9 @@ import { GenresRepository } from "../infrastructure/genres.repository.js";
 export class GenresService {
   constructor(private readonly genresRepository: GenresRepository) {}
 
-  async assertGenresSelectable(keys: string[]): Promise<void> {
+  async assertGenresSelectable(keys: string[], client?: Prisma.TransactionClient): Promise<void> {
     if (keys.length === 0) return;
-    const existing = new Set(await this.genresRepository.findSystemKeys(keys));
+    const existing = new Set(await this.genresRepository.findSystemKeys(keys, client));
     const fields = keys
       .map((key, index) => ({ index, key }))
       .filter((entry) => !existing.has(entry.key))

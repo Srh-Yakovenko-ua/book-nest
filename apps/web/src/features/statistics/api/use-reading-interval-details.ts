@@ -34,9 +34,9 @@ export function useCompletedReadsInterval(range: ReadingStatisticsDateRange) {
   >({
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       ReadingStatisticsCompletedReadsPageSchema.parse(
-        await statisticsControllerGetCompletedReads({ ...range, cursor: pageParam }),
+        await statisticsControllerGetCompletedReads({ ...range, cursor: pageParam }, { signal }),
       ),
     queryKey: statisticsKeys.completedReads(range),
   });
@@ -52,9 +52,9 @@ export function useReadingActivityInterval(range: ReadingStatisticsDateRange) {
   >({
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     initialPageParam: undefined,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       ReadingStatisticsActivityPageSchema.parse(
-        await statisticsControllerGetReadingActivity({ ...range, cursor: pageParam }),
+        await statisticsControllerGetReadingActivity({ ...range, cursor: pageParam }, { signal }),
       ),
     queryKey: statisticsKeys.readingActivity(range),
   });

@@ -1,226 +1,76 @@
 import type { BookDetailsView, BookView, ReadingQueueView } from "@app/shared";
-import type { QueryClient } from "@tanstack/react-query";
+import type { Mutation, QueryClient } from "@tanstack/react-query";
 
 import type { QueryKeyMatcher } from "@/lib/query-keys";
 
-import { wishlistKeys } from "@/features/books-to-buy/api/wishlist-keys";
 import { characterKeys } from "@/features/characters/api/character-keys";
-import { matchesDeliveryKey } from "@/features/delivery/api/delivery-keys";
-import { genresKeys, matchesGenreDerivedKey } from "@/features/genres/api/genres-keys";
 import { listKeys } from "@/features/lists/api/list-keys";
-import { matchesLoans } from "@/features/loans/api/loan-keys";
-import { matchesNotesKey, matchesNotesReaderContextKey } from "@/features/notes/api/notes-keys";
-import {
-  matchesPublisherCatalogKey,
-  publisherKeys,
-} from "@/features/publishers/api/publisher-keys";
-import { quoteKeys } from "@/features/quotes/api/quote-keys";
+import { notesKeys } from "@/features/notes/api/notes-keys";
 import { goalKeys } from "@/features/reading-goals/api/goal-keys";
-import { matchesSeriesKey, seriesKeys } from "@/features/series/api/series-keys";
-import { matchesStatisticsKey } from "@/features/statistics/api/statistics-keys";
-import { matchesTagAggregateKey, matchesTagPickerKey } from "@/features/tags/api/tags-keys";
-import { timelineKeys } from "@/features/timeline/api/timeline-keys";
-import { matchesAnyKeyPrefix, matchesApiRoot, retireQueries } from "@/lib/query-keys";
+import { seriesKeys } from "@/features/series/api/series-keys";
+import { matchesAnyKeyPrefix, retireQueries } from "@/lib/query-keys";
 
-import { bookKeys, matchesBookDetail, matchesBookKey } from "./book-keys";
+import type { BookChange } from "./book-change-families";
+
+import {
+  BOOK_CHANGE_EFFECTS,
+  BOOK_KEY_FAMILIES,
+  READER_POSITION_CHANGES,
+  READER_POSITION_VIEWS,
+  READER_WINDOW_CHANGES,
+  READER_WINDOW_VIEWS,
+} from "./book-change-families";
+import { bookKeys, matchesBookDeletePreview, matchesBookDetail } from "./book-keys";
+import { pendingBookWrites } from "./book-write-keys";
 import {
   matchesReadingQueueKey,
   matchesUnfilteredReadingQueueKey,
   readingQueueKeys,
 } from "./reading-queue-keys";
+import { pendingQueueWrites } from "./reading-queue-write-keys";
 
-const BOOK_KEY_FAMILIES = {
-  books: matchesBookKey,
-  characters: matchesAnyKeyPrefix(characterKeys.all, characterKeys.groupOptionsScope()),
-  delivery: matchesDeliveryKey,
-  genreDerived: matchesGenreDerivedKey,
-  goals: matchesAnyKeyPrefix(goalKeys.root),
-  home: matchesApiRoot("/api/home"),
-  lists: matchesAnyKeyPrefix(listKeys.root),
-  loans: matchesLoans,
-  notes: matchesNotesKey,
-  publisherCatalog: matchesPublisherCatalogKey,
-  publisherPicker: matchesAnyKeyPrefix(publisherKeys.picker.all),
-  readingQueue: matchesReadingQueueKey,
-  recentGenres: matchesAnyKeyPrefix(genresKeys.recent),
-  series: matchesSeriesKey,
-  statistics: matchesStatisticsKey,
-  tagAggregates: matchesTagAggregateKey,
-  tagPickers: matchesTagPickerKey,
-  trash: matchesApiRoot("/api/trash"),
-  wishlist: matchesAnyKeyPrefix(wishlistKeys.root),
-} as const satisfies Record<string, QueryKeyMatcher>;
-
-type BookKeyFamily = keyof typeof BOOK_KEY_FAMILIES;
-
-const BOOK_CHANGE_EFFECTS = {
-  created: [
-    "books",
-    "readingQueue",
-    "lists",
-    "series",
-    "statistics",
-    "goals",
-    "publisherCatalog",
-    "publisherPicker",
-    "genreDerived",
-    "recentGenres",
-    "tagAggregates",
-    "tagPickers",
-    "delivery",
-    "loans",
-    "home",
-  ],
-  dedicationFavorited: ["books"],
-  edited: [
-    "books",
-    "readingQueue",
-    "lists",
-    "series",
-    "statistics",
-    "goals",
-    "publisherCatalog",
-    "publisherPicker",
-    "genreDerived",
-    "recentGenres",
-    "characters",
-    "delivery",
-    "notes",
-    "home",
-  ],
-  favorited: ["books", "lists", "series", "home"],
-  listed: ["books", "lists", "statistics", "goals", "home"],
-  listEdited: ["books", "home"],
-  loanChanged: [
-    "books",
-    "readingQueue",
-    "lists",
-    "series",
-    "statistics",
-    "publisherCatalog",
-    "genreDerived",
-    "loans",
-    "home",
-  ],
-  pagesCounted: ["books", "readingQueue", "lists", "series", "statistics", "home"],
-  queueChanged: [
-    "books",
-    "readingQueue",
-    "lists",
-    "series",
-    "publisherCatalog",
-    "genreDerived",
-    "home",
-  ],
-  queueReordered: ["books", "readingQueue", "home"],
-  removed: [
-    "books",
-    "readingQueue",
-    "lists",
-    "series",
-    "statistics",
-    "goals",
-    "publisherCatalog",
-    "genreDerived",
-    "recentGenres",
-    "tagAggregates",
-    "characters",
-    "delivery",
-    "loans",
-    "notes",
-    "home",
-    "trash",
-  ],
-  restored: [
-    "books",
-    "readingQueue",
-    "lists",
-    "series",
-    "statistics",
-    "goals",
-    "publisherCatalog",
-    "publisherPicker",
-    "genreDerived",
-    "recentGenres",
-    "tagAggregates",
-    "tagPickers",
-    "characters",
-    "delivery",
-    "loans",
-    "notes",
-    "home",
-    "trash",
-  ],
-  seriesChanged: [
-    "books",
-    "readingQueue",
-    "lists",
-    "series",
-    "statistics",
-    "publisherCatalog",
-    "characters",
-    "home",
-  ],
-  seriesCreated: ["series", "statistics"],
-  statusChanged: [
-    "books",
-    "readingQueue",
-    "lists",
-    "series",
-    "statistics",
-    "goals",
-    "publisherCatalog",
-    "genreDerived",
-    "delivery",
-    "home",
-  ],
-  tagged: ["books", "lists", "tagAggregates", "tagPickers"],
-  thumbnailReady: ["books", "home"],
-  wishlistOutdated: ["books", "wishlist"],
-} as const satisfies Record<string, readonly BookKeyFamily[]>;
-
-type BookChange = keyof typeof BOOK_CHANGE_EFFECTS;
-
-const READER_SOURCE_VIEWS = [
-  matchesAnyKeyPrefix(
-    characterKeys.all,
-    characterKeys.groupOptionsScope(),
-    seriesKeys.allCharactersScope(),
-    seriesKeys.allReadingContextsScope(),
-    timelineKeys.root,
-    quoteKeys.overview,
-  ),
-  matchesNotesReaderContextKey,
-] as const satisfies readonly QueryKeyMatcher[];
+const matchesReadingQueueView = matchesAnyKeyPrefix(readingQueueKeys.queue());
 
 function bookSaved(
   queryClient: QueryClient,
   { book, change }: { book: BookView; change: BookChange },
 ): Promise<void> {
-  const detailKey = bookKeys.detail(book.id);
-  const cachedDetail = queryClient.getQueryData<BookDetailsView>(detailKey);
-  if (cachedDetail === undefined) return booksChanged(queryClient, { changes: [change] });
+  const matchesSavedDetail = matchesBookDetail(book.id);
+  const writes = pendingBookWrites(queryClient, { bookId: book.id });
+  void queryClient.cancelQueries({ predicate: matchesSavedDetail });
 
-  queryClient.setQueryData<BookDetailsView>(detailKey, {
-    ...book,
-    notesCount: cachedDetail.notesCount,
-    quotesCount: cachedDetail.quotesCount,
-  });
+  if (writes.length > 1) {
+    void queryClient.invalidateQueries({ predicate: matchesSavedDetail, refetchType: "none" });
+    return booksChanged(queryClient, { changes: [change], keep: [matchesSavedDetail] });
+  }
 
-  return booksChanged(queryClient, { changes: [change], keep: [matchesBookDetail(book.id)] });
+  writeSavedDetail(queryClient, { book, write: writes[0] });
+  return booksChanged(queryClient, { changes: [change] });
 }
 
-function booksChanged(
+async function booksChanged(
   queryClient: QueryClient,
   { changes, keep = [] }: { changes: readonly BookChange[]; keep?: readonly QueryKeyMatcher[] },
 ): Promise<void> {
   const families = new Set(changes.flatMap((change) => BOOK_CHANGE_EFFECTS[change]));
-  const matchers: QueryKeyMatcher[] = [...families].map((family) => BOOK_KEY_FAMILIES[family]);
+  const matchesFamily = matchesAny([...families].map((family) => BOOK_KEY_FAMILIES[family]));
+  const matchesKept = matchesAny(keep);
+  const matchesWithdrawn = matchesAny(withdrawnReaderViews(changes));
 
-  return queryClient.invalidateQueries({
+  void queryClient.cancelQueries({
+    fetchStatus: "fetching",
     predicate: (query) =>
-      matchers.some((matches) => matches(query)) && !keep.some((kept) => kept(query)),
+      query.state.data === undefined && matchesFamily(query) && !matchesKept(query),
+    type: "active",
   });
+  await Promise.all([
+    queryClient.resetQueries({
+      predicate: (query) => matchesWithdrawn(query) && !matchesKept(query),
+    }),
+    queryClient.invalidateQueries({
+      predicate: (query) => matchesFamily(query) && !matchesKept(query) && !matchesWithdrawn(query),
+    }),
+  ]);
 }
 
 function booksRemoved(queryClient: QueryClient, ids: readonly string[]): Promise<void> {
@@ -231,11 +81,20 @@ function booksRemoved(queryClient: QueryClient, ids: readonly string[]): Promise
       characterKeys.bookRosterScope(id),
       characterKeys.bookSummaryScope(id),
       characterKeys.suggestionsScope(id),
+      notesKeys.byBook(id),
     ]),
   );
   retireQueries(queryClient, removedBookViews);
 
-  return booksChanged(queryClient, { changes: ["removed"], keep: [removedBookViews] });
+  return booksChanged(queryClient, {
+    changes: ["removed"],
+    keep: [removedBookViews, matchesBookDeletePreview(ids)],
+  });
+}
+
+function bookWriteFailed(queryClient: QueryClient, { bookId }: { bookId: string }): Promise<void> {
+  if (pendingBookWrites(queryClient, { bookId }).length > 1) return Promise.resolve();
+  return refetchLeftStale(queryClient, matchesBookDetail(bookId));
 }
 
 function listRemoved(queryClient: QueryClient, listId: string): Promise<void> {
@@ -248,20 +107,47 @@ function listRemoved(queryClient: QueryClient, listId: string): Promise<void> {
   );
   retireQueries(queryClient, deletedListViews);
 
-  return booksChanged(queryClient, { changes: ["listed"], keep: [deletedListViews] });
+  return booksChanged(queryClient, {
+    changes: ["listRemoved"],
+    keep: [deletedListViews, matchesAnyKeyPrefix(listKeys.deletionPreview(listId))],
+  });
 }
 
-function readerSourcesChanged(queryClient: QueryClient): Promise<void> {
-  return queryClient.resetQueries({
-    predicate: (query) => READER_SOURCE_VIEWS.some((matches) => matches(query)),
-  });
+function matchesAny(matchers: readonly QueryKeyMatcher[]): QueryKeyMatcher {
+  return (query) => matchers.some((matches) => matches(query));
+}
+
+function queueSupersededSince(queryClient: QueryClient, write: Mutation | undefined): boolean {
+  return queryClient
+    .getQueryCache()
+    .findAll({ predicate: matchesUnfilteredReadingQueueKey })
+    .some(
+      ({ state }) =>
+        state.data !== undefined &&
+        (state.isInvalidated ||
+          (write !== undefined && state.dataUpdatedAt > write.state.submittedAt)),
+    );
+}
+
+function queueWriteFailed(queryClient: QueryClient): Promise<void> {
+  if (pendingQueueWrites(queryClient).length > 1) return Promise.resolve();
+  return refetchLeftStale(queryClient, matchesReadingQueueView);
 }
 
 function readingQueueChanged(
   queryClient: QueryClient,
   { change, view }: { change: BookChange; view?: ReadingQueueView },
 ): Promise<void> {
-  if (view === undefined) return booksChanged(queryClient, { changes: [change] });
+  const writes = pendingQueueWrites(queryClient);
+  void queryClient.cancelQueries({ predicate: matchesReadingQueueKey });
+
+  if (writes.length > 1) {
+    void queryClient.invalidateQueries({ predicate: matchesReadingQueueView, refetchType: "none" });
+    return booksChanged(queryClient, { changes: [change], keep: [matchesReadingQueueView] });
+  }
+  if (view === undefined || queueSupersededSince(queryClient, writes[0])) {
+    return booksChanged(queryClient, { changes: [change] });
+  }
 
   queryClient.setQueryData<ReadingQueueView>(readingQueueKeys.queue(), view);
   queryClient.setQueriesData<ReadingQueueView>(
@@ -275,14 +161,55 @@ function readingQueueChanged(
   });
 }
 
+function refetchLeftStale(queryClient: QueryClient, matches: QueryKeyMatcher): Promise<void> {
+  return queryClient.invalidateQueries({
+    predicate: (query) =>
+      matches(query) && query.state.isInvalidated && query.state.fetchStatus === "idle",
+  });
+}
+
 function seriesOrderChanged(queryClient: QueryClient): Promise<void> {
   const seriesOrderViews = [
     matchesAnyKeyPrefix(readingQueueKeys.seriesOrderIssues.all),
     BOOK_KEY_FAMILIES.home,
   ];
 
-  return queryClient.invalidateQueries({
-    predicate: (query) => seriesOrderViews.some((matches) => matches(query)),
+  return queryClient.invalidateQueries({ predicate: matchesAny(seriesOrderViews) });
+}
+
+function seriesRemoved(queryClient: QueryClient, seriesId: string): Promise<void> {
+  const deletedSeriesViews = matchesAnyKeyPrefix(
+    seriesKeys.detail(seriesId),
+    seriesKeys.charactersScope(seriesId),
+    seriesKeys.defaultReadingContext(seriesId),
+    seriesKeys.orderCheckPreference(seriesId),
+    notesKeys.bySeries(seriesId),
+  );
+  retireQueries(queryClient, deletedSeriesViews);
+
+  return booksChanged(queryClient, { changes: ["seriesRemoved"], keep: [deletedSeriesViews] });
+}
+
+function withdrawnReaderViews(changes: readonly BookChange[]): readonly QueryKeyMatcher[] {
+  return [
+    ...(changes.some((change) => READER_POSITION_CHANGES.has(change)) ? READER_POSITION_VIEWS : []),
+    ...(changes.some((change) => READER_WINDOW_CHANGES.has(change)) ? READER_WINDOW_VIEWS : []),
+  ];
+}
+
+function writeSavedDetail(
+  queryClient: QueryClient,
+  { book, write }: { book: BookView; write: Mutation | undefined },
+): void {
+  const detailKey = bookKeys.detail(book.id);
+  const detail = queryClient.getQueryState<BookDetailsView>(detailKey);
+  if (detail?.data === undefined || detail.isInvalidated) return;
+  if (write !== undefined && detail.dataUpdatedAt > write.state.submittedAt) return;
+
+  queryClient.setQueryData<BookDetailsView>(detailKey, {
+    ...book,
+    notesCount: detail.data.notesCount,
+    quotesCount: detail.data.quotesCount,
   });
 }
 
@@ -290,8 +217,10 @@ export const bookChangeEffects = {
   bookSaved,
   booksChanged,
   booksRemoved,
+  bookWriteFailed,
   listRemoved,
-  readerSourcesChanged,
+  queueWriteFailed,
   readingQueueChanged,
   seriesOrderChanged,
+  seriesRemoved,
 };

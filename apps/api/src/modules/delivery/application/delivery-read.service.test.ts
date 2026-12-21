@@ -41,7 +41,7 @@ function bookRowInSeries(totalBooks: Nullable<number>) {
   return {
     ...bookRow,
     partNumber: 1,
-    series: { id: "series-1", name: "Hitchhiker's Guide", totalBooks },
+    series: { deletedAt: null, id: "series-1", name: "Hitchhiker's Guide", totalBooks },
   };
 }
 
@@ -244,6 +244,7 @@ describe("DeliveryReadService.inTransitList", () => {
           note: "Дзвонити перед доставкою",
           orderDate: "2026-08-01",
           orderNumber: "A-1",
+          placedOn: "2026-08-01",
           pricedItemsCount: 1,
           storeName: "Bookstore",
           totalAmount: 120.5,

@@ -89,6 +89,21 @@ describe("BookFormDraftCleanup on a session change", () => {
     expect(storedKeys()).toEqual(new Set([DRAFT_KEYS.userACreate]));
   });
 
+  it.each(["sign-out-unconfirmed", "signing-out"] as const)(
+    "removes every draft when the reader signs out and the session is %s",
+    (status) => {
+      signIn(READERS.a);
+      renderWithProviders(<BookFormDraftCleanup />);
+      seedEveryDraftAndUnrelatedKey();
+
+      act(() => {
+        useAuthStore.getState().clearSession(status);
+      });
+
+      expect(storedKeys()).toEqual(new Set([UNRELATED_KEY]));
+    },
+  );
+
   it("drops the previous account's drafts when another account signs in", () => {
     signIn(READERS.a);
     seedDrafts(DRAFT_KEYS.userACreate);
@@ -109,7 +124,9 @@ describe("BookFormDraftCleanup on a session change", () => {
     seedDrafts(DRAFT_KEYS.userBCreate);
 
     act(() => {
-      signIn(reader({ email: "a@book-nest.net", id: "user-a" }), "refreshed-access-token");
+      useAuthStore
+        .getState()
+        .renewSession("refreshed-access-token", reader({ email: "a@book-nest.net", id: "user-a" }));
     });
 
     expect(storedKeys()).toEqual(new Set([DRAFT_KEYS.userACreate, DRAFT_KEYS.userBCreate]));

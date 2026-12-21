@@ -1,7 +1,7 @@
 "use client";
 
 import type { NoteBookPreview, NoteEntityType, NoteView, Nullable } from "@app/shared";
-import type { RefObject } from "react";
+import type { FormEvent, RefObject } from "react";
 
 import { NOTE_INPUT_LIMITS } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,15 +20,33 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  UnknownOutcomeNotice,
+  type UnknownOutcomeState,
+} from "@/components/unknown-outcome-notice";
 import { useBookPagesCount } from "@/features/books/api/use-book";
 import { useCloseGuard } from "@/hooks/use-close-guard";
+import { useMountedRef } from "@/hooks/use-mounted-ref";
+import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
+import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import type { NoteCharacterOption } from "../model/note-characters";
 import type { NoteEntityRef } from "../model/note-entity";
-import type { NoteFormInput, NoteFormMessages, NoteFormValues } from "../model/note-form-schema";
+import type {
+  NoteCreateRequest,
+  NoteFormInput,
+  NoteFormMessages,
+  NoteFormValues,
+} from "../model/note-form-schema";
 
+import { useCheckCreatedNote } from "../api/use-check-created-note";
 import { useCreateNote } from "../api/use-create-note";
 import { useUpdateNote } from "../api/use-update-note";
 import {
@@ -69,6 +87,9 @@ type NoteFormDialogProps = {
   returnFocusRef?: RefObject<Nullable<HTMLElement>>;
   target: NoteFormTarget;
 };
+
+type UnconfirmedSave =
+  { isReviewed: boolean; kind: "create"; request: NoteCreateRequest } | { kind: "update" };
 
 export function NoteFormDialog({
   fallbackFocusRef,
@@ -128,6 +149,7 @@ export function NoteFormDialog({
           onCloseAutoFocus={returnFocusAfterClose}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
+            keepFocusInDialogWhileDisabled(event);
             focusFirstField();
           }}
           ref={contentRef}
@@ -222,6 +244,13 @@ function NoteForm({
   const t = useTranslations("notes.form");
   const tErrors = useTranslations("notes.errors");
   const tToast = useTranslations("notes.toast");
+  const tOutcome = useTranslations("common.outcome");
+  const tFilters = useTranslations("common.filters");
+  const mountedRef = useMountedRef();
+  const createdCheck = useCheckCreatedNote();
+  const [unconfirmed, setUnconfirmed] = useState<Nullable<UnconfirmedSave>>(null);
+  const isRepeatUnsafe =
+    unconfirmed?.kind === "create" && !(unconfirmed.isReviewed && createdCheck.isSuccess);
 
   const note = target.mode === "edit" ? target.note : undefined;
   const entityType = target.mode === "pick" ? target.entityType : target.entity.type;
@@ -279,10 +308,44 @@ function NoteForm({
     setValue("page", null, { shouldDirty: true });
   }
 
-  const onSubmit = handleSubmit(async (values) => {
+  function unconfirmedNotice(): Nullable<UnknownOutcomeState> {
+    if (unconfirmed === null) return null;
+    if (createdCheck.isPending) return { kind: "checking" };
+    return {
+      hasCheckFailed: createdCheck.isError,
+      kind: "unresolved",
+      onCheck: unconfirmed.kind === "create" ? () => reviewCreate(unconfirmed.request) : null,
+    };
+  }
+
+  function reviewCreate(request: NoteCreateRequest) {
+    setUnconfirmed({ isReviewed: true, kind: "create", request });
+    createdCheck.mutate(request);
+  }
+
+  function settleUnknownSave(request: NoteCreateRequest) {
+    if (note !== undefined) {
+      setUnconfirmed({ kind: "update" });
+      return;
+    }
+    setUnconfirmed({ isReviewed: false, kind: "create", request });
+    createdCheck.mutate(request);
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    void handleSubmit(saveNote)(event);
+  }
+
+  async function saveNote(values: NoteFormValues) {
+    if (isRepeatUnsafe) return;
+    const session = captureFeedbackSession();
+    const request = noteCreateRequest(values);
+    setUnconfirmed(null);
+    createdCheck.reset();
     try {
       if (note === undefined) {
-        await createNote.mutateAsync(noteCreateRequest(values));
+        await createNote.mutateAsync(request);
+        if (!isFeedbackSessionCurrent(session)) return;
         toast.success(tToast("created"));
         onDone();
         return;
@@ -295,11 +358,24 @@ function NoteForm({
       await updateNote.mutateAsync({ input: noteUpdateInput(note, values), noteId: note.id });
       toast.success(tToast(leavesContext ? "updatedDetached" : "updated"));
       onDone();
-    } catch {
+    } catch (error) {
       onLeavesContextChange(false);
+      if (!isFeedbackSessionCurrent(session)) return;
+      if (classifyMutationError(error).kind === "unknown") {
+        if (mountedRef.current) {
+          settleUnknownSave(request);
+          return;
+        }
+        showUnknownOutcome({
+          description: tOutcome("unresolved"),
+          session,
+          title: tOutcome("unknownTitle"),
+        });
+        return;
+      }
       toast.error(tToast(note === undefined ? "createError" : "updateError"));
     }
-  });
+  }
 
   return (
     <form className="flex min-h-0 flex-col gap-4" noValidate onSubmit={onSubmit}>
@@ -335,14 +411,34 @@ function NoteForm({
         <NoteFlagFields control={control} group="preferences" />
       </div>
 
+      <UnknownOutcomeNotice state={unconfirmedNotice()}>
+        {createdCheck.data === undefined ? null : (
+          <SameTextNotes emptyLabel={tFilters("noResults")} notes={createdCheck.data} />
+        )}
+      </UnknownOutcomeNotice>
+
       <DialogFooter className="shrink-0">
         <Button disabled={isSubmitting} onClick={onCancel} type="button" variant="secondary">
           {t("cancel")}
         </Button>
-        <Button disabled={isSubmitting} loading={isSubmitting} type="submit">
+        <Button disabled={isSubmitting || isRepeatUnsafe} loading={isSubmitting} type="submit">
           {note === undefined ? t("submitCreate") : t("submitEdit")}
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+function SameTextNotes({ emptyLabel, notes }: { emptyLabel: string; notes: readonly NoteView[] }) {
+  if (notes.length === 0) return <p className="text-muted-foreground">{emptyLabel}</p>;
+
+  return (
+    <ul className="flex w-full flex-col gap-1">
+      {notes.map((note) => (
+        <li className="line-clamp-2 break-words" key={note.id}>
+          {note.title ?? note.text}
+        </li>
+      ))}
+    </ul>
   );
 }

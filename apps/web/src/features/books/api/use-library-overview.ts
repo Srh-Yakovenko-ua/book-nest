@@ -27,5 +27,6 @@ export function useLibraryOverview(scope: LibraryScope = "all", context?: Librar
       return LibraryOverviewViewSchema.parse(response);
     },
     queryKey: bookKeys.overview(scope, context),
+    refetchOnWindowFocus: true,
   });
 }

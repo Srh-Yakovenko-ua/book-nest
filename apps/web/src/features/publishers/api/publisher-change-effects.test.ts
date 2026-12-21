@@ -2,6 +2,7 @@ import type { QueryKey } from "@tanstack/react-query";
 
 import { describe, expect, it } from "vitest";
 
+import { loanKeys } from "@/features/loans/api/loan-keys";
 import { seriesKeys } from "@/features/series/api/series-keys";
 import { statisticsKeys } from "@/features/statistics/api/statistics-keys";
 import { matchesAnyKeyPrefix } from "@/lib/query-keys";
@@ -13,6 +14,7 @@ import { publisherKeys } from "./publisher-keys";
 const KEYS = {
   bookList: ["/api/books", "list", { page: 1 }],
   detail: publisherKeys.detail("pub-1"),
+  loanHistory: loanKeys.history.detail("loan-1"),
   otherDetail: publisherKeys.detail("pub-2"),
   overview: publisherKeys.overview("pub-1"),
   picker: publisherKeys.picker.search("", "uk"),
@@ -31,6 +33,17 @@ describe("publisherChangeEffects", () => {
 
     expect(cacheStatuses(client, keys)).toEqual(["stale", "stale", "stale", "stale", "stale"]);
   });
+
+  it.each(["merged", "updated"] as const)(
+    "refreshes the loan history, which names the publisher, when a publisher is %s",
+    async (change) => {
+      const client = seededClient([KEYS.loanHistory]);
+
+      await publisherChangeEffects.publishersChanged(client, { change });
+
+      expect(cacheStatuses(client, [KEYS.loanHistory])).toEqual(["stale"]);
+    },
+  );
 
   it("keeps a query the caller asked to keep fresh after an update", async () => {
     const keys = [KEYS.detail, KEYS.summary];

@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { QueryKeyMatcher } from "@/lib/query-keys";
 
 import { matchesBookKey, matchesPublisherScopedBookKey } from "@/features/books/api/book-keys";
+import { matchesLoans } from "@/features/loans/api/loan-keys";
 import { matchesSeriesKey } from "@/features/series/api/series-keys";
 import { matchesStatisticsKey } from "@/features/statistics/api/statistics-keys";
 import { matchesAnyKeyPrefix, retireQueries } from "@/lib/query-keys";
@@ -12,6 +13,7 @@ import { matchesPublisherCatalogKey, publisherKeys } from "./publisher-keys";
 const PUBLISHER_KEY_FAMILIES = {
   books: matchesBookKey,
   catalog: matchesPublisherCatalogKey,
+  loans: matchesLoans,
   picker: matchesAnyKeyPrefix(publisherKeys.picker.all),
   series: matchesSeriesKey,
   statistics: matchesStatisticsKey,
@@ -21,8 +23,8 @@ type PublisherKeyFamily = keyof typeof PUBLISHER_KEY_FAMILIES;
 
 const PUBLISHER_CHANGE_EFFECTS = {
   deleted: ["catalog", "picker", "books"],
-  merged: ["catalog", "picker", "books", "series", "statistics"],
-  updated: ["catalog", "picker", "books", "series", "statistics"],
+  merged: ["catalog", "picker", "books", "series", "statistics", "loans"],
+  updated: ["catalog", "picker", "books", "series", "statistics", "loans"],
 } as const satisfies Record<string, readonly PublisherKeyFamily[]>;
 
 type PublisherChange = keyof typeof PUBLISHER_CHANGE_EFFECTS;

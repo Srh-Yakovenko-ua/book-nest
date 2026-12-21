@@ -1066,7 +1066,7 @@ export const BookOrdersControllerStatisticsResponse = zod.object({
         .max(bookOrdersControllerStatisticsResponseCalendarCoverageOrdersWithoutOrderDateMax),
     })
     .describe(
-      "How many of the orders the calendar could have drawn actually carry an order date. The counts describe the orders that survived the dataset filters inside the source that was actually loaded, so a truncated source lowers all three rather than making them disagree. An order with no order date is counted in ordersInScope and left out of the daily series, never bucketed under a substitute day.",
+      "How many of the orders the calendar could have drawn actually carry an order date. The counts describe the orders that survived the dataset filters inside the source that was actually loaded, so a truncated source lowers all three rather than making them disagree. An order with no order date still sits in the daily series, under the reader-local day it was added, and ordersWithoutOrderDate says how many orders are placed that way.",
     ),
   comparison: zod
     .object({
@@ -2499,6 +2499,12 @@ export const BookOrdersControllerStatisticsResponse = zod.object({
                 id: zod.string(),
                 orderDate: zod.string().nullable(),
                 orderNumber: zod.string().nullable(),
+                placedOn: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    "The reader-local day the order is filed under: orderDate, or the day the order was added when orderDate is null.",
+                  ),
                 storeName: zod.string(),
                 totalAmount: zod.number(),
               }),
@@ -2660,6 +2666,12 @@ export const BookOrdersControllerStatisticsResponse = zod.object({
               id: zod.string(),
               orderDate: zod.string().nullable(),
               orderNumber: zod.string().nullable(),
+              placedOn: zod
+                .string()
+                .optional()
+                .describe(
+                  "The reader-local day the order is filed under: orderDate, or the day the order was added when orderDate is null.",
+                ),
               storeName: zod.string(),
               totalAmount: zod.number().nullable(),
             })
@@ -2965,6 +2977,12 @@ export const BookOrdersControllerStatisticsResponse = zod.object({
       id: zod.string(),
       orderDate: zod.string().nullable(),
       orderNumber: zod.string().nullable(),
+      placedOn: zod
+        .string()
+        .optional()
+        .describe(
+          "The reader-local day the order is filed under: orderDate, or the day the order was added when orderDate is null.",
+        ),
       storeName: zod.string(),
       totalAmount: zod.number(),
     }),
@@ -3000,6 +3018,12 @@ export const BookOrdersControllerStatisticsResponse = zod.object({
           id: zod.string(),
           orderDate: zod.string().nullable(),
           orderNumber: zod.string().nullable(),
+          placedOn: zod
+            .string()
+            .optional()
+            .describe(
+              "The reader-local day the order is filed under: orderDate, or the day the order was added when orderDate is null.",
+            ),
           storeName: zod.string(),
           totalAmount: zod.number(),
         }),

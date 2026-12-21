@@ -11,8 +11,10 @@ import { speciesKeys } from "./species-keys";
 
 export function useSpeciesDeletionPreview(speciesId: string) {
   return useQuery({
-    queryFn: async (): Promise<SpeciesDeletionPreview> =>
-      SpeciesDeletionPreviewSchema.parse(await speciesControllerDeletionPreview(speciesId)),
+    queryFn: async ({ signal }): Promise<SpeciesDeletionPreview> =>
+      SpeciesDeletionPreviewSchema.parse(
+        await speciesControllerDeletionPreview(speciesId, { signal }),
+      ),
     queryKey: speciesKeys.deletionPreview(speciesId),
     staleTime: 0,
   });

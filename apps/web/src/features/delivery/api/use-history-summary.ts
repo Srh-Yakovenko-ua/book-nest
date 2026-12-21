@@ -9,8 +9,10 @@ import { deliveryKeys } from "./delivery-keys";
 
 export function useHistorySummary() {
   return useQuery({
-    queryFn: async (): Promise<BookOrderHistorySummaryView> =>
-      BookOrderHistorySummaryViewSchema.parse(await deliveryReadControllerHistorySummary()),
+    queryFn: async ({ signal }): Promise<BookOrderHistorySummaryView> =>
+      BookOrderHistorySummaryViewSchema.parse(
+        await deliveryReadControllerHistorySummary({ signal }),
+      ),
     queryKey: deliveryKeys.history.summary,
   });
 }

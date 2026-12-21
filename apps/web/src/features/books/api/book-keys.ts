@@ -11,7 +11,7 @@ import type {
   BooksControllerQuickCountsParams,
 } from "@/shared/api/generated/model";
 
-import { matchesApiRoot } from "@/lib/query-keys";
+import { canonicalIdSet, matchesApiRoot } from "@/lib/query-keys";
 
 import type {
   LibraryListParams,
@@ -31,7 +31,8 @@ export const bookKeys = {
   chapters: (id: string) => [...bookKeys.detail(id), "chapters"] as const,
   characterFilterOptions: (params: BooksControllerListParams) =>
     [BOOKS_ROOT, "character-filter-options", params] as const,
-  deletePreview: (bookIds: readonly string[]) => [BOOKS_ROOT, "delete-preview", bookIds] as const,
+  deletePreview: (bookIds: readonly string[]) =>
+    [BOOKS_ROOT, "delete-preview", canonicalIdSet(bookIds)] as const,
   deliveryHistory: (id: string) => [...bookKeys.detail(id), "deliveries"] as const,
   detail: (id: string) => [BOOKS_ROOT, "detail", id] as const,
   facets: (params: BooksControllerFacetsParams) => [`${BOOKS_ROOT}/facets`, params] as const,
@@ -59,6 +60,16 @@ export const matchesBookKey = matchesApiRoot(BOOKS_ROOT);
 export function matchesAnyBookChapters({ queryKey }: { queryKey: QueryKey }): boolean {
   const [, , bookId] = queryKey;
   return typeof bookId === "string" && hashKey(queryKey) === hashKey(bookKeys.chapters(bookId));
+}
+
+export function matchesBookDeletePreview(bookIds: readonly string[]): QueryKeyMatcher {
+  return ({ queryKey }) => {
+    const [root, view, previewedIds] = queryKey;
+    if (root !== BOOKS_ROOT || view !== "delete-preview" || !Array.isArray(previewedIds)) {
+      return false;
+    }
+    return bookIds.some((id) => previewedIds.includes(id));
+  };
 }
 
 export function matchesBookDetail(id: string): QueryKeyMatcher {

@@ -48,7 +48,7 @@ describe("SeriesStatsCard", () => {
 
     expect(within(metricColumn("Усього книг")).getByText("3")).toBeInTheDocument();
     expect(within(metricColumn("У бібліотеці")).getByText("2")).toBeInTheDocument();
-    expect(within(metricColumn("Прочитано")).getByText("2")).toBeInTheDocument();
+    expect(within(metricColumn("Завершено")).getByText("2")).toBeInTheDocument();
     expect(within(metricColumn("Прочитано сторінок")).getByText("848")).toBeInTheDocument();
 
     expect(screen.getByRole("img", { name: "9.8/10" })).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe("SeriesStatsCard", () => {
 
     expect(screen.getByText("Усього книг")).toBeInTheDocument();
     expect(screen.getByText("У бібліотеці")).toBeInTheDocument();
-    expect(screen.getByText("Прочитано")).toBeInTheDocument();
+    expect(screen.getByText("Завершено")).toBeInTheDocument();
     expect(screen.getByText("Прочитано сторінок")).toBeInTheDocument();
 
     expect(screen.queryByText("Середня оцінка книг")).not.toBeInTheDocument();
@@ -102,7 +102,7 @@ describe("SeriesStatsCard", () => {
     renderCard(makeSeriesStats({ booksCount: 0, finishedCount: 0 }), 3);
 
     expect(within(metricColumn("У бібліотеці")).getByText("0")).toBeInTheDocument();
-    expect(within(metricColumn("Прочитано")).getByText("0")).toBeInTheDocument();
+    expect(within(metricColumn("Завершено")).getByText("0")).toBeInTheDocument();
   });
 
   it("truncates a long favorite title without breaking the layout", () => {
@@ -124,7 +124,7 @@ describe("SeriesStatsCard", () => {
 
     expect(screen.getByText("Total books")).toBeInTheDocument();
     expect(screen.getByText("In library")).toBeInTheDocument();
-    expect(screen.getByText("Read")).toBeInTheDocument();
+    expect(screen.getByText("Finished")).toBeInTheDocument();
     expect(screen.getByText("Pages read")).toBeInTheDocument();
     expect(screen.getByText("Average book rating")).toBeInTheDocument();
   });

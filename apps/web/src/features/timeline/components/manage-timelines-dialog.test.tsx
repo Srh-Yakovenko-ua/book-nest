@@ -414,6 +414,32 @@ describe("ManageTimelinesDialog with a pending line mutation", () => {
   });
 });
 
+describe("ManageTimelinesDialog neighbours of a moved line", () => {
+  it.each([
+    {
+      line: DEFAULT_LINE,
+      neighbours: { afterTimelineId: "line-2", beforeTimelineId: "line-3" },
+    },
+    { line: SECOND_LINE, neighbours: { afterTimelineId: "line-3" } },
+  ])("sends every line next to the target slot when «$line.name» moves down", async (move) => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(jsonResponse(makeTimelineListView({ timelines: [...LINES, THIRD_LINE] }))),
+    );
+    mountDialog();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: `Перемістити «${move.line.name}» нижче` }),
+    );
+
+    await waitFor(() => expect(reorderCalls()).toHaveLength(1));
+    expect(JSON.parse(String(reorderCalls()[0]?.[1]?.body))).toEqual({
+      ...move.neighbours,
+      expectedUpdatedAt: move.line.updatedAt,
+      timelineId: move.line.id,
+    });
+  });
+});
+
 describe("ManageTimelinesDialog right after a reorder succeeds", () => {
   it("sends the next move with the updatedAt the previous move returned", async () => {
     let serverUpdatedAt = THIRD_LINE.updatedAt;
@@ -448,7 +474,13 @@ describe("ManageTimelinesDialog right after a reorder succeeds", () => {
     await userEvent.click(screen.getByRole("button", { name: "Перемістити «Спогади» вище" }));
 
     await waitFor(() => expect(reorderCalls()).toHaveLength(2));
-    const [, secondMove] = reorderCalls();
+    const [firstMove, secondMove] = reorderCalls();
+    expect(JSON.parse(String(firstMove?.[1]?.body))).toEqual({
+      afterTimelineId: "line-1",
+      beforeTimelineId: "line-2",
+      expectedUpdatedAt: THIRD_LINE.updatedAt,
+      timelineId: "line-3",
+    });
     expect(JSON.parse(String(secondMove?.[1]?.body))).toEqual({
       beforeTimelineId: "line-1",
       expectedUpdatedAt: MOVED_AT,

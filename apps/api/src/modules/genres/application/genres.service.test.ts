@@ -95,7 +95,7 @@ describe("GenresService.assertGenresSelectable", () => {
     repository.findSystemKeys.mockResolvedValue(["fantasy", "romance"]);
 
     await expect(service.assertGenresSelectable(["fantasy", "romance"])).resolves.toBeUndefined();
-    expect(repository.findSystemKeys).toHaveBeenCalledWith(["fantasy", "romance"]);
+    expect(repository.findSystemKeys).toHaveBeenCalledWith(["fantasy", "romance"], undefined);
   });
 
   it("rejects unknown keys with a field error per offending index", async () => {

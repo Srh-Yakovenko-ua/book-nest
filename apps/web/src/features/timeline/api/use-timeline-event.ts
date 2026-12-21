@@ -16,10 +16,11 @@ export function useTimelineEvent(
 ) {
   return useQuery({
     enabled: eventId !== null,
-    queryFn: async (): Promise<TimelineEventDetailView> => {
+    queryFn: async ({ signal }): Promise<TimelineEventDetailView> => {
       const response = await timelineEventsControllerGetEvent(
         eventId ?? "",
         projection === null ? {} : toRevealParams(projection.bulk),
+        { signal },
       );
       return TimelineEventDetailViewSchema.parse(response);
     },

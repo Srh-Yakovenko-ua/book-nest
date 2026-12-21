@@ -77,10 +77,7 @@ export function buildRecordMonthByCurrency({
   const buckets = new Map<string, MonthCurrencyBucket>();
 
   for (const order of orders) {
-    const month = monthOf(order);
-    if (month === null) {
-      continue;
-    }
+    const month = order.record.placedOn.slice(0, RECORD_MONTH_FORMAT.monthKeyLength);
     const key = `${month}:${order.currency}`;
     const bucket = buckets.get(key) ?? emptyMonthBucket({ currency: order.currency, month });
     bucket.booksCount += order.countedItems.length;
@@ -186,9 +183,8 @@ function compareByBooksCount(left: ClassifiedOrder, right: ClassifiedOrder): num
 
 function compareByRecency(left: ClassifiedOrder, right: ClassifiedOrder): number {
   return (
-    (toNullableIsoDate(right.record.orderDate) ?? "").localeCompare(
-      toNullableIsoDate(left.record.orderDate) ?? "",
-    ) || left.record.id.localeCompare(right.record.id)
+    right.record.placedOn.localeCompare(left.record.placedOn) ||
+    left.record.id.localeCompare(right.record.id)
   );
 }
 
@@ -209,11 +205,6 @@ function emptyMonthBucket({
   month: string;
 }): MonthCurrencyBucket {
   return { booksCount: 0, currency, month, orderAmounts: new Map(), orders: [], ordersCount: 0 };
-}
-
-function monthOf(order: ClassifiedOrder): Nullable<string> {
-  const orderedOn = toNullableIsoDate(order.record.orderDate);
-  return orderedOn === null ? null : orderedOn.slice(0, RECORD_MONTH_FORMAT.monthKeyLength);
 }
 
 function pickStoreLeaders({
@@ -299,6 +290,7 @@ function toOrderIdentity(order: ClassifiedOrder): BookOrderStatisticsOrderIdenti
     id: order.record.id,
     orderDate: toNullableIsoDate(order.record.orderDate),
     orderNumber: order.record.orderNumber,
+    placedOn: order.record.placedOn,
     storeName: order.record.storeName,
     totalAmount: order.amount,
   };

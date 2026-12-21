@@ -72,8 +72,8 @@ function namesOf(res: request.Response): string[] {
 }
 
 async function seedUsageScenario(userId: string): Promise<void> {
-  const firstBook = await seed.book({ title: "Dune", userId });
-  const secondBook = await seed.book({ title: "Messiah", userId });
+  const firstBook = await seed.book({ readingStatus: "finished", title: "Dune", userId });
+  const secondBook = await seed.book({ readingStatus: "finished", title: "Messiah", userId });
   const trashedBook = await seed.book({ deletedAt: HIDDEN_AT, title: "Trashed", userId });
   const paul = await seed.character({ name: "Paul", userId });
   const chani = await seed.character({ name: "Chani", userId });
@@ -161,8 +161,8 @@ describe("GET /api/tags/catalog", () => {
 
     it("B-CAT-03 / I-CHAR-02 counts a character that appears in two books once", async () => {
       const { accessToken, userId } = await context.registerVerifyAndLogin();
-      const firstBook = await seed.book({ userId });
-      const secondBook = await seed.book({ userId });
+      const firstBook = await seed.book({ readingStatus: "finished", userId });
+      const secondBook = await seed.book({ readingStatus: "finished", userId });
       const paul = await seed.character({ name: "Paul", userId });
       await seed.appearIn({ bookIds: [firstBook.id, secondBook.id], characterId: paul.id });
       const tag = await seed.tag({ name: "chosen one", userId });

@@ -20,8 +20,10 @@ export function useReadingStatisticsOverview(
   return useQuery({
     enabled,
     placeholderData: enabled ? keepPreviousData : undefined,
-    queryFn: async (): Promise<ReadingStatisticsOverview> =>
-      ReadingStatisticsOverviewSchema.parse(await statisticsControllerGetOverview(params)),
+    queryFn: async ({ signal }): Promise<ReadingStatisticsOverview> =>
+      ReadingStatisticsOverviewSchema.parse(
+        await statisticsControllerGetOverview(params, { signal }),
+      ),
     queryKey: statisticsKeys.overview(params),
   });
 }

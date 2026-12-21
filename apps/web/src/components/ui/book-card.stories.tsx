@@ -22,7 +22,7 @@ function makeCoverDataUrl(fill: string) {
 }
 
 const reading = statusEntry(readingStatuses, "reading", "Читаю");
-const finished = statusEntry(readingStatuses, "finished", "Прочитано");
+const finished = statusEntry(readingStatuses, "finished", "Завершено");
 const wantToRead = statusEntry(readingStatuses, "want_to_read", "Хочу прочитати");
 const owned = statusEntry(ownershipStatuses, "owned", "У наявності");
 

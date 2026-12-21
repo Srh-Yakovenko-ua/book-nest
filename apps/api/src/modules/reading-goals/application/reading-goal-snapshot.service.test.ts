@@ -20,6 +20,8 @@ function bookId(index: number): string {
 
 function buildSnapshotService(snapshotRows: unknown[] = []) {
   const repository = {
+    acquireQualificationLock: vi.fn().mockResolvedValue(undefined),
+    acquireSnapshotBooksLock: vi.fn().mockResolvedValue(undefined),
     createMany: vi.fn().mockResolvedValue(0),
     findSnapshotProgress: vi.fn().mockResolvedValue(snapshotRows),
     updateQualifiedFinishedAt: vi.fn().mockResolvedValue(1),
@@ -50,6 +52,28 @@ function goal(overrides: Partial<ReadingGoalWithList> = {}): ReadingGoalWithList
     ...overrides,
   };
 }
+
+describe("ReadingGoalSnapshotService.lockQualifications", () => {
+  it("locks the snapshot books before the reader's goal lock", async () => {
+    const { repository, snapshotService } = buildSnapshotService();
+
+    await snapshotService.lockQualifications({
+      goalId: GOAL_ID,
+      listId: LIST_ID,
+      tx: TX,
+      userId: USER_ID,
+    });
+
+    expect(repository.acquireSnapshotBooksLock).toHaveBeenCalledWith(
+      { goalId: GOAL_ID, listId: LIST_ID },
+      TX,
+    );
+    expect(repository.acquireQualificationLock).toHaveBeenCalledWith({ userId: USER_ID }, TX);
+    const [books = 0] = repository.acquireSnapshotBooksLock.mock.invocationCallOrder;
+    const [qualification = 0] = repository.acquireQualificationLock.mock.invocationCallOrder;
+    expect(books).toBeLessThan(qualification);
+  });
+});
 
 describe("ReadingGoalSnapshotService.seed", () => {
   it("stores positions only and resolves qualification from finished reading cycles", async () => {

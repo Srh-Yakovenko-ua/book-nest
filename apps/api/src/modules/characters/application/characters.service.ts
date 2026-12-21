@@ -340,6 +340,7 @@ export class CharactersService {
     userId: string;
   }): Promise<CharacterDetailsView> {
     const detailsRow = await this.transactionRunner.run(async (tx) => {
+      await this.accessAsserter.guardAgainstMerge({ userId }, tx);
       const owned = await this.charactersRepository.findOwnedCharacterBare(
         { characterId, userId },
         tx,

@@ -16,8 +16,11 @@ export function useLoanHistory(params: LoanHistoryListParams) {
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam }): Promise<LoanHistoryPage> => {
-      const response = await loanHistoryControllerList({ ...params, pageNumber: pageParam });
+    queryFn: async ({ pageParam, signal }): Promise<LoanHistoryPage> => {
+      const response = await loanHistoryControllerList(
+        { ...params, pageNumber: pageParam },
+        { signal },
+      );
       return PaginatedLoanHistorySchema.parse(response);
     },
     queryKey: loanKeys.history.list(params),

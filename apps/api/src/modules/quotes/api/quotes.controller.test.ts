@@ -1,13 +1,17 @@
 import type { QuotesFacetsView, QuotesSummaryView } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
-import { QuotesFacetsViewSchema, QuotesSummaryViewSchema } from "@app/shared";
+import {
+  defaultUserProfileSettings,
+  QuotesFacetsViewSchema,
+  QuotesSummaryViewSchema,
+} from "@app/shared";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
-import { addDaysToIsoDate, toIsoDate } from "../../../core/iso-date.js";
+import { addDaysToIsoDate, toZonedIsoDate } from "../../../core/iso-date.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
@@ -940,7 +944,10 @@ describe("GET /api/quotes/facets", () => {
   it("keeps the quotes written on the boundary days of the range", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     await seedLibrary(accessToken);
-    const today = toIsoDate(new Date());
+    const today = toZonedIsoDate({
+      instant: new Date(),
+      timeZone: defaultUserProfileSettings.timezone,
+    });
 
     const inclusive = await quotesFacets(accessToken, `?createdFrom=${today}&createdTo=${today}`);
     const before = await quotesFacets(accessToken, `?createdTo=${addDaysToIsoDate(today, -1)}`);

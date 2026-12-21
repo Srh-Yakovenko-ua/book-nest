@@ -18,5 +18,6 @@ export function useHomeReading() {
       });
     },
     queryKey: homeKeys.reading(),
+    refetchOnWindowFocus: true,
   });
 }

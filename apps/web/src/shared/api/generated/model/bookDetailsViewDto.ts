@@ -10,6 +10,7 @@ import type { BookDetailsViewDtoAuthorsItem } from "./bookDetailsViewDtoAuthorsI
 import type { BookDetailsViewDtoBookType } from "./bookDetailsViewDtoBookType";
 import type { BookDetailsViewDtoCover } from "./bookDetailsViewDtoCover";
 import type { BookDetailsViewDtoDelivery } from "./bookDetailsViewDtoDelivery";
+import type { BookDetailsViewDtoEditGuard } from "./bookDetailsViewDtoEditGuard";
 import type { BookDetailsViewDtoFormatsItem } from "./bookDetailsViewDtoFormatsItem";
 import type { BookDetailsViewDtoLanguage } from "./bookDetailsViewDtoLanguage";
 import type { BookDetailsViewDtoListsItem } from "./bookDetailsViewDtoListsItem";
@@ -92,6 +93,7 @@ export interface BookDetailsViewDto {
   userId: string;
   /** @nullable */
   wishlistAddedAt: string | null;
+  editGuard?: BookDetailsViewDtoEditGuard;
   /**
    * @minimum 0
    * @maximum 9007199254740991

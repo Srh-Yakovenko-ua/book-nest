@@ -247,7 +247,7 @@ export class ListsService {
     try {
       const updated = await this.listsRepository.updateOwned({
         data: {
-          description: input.description ?? null,
+          description: input.description,
           name: input.name,
           normalizedName,
         },

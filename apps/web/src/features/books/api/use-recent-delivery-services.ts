@@ -12,10 +12,13 @@ const RECENT_DELIVERY_SERVICES_LIMIT = 8;
 
 export function useRecentDeliveryServices() {
   return useQuery({
-    queryFn: async (): Promise<DeliveryServiceView[]> => {
-      const response = await deliveryServicesControllerRecent({
-        limit: RECENT_DELIVERY_SERVICES_LIMIT,
-      });
+    queryFn: async ({ signal }): Promise<DeliveryServiceView[]> => {
+      const response = await deliveryServicesControllerRecent(
+        {
+          limit: RECENT_DELIVERY_SERVICES_LIMIT,
+        },
+        { signal },
+      );
       return z.array(DeliveryServiceViewSchema).parse(response);
     },
     queryKey: deliveryServiceKeys.recent,

@@ -402,7 +402,7 @@ describe("BookLibraryReadService.overview activeReading", () => {
       countForLibrary: vi.fn().mockResolvedValue(0),
       listActiveReading: vi.fn().mockResolvedValue(activeBooks),
       listRecentlyAdded: vi.fn().mockResolvedValue([]),
-      topGenreKeys: vi.fn().mockResolvedValue([]),
+      topGenreKeys: vi.fn().mockResolvedValue({ assignmentsTotal: 0, genres: [] }),
       topTags: vi.fn().mockResolvedValue([]),
     };
     const genresService = { findNamesByKeys: vi.fn().mockResolvedValue([]) };

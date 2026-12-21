@@ -1,3 +1,4 @@
+import type { BulkActionResult } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -10,7 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { createTestQueryClient, waitFor } from "@/test-utils";
 
+import { useLibraryBooks } from "../api/use-books";
 import { makeBookView } from "../components/book-details.fixtures";
+import { LIBRARY_PAGE_SIZE, libraryListParams } from "../model/library-query";
+import { useLibrarySelectionStore } from "../model/selection-store";
 import { useLibraryActions } from "./use-library-actions";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -19,8 +23,10 @@ vi.mock("@/i18n/navigation", () => ({
 
 vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), {
+    dismiss: vi.fn(),
     error: vi.fn(),
     info: vi.fn(),
+    loading: vi.fn(() => "verification-toast"),
     success: vi.fn(),
     warning: vi.fn(),
   }),
@@ -28,6 +34,7 @@ vi.mock("sonner", () => ({
 
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
 const OTHER_BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-000000000002";
+const THIRD_BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-000000000003";
 const BULK_FAVORITE_PATH = "/api/books/bulk/favorite";
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
@@ -55,16 +62,19 @@ function jsonResponse(body: unknown): Response {
   });
 }
 
-function setup() {
+function providers() {
   const client = createTestQueryClient();
-  function wrapper({ children }: { children: ReactNode }) {
+  return function Providers({ children }: { children: ReactNode }) {
     return (
       <NextIntlClientProvider locale="uk" messages={messages}>
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       </NextIntlClientProvider>
     );
-  }
-  return renderHook(() => useLibraryActions(), { wrapper });
+  };
+}
+
+function setup() {
+  return renderHook(() => useLibraryActions(), { wrapper: providers() });
 }
 
 function updateRequestsFor(bookId: string) {
@@ -173,5 +183,127 @@ describe("useLibraryActions", () => {
       expect(toast.success).toHaveBeenCalledWith(messages.books.library.toast.favoriteRemoved),
     );
     expect(toast.success).toHaveBeenCalledOnce();
+  });
+});
+
+describe("useLibraryActions bulk results", () => {
+  const bookIds = [BOOK_ID, OTHER_BOOK_ID, THIRD_BOOK_ID];
+  const { bulkResult } = messages.books.library;
+
+  let favoriteIds: ReadonlySet<string>;
+  let respondToBulk: () => Promise<Response>;
+
+  beforeEach(() => {
+    favoriteIds = new Set();
+    useLibrarySelectionStore.getState().selectAll(bookIds);
+    fetchMock.mockImplementation((input) => {
+      const { pathname } = new URL(String(input), "http://localhost");
+      if (pathname === BULK_FAVORITE_PATH) return respondToBulk();
+      if (pathname === "/api/books") return Promise.resolve(jsonResponse(libraryPage()));
+      return Promise.reject(new Error(`unexpected ${pathname}`));
+    });
+  });
+
+  afterEach(() => useLibrarySelectionStore.getState().exitSelection());
+
+  function answerWith(result: BulkActionResult) {
+    respondToBulk = () => Promise.resolve(jsonResponse(result));
+  }
+
+  function libraryPage() {
+    return {
+      items: bookIds.map((id) => makeBookView({ id, isFavorite: favoriteIds.has(id) })),
+      page: 1,
+      pagesCount: 1,
+      pageSize: LIBRARY_PAGE_SIZE,
+      totalCount: bookIds.length,
+    };
+  }
+
+  function listReads() {
+    return fetchMock.mock.calls.filter(
+      ([input]) => new URL(String(input), "http://localhost").pathname === "/api/books",
+    );
+  }
+
+  async function renderWithVisibleLibrary() {
+    const { result } = renderHook(
+      () => ({ actions: useLibraryActions(), books: useLibraryBooks(libraryListParams()) }),
+      { wrapper: providers() },
+    );
+    await waitFor(() => expect(result.current.books.isSuccess).toBe(true));
+    return result;
+  }
+
+  function selectedIds() {
+    return [...useLibrarySelectionStore.getState().selectedIds];
+  }
+
+  it("sums up a partial result and keeps only the still valid book selected", async () => {
+    answerWith({
+      affected: 1,
+      items: [
+        { bookId: BOOK_ID, outcome: "succeeded" },
+        { bookId: OTHER_BOOK_ID, outcome: "skipped", reasonCode: "unavailable" },
+        { bookId: THIRD_BOOK_ID, outcome: "skipped", reasonCode: "already_set" },
+      ],
+    });
+    const view = await renderWithVisibleLibrary();
+
+    await act(() => view.current.actions.onSetFavorite({ bookIds, isFavorite: true }));
+
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+      "Виконано: 1 із 3 · Пропущено: 2",
+      expect.objectContaining({ action: undefined }),
+    );
+    expect(selectedIds()).toEqual([THIRD_BOOK_ID]);
+  });
+
+  it("keeps the count message and the selection when the server sends no items", async () => {
+    answerWith({ affected: 1 });
+    const view = await renderWithVisibleLibrary();
+
+    await act(() => view.current.actions.onSetFavorite({ bookIds, isFavorite: true }));
+
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith("Змінено 1 із 3");
+    expect(selectedIds()).toEqual(bookIds);
+  });
+
+  it("names how many books stay unconfirmed when nothing could be checked", async () => {
+    respondToBulk = () => Promise.reject(new TypeError("Failed to fetch"));
+    const view = await renderWithVisibleLibrary();
+
+    await act(() =>
+      view.current.actions
+        .onSetFavorite({ bookIds, isFavorite: true })
+        .then(() => undefined)
+        .catch(() => undefined),
+    );
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      bulkResult.unknown,
+      expect.objectContaining({ description: "Не підтверджено: 3" }),
+    );
+    expect(bulkFavoriteRequests()).toHaveLength(1);
+  });
+
+  it("checks an unknown outcome with one read and never repeats the write", async () => {
+    respondToBulk = () => {
+      favoriteIds = new Set([BOOK_ID]);
+      return Promise.reject(new TypeError("Failed to fetch"));
+    };
+    const view = await renderWithVisibleLibrary();
+    expect(listReads()).toHaveLength(1);
+
+    await act(() => view.current.actions.onSetFavorite({ bookIds, isFavorite: true }));
+
+    expect(toast.loading).toHaveBeenCalledExactlyOnceWith(bulkResult.verifying);
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+      "Виконано: 1 із 3 · Не підтверджено: 2",
+      expect.objectContaining({ action: undefined, id: "verification-toast" }),
+    );
+    expect(listReads()).toHaveLength(2);
+    expect(bulkFavoriteRequests()).toHaveLength(1);
+    expect(selectedIds()).toEqual([OTHER_BOOK_ID, THIRD_BOOK_ID]);
   });
 });

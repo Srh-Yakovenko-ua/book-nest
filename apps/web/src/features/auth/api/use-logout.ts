@@ -1,13 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 
-import { useAuthStore } from "../model/auth-store";
-import { logout } from "./session";
+import { signOut } from "../lib/sign-out";
+import { authKeys } from "./auth-keys";
 
 export function useLogout() {
-  const clearSession = useAuthStore((state) => state.clearSession);
-
-  return useMutation({
-    mutationFn: logout,
-    onSettled: () => clearSession(),
-  });
+  return useMutation({ mutationFn: signOut, mutationKey: authKeys.sessionChange });
 }

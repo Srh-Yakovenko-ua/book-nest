@@ -38,11 +38,15 @@ export function useTimelineEvents(
         ? previousData
         : undefined;
     },
-    queryFn: async ({ pageParam }): Promise<TimelineEventsPage> => {
-      const response = await timelineEventsControllerListEvents(bookId, {
-        ...toApiParams(filters, pageParam),
-        ...toRevealParams(projection.bulk),
-      });
+    queryFn: async ({ pageParam, signal }): Promise<TimelineEventsPage> => {
+      const response = await timelineEventsControllerListEvents(
+        bookId,
+        {
+          ...toApiParams(filters, pageParam),
+          ...toRevealParams(projection.bulk),
+        },
+        { signal },
+      );
       return PaginatedTimelineEventsSchema.parse(response);
     },
     queryKey: timelineKeys.eventsList(bookId, filters, projection),

@@ -14,8 +14,10 @@ import { statisticsKeys } from "./statistics-keys";
 export function useReadingCalendarPage(params: StatisticsControllerGetCalendarPageParams) {
   return useQuery({
     placeholderData: keepPreviousData,
-    queryFn: async (): Promise<ReadingStatisticsCalendarPage> =>
-      ReadingStatisticsCalendarPageSchema.parse(await statisticsControllerGetCalendarPage(params)),
+    queryFn: async ({ signal }): Promise<ReadingStatisticsCalendarPage> =>
+      ReadingStatisticsCalendarPageSchema.parse(
+        await statisticsControllerGetCalendarPage(params, { signal }),
+      ),
     queryKey: statisticsKeys.calendarPage(params),
   });
 }

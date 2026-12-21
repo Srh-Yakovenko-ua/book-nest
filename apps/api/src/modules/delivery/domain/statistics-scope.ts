@@ -63,6 +63,7 @@ export type OrderStatisticsRecord = {
   items: OrderStatisticsItemRecord[];
   orderDate: Nullable<Date>;
   orderNumber: Nullable<string>;
+  placedOn: string;
   shipments: OrderStatisticsShipmentRecord[];
   storeName: string;
   totalAmount: Nullable<number>;

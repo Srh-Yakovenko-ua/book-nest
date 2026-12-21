@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useMaintenanceStore } from "@/features/maintenance";
-import { registerAuthBridge } from "@/lib/auth-bridge";
-import { ApiError, request } from "@/lib/http-client";
+import { registerAuthBridge, SessionSupersededError } from "@/lib/auth-bridge";
+import { ApiError, request, RequestTimeoutError } from "@/lib/http-client";
 
 async function captureError(promise: Promise<unknown>): Promise<ApiError> {
   const error = await promise.catch((e: unknown) => e);
@@ -19,6 +19,37 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const fetchMock = vi.fn();
 
+const session = { generation: 1, userId: "user-a" };
+
+function deferred<T>() {
+  let reject: (reason: unknown) => void = () => undefined;
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((settleWith, failWith) => {
+    reject = failWith;
+    resolve = settleWith;
+  });
+  return { promise, reject, resolve };
+}
+
+function hangUntilAborted(_url: string, init?: RequestInit): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () =>
+      reject(new DOMException("The operation was aborted", "AbortError")),
+    );
+  });
+}
+
+function registerSession(refresh: () => Promise<string> = () => Promise.resolve("new")) {
+  session.generation = 1;
+  session.userId = "user-a";
+  registerAuthBridge({
+    getAccessToken: () => "access-token",
+    getGeneration: () => session.generation,
+    getUserId: () => session.userId,
+    refresh,
+  });
+}
+
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
@@ -32,8 +63,8 @@ describe("request error parsing", () => {
   beforeEach(() => {
     registerAuthBridge({
       getAccessToken: () => null,
+      getGeneration: () => 0,
       getUserId: () => null,
-      onRefreshFailed: () => {},
       refresh: () => Promise.reject(new Error("no refresh")),
     });
   });
@@ -63,6 +94,21 @@ describe("request error parsing", () => {
     expect(error.status).toBe(403);
     expect(error.message).toBe("Email is not verified");
     expect(error.code).toBe("email_not_verified");
+    expect(error.requestId).toBe("req-1");
+  });
+
+  it("keeps the request id of a field error body", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        { errorsMessages: [{ field: "email", message: "taken" }], requestId: "req-2" },
+        400,
+      ),
+    );
+
+    const error = await captureError(request("/api/profile"));
+
+    expect(error.fieldErrors).toEqual([{ field: "email", message: "taken" }]);
+    expect(error.requestId).toBe("req-2");
   });
 });
 
@@ -70,8 +116,8 @@ describe("request bearer attach", () => {
   it("adds Authorization header when a token is present", async () => {
     registerAuthBridge({
       getAccessToken: () => "token-123",
+      getGeneration: () => 0,
       getUserId: () => null,
-      onRefreshFailed: () => {},
       refresh: () => Promise.reject(new Error("no refresh")),
     });
     fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
@@ -107,8 +153,8 @@ describe("request success bodies", () => {
   it("resolves undefined when the request retried after a refresh answers 202 with an empty body", async () => {
     registerAuthBridge({
       getAccessToken: () => "old",
+      getGeneration: () => 0,
       getUserId: () => "user-a",
-      onRefreshFailed: () => {},
       refresh: () => Promise.resolve("new"),
     });
     fetchMock
@@ -138,8 +184,8 @@ describe("request refresh-on-401 single-flight", () => {
     };
     registerAuthBridge({
       getAccessToken: () => token,
+      getGeneration: () => 0,
       getUserId: () => "user-a",
-      onRefreshFailed: () => {},
       refresh,
     });
 
@@ -160,29 +206,30 @@ describe("request refresh-on-401 single-flight", () => {
     expect(rotateToken).toHaveBeenCalledTimes(1);
   });
 
-  it("clears session and propagates the 401 when refresh fails", async () => {
-    const onRefreshFailed = vi.fn();
+  it("propagates the original 401 without a second refresh when the refresh fails", async () => {
+    const refresh = vi.fn(() => Promise.reject(new ApiError(503, "refresh unavailable")));
     registerAuthBridge({
       getAccessToken: () => "old",
+      getGeneration: () => 0,
       getUserId: () => null,
-      onRefreshFailed,
-      refresh: () => Promise.reject(new Error("refresh failed")),
+      refresh,
     });
 
     fetchMock.mockResolvedValue(jsonResponse({ message: "expired" }, 401));
 
     const error = await captureError(request("/api/profile"));
 
-    expect(onRefreshFailed).toHaveBeenCalledTimes(1);
     expect(error.status).toBe(401);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("does not refresh for auth endpoints", async () => {
     const refresh = vi.fn(() => Promise.resolve("new"));
     registerAuthBridge({
       getAccessToken: () => "old",
+      getGeneration: () => 0,
       getUserId: () => null,
-      onRefreshFailed: () => {},
       refresh,
     });
 
@@ -197,36 +244,32 @@ describe("request refresh-on-401 single-flight", () => {
 describe("request refresh-on-401 user guard", () => {
   it("does not resend a request after the refresh switched to another user", async () => {
     let userId = "user-a";
-    const onRefreshFailed = vi.fn();
     const refresh = vi.fn(() => {
       userId = "user-b";
       return Promise.resolve("new");
     });
     registerAuthBridge({
       getAccessToken: () => "old",
+      getGeneration: () => 0,
       getUserId: () => userId,
-      onRefreshFailed,
       refresh,
     });
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ message: "expired" }, 401))
       .mockResolvedValue(jsonResponse({ ok: true }));
 
-    const error = await captureError(request("/api/profile"));
+    await expect(request("/api/profile")).rejects.toBeInstanceOf(SessionSupersededError);
 
-    expect(error.status).toBe(401);
-    expect(error.message).toBe("expired");
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(onRefreshFailed).not.toHaveBeenCalled();
   });
 
   it("does not resend when another request already switched the session before this one's refresh", async () => {
     let userId = "user-a";
     registerAuthBridge({
       getAccessToken: () => "old",
+      getGeneration: () => 0,
       getUserId: () => userId,
-      onRefreshFailed: () => {},
       refresh: () => Promise.resolve("new"),
     });
     fetchMock
@@ -236,17 +279,16 @@ describe("request refresh-on-401 user guard", () => {
       })
       .mockResolvedValue(jsonResponse({ ok: true }));
 
-    const error = await captureError(request("/api/profile"));
+    await expect(request("/api/profile")).rejects.toBeInstanceOf(SessionSupersededError);
 
-    expect(error.status).toBe(401);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("resends after a refresh for the same user", async () => {
     registerAuthBridge({
       getAccessToken: () => "old",
+      getGeneration: () => 0,
       getUserId: () => "user-a",
-      onRefreshFailed: () => {},
       refresh: () => Promise.resolve("new"),
     });
     fetchMock
@@ -263,8 +305,8 @@ describe("request refresh-on-401 user guard", () => {
     let userId: null | string = null;
     registerAuthBridge({
       getAccessToken: () => "old",
+      getGeneration: () => 0,
       getUserId: () => userId,
-      onRefreshFailed: () => {},
       refresh: () => {
         userId = "user-a";
         return Promise.resolve("new");
@@ -309,5 +351,138 @@ describe("maintenance detection", () => {
 
     expect(error.code).toBe("SERVER_BUSY");
     expect(useMaintenanceStore.getState().active).toBe(false);
+  });
+});
+
+describe("request session scope", () => {
+  beforeEach(() => {
+    useMaintenanceStore.getState().end();
+    registerSession();
+  });
+
+  it.each([
+    { answer: () => jsonResponse({ name: "private" }), outcome: "a success" },
+    { answer: () => jsonResponse({ message: "boom" }, 500), outcome: "a server error" },
+    { answer: () => jsonResponse({ message: "expired" }, 401), outcome: "a 401" },
+  ])("rejects $outcome that arrives after the same reader signed in again", async ({ answer }) => {
+    const response = deferred<Response>();
+    fetchMock.mockReturnValueOnce(response.promise);
+    const outcome = request("/api/profile").catch((error: unknown) => error);
+
+    session.generation = 2;
+    response.resolve(answer());
+
+    await expect(outcome).resolves.toBeInstanceOf(SessionSupersededError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides a network failure of the previous session", async () => {
+    const response = deferred<Response>();
+    fetchMock.mockReturnValueOnce(response.promise);
+    const outcome = request("/api/profile").catch((error: unknown) => error);
+
+    session.generation = 2;
+    response.reject(new TypeError("Failed to fetch"));
+
+    await expect(outcome).resolves.toBeInstanceOf(SessionSupersededError);
+  });
+
+  it("does not replay a request when the session ended during its refresh", async () => {
+    const refresh = deferred<string>();
+    registerSession(() => refresh.promise);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: "expired" }, 401));
+    const outcome = request("/api/books", { method: "POST" }).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    session.generation = 2;
+    refresh.resolve("new");
+
+    await expect(outcome).resolves.toBeInstanceOf(SessionSupersededError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not report maintenance for a request of the previous session", async () => {
+    const response = deferred<Response>();
+    fetchMock.mockReturnValueOnce(response.promise);
+    const outcome = request("/api/books").catch((error: unknown) => error);
+
+    session.generation = 2;
+    response.resolve(new Response("{}", { headers: { "x-maintenance": "1" }, status: 503 }));
+
+    await expect(outcome).resolves.toBeInstanceOf(SessionSupersededError);
+    expect(useMaintenanceStore.getState().active).toBe(false);
+  });
+
+  it("does not refresh for a rejected sign-out", async () => {
+    const refresh = vi.fn(() => Promise.resolve("new"));
+    registerSession(refresh);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: "no session" }, 401));
+
+    const error = await captureError(request("/api/auth/logout", { method: "POST" }));
+
+    expect(error.status).toBe(401);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("request deadlines", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    registerSession();
+    fetchMock.mockImplementation(hangUntilAborted);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    { init: undefined, kind: "a read", seconds: 30 },
+    { init: { method: "PATCH" }, kind: "a JSON mutation", seconds: 60 },
+    { init: { body: new FormData(), method: "POST" }, kind: "an upload", seconds: 120 },
+  ])("gives $kind $seconds seconds", async ({ init, seconds }) => {
+    const settled = vi.fn();
+    const outcome = request("/api/books", init).catch((error: unknown) => {
+      settled();
+      return error;
+    });
+
+    await vi.advanceTimersByTimeAsync((seconds - 1) * 1000);
+    expect(settled).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(outcome).resolves.toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it.each(["login", "logout", "refresh", "verify-email"])(
+    "never cuts off %s while it can still write the session cookie",
+    async (endpoint) => {
+      const settled = vi.fn();
+      void request(`/api/auth/${endpoint}`, { method: "POST" }).then(settled, settled);
+
+      await vi.advanceTimersByTimeAsync(600_000);
+
+      expect(settled).not.toHaveBeenCalled();
+    },
+  );
+
+  it("passes a caller cancellation on as an abort, not a timeout", async () => {
+    const controller = new AbortController();
+    const outcome = request("/api/books", { signal: controller.signal }).catch(
+      (error: unknown) => error,
+    );
+
+    controller.abort();
+
+    await expect(outcome).resolves.toMatchObject({ name: "AbortError" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("leaves no timer behind once the response is read", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    await request("/api/books");
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

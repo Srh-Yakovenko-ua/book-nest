@@ -10,8 +10,10 @@ import { loanKeys } from "./loan-keys";
 export function useLoanHistoryDetail(loanId: Nullable<string>) {
   return useQuery({
     enabled: loanId !== null,
-    queryFn: async (): Promise<LoanHistoryDetailView> =>
-      LoanHistoryDetailViewSchema.parse(await loanHistoryControllerDetail(loanId ?? "")),
+    queryFn: async ({ signal }): Promise<LoanHistoryDetailView> =>
+      LoanHistoryDetailViewSchema.parse(
+        await loanHistoryControllerDetail(loanId ?? "", { signal }),
+      ),
     queryKey: loanKeys.history.detail(loanId ?? ""),
   });
 }

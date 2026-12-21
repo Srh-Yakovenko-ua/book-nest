@@ -232,8 +232,8 @@ describe("SeriesDetailsView actions", () => {
   it("confirms the deletion in a toast whose Restore targets the exact deletion", async () => {
     registerAuthBridge({
       getAccessToken: () => null,
+      getGeneration: () => 0,
       getUserId: () => "reader-a",
-      onRefreshFailed: () => undefined,
       refresh: () => Promise.resolve("token"),
     });
     renderWithProviders(<Toaster />);

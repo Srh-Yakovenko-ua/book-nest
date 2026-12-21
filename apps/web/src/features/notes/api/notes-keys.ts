@@ -2,13 +2,14 @@ import type { QueryKey } from "@tanstack/react-query";
 
 import { z } from "zod";
 
-import { matchesAnyKeyPrefix, matchesApiRoot } from "@/lib/query-keys";
+import { canonicalIdSet, matchesAnyKeyPrefix, matchesApiRoot } from "@/lib/query-keys";
 
 import type { NotesArchiveScope } from "../model/notes-archive-config";
 import type {
   NotesDatasetParams,
   NotesFixedScope,
   NotesListParams,
+  NotesValueDimension,
 } from "../model/notes-archive-query";
 
 export type NotesArchivePart = "facets" | "list" | "overview" | "preview" | "summary";
@@ -20,13 +21,37 @@ const NOTES_ROOT = "/api/notes";
 export const matchesNotesKey = matchesApiRoot(NOTES_ROOT);
 const NOTES_ARCHIVE = "archive";
 const NOTES_BOOK = "book";
+const NOTES_SERIES = "series";
 const NOTES_KEY_PARAMS_INDEX = 4;
+
+const NOTES_SET_DIMENSIONS = [
+  "author",
+  "book",
+  "category",
+  "character",
+  "customCategory",
+  "genre",
+  "series",
+] as const satisfies readonly NotesValueDimension[];
 
 const NotesReadScopeSchema = z.object({
   contextBookId: z.string().optional(),
   contextCharacterId: z.string().optional(),
   includeHiddenSearch: z.literal(true).optional(),
 });
+
+export const matchesSeriesNotesKey = matchesAnyKeyPrefix(
+  [NOTES_ROOT, NOTES_ARCHIVE, "series"],
+  [NOTES_ROOT, NOTES_SERIES],
+);
+
+export function canonicalNotesParams<TParams extends NotesDatasetParams>(params: TParams): TParams {
+  const source: NotesDatasetParams = params;
+  return NOTES_SET_DIMENSIONS.reduce<TParams>((canonical, dimension) => {
+    const values = source[dimension];
+    return values === undefined ? canonical : { ...canonical, [dimension]: canonicalIdSet(values) };
+  }, params);
+}
 
 export function matchesNotesReaderContextKey(query: { queryKey: QueryKey }): boolean {
   const matchesAutomaticContext = matchesAnyKeyPrefix(
@@ -62,12 +87,6 @@ function archivePart<TPart extends NotesArchivePart>(scope: NotesArchiveScope, p
   return [NOTES_ROOT, NOTES_ARCHIVE, scope, part] as const;
 }
 
-function canonicalDatasetParams<TParams extends NotesDatasetParams>(params: TParams): TParams {
-  return params.character === undefined
-    ? params
-    : { ...params, character: [...params.character].sort() };
-}
-
 function notesReadScopeOf(queryKey: QueryKey) {
   const parsed = NotesReadScopeSchema.safeParse(queryKey[NOTES_KEY_PARAMS_INDEX]);
   return parsed.success ? parsed.data : null;
@@ -75,17 +94,17 @@ function notesReadScopeOf(queryKey: QueryKey) {
 
 export const notesKeys = {
   archiveFacets: (scope: NotesArchiveScope, params: NotesDatasetParams) =>
-    [...archivePart(scope, "facets"), canonicalDatasetParams(params)] as const,
+    [...archivePart(scope, "facets"), canonicalNotesParams(params)] as const,
   archiveList: (params: NotesListParams) =>
-    [...archivePart(params.scope, "list"), canonicalDatasetParams(params)] as const,
+    [...archivePart(params.scope, "list"), canonicalNotesParams(params)] as const,
   archivePart,
   archiveSummary: (scope: NotesArchiveScope) => archivePart(scope, "summary"),
   bookOverview: () => archivePart("books", "overview"),
   byBook: (bookId: string) => [NOTES_ROOT, NOTES_BOOK, bookId] as const,
   byBookScope: () => [NOTES_ROOT, NOTES_BOOK] as const,
-  bySeries: (seriesId: string) => [NOTES_ROOT, "series", seriesId] as const,
+  bySeries: (seriesId: string) => [NOTES_ROOT, NOTES_SERIES, seriesId] as const,
   characterPreview: (scope: NotesCharacterPreviewScope) =>
     [...archivePart("books", "preview"), scope] as const,
   seriesOverview: (series: readonly string[]) =>
-    [...archivePart("series", "overview"), { series }] as const,
+    [...archivePart("series", "overview"), { series: canonicalIdSet(series) }] as const,
 };

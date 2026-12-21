@@ -12,5 +12,6 @@ export function useLoansSummary() {
     queryFn: async ({ signal }): Promise<LoansSummaryView> =>
       LoansSummaryViewSchema.parse(await loansControllerSummary({ signal })),
     queryKey: loanKeys.summary,
+    refetchOnWindowFocus: true,
   });
 }

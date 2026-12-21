@@ -15,5 +15,6 @@ export function useFavoritesSummary() {
       return FavoritesSummaryViewSchema.parse(response);
     },
     queryKey: bookKeys.favoritesSummary,
+    refetchOnWindowFocus: true,
   });
 }

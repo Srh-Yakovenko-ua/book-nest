@@ -10,6 +10,7 @@ import type { BookListItemWithBook } from "./list-books.repository.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma as PrismaNamespace } from "../../../generated/prisma/client.js";
+import { inActiveSeriesSql } from "../domain/active-series.js";
 import { LIST_OVERVIEW } from "../domain/list-overview.js";
 import { withRelations } from "./books.repository.js";
 
@@ -136,8 +137,8 @@ export class ListOverviewRepository {
   async structureCounts({ listId, userId }: ListScope): Promise<ListStructureCounts> {
     const result = await this.prisma.$queryRaw(PrismaNamespace.sql`
       SELECT
-        count(DISTINCT b.series_id)::int AS "seriesCount",
-        count(*) FILTER (WHERE b.series_id IS NULL)::int AS "soloCount"
+        count(DISTINCT b.series_id) FILTER (WHERE ${inActiveSeriesSql("b")})::int AS "seriesCount",
+        count(*) FILTER (WHERE NOT ${inActiveSeriesSql("b")})::int AS "soloCount"
       FROM book_list_items i
       JOIN books b ON b.id = i.book_id AND b.deleted_at IS NULL
       JOIN book_lists l ON l.id = i.list_id AND l.deleted_at IS NULL AND l.user_id = ${userId}::uuid

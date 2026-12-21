@@ -11,6 +11,7 @@ import { PrismaService } from "../../../core/database/prisma.service.js";
 import { toNullableIsoDateTime } from "../../../core/iso-date.js";
 import { TRASH_RETENTION } from "../../../core/trash-retention.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { defaultUserToday } from "../../../test/user-today.js";
 import { AuthModule } from "../../auth/auth.module.js";
@@ -46,11 +47,7 @@ afterAll(async () => {
   await context.close();
 });
 
-function authed(
-  method: "delete" | "get" | "patch" | "post",
-  path: string,
-  token: string,
-): request.Test {
+function authed(method: "delete" | "get" | "post", path: string, token: string): request.Test {
   return request(app.getHttpServer())[method](path).set("Authorization", `Bearer ${token}`);
 }
 
@@ -467,9 +464,13 @@ describe("restoring into a slot that was taken while the row sat in the trash", 
       seriesId,
       title: "Temporary",
     });
-    await authed("patch", `/api/books/${replacement.body.id}`, accessToken)
-      .send({ partNumber: 2 })
-      .expect(HttpStatus.OK);
+    const moved = await patchGuardedBook({
+      accessToken,
+      app,
+      body: { partNumber: 2 },
+      bookId: replacement.body.id,
+    });
+    expect(moved.status).toBe(HttpStatus.OK);
 
     const res = await authed("post", `/api/books/${firstId}/restore`, accessToken);
 

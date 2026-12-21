@@ -18,6 +18,7 @@ import type {
   CreateReadingProgressData,
 } from "../infrastructure/books.repository.js";
 import type {
+  BulkBookChange,
   BulkBooksRepository,
   LockedOwnershipSnapshot,
   QueueCandidate,
@@ -42,6 +43,7 @@ const BOOK_D = "22222222-2222-4222-8222-222222222204";
 const BOOK_E = "22222222-2222-4222-8222-222222222205";
 const TAG_ID = "33333333-3333-4333-8333-333333333301";
 const LIST_ID = "44444444-4444-4444-8444-444444444401";
+const NO_CHANGE: BulkBookChange = { activeBookIds: [], changedBookIds: [] };
 
 type BooksRepositoryMock = {
   acquireBookLock: Mock<BooksRepository["acquireBookLock"]>;
@@ -85,15 +87,15 @@ function bookWithProgress(
 
 function buildService(
   overrides: {
-    addTags?: number;
-    addToLists?: number;
-    appendToReadingQueue?: number;
+    addTags?: BulkBookChange;
+    addToLists?: BulkBookChange;
+    appendToReadingQueue?: string[];
     listIds?: string[];
     ownedBook?: BookWithRelations;
     ownedBookIds?: string[];
     ownershipSnapshots?: LockedOwnershipSnapshot[];
     queueCandidates?: QueueCandidate[];
-    setFavorite?: number;
+    setFavorite?: BulkBookChange;
     tagIds?: string[];
   } = {},
 ): {
@@ -106,13 +108,13 @@ function buildService(
   tagsService: { resolveOrCreateMany: ReturnType<typeof vi.fn> };
 } {
   const bulkBooksRepository: BulkRepository = {
-    addTags: vi.fn().mockResolvedValue(overrides.addTags ?? 0),
-    addToLists: vi.fn().mockResolvedValue(overrides.addToLists ?? 0),
-    appendToReadingQueue: vi.fn().mockResolvedValue(overrides.appendToReadingQueue ?? 0),
+    addTags: vi.fn().mockResolvedValue(overrides.addTags ?? NO_CHANGE),
+    addToLists: vi.fn().mockResolvedValue(overrides.addToLists ?? NO_CHANGE),
+    appendToReadingQueue: vi.fn().mockResolvedValue(overrides.appendToReadingQueue ?? []),
     findOwnedIds: vi.fn().mockResolvedValue(overrides.ownedBookIds ?? [BOOK_A]),
     findQueueCandidates: vi.fn().mockResolvedValue(overrides.queueCandidates ?? []),
     lockOwnershipSnapshots: vi.fn().mockResolvedValue(overrides.ownershipSnapshots ?? []),
-    setFavorite: vi.fn().mockResolvedValue(overrides.setFavorite ?? 0),
+    setFavorite: vi.fn().mockResolvedValue(overrides.setFavorite ?? NO_CHANGE),
   };
   const booksRepository: BooksRepositoryMock = {
     acquireBookLock: vi.fn<BooksRepository["acquireBookLock"]>().mockResolvedValue(undefined),
@@ -211,7 +213,7 @@ describe("BulkBooksService.addTags", () => {
 
     const result = await service.addTags({ input, userId: USER_ID });
 
-    expect(result).toEqual({ affected: 0 });
+    expect(result).toMatchObject({ affected: 0 });
     expect(bulkBooksRepository.addTags).not.toHaveBeenCalled();
   });
 
@@ -224,28 +226,34 @@ describe("BulkBooksService.addTags", () => {
 
     const result = await service.addTags({ input, userId: USER_ID });
 
-    expect(result).toEqual({ affected: 0 });
+    expect(result).toMatchObject({ affected: 0 });
     expect(tagsService.resolveOrCreateMany).not.toHaveBeenCalled();
     expect(bulkBooksRepository.addTags).not.toHaveBeenCalled();
   });
 
   it("passes the owned book ids and resolved tag ids to the repository", async () => {
     const { bulkBooksRepository, service, tagsService } = buildService({
-      addTags: 2,
+      addTags: { activeBookIds: [BOOK_A, BOOK_B], changedBookIds: [BOOK_A] },
       ownedBookIds: [BOOK_A, BOOK_B],
       tagIds: [TAG_ID],
     });
-    const input: BulkTagsInput = { bookIds: [BOOK_A, BOOK_B], tags: ["dark academia"] };
+    const input: BulkTagsInput = { bookIds: [BOOK_A, BOOK_B, BOOK_C], tags: ["dark academia"] };
 
     const result = await service.addTags({ input, userId: USER_ID });
 
-    expect(tagsService.resolveOrCreateMany).toHaveBeenCalledWith(USER_ID, ["dark academia"]);
-    expect(bulkBooksRepository.addTags).toHaveBeenCalledWith({
-      bookIds: [BOOK_A, BOOK_B],
-      tagIds: [TAG_ID],
-      userId: USER_ID,
+    expect(tagsService.resolveOrCreateMany).toHaveBeenCalledWith(USER_ID, ["dark academia"], TX);
+    expect(bulkBooksRepository.addTags).toHaveBeenCalledWith(
+      { bookIds: [BOOK_A, BOOK_B], tagIds: [TAG_ID], userId: USER_ID },
+      TX,
+    );
+    expect(result).toEqual({
+      affected: 1,
+      items: [
+        { bookId: BOOK_A, outcome: "succeeded" },
+        { bookId: BOOK_B, outcome: "skipped", reasonCode: "already_set" },
+        { bookId: BOOK_C, outcome: "skipped", reasonCode: "unavailable" },
+      ],
     });
-    expect(result).toEqual({ affected: 2 });
   });
 });
 
@@ -256,7 +264,7 @@ describe("BulkBooksService.addToLists", () => {
 
     const result = await service.addToLists({ input, userId: USER_ID });
 
-    expect(result).toEqual({ affected: 0 });
+    expect(result).toMatchObject({ affected: 0 });
     expect(bulkBooksRepository.addToLists).not.toHaveBeenCalled();
   });
 
@@ -269,14 +277,14 @@ describe("BulkBooksService.addToLists", () => {
 
     const result = await service.addToLists({ input, userId: USER_ID });
 
-    expect(result).toEqual({ affected: 0 });
+    expect(result).toMatchObject({ affected: 0 });
     expect(listsService.resolveListsForBook).not.toHaveBeenCalled();
     expect(bulkBooksRepository.addToLists).not.toHaveBeenCalled();
   });
 
   it("passes the owned book ids and resolved list ids to the repository", async () => {
     const { bulkBooksRepository, listsService, service } = buildService({
-      addToLists: 1,
+      addToLists: { activeBookIds: [BOOK_A], changedBookIds: [BOOK_A] },
       listIds: [LIST_ID],
       ownedBookIds: [BOOK_A],
     });
@@ -292,14 +300,14 @@ describe("BulkBooksService.addToLists", () => {
       { bookIds: [BOOK_A], listIds: [LIST_ID], now: expect.any(Date), userId: USER_ID },
       TX,
     );
-    expect(result).toEqual({ affected: 1 });
+    expect(result).toMatchObject({ affected: 1 });
   });
 });
 
 describe("BulkBooksService.addToReadingQueue", () => {
   it("queues with the default normal priority and returns the affected count", async () => {
     const { bulkBooksRepository, service } = buildService({
-      appendToReadingQueue: 2,
+      appendToReadingQueue: [BOOK_A, BOOK_B],
       queueCandidates: [
         { id: BOOK_A, queuePosition: null, readingStatus: "want_to_read" },
         { id: BOOK_B, queuePosition: null, readingStatus: "not_started" },
@@ -315,12 +323,12 @@ describe("BulkBooksService.addToReadingQueue", () => {
       { bookIds: [BOOK_A, BOOK_B], queuePriority: "normal", userId: USER_ID },
       TX,
     );
-    expect(result).toEqual({ affected: 2 });
+    expect(result).toMatchObject({ affected: 2 });
   });
 
   it("appends only eligible books, once each, in the requested order", async () => {
     const { bulkBooksRepository, service } = buildService({
-      appendToReadingQueue: 2,
+      appendToReadingQueue: [BOOK_B, BOOK_A],
       queueCandidates: [
         { id: BOOK_A, queuePosition: null, readingStatus: "want_to_read" },
         { id: BOOK_B, queuePosition: null, readingStatus: "paused" },
@@ -330,9 +338,20 @@ describe("BulkBooksService.addToReadingQueue", () => {
       ],
     });
 
-    await service.addToReadingQueue({
+    const result = await service.addToReadingQueue({
       input: { bookIds: [BOOK_B, BOOK_C, BOOK_A, BOOK_D, BOOK_E, BOOK_B] },
       userId: USER_ID,
+    });
+
+    expect(result).toEqual({
+      affected: 2,
+      items: [
+        { bookId: BOOK_B, outcome: "succeeded" },
+        { bookId: BOOK_C, outcome: "skipped", reasonCode: "not_eligible" },
+        { bookId: BOOK_A, outcome: "succeeded" },
+        { bookId: BOOK_D, outcome: "skipped", reasonCode: "already_set" },
+        { bookId: BOOK_E, outcome: "skipped", reasonCode: "not_eligible" },
+      ],
     });
 
     expect(bulkBooksRepository.findQueueCandidates).toHaveBeenCalledWith(
@@ -358,7 +377,7 @@ describe("BulkBooksService.addToReadingQueue", () => {
 
   it("reports the number the repository actually appended, not the eligible count", async () => {
     const { service } = buildService({
-      appendToReadingQueue: 1,
+      appendToReadingQueue: [BOOK_A],
       queueCandidates: [
         { id: BOOK_A, queuePosition: null, readingStatus: "want_to_read" },
         { id: BOOK_B, queuePosition: null, readingStatus: "want_to_read" },
@@ -370,26 +389,38 @@ describe("BulkBooksService.addToReadingQueue", () => {
       userId: USER_ID,
     });
 
-    expect(result).toEqual({ affected: 1 });
+    expect(result).toMatchObject({ affected: 1 });
   });
 });
 
 describe("BulkBooksService.setFavorite", () => {
   it("forwards the favorite flag and returns the affected count", async () => {
-    const { bulkBooksRepository, service } = buildService({ setFavorite: 3 });
+    const { bulkBooksRepository, service } = buildService({
+      setFavorite: { activeBookIds: [BOOK_A, BOOK_B], changedBookIds: [BOOK_B] },
+    });
 
     const result = await service.setFavorite({
-      input: { bookIds: [BOOK_A], isFavorite: true },
+      input: { bookIds: [BOOK_A, BOOK_B, BOOK_C], isFavorite: true },
       userId: USER_ID,
     });
 
-    expect(bulkBooksRepository.setFavorite).toHaveBeenCalledWith({
-      bookIds: [BOOK_A],
-      isFavorite: true,
-      now: expect.any(Date),
-      userId: USER_ID,
+    expect(bulkBooksRepository.setFavorite).toHaveBeenCalledWith(
+      {
+        bookIds: [BOOK_A, BOOK_B, BOOK_C],
+        isFavorite: true,
+        now: expect.any(Date),
+        userId: USER_ID,
+      },
+      TX,
+    );
+    expect(result).toEqual({
+      affected: 1,
+      items: [
+        { bookId: BOOK_A, outcome: "skipped", reasonCode: "already_set" },
+        { bookId: BOOK_B, outcome: "succeeded" },
+        { bookId: BOOK_C, outcome: "skipped", reasonCode: "unavailable" },
+      ],
     });
-    expect(result).toEqual({ affected: 3 });
   });
 });
 
@@ -446,7 +477,7 @@ describe("BulkBooksService.setReadingStatus", () => {
 
     const result = await service.setReadingStatus({ input, userId: USER_ID });
 
-    expect(result).toEqual({ affected: 0 });
+    expect(result).toMatchObject({ affected: 0 });
     expect(booksRepository.applyReadingChange).not.toHaveBeenCalled();
     expect(readingLifecycleCoordinator.apply).not.toHaveBeenCalled();
     expect(readingGoalSyncService.syncBooks).not.toHaveBeenCalled();
@@ -472,7 +503,7 @@ describe("BulkBooksService.setReadingStatus", () => {
 
     const result = await service.setReadingStatus({ input, userId: USER_ID });
 
-    expect(result).toEqual({ affected: 0 });
+    expect(result).toMatchObject({ affected: 0 });
     expect(booksRepository.applyReadingChange).not.toHaveBeenCalled();
   });
 
@@ -534,7 +565,7 @@ describe("BulkBooksService.setReadingStatus", () => {
       userId: USER_ID,
     });
 
-    expect(result).toEqual({ affected: 3 });
+    expect(result).toMatchObject({ affected: 3 });
     expect(readingGoalSyncService.syncBooks).toHaveBeenCalledWith({
       bookIds: [BOOK_A, BOOK_C, BOOK_D],
       client: TX,
@@ -569,7 +600,7 @@ describe("BulkBooksService.setReadingStatus", () => {
         userId: USER_ID,
       });
 
-      expect(result).toEqual({ affected: 0 });
+      expect(result).toMatchObject({ affected: 0 });
       expect(booksRepository.applyReadingChange).not.toHaveBeenCalled();
       expect(readingGoalSyncService.syncBooks).not.toHaveBeenCalled();
     },
@@ -602,7 +633,7 @@ describe("BulkBooksService.setOwnershipStatus", () => {
         { expectedStatuses: [current] },
         TX,
       );
-      expect(result).toEqual({ affected: 1 });
+      expect(result).toMatchObject({ affected: 1 });
     },
   );
 
@@ -644,7 +675,16 @@ describe("BulkBooksService.setOwnershipStatus", () => {
       { expectedStatuses: ["want_to_buy"] },
       TX,
     );
-    expect(result).toEqual({ affected: 1 });
+    expect(result).toEqual({
+      affected: 1,
+      items: [
+        { bookId: BOOK_A, outcome: "succeeded" },
+        { bookId: BOOK_B, outcome: "skipped", reasonCode: "already_set" },
+        { bookId: BOOK_C, outcome: "skipped", reasonCode: "not_eligible" },
+        { bookId: BOOK_D, outcome: "skipped", reasonCode: "not_eligible" },
+        { bookId: BOOK_E, outcome: "skipped", reasonCode: "not_eligible" },
+      ],
+    });
   });
 
   it("does not count a book whose status changed under the guard", async () => {
@@ -661,7 +701,7 @@ describe("BulkBooksService.setOwnershipStatus", () => {
     });
 
     expect(booksRepository.applyOwnershipChange).toHaveBeenCalledTimes(2);
-    expect(result).toEqual({ affected: 1 });
+    expect(result).toMatchObject({ affected: 1 });
   });
 
   it("rejects a bulk loan status because each loan needs a per-book borrower", async () => {

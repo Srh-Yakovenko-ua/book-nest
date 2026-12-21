@@ -39,15 +39,14 @@ export class DeliveryStatisticsService {
     userId: string;
   }): Promise<ActiveMoneyAgeResponse> {
     const now = new Date();
-    const [{ today }, page] = await Promise.all([
-      this.userSettingsContextService.calendar({ now, userId }),
-      this.deliveryStatisticsRepository.listActiveOrderRecords({
-        currency: query.currency,
-        orderState: query.orderState,
-        store: query.store,
-        userId,
-      }),
-    ]);
+    const { timeZone, today } = await this.userSettingsContextService.calendar({ now, userId });
+    const page = await this.deliveryStatisticsRepository.listActiveOrderRecords({
+      currency: query.currency,
+      orderState: query.orderState,
+      store: query.store,
+      timeZone,
+      userId,
+    });
 
     return {
       ...buildActiveMoneyAge({
@@ -66,7 +65,7 @@ export class DeliveryStatisticsService {
     query: BookOrderStatisticsQuery;
     userId: string;
   }): Promise<BookOrderStatisticsView> {
-    const { today, weekStartDay } = await this.userSettingsContextService.calendar({
+    const { timeZone, today, weekStartDay } = await this.userSettingsContextService.calendar({
       now: new Date(),
       userId,
     });
@@ -83,6 +82,7 @@ export class DeliveryStatisticsService {
         from: requestedPeriod.from,
         orderState: query.orderState,
         store: query.store,
+        timeZone,
         to: requestedPeriod.to,
         userId,
       }),
@@ -90,9 +90,10 @@ export class DeliveryStatisticsService {
         currency: query.currency,
         orderState: query.orderState,
         store: query.store,
+        timeZone,
         userId,
       }),
-      this.loadComparisonPage({ comparisonPeriod, query, userId }),
+      this.loadComparisonPage({ comparisonPeriod, query, timeZone, userId }),
     ]);
 
     return {
@@ -123,10 +124,12 @@ export class DeliveryStatisticsService {
   private async loadComparisonPage({
     comparisonPeriod,
     query,
+    timeZone,
     userId,
   }: {
     comparisonPeriod: Nullable<StatisticsComparisonPeriod>;
     query: BookOrderStatisticsQuery;
+    timeZone: string;
     userId: string;
   }): Promise<Nullable<OrderStatisticsRecordsPage>> {
     if (comparisonPeriod === null) {
@@ -138,6 +141,7 @@ export class DeliveryStatisticsService {
       from: comparisonPeriod.from,
       orderState: query.orderState,
       store: query.store,
+      timeZone,
       to: comparisonPeriod.to,
       userId,
     });

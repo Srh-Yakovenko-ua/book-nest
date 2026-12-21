@@ -16,8 +16,11 @@ export function useRecentAuthors() {
   const locale = CatalogLocaleSchema.catch("uk").parse(useLocale());
 
   return useQuery({
-    queryFn: async (): Promise<AuthorView[]> => {
-      const response = await authorsControllerRecent({ limit: RECENT_AUTHORS_LIMIT, locale });
+    queryFn: async ({ signal }): Promise<AuthorView[]> => {
+      const response = await authorsControllerRecent(
+        { limit: RECENT_AUTHORS_LIMIT, locale },
+        { signal },
+      );
       return recentAuthorsSchema.parse(response);
     },
     queryKey: authorKeys.recent(locale),

@@ -14,11 +14,14 @@ export function useRecentPublishers() {
   const locale = CatalogLocaleSchema.catch("uk").parse(useLocale());
 
   return useQuery({
-    queryFn: async (): Promise<PublisherView[]> => {
-      const response = await publishersControllerRecent({
-        limit: RECENT_PUBLISHERS_LIMIT,
-        locale,
-      });
+    queryFn: async ({ signal }): Promise<PublisherView[]> => {
+      const response = await publishersControllerRecent(
+        {
+          limit: RECENT_PUBLISHERS_LIMIT,
+          locale,
+        },
+        { signal },
+      );
       return z.array(PublisherViewSchema).parse(response);
     },
     queryKey: publisherKeys.picker.recent(locale),

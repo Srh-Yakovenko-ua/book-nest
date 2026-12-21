@@ -18,9 +18,9 @@ export function useUnlinkPreview({
   return useQuery({
     enabled,
     gcTime: 0,
-    queryFn: async (): Promise<BookCharacterUnlinkPreview> =>
+    queryFn: async ({ signal }): Promise<BookCharacterUnlinkPreview> =>
       BookCharacterUnlinkPreviewSchema.parse(
-        await bookCharactersControllerUnlinkPreview(bookId, characterId),
+        await bookCharactersControllerUnlinkPreview(bookId, characterId, { signal }),
       ),
     queryKey: characterKeys.unlinkPreview({ bookId, characterId }),
     refetchOnMount: "always",

@@ -17,7 +17,7 @@ import { LibrarySummarySidebar } from "./library-summary-sidebar";
 
 const reading = statusEntry(readingStatuses, "reading", "Читаю");
 const owned = statusEntry(ownershipStatuses, "owned", "У наявності");
-const finished = statusEntry(readingStatuses, "finished", "Прочитано");
+const finished = statusEntry(readingStatuses, "finished", "Завершено");
 const wantToRead = statusEntry(readingStatuses, "want_to_read", "Хочу прочитати");
 
 const books: LibraryBook[] = [
@@ -100,7 +100,7 @@ const books: LibraryBook[] = [
 const summaryCards: SummaryCard[] = [
   { icon: "library", label: "Усього книг", value: 128 },
   { icon: "book", label: "Читаю", value: 4 },
-  { icon: "check-circle", label: "Прочитано", value: 86 },
+  { icon: "check-circle", label: "Завершено", value: 86 },
   { icon: "heart", label: "Улюблених", value: 17 },
 ];
 

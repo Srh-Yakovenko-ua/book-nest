@@ -3,12 +3,14 @@
 import type {
   BookFormat,
   BookView,
+  EditBookGuardKey,
+  MediaView,
+  Nullable,
   OwnershipStatus,
   PublisherDuplicateCandidate,
   ReadingLossField,
   ReadingStatus,
   TagColor,
-  UpdateBookInput,
 } from "@app/shared";
 
 import {
@@ -18,6 +20,7 @@ import {
   BOOK_PART_NUMBER_EXCEEDS_TOTAL_MESSAGE,
   BOOK_SERIES_ERROR_CODES,
   BOOK_SERIES_PART_NUMBER_TAKEN_CODE,
+  EDIT_BOOK_GUARD_KEYS,
   PUBLISHER_NAME_ERROR_CODES,
   TAG_COLOR_DEFAULT,
 } from "@app/shared";
@@ -45,17 +48,29 @@ import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useAuthStore } from "@/features/auth";
 import { useGenres } from "@/features/genres";
 import { useUploadMedia } from "@/features/media";
+import { useMountedRef } from "@/hooks/use-mounted-ref";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { useRouter } from "@/i18n/navigation";
+import { classifyMutationError } from "@/lib/api-errors";
 import { emptyToNull } from "@/lib/empty-to-null";
 import { ApiError, type FieldError as ApiFieldError } from "@/lib/http-client";
+import {
+  captureFeedbackSession,
+  type FeedbackSession,
+  isFeedbackSessionCurrent,
+  showUnknownOutcome,
+} from "@/lib/recovery-feedback";
 
 import type { BookCreateOwnershipStatus } from "../model/book-create-href";
 import type { BookFormMode } from "../model/book-form-mode";
 
-import { useCreateBook } from "../api/use-create-book";
+import { bookKeys } from "../api/book-keys";
+import { useReadFreshBook } from "../api/use-book";
+import { useCheckCreatedBook, useCreateBook } from "../api/use-create-book";
 import {
   isReliableMatch,
   PUBLISHER_LOOKUP,
@@ -63,6 +78,23 @@ import {
 } from "../api/use-publisher-duplicate-candidates";
 import { useSearchedTagColors } from "../api/use-tags-search";
 import { useUpdateBook } from "../api/use-update-book";
+import { type BookEditConflict, bookEditConflictKeys } from "../model/book-edit-conflict";
+import {
+  BOOK_EDIT_FIELDS,
+  type BookEditBaseline,
+  bookEditBaseline,
+  buildBookEditPatch,
+  type EditableBook,
+  type GuardedBookEdit,
+  listChangedGuardKeys,
+  pickEditGroups,
+} from "../model/book-edit-patch";
+import {
+  type BookEditSession,
+  openBookEditSession,
+  rebaseBookEditSession,
+  resolveBookEditConflict,
+} from "../model/book-edit-session";
 import {
   bookFormDraftKey,
   clearBookFormDraft,
@@ -104,10 +136,12 @@ import {
   type SeriesPublisherSuggestion,
 } from "../model/series-publisher-suggestion";
 import { AuthorsField, useAuthorsFieldFocus } from "./authors-field";
+import { type BookEditChoice, BookEditConflictNotice } from "./book-edit-conflict-notice";
 import { BookPreview } from "./book-preview";
 import { BookTypeSection } from "./book-type-section";
 import { ClassificationSection } from "./classification-section";
 import { CoverField } from "./cover-field";
+import { CreatedBookCheck, type UnconfirmedBook } from "./created-book-check";
 import { EditionDetailsSection } from "./edition-details-section";
 import { FormSection } from "./form-section";
 import { FormatSection } from "./format-section";
@@ -118,13 +152,25 @@ import { ReadingStatusSection } from "./reading-status-section";
 import { useSectionCompletion } from "./use-section-completion";
 
 type BookFormProps =
-  | { book: BookView; mode: "edit" }
+  | { book: EditableBook; mode: "edit" }
   | {
       initialOwnershipStatus?: BookCreateOwnershipStatus;
       initialPublisher?: PublisherSelection;
       initialSeries?: BookFormInitialSeries;
       mode: "create";
     };
+
+type EditAdoption = {
+  fields: (keyof CreateBookFormValues)[];
+  keepsEdits: boolean;
+  values: Record<string, unknown>;
+};
+
+type EditSubmission = {
+  baseline: BookEditBaseline;
+  dedicationEntered: boolean;
+  submitted: CreateBookFormOutput;
+};
 
 type PendingDiscard = {
   apply: () => void;
@@ -137,8 +183,16 @@ type PublisherSubmitGate =
 
 type UpdateSubmission = {
   dedicationEntered: boolean;
-  payload: UpdateBookInput;
+  payload: GuardedBookEdit;
+  submitted: CreateBookFormOutput;
 };
+
+const KEPT_FORM_STATE = {
+  keepErrors: true,
+  keepIsSubmitted: true,
+  keepSubmitCount: true,
+  keepTouched: true,
+} as const;
 
 const LOAN_PERSON_FIELD_PATHS = ["loanInfo.loanContactId", "loanInfo.personName"] as const;
 
@@ -168,8 +222,8 @@ export function BookForm(props: BookFormProps) {
   const fromDedications = searchParams.get("from") === "dedications";
   const mode: BookFormMode = props.mode;
 
-  const bookId = props.mode === "edit" ? props.book.id : null;
-  const bookUpdatedAt = props.mode === "edit" ? props.book.updatedAt : null;
+  const editedBook = props.mode === "edit" ? props.book : null;
+  const bookId = editedBook?.id ?? null;
   const initial = props.mode === "edit" ? bookViewToFormState(props.book) : null;
   const initialSeries = props.mode === "create" ? (props.initialSeries ?? null) : null;
   const initialPublisher = props.mode === "create" ? (props.initialPublisher ?? null) : null;
@@ -181,14 +235,24 @@ export function BookForm(props: BookFormProps) {
   const locale = useLocale();
   const userId = useAuthStore((state) => state.user?.id ?? null);
   const draftKey = bookFormDraftKey({ bookId, userId });
-  const [restoredDraft] = useState(() =>
-    readBookFormDraft({ bookUpdatedAt, locale, storageKey: draftKey }),
+  const [restoredDraft] = useState(() => readBookFormDraft({ locale, storageKey: draftKey }));
+  const [openedEdit] = useState(() =>
+    editedBook === null ? null : openBookEditSession({ book: editedBook, draft: restoredDraft }),
   );
+  const [editSession, setEditSession] = useState<Nullable<BookEditSession>>(
+    openedEdit?.session ?? null,
+  );
+  const [adoption, setAdoption] = useState<Nullable<EditAdoption>>(null);
+  const [hasKeptEdits, setHasKeptEdits] = useState(restoredDraft !== null);
+  const isSaved = editSession?.isSaved ?? false;
 
   const publisherOwnedByUser = restoredDraft?.publisherEdited ?? initialPublisher !== null;
   const initialPublisherSuggestion = resolveSeriesPublisherSuggestion({
     isPublisherEdited: publisherOwnedByUser,
-    publisherSelection: restoredDraft?.publisherSelection ?? initial?.publisherSelection ?? null,
+    publisherSelection:
+      openedEdit === null
+        ? (restoredDraft?.publisherSelection ?? null)
+        : openedEdit.selections.publisherSelection,
     seriesSelection: initialSeries?.selection ?? null,
   });
 
@@ -230,7 +294,17 @@ export function BookForm(props: BookFormProps) {
           publisherId: defaultPublisherId,
         } satisfies Partial<CreateBookFormValues>);
 
+  const tOutcome = useTranslations("common.outcome");
+  const mountedRef = useMountedRef();
   const createBook = useCreateBook();
+  const createdBookCheck = useCheckCreatedBook();
+  const [unconfirmedBook, setUnconfirmedBook] = useState<Nullable<UnconfirmedBook>>(null);
+  const readFreshBook = useReadFreshBook();
+  const editOutcome = useSubmissionOutcome();
+  const inputOutsideFormRef = useRef(0);
+  const isRepeatUnsafe =
+    editOutcome.isChecking ||
+    (unconfirmedBook !== null && !(unconfirmedBook.isReviewed && createdBookCheck.isSuccess));
   const updateBook = useUpdateBook(bookId ?? "");
   const uploadMedia = useUploadMedia();
   const genres = useGenres();
@@ -239,37 +313,43 @@ export function BookForm(props: BookFormProps) {
   const initialCover = initial?.cover ?? null;
 
   const [authorSelections, setAuthorSelections] = useState<AuthorSelection[]>(
-    restoredDraft?.authorSelections ??
-      initial?.authorSelections ??
+    openedEdit?.selections.authorSelections ??
+      restoredDraft?.authorSelections ??
       initialSeries?.selection.authors ??
       [],
   );
   const authorsFocus = useAuthorsFieldFocus();
   const initialPublisherSelection: null | PublisherSelection =
-    restoredDraft?.publisherSelection ??
-    initial?.publisherSelection ??
-    initialPublisher ??
-    (initialPublisherSuggestion.kind === "apply" ? initialPublisherSuggestion.publisher : null);
+    openedEdit === null
+      ? (restoredDraft?.publisherSelection ??
+        initialPublisher ??
+        (initialPublisherSuggestion.kind === "apply" ? initialPublisherSuggestion.publisher : null))
+      : openedEdit.selections.publisherSelection;
   const [publisherSelection, setPublisherSelection] = useState<null | PublisherSelection>(
     initialPublisherSelection,
   );
-  const [initialPublisherQuery] = useState(
-    initialPublisherSelection?.name ?? restoredDraft?.publisherQuery ?? "",
+  const [savedPublisherQuery, setSavedPublisherQuery] = useState(
+    openedEdit?.selections.publisherQuery ??
+      initialPublisherSelection?.name ??
+      restoredDraft?.publisherQuery ??
+      "",
   );
-  const [publisherQuery, setPublisherQuery] = useState(initialPublisherQuery);
+  const [publisherQuery, setPublisherQuery] = useState(savedPublisherQuery);
   const [publisherSuggestion, setPublisherSuggestion] = useState<SeriesPublisherSuggestion>(
     initialPublisherSuggestion,
   );
   const [publisherEdited, setPublisherEdited] = useState(publisherOwnedByUser);
   const [seriesSelection, setSeriesSelection] = useState<null | SeriesSelection>(
-    restoredDraft?.seriesSelection ?? initial?.seriesSelection ?? initialSeries?.selection ?? null,
+    openedEdit === null
+      ? (restoredDraft?.seriesSelection ?? initialSeries?.selection ?? null)
+      : openedEdit.selections.seriesSelection,
   );
   const [loanContactSelection, setLoanContactSelection] = useState<LoanContactSelection | null>(
-    restoredDraft?.loanContactSelection ?? initial?.loanContactSelection ?? null,
+    openedEdit === null
+      ? (restoredDraft?.loanContactSelection ?? null)
+      : openedEdit.selections.loanContactSelection,
   );
-  const [coverState, setCoverState] = useState<CoverState>(
-    initialCover === null ? { kind: "empty" } : { kind: "existing", media: initialCover },
-  );
+  const [coverState, setCoverState] = useState<CoverState>(savedCoverState(initialCover));
   const [coverDirty, setCoverDirty] = useState(false);
   const [pendingDiscard, setPendingDiscard] = useState<null | PendingDiscard>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
@@ -286,6 +366,7 @@ export function BookForm(props: BookFormProps) {
     source: SeriesGenresSource;
   }>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -307,6 +388,7 @@ export function BookForm(props: BookFormProps) {
   }, [focusDedication]);
 
   function handleCoverChange(next: CoverState) {
+    inputOutsideFormRef.current += 1;
     setCoverState(next);
     setCoverDirty(true);
   }
@@ -315,9 +397,10 @@ export function BookForm(props: BookFormProps) {
     props.mode === "edit" ? zodResolver(UpdateBookFormSchema) : zodResolver(CreateBookFormSchema)
   ) as Resolver<CreateBookFormValues, unknown, CreateBookFormOutput>;
 
-  const defaultFormValues: DefaultValues<CreateBookFormValues> = restoredDraft
-    ? { ...(initial?.values ?? createDefaults), ...restoredDraft.values }
-    : (initial?.values ?? createDefaults);
+  const defaultFormValues: DefaultValues<CreateBookFormValues> = openedEdit?.values ?? {
+    ...createDefaults,
+    ...restoredDraft?.values,
+  };
   const initialPagesCount =
     typeof defaultFormValues.pagesCount === "number" ? defaultFormValues.pagesCount : undefined;
 
@@ -328,6 +411,7 @@ export function BookForm(props: BookFormProps) {
     getValues,
     handleSubmit,
     register,
+    reset,
     setError,
     setValue,
     subscribe,
@@ -339,8 +423,92 @@ export function BookForm(props: BookFormProps) {
     reValidateMode: "onChange",
   });
 
+  function locallyChangedGuardKeys(baseline: BookEditBaseline): EditBookGuardKey[] {
+    const changedKeys = new Set(
+      listChangedGuardKeys({ baseline: baseline.values, current: getValues() }),
+    );
+    if (coverDirty) changedKeys.add("cover");
+    if (publisherSelection === null && publisherQuery.trim() !== "") changedKeys.add("publisher");
+    return EDIT_BOOK_GUARD_KEYS.filter((guardKey) => changedKeys.has(guardKey));
+  }
+
+  function adoptSavedGroups({
+    book,
+    guardKeys,
+    keptKeys,
+  }: {
+    book: EditableBook;
+    guardKeys: readonly EditBookGuardKey[];
+    keptKeys: readonly EditBookGuardKey[];
+  }) {
+    const saved = bookViewToFormState(book);
+    if (guardKeys.includes("authors")) setAuthorSelections(saved.authorSelections);
+    if (guardKeys.includes("publisher")) {
+      const savedQuery = saved.publisherSelection?.name ?? "";
+      setPublisherSelection(saved.publisherSelection);
+      setPublisherQuery(savedQuery);
+      setSavedPublisherQuery(savedQuery);
+    }
+    if (guardKeys.includes("seriesPlacement")) {
+      setSeriesSelection(saved.seriesSelection);
+      setSeriesConflict(null);
+      setSeriesClearedByAuthors(false);
+    }
+    if (guardKeys.includes("ownership")) setLoanContactSelection(saved.loanContactSelection);
+    if (guardKeys.includes("cover")) {
+      setCoverState(savedCoverState(saved.cover));
+      setCoverDirty(false);
+      setUploadedCover(null);
+    }
+
+    const outdatedKeys = listChangedGuardKeys({ baseline: saved.values, current: getValues() });
+    const formKeys = guardKeys.filter((guardKey) => guardKey !== "cover");
+    if (!isSaved && !formKeys.some((guardKey) => outdatedKeys.includes(guardKey))) return;
+    setHasKeptEdits(keptKeys.length > 0);
+    setAdoption({
+      fields: formKeys.flatMap((guardKey) => [...BOOK_EDIT_FIELDS[guardKey]]),
+      keepsEdits: keptKeys.length > 0,
+      values: pickEditGroups({ guardKeys: formKeys, values: saved.values }),
+    });
+  }
+
+  if (
+    editedBook?.editGuard !== undefined &&
+    editSession !== null &&
+    editSession.book !== editedBook
+  ) {
+    const keptKeys = isSaved ? [] : locallyChangedGuardKeys(editSession.baseline);
+    setEditSession(
+      rebaseBookEditSession({ book: editedBook, changedKeys: keptKeys, session: editSession }),
+    );
+    adoptSavedGroups({
+      book: editedBook,
+      guardKeys: EDIT_BOOK_GUARD_KEYS.filter((guardKey) => !keptKeys.includes(guardKey)),
+      keptKeys,
+    });
+  }
+
+  useEffect(() => {
+    if (adoption === null) return;
+    reset(
+      { ...getValues(), ...adoption.values },
+      adoption.keepsEdits ? KEPT_FORM_STATE : undefined,
+    );
+    clearErrors(adoption.fields);
+  }, [adoption, clearErrors, getValues, reset]);
+
+  const editConflict = editSession?.conflict ?? null;
+  const hasEditConflict = editConflict !== null;
+  const hadEditConflictRef = useRef(hasEditConflict);
+
+  useEffect(() => {
+    if (hadEditConflictRef.current && !hasEditConflict) saveButtonRef.current?.focus();
+    hadEditConflictRef.current = hasEditConflict;
+  }, [hasEditConflict]);
+
+  const editBaseline = editSession?.baseline ?? null;
   const hasDraftChanges =
-    isDirty || restoredDraft !== null || publisherQuery !== initialPublisherQuery;
+    !isSaved && (isDirty || hasKeptEdits || publisherQuery !== savedPublisherQuery);
 
   useEffect(() => {
     if (!hasDraftChanges) {
@@ -351,7 +519,7 @@ export function BookForm(props: BookFormProps) {
       writeBookFormDraft({
         draft: {
           authorSelections,
-          bookUpdatedAt,
+          baseline: editBaseline,
           loanContactSelection,
           locale,
           publisherEdited,
@@ -368,8 +536,8 @@ export function BookForm(props: BookFormProps) {
     return unsubscribe;
   }, [
     authorSelections,
-    bookUpdatedAt,
     draftKey,
+    editBaseline,
     getValues,
     hasDraftChanges,
     loanContactSelection,
@@ -400,6 +568,11 @@ export function BookForm(props: BookFormProps) {
     setValue("genres", [], { shouldDirty: true, shouldValidate: true });
     setGenresAutofilled(false);
     setSeriesGenresHint(null);
+  }
+
+  function handlePublisherQueryChange(next: string) {
+    inputOutsideFormRef.current += 1;
+    setPublisherQuery(next);
   }
 
   function clearSuggestedPublisher() {
@@ -675,6 +848,7 @@ export function BookForm(props: BookFormProps) {
   }
 
   const onSubmit = handleSubmit(async (values) => {
+    if (isRepeatUnsafe) return;
     setSeriesConflict(null);
     if (
       seriesSelection?.kind === "existing" &&
@@ -719,35 +893,159 @@ export function BookForm(props: BookFormProps) {
       payload.coverMediaId = null;
     }
 
-    if (props.mode === "edit") {
-      submitUpdate({
+    if (editSession !== null) {
+      submitEdit({
+        baseline: editSession.baseline,
         dedicationEntered: typeof values.dedication === "string" && values.dedication.trim() !== "",
-        payload,
+        submitted: payload,
       });
       return;
     }
-    createBook.mutate(payload, {
-      onError: (error) => handleMutationError(error),
-      onSuccess: (book) => {
-        clearBookFormDraft(draftKey);
-        if (values.ownershipStatus === "want_to_buy") {
-          toast.success(t("submit.success"), {
-            action: {
-              label: t("submit.wantToBuyAction"),
-              onClick: () => router.push("/books-to-buy"),
-            },
-          });
-        } else {
-          toast.success(t("submit.success"));
-        }
-        router.push(`/books/${book.id}`);
-      },
-    });
+    const session = captureFeedbackSession();
+    setUnconfirmedBook(null);
+    createdBookCheck.reset();
+    let created: BookView;
+    try {
+      created = await createBook.mutateAsync(payload);
+    } catch (error) {
+      settleCreateFailure({ error, session, title: values.title });
+      return;
+    }
+    if (!isFeedbackSessionCurrent(session)) return;
+    clearBookFormDraft(draftKey);
+    if (values.ownershipStatus === "want_to_buy") {
+      toast.success(t("submit.success"), {
+        action: {
+          label: t("submit.wantToBuyAction"),
+          onClick: () => router.push("/books-to-buy"),
+        },
+      });
+    } else {
+      toast.success(t("submit.success"));
+    }
+    if (mountedRef.current) router.push(`/books/${created.id}`);
   });
 
-  function submitUpdate({ dedicationEntered, payload }: UpdateSubmission) {
-    updateBook.mutate(payload, {
-      onError: (error) => {
+  function settleCreateFailure({
+    error,
+    session,
+    title,
+  }: {
+    error: unknown;
+    session: FeedbackSession;
+    title: string;
+  }) {
+    if (!isFeedbackSessionCurrent(session)) return;
+    if (classifyMutationError(error).kind === "rejected") {
+      handleMutationError(error);
+      return;
+    }
+    if (mountedRef.current) {
+      setUnconfirmedBook({ isReviewed: false, title });
+      createdBookCheck.mutate(title);
+      return;
+    }
+    showUnknownOutcome({
+      description: tOutcome("unresolved"),
+      session,
+      title: tOutcome("unknownTitle"),
+    });
+  }
+
+  function submitEdit({ baseline, dedicationEntered, submitted }: EditSubmission) {
+    const edit = buildBookEditPatch({ baseline, submitted });
+    if (edit.kind === "unchanged") {
+      finishEdit({ dedicationEntered, isMounted: mountedRef.current });
+      return;
+    }
+    if (edit.kind === "unguarded") {
+      void reviewEditConflict(edit.guardKeys);
+      return;
+    }
+    submitUpdate({ dedicationEntered, payload: edit.request, submitted });
+  }
+
+  function finishEdit({
+    dedicationEntered,
+    isMounted,
+  }: {
+    dedicationEntered: boolean;
+    isMounted: boolean;
+  }) {
+    setEditSession((session) => (session === null ? null : { ...session, isSaved: true }));
+    clearBookFormDraft(draftKey);
+    if (fromDedications) {
+      if (dedicationEntered) toast.success(tDedications("added"));
+      if (isMounted) router.push("/dedications");
+      return;
+    }
+    toast.success(t("submit.editSuccess"));
+    if (isMounted) router.push(`/books/${bookId}`);
+  }
+
+  function continueEdit(baseline: BookEditBaseline) {
+    setEditSession((session) =>
+      session === null ? null : { ...session, baseline, conflict: null },
+    );
+    toast.success(t("submit.editSuccess"));
+  }
+
+  function setConflictReview(review: BookEditConflict["review"]) {
+    setEditSession((session) =>
+      session === null || session.conflict === null
+        ? session
+        : { ...session, conflict: { ...session.conflict, review } },
+    );
+  }
+
+  async function reviewEditConflict(guardKeys: EditBookGuardKey[]) {
+    if (bookId === null) return;
+    setEditSession((session) =>
+      session === null ? null : { ...session, conflict: { guardKeys, review: "loading" } },
+    );
+    try {
+      await queryClient.refetchQueries(
+        { exact: true, queryKey: bookKeys.detail(bookId) },
+        { throwOnError: true },
+      );
+      setConflictReview("ready");
+    } catch {
+      setConflictReview("failed");
+    }
+  }
+
+  function resolveEditConflict({
+    choice,
+    guardKey,
+  }: {
+    choice: BookEditChoice;
+    guardKey: EditBookGuardKey;
+  }) {
+    if (editSession === null) return;
+    setEditSession(resolveBookEditConflict({ guardKey, session: editSession }));
+    if (choice === "mine") return;
+    adoptSavedGroups({
+      book: editSession.book,
+      guardKeys: [guardKey],
+      keptKeys: locallyChangedGuardKeys(editSession.baseline).filter(
+        (changedKey) => changedKey !== guardKey,
+      ),
+    });
+  }
+
+  function submitUpdate({ dedicationEntered, payload, submitted }: UpdateSubmission) {
+    let savedBaseline: Nullable<BookEditBaseline> = null;
+    void editOutcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (!isMounted) {
+          toast.error(t("submit.editError"));
+          return;
+        }
+        const conflictKeys = bookEditConflictKeys({ error, request: payload });
+        if (conflictKeys !== null) {
+          void reviewEditConflict(conflictKeys);
+          return;
+        }
         const unconfirmed = unconfirmedReadingLosses(error);
         if (unconfirmed === null) {
           handleMutationError(error);
@@ -760,18 +1058,23 @@ export function BookForm(props: BookFormProps) {
             unconfirmed,
           }),
           payload,
+          submitted,
         });
       },
-      onSuccess: () => {
-        clearBookFormDraft(draftKey);
-        if (fromDedications) {
-          if (dedicationEntered) toast.success(tDedications("added"));
-          router.push("/dedications");
+      onSaved: ({ hasLaterInput, isMounted }) => {
+        if (isMounted && hasLaterInput && savedBaseline !== null) {
+          continueEdit(savedBaseline);
           return;
         }
-        toast.success(t("submit.editSuccess"));
-        router.push(`/books/${bookId}`);
+        finishEdit({ dedicationEntered, isMounted });
       },
+      readInput: () => ({ outsideForm: inputOutsideFormRef.current, values: getValues() }),
+      verify: async () => {
+        if (bookId === null) return false;
+        savedBaseline = bookEditBaseline(await readFreshBook(bookId));
+        return buildBookEditPatch({ baseline: savedBaseline, submitted }).kind === "unchanged";
+      },
+      write: () => updateBook.mutateAsync(payload),
     });
   }
 
@@ -779,6 +1082,7 @@ export function BookForm(props: BookFormProps) {
     dedicationEntered,
     losses,
     payload,
+    submitted,
   }: UpdateSubmission & { losses: ReadingLossField[] }) {
     const fields = format.list(
       losses.map((field) => t(`editConfirm.readingLoss.fields.${field}`)),
@@ -786,7 +1090,11 @@ export function BookForm(props: BookFormProps) {
     );
     setPendingDiscard({
       apply: () =>
-        submitUpdate({ dedicationEntered, payload: { ...payload, confirmedLosses: losses } }),
+        submitUpdate({
+          dedicationEntered,
+          payload: { ...payload, confirmedLosses: losses },
+          submitted,
+        }),
       description: t("editConfirm.readingLoss.description", { fields }),
       title: t("editConfirm.readingLoss.title"),
     });
@@ -814,7 +1122,9 @@ export function BookForm(props: BookFormProps) {
 
   const descriptionRemaining = BOOK_DESCRIPTION_MAX - descriptionValue.length;
   const cancelHref = bookId === null ? "/" : "/books";
-  const formDirty = isDirty || coverDirty || restoredDraft !== null;
+  const formDirty = !isSaved && (isDirty || coverDirty || hasKeptEdits);
+  const canSave =
+    editedBook === null || (editedBook.editGuard !== undefined && !hasEditConflict && !isSaved);
   const guardActive = formDirty && !isPending;
 
   useEffect(() => {
@@ -860,6 +1170,23 @@ export function BookForm(props: BookFormProps) {
       ref={formRef}
     >
       <div className="flex flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2">
+        {editSession === null || editConflict === null ? null : (
+          <BookEditConflictNotice
+            book={editSession.book}
+            conflict={editConflict}
+            control={control}
+            getValues={getValues}
+            mySelections={{
+              authorSelections,
+              loanContactSelection,
+              publisherSelection,
+              seriesSelection,
+            }}
+            onResolve={resolveEditConflict}
+            onReview={() => void reviewEditConflict(editConflict.guardKeys)}
+          />
+        )}
+
         <FormSection
           complete={basicInfoComplete}
           completeLabel={t("form.sectionComplete")}
@@ -950,7 +1277,7 @@ export function BookForm(props: BookFormProps) {
               invalid={errors.publisherName !== undefined}
               label={t("fields.publisher")}
               onChange={handlePublisherSelectionChange}
-              onQueryChange={setPublisherQuery}
+              onQueryChange={handlePublisherQueryChange}
               placeholder={t("fields.publisherPlaceholder")}
               query={publisherQuery}
               value={publisherSelection}
@@ -1102,7 +1429,17 @@ export function BookForm(props: BookFormProps) {
           setValue={setValue}
         />
 
-        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 bg-background/80 px-5 pt-3 safe-bottom backdrop-blur-xl backdrop-saturate-150 sm:sticky sm:inset-x-auto sm:z-10 sm:-mx-1 sm:justify-end sm:rounded-t-xl sm:px-4 sm:py-3">
+        {mode === "edit" ? (
+          <UnknownOutcomeNotice state={editOutcome.notice} />
+        ) : (
+          <CreatedBookCheck
+            check={createdBookCheck}
+            onReview={setUnconfirmedBook}
+            unconfirmed={unconfirmedBook}
+          />
+        )}
+
+        <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-3 bg-background/80 px-5 pt-3 safe-bottom backdrop-blur-xl backdrop-saturate-150 sm:sticky sm:inset-x-auto sm:z-10 sm:-mx-1 sm:justify-end sm:rounded-t-xl sm:px-4 sm:py-3">
           <Button
             className="h-11 flex-1 sm:h-10 sm:flex-none"
             disabled={isPending}
@@ -1114,8 +1451,9 @@ export function BookForm(props: BookFormProps) {
           </Button>
           <Button
             className="h-11 flex-1 sm:h-10 sm:flex-none"
-            disabled={isPending}
+            disabled={isPending || !canSave || isRepeatUnsafe}
             loading={isPending}
+            ref={saveButtonRef}
             type="submit"
           >
             <UiIcon name={mode === "edit" ? "check" : "plus"} size={16} />
@@ -1187,6 +1525,10 @@ function isBookFormat(value: unknown): value is BookFormat {
 function resolveFieldPath(field: string): null | Path<CreateBookFormValues> {
   const match = SERVER_FIELD_PATHS.find((path) => field === path || field.startsWith(`${path}.`));
   return match ?? null;
+}
+
+function savedCoverState(cover: Nullable<MediaView>): CoverState {
+  return cover === null ? { kind: "empty" } : { kind: "existing", media: cover };
 }
 
 function submitLabel({

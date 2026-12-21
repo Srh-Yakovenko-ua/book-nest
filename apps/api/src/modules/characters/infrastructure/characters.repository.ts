@@ -17,7 +17,10 @@ import type {
 import type { RosterVisibility } from "../domain/reading-context-window.js";
 import type { SuggestionExclusions } from "../domain/suggestion-exclusions.js";
 
-import { acquireAdvisoryLock } from "../../../core/database/advisory-lock.js";
+import {
+  acquireAdvisoryLock,
+  acquireSharedAdvisoryLock,
+} from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma } from "../../../generated/prisma/client.js";
@@ -202,9 +205,9 @@ const GLOBAL_CHARACTER_ORDER_BY: Record<
   CharacterListSort,
   Prisma.CharacterOrderByWithRelationInput[]
 > = {
-  name: [{ name: "asc" }, { createdAt: "asc" }],
-  recently_added: [{ createdAt: "desc" }, { name: "asc" }],
-  recently_updated: [{ updatedAt: "desc" }, { name: "asc" }],
+  name: [{ name: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  recently_added: [{ createdAt: "desc" }, { name: "asc" }, { id: "asc" }],
+  recently_updated: [{ updatedAt: "desc" }, { name: "asc" }, { id: "asc" }],
 };
 
 const ROSTER_ORDER_BY: Record<BookCharactersSort, Prisma.BookCharacterOrderByWithRelationInput[]> =
@@ -487,6 +490,13 @@ type RosterFilter = RosterCriteria & {
 @Injectable()
 export class CharactersRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  async acquireMergeGuard(
+    { userId }: { userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await acquireSharedAdvisoryLock(characterMergeLockFor(userId), client);
+  }
 
   async aggregateBookCharacterSummary({
     bookId,

@@ -2,7 +2,6 @@ import type { BookOrderStatisticsDaily, StatisticsCalendarCoverage } from "@app/
 
 import type { AmountAccumulator, ClassifiedOrder } from "./statistics-scope.js";
 
-import { toIsoDate } from "../../../core/iso-date.js";
 import { buildDrilldownBreakdown } from "./statistics-drilldown.js";
 import { addOrderAmount, totalsFromAmounts } from "./statistics-scope.js";
 
@@ -26,11 +25,7 @@ export function buildOrderCalendarCoverage(orders: ClassifiedOrder[]): Statistic
 export function buildOrderDaily(orders: ClassifiedOrder[]): BookOrderStatisticsDaily {
   const buckets = new Map<string, DayBucket>();
   for (const order of orders) {
-    const { orderDate } = order.record;
-    if (orderDate === null) {
-      continue;
-    }
-    const date = toIsoDate(orderDate);
+    const date = order.record.placedOn;
     const bucket = buckets.get(date) ?? emptyDayBucket();
     bucket.booksCount += order.countedItems.length;
     bucket.orders.push(order);

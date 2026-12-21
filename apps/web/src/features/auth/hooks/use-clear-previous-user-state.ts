@@ -1,59 +1,44 @@
 "use client";
 
-import type { Nullable } from "@app/shared";
+import type { QueryClient } from "@tanstack/react-query";
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { toast } from "sonner";
 
-import { assertNever } from "@/lib/assert-never";
+import { SessionSupersededError } from "@/lib/auth-bridge";
 import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 
+import { authKeys } from "../api/auth-keys";
 import { useAuthStore } from "../model/auth-store";
-
-type UserChange = "signed-in" | "signed-out" | "switched" | "unchanged";
 
 export function useClearPreviousUserState() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
     return useAuthStore.subscribe((state, previous) => {
-      const change = classifyUserChange({
-        nextUserId: state.user?.id ?? null,
-        previousUserId: previous.user?.id ?? null,
-      });
-
-      switch (change) {
-        case "signed-in":
-        case "unchanged":
-          return;
-        case "signed-out":
-          clearRecoveryFeedback();
-          toast.dismiss();
-          queryClient.clear();
-          return;
-        case "switched":
-          clearRecoveryFeedback();
-          toast.dismiss();
-          queryClient.getMutationCache().clear();
-          void queryClient.resetQueries();
-          return;
-        default:
-          return assertNever(change);
-      }
+      if (state.generation === previous.generation) return;
+      clearRecoveryFeedback();
+      toast.dismiss();
+      silencePendingMutations(queryClient);
+      queryClient.clear();
     });
   }, [queryClient]);
 }
 
-function classifyUserChange({
-  nextUserId,
-  previousUserId,
-}: {
-  nextUserId: Nullable<string>;
-  previousUserId: Nullable<string>;
-}): UserChange {
-  if (nextUserId === previousUserId) return "unchanged";
-  if (previousUserId === null) return "signed-in";
-  if (nextUserId === null) return "signed-out";
-  return "switched";
+function neverSettle(): Promise<never> {
+  return new Promise(() => undefined);
+}
+
+function silencePendingMutations(queryClient: QueryClient) {
+  const pendingMutations = queryClient.getMutationCache().findAll({ status: "pending" });
+  for (const mutation of pendingMutations) {
+    if (mutation.options.mutationKey === authKeys.sessionChange) continue;
+    mutation.setOptions({
+      mutationFn: () => Promise.reject(new SessionSupersededError()),
+      onError: neverSettle,
+      onSettled: neverSettle,
+      onSuccess: neverSettle,
+    });
+  }
 }

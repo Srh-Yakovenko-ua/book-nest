@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { defaultUserProfileSettings, MAX_STORE_LINKS_PER_BOOK } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { makeBookView } from "@/features/books/components/book-details.fixtures";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
 import { makeStoreLink, makeWishlistBook } from "../model/books-to-buy.fixtures";
@@ -68,7 +69,7 @@ beforeEach(() => {
     const url = String(input);
     if (url.includes("/api/books/purchase-stores")) return Promise.resolve(jsonResponse([]));
     if (url.endsWith(`/api/books/${book.id}`))
-      return Promise.resolve(jsonResponse({ ...book, isFavorite: false }));
+      return Promise.resolve(jsonResponse(makeBookView({ id: book.id, isFavorite: false })));
     if (url.includes("/api/profile/settings"))
       return Promise.resolve(jsonResponse(defaultUserProfileSettings));
     if (url.includes("/store-links"))
@@ -91,7 +92,7 @@ describe("BooksToBuyRow", () => {
     expect(titleLink).toHaveAttribute("href", `/books/${book.id}`);
     expect(titleLink.closest("[data-slot=book-card]")).toBeInTheDocument();
     expect(screen.getByText("Клуб Сімейного Дозвілля")).toBeInTheDocument();
-    expect(screen.queryByText("Прочитано")).not.toBeInTheDocument();
+    expect(screen.queryByText("Завершено")).not.toBeInTheDocument();
   });
 
   it("shows the favorite toggle next to a single actions menu", async () => {

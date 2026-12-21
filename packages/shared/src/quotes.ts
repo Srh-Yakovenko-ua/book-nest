@@ -40,9 +40,40 @@ export const QuotePageSchema = z.coerce
   .min(QUOTE_INPUT_LIMITS.pageMin, "Page must be greater than 0")
   .max(QUOTE_INPUT_LIMITS.pageMax, "Page must be at most 10000");
 
+export const QUOTE_CREATE_INTENT_POLICY = {
+  futureSkew: { minutes: 5 },
+  lifetime: { hours: 24 },
+} as const;
+
+export const QUOTE_CREATE_ERROR_CODES = {
+  intentExpired: "quote_create_intent_expired",
+  intentMismatch: "quote_create_intent_mismatch",
+  intentUnavailable: "quote_create_intent_unavailable",
+} as const;
+
+export const QuoteCreateExpiredDetailsSchema = z.object({
+  serverTime: z.iso.datetime(),
+});
+
+export type QuoteCreateExpiredDetails = z.infer<typeof QuoteCreateExpiredDetailsSchema>;
+
+export const QuoteCreateIntentSchema = z.object({
+  id: z.uuid().describe("Made once per explicit submit and reused by every retry of that submit."),
+  issuedAt: z.iso
+    .datetime()
+    .describe(
+      "When the reader submitted the quote. It stays the same for every retry and fixes the end of the replay window.",
+    ),
+});
+
+export type QuoteCreateIntent = z.infer<typeof QuoteCreateIntentSchema>;
+
 export const CreateQuoteInputSchema = z.object({
   chapter: QuoteChapterSchema.nullish(),
   comment: QuoteCommentSchema.nullish(),
+  createIntent: QuoteCreateIntentSchema.optional().describe(
+    "Makes the create safe to repeat: the same intent with the same payload returns the quote it already created.",
+  ),
   isFavorite: z.boolean().default(false),
   isSpoiler: z.boolean().default(false),
   page: QuotePageSchema.nullish(),
@@ -176,6 +207,15 @@ export const QuoteViewSchema = z.object({
 });
 
 export type QuoteView = z.infer<typeof QuoteViewSchema>;
+
+export const QuoteCreateIntentStatusSchema = z.discriminatedUnion("status", [
+  z.object({ quote: QuoteViewSchema, status: z.literal("committed") }),
+  z.object({ status: z.literal("unknown") }),
+  z.object({ status: z.literal("expired") }),
+  z.object({ status: z.literal("unavailable") }),
+]);
+
+export type QuoteCreateIntentStatus = z.infer<typeof QuoteCreateIntentStatusSchema>;
 
 export const PaginatedQuotesSchema = createPaginatedSchema(QuoteViewSchema);
 

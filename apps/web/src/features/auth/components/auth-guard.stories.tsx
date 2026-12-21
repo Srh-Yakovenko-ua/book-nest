@@ -64,3 +64,15 @@ export const Unauthenticated: Story = {
     await expect(canvas.queryByTestId("protected")).not.toBeInTheDocument();
   },
 };
+
+export const Recovering: Story = {
+  beforeEach: () => {
+    useAuthStore.setState({ accessToken: null, status: "recovering", user: null });
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: /спробувати ще раз|try again/i }),
+    ).toBeVisible();
+    await expect(canvas.queryByTestId("protected")).not.toBeInTheDocument();
+  },
+};

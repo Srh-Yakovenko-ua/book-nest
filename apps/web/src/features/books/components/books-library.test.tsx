@@ -311,6 +311,25 @@ describe("BooksLibrary quick filter counts", () => {
     expect(quickCountRequests()[0]?.searchParams.get("scope")).toBe("all");
   });
 
+  it("measures the finished share against every book in the scope", async () => {
+    mockApi();
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/books/quick-counts") {
+        return Promise.resolve(jsonResponse(quickCounts()));
+      }
+      if (url.pathname === "/api/books/overview") {
+        const summary = { ...OVERVIEW.summary, borrowed: 1, finished: 3, inTransit: 1, total: 8 };
+        return Promise.resolve(jsonResponse({ ...OVERVIEW, summary }));
+      }
+      if (url.pathname === "/api/books") return Promise.resolve(jsonResponse(booksPage()));
+      return Promise.resolve(jsonResponse([]));
+    });
+    renderLibrary("all");
+
+    expect(await screen.findAllByText("Частка завершених книг: 38%")).not.toHaveLength(0);
+  });
+
   it("renders chips without numbers until the first counts arrive", async () => {
     mockApi();
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
@@ -1204,8 +1223,8 @@ describe("BooksLibrary selection bar dialogs", () => {
     beforeEach(() => {
       registerAuthBridge({
         getAccessToken: () => null,
+        getGeneration: () => 0,
         getUserId: () => "99999999-9999-4999-8999-999999999999",
-        onRefreshFailed: () => undefined,
         refresh: () => Promise.reject(new Error("no refresh")),
       });
     });
@@ -1214,8 +1233,8 @@ describe("BooksLibrary selection bar dialogs", () => {
       clearRecoveryFeedback();
       registerAuthBridge({
         getAccessToken: () => null,
+        getGeneration: () => 0,
         getUserId: () => null,
-        onRefreshFailed: () => undefined,
         refresh: () => Promise.reject(new Error("no refresh")),
       });
     });
@@ -1282,8 +1301,8 @@ describe("BooksLibrary selection bar dialogs", () => {
       respondToBulkDelete = () => {
         registerAuthBridge({
           getAccessToken: () => null,
+          getGeneration: () => 0,
           getUserId: () => "88888888-8888-4888-8888-888888888888",
-          onRefreshFailed: () => undefined,
           refresh: () => Promise.reject(new Error("no refresh")),
         });
         clearRecoveryFeedback();

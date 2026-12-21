@@ -37,8 +37,11 @@ export class BadGatewayError extends HttpError {
 export class BadRequestError extends HttpError {
   readonly fields?: FieldError[];
 
-  constructor(message: string, options?: { code?: string; fields?: FieldError[] }) {
-    super(HTTP_STATUS.BAD_REQUEST, message, { code: options?.code });
+  constructor(
+    message: string,
+    options?: { code?: string; details?: Record<string, unknown>; fields?: FieldError[] },
+  ) {
+    super(HTTP_STATUS.BAD_REQUEST, message, { code: options?.code, details: options?.details });
     this.name = "BadRequestError";
     this.fields = options?.fields;
   }

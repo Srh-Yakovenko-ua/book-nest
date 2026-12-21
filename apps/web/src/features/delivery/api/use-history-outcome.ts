@@ -12,8 +12,10 @@ const HISTORY_OUTCOME_STALE_TIME = milliseconds({ minutes: 1 });
 
 export function useHistoryOutcome() {
   return useQuery({
-    queryFn: async (): Promise<BookOrderHistoryOutcomeView> =>
-      BookOrderHistoryOutcomeViewSchema.parse(await deliveryReadControllerHistoryOutcome()),
+    queryFn: async ({ signal }): Promise<BookOrderHistoryOutcomeView> =>
+      BookOrderHistoryOutcomeViewSchema.parse(
+        await deliveryReadControllerHistoryOutcome({ signal }),
+      ),
     queryKey: deliveryKeys.history.outcome,
     staleTime: HISTORY_OUTCOME_STALE_TIME,
   });

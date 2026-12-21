@@ -7,6 +7,7 @@ import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
+import { patchGuardedBook } from "../../../test/patch-guarded-book.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { BooksModule } from "../books.module.js";
@@ -99,11 +100,12 @@ function seedTag(input: { name: string; userId: string }): Promise<{ id: string 
   });
 }
 
-function updateBook(accessToken: string, id: string, body: Record<string, unknown>): request.Test {
-  return request(app.getHttpServer())
-    .patch(`/api/books/${id}`)
-    .set("Authorization", `Bearer ${accessToken}`)
-    .send(body);
+function updateBook(
+  accessToken: string,
+  bookId: string,
+  body: Record<string, unknown>,
+): Promise<request.Response> {
+  return patchGuardedBook({ accessToken, app, body, bookId });
 }
 
 describe("GET /api/books/favorites-summary", () => {

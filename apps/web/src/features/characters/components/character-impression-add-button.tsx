@@ -17,6 +17,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
 import type { CharacterImpressionFormTarget } from "../model/character-impression-form";
 
@@ -62,6 +63,7 @@ export function CharacterImpressionAddButton({
     if (isLoading) return;
     returnFocusRef.current = triggerRef.current;
     setLoading(true);
+    const scope = captureSession();
     try {
       const details = await queryClient.fetchQuery(
         characterDetailsQueryOptions({ characterId, contextBookId: bookId }),
@@ -79,7 +81,7 @@ export function CharacterImpressionAddButton({
       }
       setSession((current) => ({ bookId, session: (current?.session ?? 0) + 1, target }));
     } catch {
-      toast.error(t("overview.openError"));
+      if (isCurrentSession(scope)) toast.error(t("overview.openError"));
     } finally {
       setLoading(false);
     }
