@@ -78,7 +78,18 @@ export function RelationshipBookDetailsSpoilersSection({
         <div className={rowClassName}>
           <RelationshipSwitchField
             control={control}
+            description={t("hideRelationshipHint")}
+            error={spoilerErrors?.hideRelationshipAsSpoiler}
+            id={ids.hideRelationship}
+            label={t("relationship")}
+            name="bookState.hideRelationshipAsSpoiler"
+          />
+        </div>
+        <div className={rowClassName}>
+          <RelationshipSwitchField
+            control={control}
             description={t("hideTypeHint")}
+            disabled={hideRelationshipAsSpoiler}
             error={spoilerErrors?.isTypeSpoiler}
             id={ids.typeSpoiler}
             label={t("hideType")}
@@ -89,20 +100,11 @@ export function RelationshipBookDetailsSpoilersSection({
           <RelationshipSwitchField
             control={control}
             description={t("hideDescriptionHint")}
+            disabled={hideRelationshipAsSpoiler}
             error={spoilerErrors?.isDescriptionSpoiler}
             id={ids.descriptionSpoiler}
             label={t("hideDescription")}
             name="bookState.isDescriptionSpoiler"
-          />
-        </div>
-        <div className={rowClassName}>
-          <RelationshipSwitchField
-            control={control}
-            description={t("hideRelationshipHint")}
-            error={spoilerErrors?.hideRelationshipAsSpoiler}
-            id={ids.hideRelationship}
-            label={t("relationship")}
-            name="bookState.hideRelationshipAsSpoiler"
           />
         </div>
         <p className="text-xs text-muted-foreground empty:-mt-2" role="status">

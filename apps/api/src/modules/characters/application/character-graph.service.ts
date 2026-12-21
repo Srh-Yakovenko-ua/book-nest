@@ -219,7 +219,6 @@ export class CharacterGraphService {
       nodes,
       partNumberById: readerPartNumberById(context),
       readerContext: context,
-      revealEdgeIds: new Set(query.revealEdgeIds ?? []),
       typeFilter: toGraphFilterSet<RelationshipType>(query.relationshipTypes),
     });
   }

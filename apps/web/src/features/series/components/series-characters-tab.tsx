@@ -4,6 +4,7 @@ import type { SeriesBookView, SeriesDetailsView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 
 import type {
   RelationshipListAuthoringActions,
@@ -13,6 +14,8 @@ import type { CharactersViewMode } from "@/features/characters";
 import type { EmptyStateEntry } from "@/lib/empty-states";
 
 import { EmptyState } from "@/components/empty-state";
+import { UiIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   RelationshipGraph,
@@ -30,6 +33,7 @@ import { seriesBooksAsOf, seriesContextBooks } from "../model/series-characters-
 import { useSeriesCharactersContext } from "../model/use-series-characters-context";
 import { SeriesCastList } from "./series-cast-list";
 import { SeriesCharactersContextSelect } from "./series-characters-context-select";
+import { SeriesContextConsentDialog } from "./series-context-consent-dialog";
 
 type SeriesCharactersTabProps = {
   details: SeriesDetailsView;
@@ -50,15 +54,59 @@ type SeriesRelationshipScope = Extract<RelationshipScope, { kind: "series" }> & 
 export function SeriesCharactersTab({ details, onAddBook }: SeriesCharactersTabProps) {
   const t = useTranslations("series.details");
   const books = seriesContextBooks(details.books);
-  const context = useSeriesCharactersContext({ books, seriesId: details.id });
+  const { choice, context } = useSeriesCharactersContext({ books, seriesId: details.id });
   const [view, setView] = useCharactersViewMode();
+  const selectTriggerRef = useRef<HTMLButtonElement>(null);
+
+  function focusChooser() {
+    selectTriggerRef.current?.focus();
+  }
+
+  function returnToProtected() {
+    choice.returnToProtected();
+    focusChooser();
+  }
+
+  const chooser = (
+    <SeriesCharactersContextSelect
+      books={books}
+      onChange={choice.select}
+      triggerRef={selectTriggerRef}
+      value={choice.selectedBookId}
+    />
+  );
+  const consentDialog = (
+    <SeriesContextConsentDialog
+      book={choice.opening}
+      onCancel={choice.cancelOpening}
+      onConfirm={choice.confirmOpening}
+    />
+  );
 
   switch (context.kind) {
+    case "choose":
+      return (
+        <div className="flex flex-col gap-5">
+          {chooser}
+          {consentDialog}
+        </div>
+      );
     case "empty":
       return <SeriesCharactersNoBooks onAddBook={onAddBook} />;
     case "error":
       return (
         <CharactersErrorState description={t("characters.context.error")} onRetry={context.retry} />
+      );
+    case "locked":
+      return (
+        <div className="flex flex-col gap-5">
+          {chooser}
+          <SeriesUnavailableContext
+            onChooseBook={focusChooser}
+            onOpen={() => choice.requestOpening(context.book)}
+          />
+          {consentDialog}
+        </div>
       );
     case "pending":
       return <SeriesCharactersPending />;
@@ -66,18 +114,18 @@ export function SeriesCharactersTab({ details, onAddBook }: SeriesCharactersTabP
       return (
         <div className="flex flex-col gap-5">
           <CharactersViewModes onChange={(mode) => void setView(mode)} value={view} />
-          <SeriesCharactersContextSelect
-            books={books}
-            onChange={context.select}
-            value={context.book.id}
-          />
+          {chooser}
+          {context.access === "opened" ? (
+            <SeriesOpenContextNotice book={context.book} onReturn={returnToProtected} />
+          ) : null}
           <SeriesCharactersView
             books={books}
             contextBook={context.book}
-            key={context.book.id}
+            key={`${context.book.id}:${context.access}`}
             seriesId={details.id}
             view={view}
           />
+          {consentDialog}
         </div>
       );
     default:
@@ -152,4 +200,50 @@ function SeriesCharactersView({ books, contextBook, seriesId, view }: SeriesChar
       {authoring.dialogs}
     </>
   );
+}
+
+function SeriesOpenContextNotice({
+  book,
+  onReturn,
+}: {
+  book: SeriesBookView;
+  onReturn: () => void;
+}) {
+  const t = useTranslations("common.spoiler.widerContext");
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-secondary/30 p-3">
+      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-icon">
+        <UiIcon name="eye" size={14} />
+      </span>
+      <p className="min-w-0 flex-1 basis-40 text-sm wrap-anywhere text-ink" role="status">
+        {t("active", { book: book.title })}
+      </p>
+      <Button className="h-11 sm:h-8" onClick={onReturn} variant="secondary">
+        <UiIcon name="eye-off" size={16} />
+        {t("returnProtected")}
+      </Button>
+    </div>
+  );
+}
+
+function SeriesUnavailableContext({
+  onChooseBook,
+  onOpen,
+}: {
+  onChooseBook: () => void;
+  onOpen: () => void;
+}) {
+  const t = useTranslations("common.spoiler.widerContext");
+  const tHelp = useTranslations("settings.spoilerProtection.help");
+
+  const state: EmptyStateEntry = {
+    desc: tHelp("sources"),
+    illu: "empty-characters",
+    primary: { icon: "eye", label: t("confirm") },
+    secondary: { icon: "book", label: t("chooseBook") },
+    title: t("unavailable"),
+  };
+
+  return <EmptyState onPrimary={onOpen} onSecondary={onChooseBook} state={state} />;
 }

@@ -111,6 +111,7 @@ export class NotesController {
   @ApiQuery({ name: "customCategory", required: false })
   @ApiQuery({ name: "hasPage", required: false })
   @ApiQuery({ name: "hasChapter", required: false })
+  @ApiQuery({ name: "includeHiddenSearch", required: false })
   @Get("books/facets")
   @Throttle(HEAVY_READ_THROTTLE)
   bookFacets(
@@ -225,6 +226,7 @@ export class NotesController {
   @ApiQuery({ name: "customCategory", required: false })
   @ApiQuery({ name: "status", required: false })
   @ApiQuery({ name: "reading", required: false })
+  @ApiQuery({ name: "includeHiddenSearch", required: false })
   @Get("series/facets")
   @Throttle(HEAVY_READ_THROTTLE)
   seriesFacets(
@@ -265,6 +267,7 @@ export class NotesController {
   @ApiQuery({ name: "customCategory", required: false })
   @ApiQuery({ name: "hasPage", required: false })
   @ApiQuery({ name: "hasChapter", required: false })
+  @ApiQuery({ name: "includeHiddenSearch", required: false })
   @ApiQuery({ name: "sort", required: false })
   @ApiQuery({ name: "pageNumber", required: false })
   @ApiQuery({ name: "pageSize", required: false })
@@ -291,6 +294,7 @@ export class NotesController {
   @ApiQuery({ name: "customCategory", required: false })
   @ApiQuery({ name: "status", required: false })
   @ApiQuery({ name: "reading", required: false })
+  @ApiQuery({ name: "includeHiddenSearch", required: false })
   @ApiQuery({ name: "sort", required: false })
   @ApiQuery({ name: "pageNumber", required: false })
   @ApiQuery({ name: "pageSize", required: false })

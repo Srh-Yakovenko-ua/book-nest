@@ -20,8 +20,10 @@ import { resolveContentState, toContentRequest } from "@/lib/content-state";
 import type {
   RelationshipAction,
   RelationshipBookOption,
+  RelationshipEditAction,
   RelationshipRemoveBookDetailsAction,
 } from "../model/relationship-adapter";
+import type { RelationshipOwnerManagement } from "../model/relationship-owner";
 import type { BookOrSeriesRelationshipScope, RelationshipScope } from "../model/relationship-scope";
 import type { RelationshipEmptyScope } from "./relationship-list-content";
 
@@ -35,6 +37,7 @@ import { useRelationshipScrollRestoration } from "../model/use-relationship-scro
 import { CharacterRelationshipGroups } from "./character-relationship-groups";
 import { RelationshipListContent } from "./relationship-list-content";
 import { RelationshipListToolbar } from "./relationship-list-toolbar";
+import { RelationshipOwnerList } from "./relationship-owner-list";
 import { RelationshipResultsSection } from "./relationship-results-section";
 
 type FlatRelationshipListProps = Omit<
@@ -51,9 +54,10 @@ type RelationshipListProps = {
   emptyScope?: RelationshipEmptyScope;
   onCreate?: () => void;
   onDelete?: RelationshipAction;
-  onEdit?: RelationshipAction;
+  onEdit?: RelationshipEditAction;
   onOpen: RelationshipAction;
   onRemoveBookDetails?: RelationshipRemoveBookDetailsAction;
+  ownerManagement?: RelationshipOwnerManagement;
   scope: RelationshipScope;
   unfilteredTotal?: Nullable<number>;
   visibility?: ContentVisibility;
@@ -69,6 +73,7 @@ export function RelationshipList({
   onEdit,
   onOpen,
   onRemoveBookDetails,
+  ownerManagement,
   scope,
   unfilteredTotal = null,
   visibility,
@@ -82,8 +87,18 @@ export function RelationshipList({
         bookOptions={bookOptions ?? []}
         contextControl={contextControl}
         onRemoveBookDetails={onRemoveBookDetails}
+        ownerManagement={ownerManagement}
         scope={scope}
         unfilteredTotal={unfilteredTotal}
+      />
+    );
+  }
+  if (ownerManagement?.isActive === true) {
+    return (
+      <RelationshipOwnerList
+        actions={{ onDelete, onEdit }}
+        anchor={ownerManagement.anchor}
+        onReturn={ownerManagement.onReturn}
       />
     );
   }
@@ -93,6 +108,7 @@ export function RelationshipList({
       banner={banner}
       emptyScope={emptyScope}
       onRemoveBookDetails={onRemoveBookDetails}
+      ownerManagement={ownerManagement}
       scope={scope}
       visibility={visibility}
     />
@@ -107,6 +123,7 @@ function FlatRelationshipList({
   onEdit,
   onOpen,
   onRemoveBookDetails,
+  ownerManagement,
   scope,
   visibility = "visible",
 }: FlatRelationshipListProps) {
@@ -170,11 +187,27 @@ function FlatRelationshipList({
     <RelationshipResultsSection ref={resultsStartRef}>
       <DetailSectionHeader
         actions={
-          isScopeEmpty || onCreate === undefined ? null : (
-            <Button onClick={onCreate} type="button">
-              <UiIcon name="plus" size={16} />
-              {t("toolbar.create")}
-            </Button>
+          ownerManagement === undefined && (isScopeEmpty || onCreate === undefined) ? null : (
+            <>
+              {ownerManagement === undefined ? null : (
+                <Button
+                  className="max-sm:min-h-11"
+                  id={ownerManagement.manageButtonId}
+                  onClick={ownerManagement.onManage}
+                  type="button"
+                  variant="outline"
+                >
+                  <UiIcon name="settings" size={16} />
+                  {t("owner.manage")}
+                </Button>
+              )}
+              {isScopeEmpty || onCreate === undefined ? null : (
+                <Button onClick={onCreate} type="button">
+                  <UiIcon name="plus" size={16} />
+                  {t("toolbar.create")}
+                </Button>
+              )}
+            </>
           )
         }
         title={t("list.heading")}

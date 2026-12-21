@@ -5,16 +5,17 @@ import type {
   TimelineEventDetailView,
   TimelineEventsQuery,
   TimelineEventView,
+  TimelineOverviewQuery,
   TimelineOverviewView,
   UpdateTimelineEventInput,
 } from "@app/shared";
 
-import { normalizeSearch, TIMELINE_ERROR_CODES } from "@app/shared";
+import { normalizeSearch, resolveTimelineReadingPosition, TIMELINE_ERROR_CODES } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { UpdateEventFields } from "../domain/timeline-fields.js";
-import type { EventScalarRow } from "../infrastructure/timeline-event.repository.js";
+import type { EventScalarRow, EventsFilter } from "../infrastructure/timeline-event.repository.js";
 import type { BookReadingContext } from "../infrastructure/timeline.repository.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
@@ -22,9 +23,10 @@ import { NotFoundError, ValidationError } from "../../../core/exceptions/errors.
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { isRecordNotFoundError } from "../../../core/prisma-errors.js";
 import { assertPageWithinBook } from "../domain/assert-page-within-book.js";
+import { toTimelineRevealScope } from "../domain/event-visibility.js";
 import { importanceRank, resolveImportanceFilter } from "../domain/importance.js";
 import { appendPosition } from "../domain/sparse-position.js";
-import { applyTextFields, emptyToNull, resolveReadingPosition } from "../domain/timeline-fields.js";
+import { applyTextFields, emptyToNull } from "../domain/timeline-fields.js";
 import { buildTimelineOverview } from "../domain/timeline-overview.js";
 import { toEventDetailView, toEventView } from "../domain/timeline.mapper.js";
 import { TimelineEventRepository } from "../infrastructure/timeline-event.repository.js";
@@ -117,9 +119,8 @@ export class TimelineEventService {
     query: TimelineEventsQuery,
   ): Promise<Paginator<TimelineEventView>> {
     const context = await this.requireBookContext(userId, bookId);
-    const filter = {
+    const filter: EventsFilter = {
       bookId,
-      currentPage: context.currentPage,
       eventTypes: query.eventType,
       importances: resolveImportanceFilter({
         importance: query.importance,
@@ -130,6 +131,13 @@ export class TimelineEventService {
       search: normalizeSearch(query.search),
       timelineId: query.timelineId,
       unresolved: query.unresolved ?? false,
+      visibility: {
+        reader: resolveTimelineReadingPosition(context),
+        reveal: toTimelineRevealScope({
+          revealAll: query.revealAll,
+          revealTimelineId: query.revealTimelineId,
+        }),
+      },
       withoutChapter: query.withoutChapter ?? false,
     };
 
@@ -150,19 +158,32 @@ export class TimelineEventService {
     });
   }
 
-  async overview(userId: string, bookId: string): Promise<TimelineOverviewView> {
+  async overview({
+    bookId,
+    query,
+    userId,
+  }: {
+    bookId: string;
+    query: TimelineOverviewQuery;
+    userId: string;
+  }): Promise<TimelineOverviewView> {
     const context = await this.requireBookContext(userId, bookId);
+    const readingPosition = resolveTimelineReadingPosition(context);
+    const reveal = toTimelineRevealScope({
+      revealAll: query.revealAll,
+      revealTimelineId: query.revealTimelineId,
+    });
     const [aggregate, timelines] = await Promise.all([
-      this.timelineEventRepository.aggregateOverview({ bookId, currentPage: context.currentPage }),
+      this.timelineEventRepository.aggregateOverview({
+        bookId,
+        visibility: { reader: readingPosition, reveal },
+      }),
       this.timelineRepository.listWithCounts(bookId),
     ]);
 
     return buildTimelineOverview({
       aggregate,
-      readingPosition: resolveReadingPosition({
-        currentPage: context.currentPage,
-        readingStatus: context.readingStatus,
-      }),
+      readingPosition,
       timelines: timelines.map((timeline) => ({
         colorKey: timeline.colorKey,
         eventsCount: timeline._count.events,

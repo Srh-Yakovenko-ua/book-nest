@@ -11,6 +11,7 @@ import {
   orderRelationshipParticipants,
   toRelationshipRoleEdge,
 } from "../model/relationship-pair-presentation";
+import { toRelationshipRevealControl } from "../model/relationship-reveal";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { useRelationshipSideRoles } from "../model/use-relationship-pair-sides";
 import { RelationshipRevealButton } from "./relationship-reveal-button";
@@ -19,6 +20,7 @@ import { RelationshipSideRoleText } from "./relationship-side-role-text";
 type RelationshipTypeSectionProps = {
   focusCharacterId: Nullable<string>;
   isRevealPending: boolean;
+  onHide?: () => void;
   onReveal: () => void;
   relationship: SafeRelationshipEdgeView;
 };
@@ -26,6 +28,7 @@ type RelationshipTypeSectionProps = {
 export function RelationshipTypeSection({
   focusCharacterId,
   isRevealPending,
+  onHide,
   onReveal,
   relationship,
 }: RelationshipTypeSectionProps) {
@@ -37,7 +40,12 @@ export function RelationshipTypeSection({
     return (
       <SpoilerGate
         action={
-          <RelationshipRevealButton isPending={isRevealPending} onReveal={onReveal}>
+          <RelationshipRevealButton
+            action="show"
+            control={toRelationshipRevealControl({ action: "show" })}
+            isPending={isRevealPending}
+            onClick={onReveal}
+          >
             {t("details.type.reveal")}
           </RelationshipRevealButton>
         }
@@ -63,7 +71,18 @@ export function RelationshipTypeSection({
 
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-sm font-semibold text-ink">{t("details.type.heading")}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-ink">{t("details.type.heading")}</h3>
+        {onHide === undefined ? null : (
+          <RelationshipRevealButton
+            action="hide"
+            control={toRelationshipRevealControl({ action: "hide" })}
+            onClick={onHide}
+          >
+            {t("details.type.hide")}
+          </RelationshipRevealButton>
+        )}
+      </div>
       <ul className="flex flex-wrap gap-1.5">
         {relationship.category === null ? null : (
           <li>

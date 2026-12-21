@@ -203,6 +203,7 @@ function toQuotesDataset(query: QuotesFacetsQuery, userId: string): QuotesDatase
     bookIds: toQuoteBookIds(query),
     createdFrom: query.createdFrom,
     createdTo: query.createdTo,
+    includeHiddenSearch: query.includeHiddenSearch ?? false,
     search: normalizeSearch(query.q),
     searchIn: query.searchIn,
     userId,

@@ -9,15 +9,17 @@ import { matchesDeliveryKey } from "@/features/delivery/api/delivery-keys";
 import { genresKeys, matchesGenreDerivedKey } from "@/features/genres/api/genres-keys";
 import { listKeys } from "@/features/lists/api/list-keys";
 import { matchesLoans } from "@/features/loans/api/loan-keys";
-import { matchesNotesKey } from "@/features/notes/api/notes-keys";
+import { matchesNotesKey, matchesNotesReaderContextKey } from "@/features/notes/api/notes-keys";
 import {
   matchesPublisherCatalogKey,
   publisherKeys,
 } from "@/features/publishers/api/publisher-keys";
+import { quoteKeys } from "@/features/quotes/api/quote-keys";
 import { goalKeys } from "@/features/reading-goals/api/goal-keys";
-import { matchesSeriesKey } from "@/features/series/api/series-keys";
+import { matchesSeriesKey, seriesKeys } from "@/features/series/api/series-keys";
 import { matchesStatisticsKey } from "@/features/statistics/api/statistics-keys";
 import { matchesTagAggregateKey, matchesTagPickerKey } from "@/features/tags/api/tags-keys";
+import { timelineKeys } from "@/features/timeline/api/timeline-keys";
 import { matchesAnyKeyPrefix, matchesApiRoot, retireQueries } from "@/lib/query-keys";
 
 import { bookKeys, matchesBookDetail, matchesBookKey } from "./book-keys";
@@ -29,7 +31,7 @@ import {
 
 const BOOK_KEY_FAMILIES = {
   books: matchesBookKey,
-  characters: matchesAnyKeyPrefix(characterKeys.all),
+  characters: matchesAnyKeyPrefix(characterKeys.all, characterKeys.groupOptionsScope()),
   delivery: matchesDeliveryKey,
   genreDerived: matchesGenreDerivedKey,
   goals: matchesAnyKeyPrefix(goalKeys.root),
@@ -179,6 +181,18 @@ const BOOK_CHANGE_EFFECTS = {
 
 type BookChange = keyof typeof BOOK_CHANGE_EFFECTS;
 
+const READER_SOURCE_VIEWS = [
+  matchesAnyKeyPrefix(
+    characterKeys.all,
+    characterKeys.groupOptionsScope(),
+    seriesKeys.allCharactersScope(),
+    seriesKeys.allReadingContextsScope(),
+    timelineKeys.root,
+    quoteKeys.overview,
+  ),
+  matchesNotesReaderContextKey,
+] as const satisfies readonly QueryKeyMatcher[];
+
 function bookSaved(
   queryClient: QueryClient,
   { book, change }: { book: BookView; change: BookChange },
@@ -237,6 +251,12 @@ function listRemoved(queryClient: QueryClient, listId: string): Promise<void> {
   return booksChanged(queryClient, { changes: ["listed"], keep: [deletedListViews] });
 }
 
+function readerSourcesChanged(queryClient: QueryClient): Promise<void> {
+  return queryClient.resetQueries({
+    predicate: (query) => READER_SOURCE_VIEWS.some((matches) => matches(query)),
+  });
+}
+
 function readingQueueChanged(
   queryClient: QueryClient,
   { change, view }: { change: BookChange; view?: ReadingQueueView },
@@ -271,6 +291,7 @@ export const bookChangeEffects = {
   booksChanged,
   booksRemoved,
   listRemoved,
+  readerSourcesChanged,
   readingQueueChanged,
   seriesOrderChanged,
 };

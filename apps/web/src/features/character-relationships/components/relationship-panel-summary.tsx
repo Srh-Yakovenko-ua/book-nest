@@ -11,6 +11,7 @@ import type { RelationshipPairSide } from "../model/use-relationship-pair-sides"
 import type { RelationshipPanelShownState } from "./relationship-panel-book-record";
 
 import { toRelationshipPairEdge } from "../model/relationship-pair-presentation";
+import { toRelationshipRevealControl } from "../model/relationship-reveal";
 import { useRelationshipPairLabel } from "../model/use-relationship-pair-label";
 import { useRelationshipPairSides } from "../model/use-relationship-pair-sides";
 import { RelationshipPanelCurrentState } from "./relationship-panel-current-state";
@@ -27,6 +28,7 @@ type RelationshipPanelParticipant = Pick<CharacterGraphNodeView, "gender" | "id"
 type RelationshipPanelSummaryProps = {
   currentState: Nullable<RelationshipPanelShownState>;
   isRevealPending: boolean;
+  onHide?: () => void;
   onReveal: () => void;
   participants?: RelationshipPanelParticipants;
   relationship: SafeRelationshipEdgeView;
@@ -37,6 +39,7 @@ type RelationshipPanelSummaryProps = {
 export function RelationshipPanelSummary({
   currentState,
   isRevealPending,
+  onHide,
   onReveal,
   participants,
   relationship,
@@ -52,7 +55,12 @@ export function RelationshipPanelSummary({
       <>
         <SpoilerGate
           action={
-            <RelationshipRevealButton isPending={isRevealPending} onReveal={onReveal}>
+            <RelationshipRevealButton
+              action="show"
+              control={toRelationshipRevealControl({ action: "show" })}
+              isPending={isRevealPending}
+              onClick={onReveal}
+            >
               {t("reveal")}
             </RelationshipRevealButton>
           }
@@ -106,6 +114,15 @@ export function RelationshipPanelSummary({
             <p className="text-sm text-muted-foreground">{label.category}</p>
           )}
         </div>
+        {onHide === undefined ? null : (
+          <RelationshipRevealButton
+            action="hide"
+            control={toRelationshipRevealControl({ action: "hide" })}
+            onClick={onHide}
+          >
+            {t("hide")}
+          </RelationshipRevealButton>
+        )}
       </div>
 
       {describedSides.length === 0 ? null : (

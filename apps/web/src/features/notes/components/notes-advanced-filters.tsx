@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { SeriesReadingStateSchema, SeriesStatusSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
 
@@ -53,6 +55,7 @@ type FacetFieldProps = {
 
 type NotesAdvancedFiltersProps = {
   activeCount: number;
+  children?: ReactNode;
   config: NotesArchiveConfig;
   description?: string;
   facets: NotesFilterFacets;
@@ -94,6 +97,7 @@ const UNAVAILABLE_LABEL_KEY = {
 
 export function NotesAdvancedFilters({
   activeCount,
+  children,
   config,
   description,
   facets,
@@ -126,6 +130,7 @@ export function NotesAdvancedFilters({
           />
         </FilterSection>
       ))}
+      {children}
     </FilterSheet>
   );
 }

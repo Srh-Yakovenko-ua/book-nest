@@ -84,6 +84,7 @@ export function QuotesToolbar({
           facets={facets.data}
           facetsCurrent={facets.current}
           facetsStatus={facets.status}
+          hiddenSearch={query.hiddenSearch}
           onApply={query.applyAdvanced}
           onRetryFacets={facets.onRetry}
           state={state}

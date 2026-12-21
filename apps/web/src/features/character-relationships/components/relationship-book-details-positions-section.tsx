@@ -108,11 +108,15 @@ export function RelationshipBookDetailsPositionsSection({
       variant="row"
     >
       <RelationshipPositionFields
-        chapterHint={t("chapterHint")}
         control={control}
         edge="introduced"
         errors={errors}
         hint={t("introducedPrompt")}
+        isMarkerUncomparable={isMarkerUncomparable({
+          audio: introducedAudio,
+          chapter: introducedChapter,
+          page: introducedPage,
+        })}
         legend={t("introducedHeading")}
         register={register}
       />
@@ -122,6 +126,11 @@ export function RelationshipBookDetailsPositionsSection({
           edge="ended"
           errors={errors}
           hint={t("endedPrompt")}
+          isMarkerUncomparable={isMarkerUncomparable({
+            audio: endedAudio,
+            chapter: endedChapter,
+            page: endedPage,
+          })}
           legend={t("endedHeading")}
           register={register}
         />
@@ -138,4 +147,8 @@ export function RelationshipBookDetailsPositionsSection({
       )}
     </FormSectionCard>
   );
+}
+
+function isMarkerUncomparable({ audio, chapter, page }: RelationshipPositionDraft): boolean {
+  return page === null && (chapter.trim() !== "" || audio.trim() !== "");
 }

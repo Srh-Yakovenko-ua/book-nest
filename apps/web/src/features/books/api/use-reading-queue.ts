@@ -160,6 +160,7 @@ export function useStartReadingFromQueue() {
     onSuccess: (view) => {
       void bookChangeEffects.readingQueueChanged(queryClient, { change: "statusChanged", view });
       void resetRelationshipReaderViews(queryClient);
+      void bookChangeEffects.readerSourcesChanged(queryClient);
     },
   });
 }

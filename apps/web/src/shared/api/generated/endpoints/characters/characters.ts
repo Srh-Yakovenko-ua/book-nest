@@ -1716,6 +1716,148 @@ export function useCharactersControllerSoftDelete<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export const getCharactersControllerGetForEditUrl = (characterId: string) => {
+  return `/api/characters/${characterId}/edit`;
+};
+
+/**
+ * @summary Get a global character for the owner to edit
+ */
+export const charactersControllerGetForEdit = async (
+  characterId: string,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<CharacterDetailsViewDto> => {
+  return customInstance<CharacterDetailsViewDto>(
+    getCharactersControllerGetForEditUrl(characterId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getCharactersControllerGetForEditQueryKey = (characterId: string) => {
+  return [`/api/characters/${characterId}/edit`] as const;
+};
+
+export const getCharactersControllerGetForEditQueryOptions = <
+  TData = Awaited<ReturnType<typeof charactersControllerGetForEdit>>,
+  TError = void,
+>(
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof charactersControllerGetForEdit>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getCharactersControllerGetForEditQueryKey(characterId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof charactersControllerGetForEdit>>> = ({
+    signal,
+  }) => charactersControllerGetForEdit(characterId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: characterId !== null && characterId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof charactersControllerGetForEdit>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CharactersControllerGetForEditQueryResult = NonNullable<
+  Awaited<ReturnType<typeof charactersControllerGetForEdit>>
+>;
+export type CharactersControllerGetForEditQueryError = void;
+
+export function useCharactersControllerGetForEdit<
+  TData = Awaited<ReturnType<typeof charactersControllerGetForEdit>>,
+  TError = void,
+>(
+  characterId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof charactersControllerGetForEdit>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof charactersControllerGetForEdit>>,
+          TError,
+          Awaited<ReturnType<typeof charactersControllerGetForEdit>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharactersControllerGetForEdit<
+  TData = Awaited<ReturnType<typeof charactersControllerGetForEdit>>,
+  TError = void,
+>(
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof charactersControllerGetForEdit>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof charactersControllerGetForEdit>>,
+          TError,
+          Awaited<ReturnType<typeof charactersControllerGetForEdit>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useCharactersControllerGetForEdit<
+  TData = Awaited<ReturnType<typeof charactersControllerGetForEdit>>,
+  TError = void,
+>(
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof charactersControllerGetForEdit>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Get a global character for the owner to edit
+ */
+
+export function useCharactersControllerGetForEdit<
+  TData = Awaited<ReturnType<typeof charactersControllerGetForEdit>>,
+  TError = void,
+>(
+  characterId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof charactersControllerGetForEdit>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getCharactersControllerGetForEditQueryOptions(characterId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export const getCharactersControllerDeletionPreviewUrl = (characterId: string) => {
   return `/api/characters/${characterId}/deletion-preview`;
 };

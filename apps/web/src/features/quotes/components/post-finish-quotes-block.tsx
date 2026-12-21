@@ -12,7 +12,6 @@ import { parseIsoDay } from "@/lib/format";
 
 import { useQuotesOverview } from "../api/use-quotes-overview";
 import { useReviewPostFinish } from "../api/use-quotes-overview-mutations";
-import { useQuotesQuery } from "../model/use-quotes-query";
 import { QuoteCover } from "./quote/quote-cover";
 
 const POST_FINISH_REVIEW = {
@@ -20,23 +19,33 @@ const POST_FINISH_REVIEW = {
 } as const;
 
 type PostFinishQuotesBlockProps = {
+  onShowBookOnly: (bookId: string) => void;
   runAction?: (action: () => void) => void;
 };
 
 export function PostFinishQuotesBlock({
+  onShowBookOnly,
   runAction = (action) => action(),
 }: PostFinishQuotesBlockProps) {
   const { data } = useQuotesOverview();
 
   if (data === undefined || data.postFinish === null) return null;
 
-  return <PostFinishRecap postFinish={data.postFinish} runAction={runAction} />;
+  return (
+    <PostFinishRecap
+      onShowBookOnly={onShowBookOnly}
+      postFinish={data.postFinish}
+      runAction={runAction}
+    />
+  );
 }
 
 function PostFinishRecap({
+  onShowBookOnly,
   postFinish,
   runAction,
 }: {
+  onShowBookOnly: (bookId: string) => void;
   postFinish: PostFinishQuotesView;
   runAction: (action: () => void) => void;
 }) {
@@ -44,7 +53,6 @@ function PostFinishRecap({
   const tCard = useTranslations("quotes.card");
   const locale = useLocale();
   const review = useReviewPostFinish();
-  const { showBookOnly } = useQuotesQuery();
   const deadlineRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(deadlineRef.current), []);
@@ -70,7 +78,7 @@ function PostFinishRecap({
         if (navigated) return;
         navigated = true;
         clearTimeout(deadlineRef.current);
-        showBookOnly(postFinish.book.id);
+        onShowBookOnly(postFinish.book.id);
       };
 
       deadlineRef.current = setTimeout(showQuotesOnce, POST_FINISH_REVIEW.navigationDeadlineMs);

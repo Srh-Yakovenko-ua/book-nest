@@ -1,42 +1,14 @@
-import type {
-  CharacterSummaryView,
-  Nullable,
-  SeriesCharactersSort,
-  SeriesReadingContextSource,
-} from "@app/shared";
+import type { CharacterSummaryView, Nullable, SeriesCharactersSort } from "@app/shared";
 
-import { compareAsc, isBefore } from "date-fns";
+import { isBefore } from "date-fns";
 
 import { UKRAINIAN_COLLATION } from "../../../core/ukrainian-collation.js";
 import { BOOK_CHARACTER_IMPORTANCE_RANK } from "./character-importance-order.js";
-
-export type DefaultReadingContext = {
-  contextBookId: Nullable<string>;
-  partNumber: Nullable<number>;
-  source: SeriesReadingContextSource;
-};
 
 export type SeriesAppearanceLike = {
   bookId: string;
   characterId: string;
   createdAt: Date;
-};
-
-export type SeriesBookLike = {
-  id: string;
-  partNumber: Nullable<number>;
-};
-
-export type SeriesContextBook = {
-  id: string;
-  partNumber: Nullable<number>;
-};
-
-export type SeriesReadingContextBook = {
-  createdAt: Date;
-  finishedAt: Nullable<Date>;
-  id: string;
-  partNumber: Nullable<number>;
 };
 
 const SERIES_SUMMARY_COMPARATORS: Record<
@@ -77,50 +49,6 @@ export function pickSeriesRepresentatives<Appearance extends SeriesAppearanceLik
     );
   }
   return [...byCharacter.values()];
-}
-
-export function resolveAllowedBookIds({
-  contextBook,
-  includeFuture,
-  seriesBooks,
-}: {
-  contextBook: Nullable<SeriesContextBook>;
-  includeFuture: boolean;
-  seriesBooks: SeriesBookLike[];
-}): string[] {
-  if (contextBook === null || includeFuture) {
-    return seriesBooks.map((book) => book.id);
-  }
-  if (contextBook.partNumber === null) {
-    return [contextBook.id];
-  }
-  const limit = contextBook.partNumber;
-  return seriesBooks
-    .filter(
-      (book) => book.id === contextBook.id || (book.partNumber !== null && book.partNumber < limit),
-    )
-    .map((book) => book.id);
-}
-
-export function resolveDefaultReadingContext({
-  books,
-}: {
-  books: SeriesReadingContextBook[];
-}): DefaultReadingContext {
-  const finishedBooks = books.filter((book) => book.finishedAt !== null);
-  if (finishedBooks.length > 0) {
-    const lastFinished = finishedBooks.reduce(pickLaterReadingBook);
-    return {
-      contextBookId: lastFinished.id,
-      partNumber: lastFinished.partNumber,
-      source: "last_finished_book",
-    };
-  }
-  if (books.length > 0) {
-    const firstBook = books.reduce(pickEarlierReadingBook);
-    return { contextBookId: firstBook.id, partNumber: firstBook.partNumber, source: "first_book" };
-  }
-  return { contextBookId: null, partNumber: null, source: "none" };
 }
 
 export function sortSeriesSummaries({
@@ -173,28 +101,4 @@ function comparePartNumberDesc(left: Nullable<number>, right: Nullable<number>):
     return -1;
   }
   return right - left;
-}
-
-function pickEarlierReadingBook(
-  current: SeriesReadingContextBook,
-  candidate: SeriesReadingContextBook,
-): SeriesReadingContextBook {
-  const currentPart = current.partNumber ?? Number.POSITIVE_INFINITY;
-  const candidatePart = candidate.partNumber ?? Number.POSITIVE_INFINITY;
-  if (candidatePart !== currentPart) {
-    return candidatePart < currentPart ? candidate : current;
-  }
-  return compareAsc(candidate.createdAt, current.createdAt) < 0 ? candidate : current;
-}
-
-function pickLaterReadingBook(
-  current: SeriesReadingContextBook,
-  candidate: SeriesReadingContextBook,
-): SeriesReadingContextBook {
-  const currentPart = current.partNumber ?? Number.NEGATIVE_INFINITY;
-  const candidatePart = candidate.partNumber ?? Number.NEGATIVE_INFINITY;
-  if (candidatePart !== currentPart) {
-    return candidatePart > currentPart ? candidate : current;
-  }
-  return compareAsc(candidate.createdAt, current.createdAt) >= 0 ? candidate : current;
 }

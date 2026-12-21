@@ -3,12 +3,13 @@
 import type { Nullable, QuoteView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { ConfirmationPhase } from "@/components/destructive-confirmation";
 
 import { UiIcon } from "@/components/icons";
+import { SpoilerEditBoundaryDialog } from "@/components/spoiler-edit-boundary-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -36,11 +37,10 @@ const QUOTE_CARD_FOCUS_TARGET = "a[href]:not([tabindex='-1']), button:not([tabin
 
 type QuoteActionsProps = {
   className?: string;
-  isTextHidden: boolean;
   quote: QuoteView;
 };
 
-export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsProps) {
+export function QuoteActions({ className, quote }: QuoteActionsProps) {
   const tActions = useTranslations("quotes.actions");
   const tCopy = useTranslations("quotes.copy");
   const tDelete = useTranslations("quotes.delete");
@@ -48,17 +48,38 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
   const tCommon = useTranslations("common");
 
   const [isEditOpen, setEditOpen] = useState(false);
+  const [isEditBoundaryOpen, setEditBoundaryOpen] = useState(false);
   const [isDeleteOpen, setDeleteOpen] = useState(false);
   const [deleteRejected, setDeleteRejected] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const isDeleteSubmittingRef = useRef(false);
   const deletedFocusTargetRef = useRef<Nullable<Element>>(null);
-  const hiddenReasonId = useId();
   const updateQuote = useUpdateQuote();
   const deleteQuote = useDeleteQuote();
   const deletionFeedback = useQuoteDeletionFeedback();
 
   const favoriteLabel = quote.isFavorite ? tFavorite("remove") : tFavorite("add");
+
+  function startEdit() {
+    if (quote.isSpoiler) {
+      setEditBoundaryOpen(true);
+      return;
+    }
+    setEditOpen(true);
+  }
+
+  function confirmHiddenEdit() {
+    setEditBoundaryOpen(false);
+    setEditOpen(true);
+  }
+
+  function returnFocusAfterEditBoundary(event: Event) {
+    if (isEditOpen) {
+      event.preventDefault();
+      return;
+    }
+    returnFocusToMenuTrigger(event);
+  }
 
   function toggleFavorite() {
     updateQuote.mutate(
@@ -163,7 +184,6 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
-            aria-describedby={isTextHidden ? hiddenReasonId : undefined}
             aria-label={tActions("menuLabel")}
             ref={menuTriggerRef}
             size="icon-sm"
@@ -172,20 +192,17 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
             <UiIcon className="text-muted-foreground" name="more" size={16} />
           </Button>
         </DropdownMenuTrigger>
-        {isTextHidden ? (
-          <span className="sr-only" id={hiddenReasonId}>
-            {tActions("hiddenTextReason")}
-          </span>
-        ) : null}
         <DropdownMenuContent align="end">
-          <DropdownMenuItem disabled={isTextHidden} onSelect={() => setEditOpen(true)}>
+          <DropdownMenuItem onSelect={startEdit}>
             <UiIcon name="edit" size={14} />
-            <QuoteMenuLabel isTextHidden={isTextHidden}>{tActions("edit")}</QuoteMenuLabel>
+            {tActions("edit")}
           </DropdownMenuItem>
-          <DropdownMenuItem disabled={isTextHidden} onSelect={() => void copyQuote()}>
-            <UiIcon name="copy" size={14} />
-            <QuoteMenuLabel isTextHidden={isTextHidden}>{tActions("copy")}</QuoteMenuLabel>
-          </DropdownMenuItem>
+          {quote.isSpoiler ? null : (
+            <DropdownMenuItem onSelect={() => void copyQuote()}>
+              <UiIcon name="copy" size={14} />
+              {tActions("copy")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setDeleteOpen(true)} variant="destructive">
             <UiIcon name="trash" size={14} />
@@ -193,6 +210,13 @@ export function QuoteActions({ className, isTextHidden, quote }: QuoteActionsPro
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <SpoilerEditBoundaryDialog
+        onCloseAutoFocus={returnFocusAfterEditBoundary}
+        onConfirm={confirmHiddenEdit}
+        onOpenChange={setEditBoundaryOpen}
+        open={isEditBoundaryOpen}
+      />
 
       <QuoteDialog
         book={{
@@ -236,17 +260,4 @@ function quoteCollectionFocusAnchor(menuTrigger: Nullable<HTMLElement>): Nullabl
   const headingId = section.getAttribute("aria-labelledby");
   const heading = headingId === null ? null : document.getElementById(headingId);
   return heading !== null && heading.hasAttribute("tabindex") ? heading : null;
-}
-
-function QuoteMenuLabel({ children, isTextHidden }: { children: string; isTextHidden: boolean }) {
-  const t = useTranslations("quotes.actions");
-
-  return (
-    <span className="flex flex-col">
-      {children}
-      {isTextHidden ? (
-        <span className="text-xs text-muted-foreground">{t("hiddenTextReason")}</span>
-      ) : null}
-    </span>
-  );
 }

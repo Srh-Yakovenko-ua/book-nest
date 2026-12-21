@@ -659,7 +659,6 @@ export const CharactersListQuerySchema = z.object({
   hasPersonalImpression: z.stringbool().optional(),
   hasSpoilers: z.stringbool().optional(),
   importance: queryStringArray(BookCharacterImportanceSchema),
-  includeSpoilerSearch: z.stringbool().optional(),
   multipleBooks: z.stringbool().optional(),
   ...paginationQueryFields({ pageSizeDefault: CHARACTERS_DEFAULT_PAGE_SIZE }),
   possibleDuplicates: z.stringbool().optional(),
@@ -829,8 +828,9 @@ export const BookCharacterDetailsQuerySchema = CharacterDetailsQuerySchema.pick(
 export type BookCharacterDetailsQuery = z.infer<typeof BookCharacterDetailsQuerySchema>;
 
 export const SeriesReadingContextSourceSchema = z.enum([
+  "current_book",
   "last_finished_book",
-  "first_book",
+  "ambiguous",
   "none",
 ]);
 

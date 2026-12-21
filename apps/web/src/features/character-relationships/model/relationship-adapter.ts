@@ -4,7 +4,7 @@ export type RelationshipAction = (relationshipId: string) => void;
 
 export type RelationshipActions = {
   onDelete?: RelationshipDeleteAction;
-  onEdit?: RelationshipAction;
+  onEdit?: RelationshipEditAction;
   onRemoveBookDetails?: RelationshipRemoveBookDetailsAction;
 };
 
@@ -33,6 +33,16 @@ export type RelationshipDetailsTarget = {
   bookId: Nullable<string>;
   relationshipId: string;
   returnFocusTo: Nullable<HTMLElement>;
+};
+
+export type RelationshipEditAction = (
+  relationshipId: string,
+  options: RelationshipEditOptions,
+) => void;
+
+export type RelationshipEditOptions = {
+  hasHiddenValues: boolean;
+  returnFocusTo?: Nullable<HTMLElement>;
 };
 
 export type RelationshipRemoveBookDetailsAction = (

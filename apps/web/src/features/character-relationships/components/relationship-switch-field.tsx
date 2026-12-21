@@ -17,6 +17,7 @@ type RelationshipSwitchFieldName =
 type RelationshipSwitchFieldProps = {
   control: RelationshipFormControl;
   description: string;
+  disabled?: boolean;
   error?: { message?: string };
   id: string;
   label: string;
@@ -26,6 +27,7 @@ type RelationshipSwitchFieldProps = {
 export function RelationshipSwitchField({
   control,
   description,
+  disabled = false,
   error,
   id,
   label,
@@ -55,6 +57,7 @@ export function RelationshipSwitchField({
             aria-invalid={hasError ? true : undefined}
             checked={field.value}
             className="mt-0.5"
+            disabled={disabled}
             id={id}
             onBlur={field.onBlur}
             onCheckedChange={field.onChange}

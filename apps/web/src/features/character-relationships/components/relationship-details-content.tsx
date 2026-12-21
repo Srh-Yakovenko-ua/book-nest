@@ -7,7 +7,7 @@ import type {
 } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -16,16 +16,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 
 import type { RelationshipActions } from "../model/relationship-adapter";
-import type { RelationshipReveal, RelationshipRevealRequest } from "../model/relationship-reveal";
+import type { RelationshipReveal, RelationshipRevealControl } from "../model/relationship-reveal";
 import type { RelationshipScope } from "../model/relationship-scope";
 import type { RelationshipPanelParticipants } from "./relationship-panel-summary";
 
 import { useRelationshipDetails } from "../api/use-relationship-details";
 import { hasRelationshipActions } from "../model/relationship-adapter";
 import {
-  applyRelationshipRevealRequest,
-  hasRelationshipReveal,
-  RELATIONSHIP_NO_REVEAL,
+  hasRelationshipHiddenValues,
+  mergeRelationshipReveal,
+  RELATIONSHIP_REVEAL,
+  toDescriptionReveal,
+  toRelationshipRevealControl,
 } from "../model/relationship-reveal";
 import {
   canRevealRelationshipDescription,
@@ -34,7 +36,6 @@ import {
 import { RelationshipHistory } from "./relationship-history";
 import { RelationshipPanelDetails } from "./relationship-panel-details";
 import { RelationshipParticipants } from "./relationship-participants";
-import { RelationshipRevealConfirmDialog } from "./relationship-reveal-confirm-dialog";
 import { RelationshipStateBadges } from "./relationship-state-badges";
 import { RelationshipTypeSection } from "./relationship-type-section";
 import { RelationshipsErrorState } from "./relationships-error-state";
@@ -60,10 +61,7 @@ type RelationshipDetailsContentProps = {
   showSideRoles?: boolean;
 };
 
-type RevealConfirmation = {
-  open: boolean;
-  request: RelationshipRevealRequest;
-};
+type RevealAnnouncement = "concealed" | "revealed";
 
 export function RelationshipDetailsContent({
   actions,
@@ -74,11 +72,39 @@ export function RelationshipDetailsContent({
   showSideRoles = false,
 }: RelationshipDetailsContentProps) {
   const t = useTranslations("relationships.details");
-  const [reveal, setReveal] = useState<RelationshipReveal>(RELATIONSHIP_NO_REVEAL);
-  const [confirmation, setConfirmation] = useState<Nullable<RevealConfirmation>>(null);
-  const isRevealing = hasRelationshipReveal(reveal);
-  const base = useRelationshipDetails({ relationshipId, reveal: RELATIONSHIP_NO_REVEAL, scope });
-  const revealed = useRelationshipDetails({ enabled: isRevealing, relationshipId, reveal, scope });
+  const tSpoiler = useTranslations("common.spoiler");
+  const [reveal, setReveal] = useState<RelationshipReveal>(RELATIONSHIP_REVEAL.none);
+  const [announcement, setAnnouncement] = useState<Nullable<RevealAnnouncement>>(null);
+  const regionRef = useRef<HTMLDivElement>(null);
+  const pendingFocusRef = useRef<Nullable<RelationshipRevealControl>>(null);
+  const base = useRelationshipDetails({
+    relationshipId,
+    reveal: RELATIONSHIP_REVEAL.none,
+    scope,
+  });
+  const typeReveal = useRelationshipDetails({
+    enabled: reveal.isTypeRevealed,
+    relationshipId,
+    reveal: RELATIONSHIP_REVEAL.type,
+    scope,
+  });
+  const descriptionReveal = useRelationshipDetails({
+    enabled: reveal.descriptionBookStateId !== null,
+    relationshipId,
+    reveal: toDescriptionReveal(reveal.descriptionBookStateId),
+    scope,
+  });
+
+  useEffect(() => {
+    const control = pendingFocusRef.current;
+    if (control === null) return;
+    const target = regionRef.current?.querySelector<HTMLElement>(
+      `[${RELATIONSHIP_REVEAL.controlAttribute}="${control}"]`,
+    );
+    if (target === null || target === undefined) return;
+    pendingFocusRef.current = null;
+    target.focus();
+  });
 
   if (base.isPending) return <RelationshipDetailsSkeleton label={t("loading")} layout={layout} />;
   if (base.isLoadingError) {
@@ -101,10 +127,27 @@ export function RelationshipDetailsContent({
     );
   }
 
-  const details = (isRevealing ? revealed.data : undefined) ?? base.data;
-  const isRevealFetching = isRevealing && revealed.isFetching;
-  const isTypeRevealPending = isRevealFetching && reveal.isTypeRevealed;
-  const revealPendingStateId = isRevealFetching ? reveal.descriptionBookStateId : null;
+  const descriptionStateId = reveal.descriptionBookStateId;
+  const revealedType = reveal.isTypeRevealed ? (typeReveal.data ?? null) : null;
+  const revealedDescription =
+    descriptionStateId === null || descriptionReveal.data === undefined
+      ? null
+      : { bookStateId: descriptionStateId, details: descriptionReveal.data };
+  const details = mergeRelationshipReveal({
+    base: base.data,
+    description: revealedDescription,
+    type: revealedType,
+  });
+  const isTypeShownByReveal = revealedType !== null && !revealedType.relationship.typeHidden;
+  const isTypeRevealPending = reveal.isTypeRevealed && typeReveal.isFetching;
+  const revealPendingStateId = descriptionReveal.isFetching ? descriptionStateId : null;
+  const revealedStateId = revealedDescription === null ? null : descriptionStateId;
+  const activeReveals = [
+    reveal.isTypeRevealed ? typeReveal : null,
+    descriptionStateId === null ? null : descriptionReveal,
+  ].flatMap((query) => (query === null ? [] : [query]));
+  const failedReveal = activeReveals.find((query) => query.isError && !query.isFetching);
+  const isRevealPending = isTypeRevealPending || revealPendingStateId !== null;
   const { onDelete, onEdit } = actions;
   const isPanel = layout === "panel";
   const actionButtons = (
@@ -112,7 +155,9 @@ export function RelationshipDetailsContent({
       {onEdit === undefined ? null : (
         <Button
           className="group-data-compact/panel:h-11"
-          onClick={() => onEdit(relationshipId)}
+          onClick={() =>
+            onEdit(relationshipId, { hasHiddenValues: hasRelationshipHiddenValues(details) })
+          }
           type="button"
           variant="secondary"
         >
@@ -134,17 +179,41 @@ export function RelationshipDetailsContent({
     </>
   );
 
-  function requestReveal(request: RelationshipRevealRequest) {
-    setConfirmation({ open: true, request });
+  function revealType() {
+    pendingFocusRef.current = toRelationshipRevealControl({ action: "hide" });
+    setAnnouncement("revealed");
+    if (reveal.isTypeRevealed) {
+      void typeReveal.refetch();
+      return;
+    }
+    setReveal((current) => ({ ...current, isTypeRevealed: true }));
   }
 
-  function requestDescriptionReveal(state: SafeBookStateView) {
-    requestReveal({ bookStateId: state.id, bookTitle: state.bookTitle, kind: "description" });
+  function hideType() {
+    pendingFocusRef.current = toRelationshipRevealControl({ action: "show" });
+    setAnnouncement("concealed");
+    setReveal((current) => ({ ...current, isTypeRevealed: false }));
   }
 
-  function confirmReveal(request: RelationshipRevealRequest) {
-    setReveal((current) => applyRelationshipRevealRequest({ request, reveal: current }));
-    setConfirmation((current) => (current === null ? null : { ...current, open: false }));
+  function revealDescription(state: SafeBookStateView) {
+    pendingFocusRef.current = toRelationshipRevealControl({ action: "hide", stateId: state.id });
+    setAnnouncement("revealed");
+    if (descriptionStateId === state.id) {
+      void descriptionReveal.refetch();
+      return;
+    }
+    setReveal((current) => ({ ...current, descriptionBookStateId: state.id }));
+  }
+
+  function hideDescription() {
+    if (descriptionStateId !== null) {
+      pendingFocusRef.current = toRelationshipRevealControl({
+        action: "show",
+        stateId: descriptionStateId,
+      });
+    }
+    setAnnouncement("concealed");
+    setReveal((current) => ({ ...current, descriptionBookStateId: null }));
   }
 
   return (
@@ -152,6 +221,7 @@ export function RelationshipDetailsContent({
       <div
         aria-label={t("title")}
         className={DETAILS_LAYOUT.region[layout]}
+        ref={regionRef}
         role="region"
         tabIndex={isPanel ? undefined : 0}
       >
@@ -163,22 +233,22 @@ export function RelationshipDetailsContent({
           />
         )}
 
-        {isRevealing && revealed.isError ? (
+        {failedReveal === undefined ? null : (
           <div
             className="flex flex-col items-start gap-2 rounded-lg bg-error-soft p-3"
             role="alert"
           >
             <p className="text-sm text-error">
-              {isNotFound(revealed.error) ? t("revealUnavailable") : t("revealError")}
+              {isNotFound(failedReveal.error) ? t("revealUnavailable") : t("revealError")}
             </p>
-            {isNotFound(revealed.error) ? null : (
-              <Button onClick={() => void revealed.refetch()} size="sm" variant="secondary">
+            {isNotFound(failedReveal.error) ? null : (
+              <Button onClick={() => void failedReveal.refetch()} size="sm" variant="secondary">
                 <UiIcon name="refresh" size={14} />
                 {t("revealRetry")}
               </Button>
             )}
           </div>
-        ) : null}
+        )}
 
         {isPanel ? (
           <RelationshipPanelDetails
@@ -186,9 +256,12 @@ export function RelationshipDetailsContent({
             details={details}
             historyStates={toHistoryStates(details)}
             isTypeRevealPending={isTypeRevealPending}
-            onRevealDescription={requestDescriptionReveal}
-            onRevealType={() => requestReveal({ kind: "type" })}
+            onHideDescription={hideDescription}
+            onHideType={isTypeShownByReveal ? hideType : undefined}
+            onRevealDescription={revealDescription}
+            onRevealType={revealType}
             participants={participants}
+            revealedStateId={revealedStateId}
             revealPendingStateId={revealPendingStateId}
             showSideRoles={showSideRoles}
             stateLabel={scope.kind === "book" ? t("stateInBook") : t("state")}
@@ -198,7 +271,8 @@ export function RelationshipDetailsContent({
             <RelationshipTypeSection
               focusCharacterId={toRelationshipFocusCharacterId(scope)}
               isRevealPending={isTypeRevealPending}
-              onReveal={() => requestReveal({ kind: "type" })}
+              onHide={isTypeShownByReveal ? hideType : undefined}
+              onReveal={revealType}
               relationship={details.relationship}
             />
 
@@ -213,12 +287,20 @@ export function RelationshipDetailsContent({
 
             <RelationshipHistory
               canRevealDescription={canRevealRelationshipDescription(scope)}
-              onRevealDescription={requestDescriptionReveal}
+              onHideDescription={hideDescription}
+              onRevealDescription={revealDescription}
+              revealedStateId={revealedStateId}
               revealPendingStateId={revealPendingStateId}
               states={toHistoryStates(details)}
             />
           </>
         )}
+
+        <p aria-live="polite" className="sr-only" role="status">
+          {announcement === null || isRevealPending || failedReveal !== undefined
+            ? null
+            : tSpoiler(announcement)}
+        </p>
       </div>
 
       {hasRelationshipActions(actions) && isPanel ? (
@@ -227,17 +309,6 @@ export function RelationshipDetailsContent({
       {hasRelationshipActions(actions) && !isPanel ? (
         <DialogFooter>{actionButtons}</DialogFooter>
       ) : null}
-
-      {confirmation === null ? null : (
-        <RelationshipRevealConfirmDialog
-          onCancel={() =>
-            setConfirmation((current) => (current === null ? null : { ...current, open: false }))
-          }
-          onConfirm={confirmReveal}
-          open={confirmation.open}
-          request={confirmation.request}
-        />
-      )}
     </>
   );
 }

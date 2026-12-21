@@ -19,8 +19,11 @@ import { assertNever } from "@/lib/assert-never";
 import { resolveContentState, toContentRequest } from "@/lib/content-state";
 import { cn } from "@/lib/utils";
 
+import type { TimelineEditorGuard } from "../model/editor-target-guard";
+
 import { useTimelineEvents } from "../api/use-timeline-events";
 import { markerStyle } from "../model/color-key";
+import { isEditorTargetShown } from "../model/editor-target-guard";
 import { eventTypeMeta } from "../model/event-type-meta";
 import { createFilterState } from "../model/timeline-events-query";
 
@@ -30,10 +33,18 @@ const EVENT_PICKER = {
   skeletonCount: 3,
 } as const;
 
+type PickerRowsGuard = {
+  isShown: (event: TimelineEventView) => boolean;
+  onRevealTarget: (eventId: string) => void;
+};
+
 type TimelineEventSingleSelectPickerProps = {
   bookId: string;
   excludeIds: readonly string[];
+  guard: TimelineEditorGuard;
+  onRevealTarget: (eventId: string) => void;
   onSelect: (event: TimelineEventView) => void;
+  revealedIds: ReadonlySet<string>;
   searchLabel: string;
   selectedId: Nullable<string>;
 };
@@ -41,7 +52,10 @@ type TimelineEventSingleSelectPickerProps = {
 export function TimelineEventSingleSelectPicker({
   bookId,
   excludeIds,
+  guard,
+  onRevealTarget,
   onSelect,
+  revealedIds,
   searchLabel,
   selectedId,
 }: TimelineEventSingleSelectPickerProps) {
@@ -50,7 +64,15 @@ export function TimelineEventSingleSelectPicker({
   const debouncedQuery = useDebouncedValue(query.trim(), EVENT_PICKER.searchDebounceMs);
   const search = debouncedQuery.length >= EVENT_PICKER.serverSearchMinLength ? debouncedQuery : "";
 
-  const eventsQuery = useTimelineEvents(bookId, { ...createFilterState(null), search });
+  const eventsQuery = useTimelineEvents(
+    bookId,
+    { ...createFilterState(null), search },
+    { projection: { bulk: null, reader: guard.progress } },
+  );
+  const rowsGuard: PickerRowsGuard = {
+    isShown: (event) => isEditorTargetShown({ guard, revealedIds, target: event }),
+    onRevealTarget,
+  };
   const items = (eventsQuery.data?.pages ?? [])
     .flatMap((page) => page.items)
     .filter((event) => !excludeIds.includes(event.id));
@@ -92,6 +114,7 @@ export function TimelineEventSingleSelectPicker({
         ref={scrollRef}
       >
         <PickerResults
+          guard={rowsGuard}
           items={items}
           onRetry={() => void eventsQuery.refetch()}
           onSelect={onSelect}
@@ -122,13 +145,51 @@ export function TimelineEventSingleSelectPicker({
   );
 }
 
+function MaskedPickerRow({
+  eventId,
+  isSelected,
+  onReveal,
+}: {
+  eventId: string;
+  isSelected: boolean;
+  onReveal: () => void;
+}) {
+  const t = useTranslations();
+  const optionId = useId();
+  const hiddenLabel = t("common.spoiler.hidden");
+
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-2 rounded-lg border border-transparent p-2 transition-colors has-[:focus-visible]:bg-secondary/50",
+        isSelected && "border-primary bg-secondary/40",
+      )}
+    >
+      <Label
+        className="min-w-0 flex-1 cursor-pointer items-center gap-3 font-normal"
+        htmlFor={optionId}
+      >
+        <RadioGroupItem aria-label={hiddenLabel} id={optionId} value={eventId} />
+        <UiIcon className="shrink-0 text-icon" name="eye-off" size={15} />
+        <span className="truncate text-sm text-muted-foreground">{hiddenLabel}</span>
+      </Label>
+      <Button className="h-11 sm:h-8" onClick={onReveal} size="sm" type="button" variant="ghost">
+        <UiIcon name="eye" size={14} />
+        {t("timeline.form.revealLinked")}
+      </Button>
+    </div>
+  );
+}
+
 function PickerResults({
+  guard,
   items,
   onRetry,
   onSelect,
   selectedId,
   state,
 }: {
+  guard: PickerRowsGuard;
   items: TimelineEventView[];
   onRetry: () => void;
   onSelect: (event: TimelineEventView) => void;
@@ -167,9 +228,18 @@ function PickerResults({
           }}
           value={selectedId ?? ""}
         >
-          {items.map((event) => (
-            <PickerRow event={event} isSelected={selectedId === event.id} key={event.id} />
-          ))}
+          {items.map((event) =>
+            guard.isShown(event) ? (
+              <PickerRow event={event} isSelected={selectedId === event.id} key={event.id} />
+            ) : (
+              <MaskedPickerRow
+                eventId={event.id}
+                isSelected={selectedId === event.id}
+                key={event.id}
+                onReveal={() => guard.onRevealTarget(event.id)}
+              />
+            ),
+          )}
         </RadioGroup>
       );
     default:

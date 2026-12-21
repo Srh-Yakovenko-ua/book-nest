@@ -46,6 +46,8 @@ export const PAGE_NUMBER_MAX = 21474836;
 
 export const READING_POSITION_INT_MAX = 2147483647;
 
+export const BooleanQuerySchema = z.enum(["true", "false"]).transform((value) => value === "true");
+
 export const DELETION_IMPACT = {
   expectedImpactMaxLength: 128,
   hiddenScope: "included_uncounted",

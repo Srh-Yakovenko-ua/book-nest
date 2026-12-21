@@ -12,3 +12,11 @@ export function noteCategoryLabel(
   const custom = customCategory?.trim() ?? "";
   return custom.length === 0 ? labelOf(category) : custom;
 }
+
+export function safeNoteCategoryLabel(
+  note: Pick<NoteView, "category" | "customCategory" | "isSpoiler">,
+  labelOf: (category: NoteCategory) => string,
+): Nullable<string> {
+  if (!note.isSpoiler) return noteCategoryLabel(note, labelOf);
+  return note.category === null ? null : labelOf(note.category);
+}

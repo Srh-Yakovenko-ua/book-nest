@@ -7,6 +7,7 @@
  */
 import type { PaginatedTimelineEventsDtoItemsItemEventType } from "./paginatedTimelineEventsDtoItemsItemEventType";
 import type { PaginatedTimelineEventsDtoItemsItemImportance } from "./paginatedTimelineEventsDtoItemsItemImportance";
+import type { PaginatedTimelineEventsDtoItemsItemResolvedByGuard } from "./paginatedTimelineEventsDtoItemsItemResolvedByGuard";
 import type { PaginatedTimelineEventsDtoItemsItemThreadStatus } from "./paginatedTimelineEventsDtoItemsItemThreadStatus";
 import type { PaginatedTimelineEventsDtoItemsItemTimelineColorKey } from "./paginatedTimelineEventsDtoItemsItemTimelineColorKey";
 
@@ -38,6 +39,8 @@ export type PaginatedTimelineEventsDtoItemsItem = {
   personalNote: string | null;
   /** @nullable */
   resolvedByEventId: string | null;
+  /** @nullable */
+  resolvedByGuard?: PaginatedTimelineEventsDtoItemsItemResolvedByGuard;
   /** @nullable */
   storyTime: string | null;
   /** @nullable */

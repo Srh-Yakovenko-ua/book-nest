@@ -3,7 +3,7 @@
 import type { NoteView } from "@app/shared";
 import type { ReactNode } from "react";
 
-import { useState } from "react";
+import { useTranslations } from "next-intl";
 
 import {
   NoteFullViewDialog,
@@ -16,18 +16,23 @@ import { cn } from "@/lib/utils";
 
 import type { HomeNoteMemory } from "../model/home-memory";
 
+import { useHomeMemoryReveal } from "../hooks/use-home-memory-reveal";
 import { HomeMemoryBookLine, HomeMemoryFooter } from "./home-memory-details";
 import { HomeMemoryFavoriteToggle } from "./home-memory-favorite-toggle";
 import { HomeMemoryFrame } from "./home-memory-frame";
-import { HomeMemorySpoiler } from "./home-memory-spoiler";
+import { HomeMemorySpoiler, HomeMemorySpoilerHide } from "./home-memory-spoiler";
 
 export function HomeMemoryNote({ memory, notice }: { memory: HomeNoteMemory; notice: ReactNode }) {
+  const t = useTranslations("common.spoiler");
   const { note, source } = memory;
-  const [isRevealed, setRevealed] = useState(false);
+  const { announcement, focusWhenToggled, hide, reveal, visibility } = useHomeMemoryReveal({
+    isSpoiler: note.isSpoiler,
+    version: JSON.stringify([note.title, note.text, note.chapter]),
+  });
   const toggles = useNoteToggles(note);
   const fullView = useNoteFullView();
   const recordImpression = useNoteRediscoveryImpressions();
-  const isHidden = note.isSpoiler && !isRevealed;
+  const isHidden = visibility === "hidden";
 
   return (
     <HomeMemoryFrame
@@ -43,7 +48,7 @@ export function HomeMemoryNote({ memory, notice }: { memory: HomeNoteMemory; not
     >
       {notice}
       {isHidden ? (
-        <HomeMemorySpoiler onReveal={() => setRevealed(true)} />
+        <HomeMemorySpoiler buttonRef={focusWhenToggled} label={t("showNote")} onClick={reveal} />
       ) : (
         <NoteMemoryText
           impressionKey={memory.impressionKey}
@@ -62,8 +67,21 @@ export function HomeMemoryNote({ memory, notice }: { memory: HomeNoteMemory; not
 
       <HomeMemoryFooter
         createdAt={note.createdAt}
+        hideAction={
+          visibility === "revealed" ? (
+            <HomeMemorySpoilerHide
+              buttonRef={focusWhenToggled}
+              label={t("hideNote")}
+              onClick={hide}
+            />
+          ) : null
+        }
         onOpenFull={isHidden ? null : fullView.openFrom}
       />
+
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
 
       <NoteFullViewDialog
         note={note}

@@ -26,10 +26,16 @@ export type QuotesAdvancedPatch = {
   createdTo: Nullable<string>;
 };
 
-export type QuotesFacetsParams = Omit<QuotesFacetsQuery, "searchIn"> & OptionalSearchScope;
+export type QuotesFacetsParams = Omit<QuotesFacetsQuery, WireKey> & WireParams;
 
-export type QuotesListParams = Omit<QuotesQuery, "pageNumber" | "searchIn"> & OptionalSearchScope;
-type OptionalSearchScope = { searchIn?: QuoteSearchScope };
+export type QuotesHiddenSearch = {
+  applied: boolean;
+  setApplied: (applied: boolean) => void;
+};
+
+export type QuotesListParams = Omit<QuotesQuery, "pageNumber" | WireKey> & WireParams;
+type WireKey = keyof WireParams;
+type WireParams = { includeHiddenSearch?: "true"; searchIn?: QuoteSearchScope };
 
 export const QUOTES_PAGE_SIZE = 12;
 export const QUOTES_FILTER_DEFAULT = "all";
@@ -139,6 +145,7 @@ export function quotesListIdentity(params: QuotesListParams): string {
     params.createdTo ?? "",
     params.filter,
     params.sort,
+    params.includeHiddenSearch ?? "",
   ].join("|");
 }
 
@@ -170,6 +177,16 @@ export function toQuotesListParams(state: QuotesQueryState): QuotesListParams {
 export function toQuotesSearch(q: string): string {
   const search = q.trim();
   return search.length > QUOTE_INPUT_LIMITS.searchMax ? "" : search;
+}
+
+export function withQuotesHiddenSearch<TParams extends QuotesFacetsParams>({
+  applied,
+  params,
+}: {
+  applied: boolean;
+  params: TParams;
+}): TParams {
+  return applied && params.q !== undefined ? { ...params, includeHiddenSearch: "true" } : params;
 }
 
 function hasInvalidQuotesRange(state: {

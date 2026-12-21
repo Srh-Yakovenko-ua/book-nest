@@ -322,6 +322,7 @@ function NoteForm({
         ) : null}
         <NoteTitleField errors={errors} register={register} />
         <NoteTextField control={control} errors={errors} register={register} />
+        <NoteFlagFields control={control} group="spoiler" />
         <NoteCategoryFields control={control} errors={errors} register={register} />
         <NoteLocationSlot
           bookId={selectedBookId}
@@ -331,7 +332,7 @@ function NoteForm({
           note={note}
           pageMax={pageCeiling.max}
         />
-        <NoteFlagFields control={control} />
+        <NoteFlagFields control={control} group="preferences" />
       </div>
 
       <DialogFooter className="shrink-0">

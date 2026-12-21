@@ -1,6 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { useLocale, useTranslations } from "next-intl";
 
@@ -21,6 +22,7 @@ type HomeMemoryBookLineProps = {
 
 type HomeMemoryFooterProps = {
   createdAt: string;
+  hideAction?: ReactNode;
   onOpenFull: Nullable<(trigger: HTMLButtonElement) => void>;
 };
 
@@ -57,7 +59,7 @@ export function HomeMemoryBookLine({
   );
 }
 
-export function HomeMemoryFooter({ createdAt, onOpenFull }: HomeMemoryFooterProps) {
+export function HomeMemoryFooter({ createdAt, hideAction, onOpenFull }: HomeMemoryFooterProps) {
   const t = useTranslations("home.memory");
   const locale = useLocale();
 
@@ -66,12 +68,15 @@ export function HomeMemoryFooter({ createdAt, onOpenFull }: HomeMemoryFooterProp
       <span className="text-xs text-muted-foreground">
         {t("savedAge", { age: formatRelativeTime(createdAt, locale) })}
       </span>
-      {onOpenFull === null ? null : (
-        <Button onClick={(event) => onOpenFull(event.currentTarget)} size="sm" variant="ghost">
-          {t("openFull")}
-          <UiIcon aria-hidden name="chevron-right" size={14} />
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center gap-1 empty:hidden">
+        {hideAction}
+        {onOpenFull === null ? null : (
+          <Button onClick={(event) => onOpenFull(event.currentTarget)} size="sm" variant="ghost">
+            {t("openFull")}
+            <UiIcon aria-hidden name="chevron-right" size={14} />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

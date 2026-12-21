@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
 import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { SpoilerEditBoundaryDialog } from "@/components/spoiler-edit-boundary-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBookPagesCount } from "@/features/books/api/use-book";
@@ -35,6 +36,7 @@ import type { CharacterAliasesHandle } from "../model/use-character-alias-editor
 import type { CharacterImageUpload } from "./character-image-field";
 
 import { useCharacterDetails } from "../api/use-character-details";
+import { useCharacterOwnerEdit } from "../api/use-character-owner-edit";
 import { useUpdateBookCharacter } from "../api/use-update-book-character";
 import { useUpdateCharacter } from "../api/use-update-character";
 import {
@@ -43,6 +45,7 @@ import {
 } from "../model/character-details-context";
 import {
   buildCharacterEditSchema,
+  editShowsHiddenValues,
   isScopeDirty,
   maskedEditFields,
   toBookPatch,
@@ -58,7 +61,6 @@ import { CharacterEditPreview } from "./character-edit-preview";
 import {
   BookCharacterDescriptionsSection,
   BookCharacterNarrativeSection,
-  BookCharacterSpoilerSection,
   CharacterAttitudeSection,
   CharacterBasicsSection,
 } from "./character-edit-sections";
@@ -72,7 +74,14 @@ type CharacterEditPageProps = {
   characterId: string;
 };
 
+type CharacterEditRequestProps = {
+  characterId: string;
+  request: Exclude<ReturnType<typeof resolveCharacterEditRequest>, { kind: "invalid-book" }>;
+};
+
 type CharacterEditTarget = { appearance: BookCharacterView; kind: "book" } | { kind: "global" };
+
+type EditConsent = "granted" | "pending";
 
 export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
   const router = useRouter();
@@ -80,12 +89,6 @@ export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
   const [bookId] = useQueryState("bookId", parseAsString);
   const legacyHref = mapLegacyCharacterEditHref({ characterId, search: searchParams });
   const request = resolveCharacterEditRequest(bookId);
-  const details = useCharacterDetails({
-    characterId,
-    enabled: request.kind !== "invalid-book",
-    revealFieldIds: ALL_REVEAL_FIELD_KEYS,
-    ...(request.kind === "book" ? { contextBookId: request.bookId } : {}),
-  });
   useReleaseOrphanedHistorySentinel();
 
   useEffect(() => {
@@ -98,55 +101,62 @@ export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
     return <CharacterUnavailableContext characterId={characterId} headingLevel={2} />;
   }
 
-  if (details.isPending) return <EditSkeleton />;
+  return (
+    <CharacterEditBoundary
+      characterId={characterId}
+      key={`${characterId}:${request.kind === "book" ? request.bookId : "global"}`}
+      request={request}
+    />
+  );
+}
 
-  if (request.kind === "book" && isUnavailableContextError(details.error)) {
-    return <CharacterUnavailableContext characterId={characterId} headingLevel={2} />;
-  }
+function CharacterEditBoundary({ characterId, request }: CharacterEditRequestProps) {
+  const router = useRouter();
+  const contextBookId = request.kind === "book" ? request.bookId : undefined;
+  const masked = useCharacterDetails({ characterId, contextBookId });
+  const [consent, setConsent] = useState<EditConsent>("pending");
+  const confirmedRef = useRef(false);
+  const returnHref =
+    contextBookId === undefined
+      ? getCharacterDetailsPath({ characterId })
+      : getCharacterDetailsPath({ bookId: contextBookId, characterId, tab: "books" });
 
-  const availability = entityAvailabilityOf({ error: details.error, id: characterId });
+  if (masked.isPending) return <EditSkeleton />;
 
-  if (availability !== "available") {
-    return <CharacterUnavailableState availability={availability} headingLevel={2} />;
-  }
-
-  if (details.isLoadingError) {
+  if (masked.isLoadingError && !isUnavailableContextError(masked.error)) {
     return (
-      <CharactersErrorState
-        isRetrying={details.isFetching}
-        onRetry={() => void details.refetch()}
-      />
+      <CharactersErrorState isRetrying={masked.isFetching} onRetry={() => void masked.refetch()} />
     );
   }
 
-  const appearance =
-    request.kind === "book"
-      ? details.data.appearances.find((entry) => entry.bookId === request.bookId)
-      : undefined;
-
-  if (request.kind === "book" && appearance === undefined) {
+  if (contextBookId !== undefined && isUnavailableContextError(masked.error)) {
     return <CharacterUnavailableContext characterId={characterId} headingLevel={2} />;
   }
 
-  const target: CharacterEditTarget =
-    appearance === undefined ? { kind: "global" } : { appearance, kind: "book" };
+  const showsHiddenValues =
+    masked.data === undefined ||
+    editShowsHiddenValues({ bookId: contextBookId, character: masked.data });
 
-  return (
-    <div className="flex flex-col gap-6">
-      <RefetchErrorBanner
-        state={
-          details.isRefetchError
-            ? { isRetrying: details.isRefetching, onRetry: () => void details.refetch() }
-            : null
-        }
-      />
-      <CharacterEditForm
-        character={details.data}
-        key={`${characterId}:${appearance?.bookId ?? "global"}`}
-        target={target}
-      />
-    </div>
-  );
+  if (showsHiddenValues && consent === "pending") {
+    return (
+      <>
+        <EditSkeleton />
+        <SpoilerEditBoundaryDialog
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onConfirm={() => {
+            confirmedRef.current = true;
+            setConsent("granted");
+          }}
+          onOpenChange={(open) => {
+            if (!open && !confirmedRef.current) router.push(returnHref);
+          }}
+          open
+        />
+      </>
+    );
+  }
+
+  return <CharacterEditLoader characterId={characterId} request={request} />;
 }
 
 function CharacterEditForm({
@@ -387,8 +397,6 @@ function CharacterEditForm({
           setValue={setValue}
         />
 
-        {contextBookId === null ? null : <BookCharacterSpoilerSection control={control} />}
-
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 bg-background/80 px-5 pt-3 safe-bottom backdrop-blur-xl backdrop-saturate-150 sm:sticky sm:inset-x-auto sm:z-10 sm:-mx-1 sm:justify-end sm:rounded-t-xl sm:px-4 sm:py-3">
           <Button
             className="h-11 flex-1 sm:h-10 sm:flex-none"
@@ -423,6 +431,67 @@ function CharacterEditForm({
         }}
       />
     </form>
+  );
+}
+
+function CharacterEditLoader({ characterId, request }: CharacterEditRequestProps) {
+  const bookEdit = useCharacterDetails({
+    characterId,
+    enabled: request.kind === "book",
+    revealFieldIds: ALL_REVEAL_FIELD_KEYS,
+    ...(request.kind === "book" ? { contextBookId: request.bookId } : {}),
+  });
+  const ownerEdit = useCharacterOwnerEdit({ characterId, enabled: request.kind === "global" });
+  const details = request.kind === "global" ? ownerEdit : bookEdit;
+
+  if (details.isPending) return <EditSkeleton />;
+
+  if (request.kind === "book" && isUnavailableContextError(details.error)) {
+    return <CharacterUnavailableContext characterId={characterId} headingLevel={2} />;
+  }
+
+  const availability = entityAvailabilityOf({ error: details.error, id: characterId });
+
+  if (availability !== "available") {
+    return <CharacterUnavailableState availability={availability} headingLevel={2} />;
+  }
+
+  if (details.isLoadingError) {
+    return (
+      <CharactersErrorState
+        isRetrying={details.isFetching}
+        onRetry={() => void details.refetch()}
+      />
+    );
+  }
+
+  const appearance =
+    request.kind === "book"
+      ? details.data.appearances.find((entry) => entry.bookId === request.bookId)
+      : undefined;
+
+  if (request.kind === "book" && appearance === undefined) {
+    return <CharacterUnavailableContext characterId={characterId} headingLevel={2} />;
+  }
+
+  const target: CharacterEditTarget =
+    appearance === undefined ? { kind: "global" } : { appearance, kind: "book" };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <RefetchErrorBanner
+        state={
+          details.isRefetchError
+            ? { isRetrying: details.isRefetching, onRetry: () => void details.refetch() }
+            : null
+        }
+      />
+      <CharacterEditForm
+        character={details.data}
+        key={`${characterId}:${appearance?.bookId ?? "global"}`}
+        target={target}
+      />
+    </div>
   );
 }
 

@@ -4,6 +4,8 @@ import type {
   CharacterRelationshipDetailsView,
   CharacterRelationshipSafeContextView,
   CharacterRelationshipSafeDetailsView,
+  OwnedCharacterRelationshipsQuery,
+  PaginatedOwnedCharacterRelationshipsView,
   SafeParticipantView,
   SeriesCharacterRelationshipsQuery,
 } from "@app/shared";
@@ -18,11 +20,13 @@ import { Injectable } from "@nestjs/common";
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { RelationshipReaderContext } from "../domain/relationship-reader-projection.js";
 import type {
+  OwnedRelationshipAnchor,
   ReaderRelationshipDetailsRow,
   RelationshipDetailsRow,
 } from "../infrastructure/character-relationships.repository.js";
 
-import { NotFoundError } from "../../../core/exceptions/errors.js";
+import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.js";
+import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { toRelationshipDetailsView } from "../domain/character-relationship.mapper.js";
 import {
   isPermittedBookState,
@@ -32,6 +36,7 @@ import {
   toSafeRelationshipDetailsView,
 } from "../domain/relationship-reader-projection.js";
 import { CharacterRelationshipsRepository } from "../infrastructure/character-relationships.repository.js";
+import { CharacterAccessAsserter } from "./character-access.asserter.js";
 import { CharacterViewMapper } from "./character-view.mapper.js";
 import { RelationshipReaderScopeResolver } from "./relationship-reader-scope.resolver.js";
 
@@ -43,6 +48,7 @@ export class RelationshipContextService {
     private readonly relationshipsRepository: CharacterRelationshipsRepository,
     private readonly scopeResolver: RelationshipReaderScopeResolver,
     private readonly viewMapper: CharacterViewMapper,
+    private readonly accessAsserter: CharacterAccessAsserter,
   ) {}
 
   async getDetails({
@@ -141,6 +147,30 @@ export class RelationshipContextService {
     return this.listInContext({ context, includeHistory: query.includeHistory ?? false, userId });
   }
 
+  async listOwned({
+    query,
+    userId,
+  }: {
+    query: OwnedCharacterRelationshipsQuery;
+    userId: string;
+  }): Promise<PaginatedOwnedCharacterRelationshipsView> {
+    const { pageNumber, pageSize } = query;
+    const anchor = await this.resolveOwnedAnchor({ query, userId });
+    const { rows, totalCount } = await this.relationshipsRepository.listOwnedRelationships({
+      ...pageSlice({ pageNumber, pageSize }),
+      anchor,
+      userId,
+    });
+    return buildPaginator({
+      items: rows.map((row) =>
+        toRelationshipDetailsView({ bookStates: row.bookStates, relationship: row }),
+      ),
+      pageNumber,
+      pageSize,
+      totalCount,
+    });
+  }
+
   async loadDetails(
     { relationshipId, userId }: { relationshipId: string; userId: string },
     tx: Prisma.TransactionClient,
@@ -174,6 +204,40 @@ export class RelationshipContextService {
         return [];
       }
       return [toSafeRelationshipContextView({ includeHistory, projection, relationship: row })];
+    });
+  }
+
+  private async resolveOwnedAnchor({
+    query,
+    userId,
+  }: {
+    query: OwnedCharacterRelationshipsQuery;
+    userId: string;
+  }): Promise<OwnedRelationshipAnchor> {
+    if (query.bookId !== undefined) {
+      await this.accessAsserter.assertBookOwned({
+        bookId: query.bookId,
+        notFoundCode: CHARACTER_RELATIONSHIP_ERROR_CODES.bookNotFound,
+        userId,
+      });
+      return { bookId: query.bookId, kind: "book" };
+    }
+    if (query.characterId !== undefined) {
+      await this.accessAsserter.assertCharacterOwned({
+        characterId: query.characterId,
+        notFoundCode: CHARACTER_RELATIONSHIP_ERROR_CODES.characterNotFound,
+        userId,
+      });
+      const types = query.relationshipTypes ?? [];
+      return {
+        characterId: query.characterId,
+        kind: "character",
+        otherCharacterId: query.otherCharacterId ?? null,
+        types: types.length === 0 ? null : types,
+      };
+    }
+    throw new BadRequestError("Exactly one of bookId or characterId is required", {
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.validationFailed,
     });
   }
 

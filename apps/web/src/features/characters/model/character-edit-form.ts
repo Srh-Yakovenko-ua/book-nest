@@ -144,6 +144,20 @@ export function buildCharacterEditSchema(
     });
 }
 
+export function editShowsHiddenValues({
+  bookId,
+  character,
+}: {
+  bookId: string | undefined;
+  character: CharacterDetailsView;
+}): boolean {
+  if (bookId === undefined) return character.hiddenFields.includes("globalAliases");
+  const appearance = character.appearances.find((entry) => entry.bookId === bookId);
+  return (
+    (appearance?.hiddenFields.length ?? 0) > 0 || character.hiddenFields.includes("bookAliases")
+  );
+}
+
 export function effectiveCharacterName({
   displayName,
   globalName,

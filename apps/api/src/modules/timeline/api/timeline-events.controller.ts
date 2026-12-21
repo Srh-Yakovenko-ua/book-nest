@@ -13,6 +13,7 @@ import {
   MoveTimelineEventInputSchema,
   ReorderTimelineEventInputSchema,
   TimelineEventsQuerySchema,
+  TimelineOverviewQuerySchema,
   UpdateTimelineEventInputSchema,
 } from "@app/shared";
 import {
@@ -59,6 +60,7 @@ import { CreateTimelineEventInputDto } from "./input-dto/create-timeline-event.i
 import { MoveTimelineEventInputDto } from "./input-dto/move-timeline-event.input-dto.js";
 import { ReorderTimelineEventInputDto } from "./input-dto/reorder-timeline-event.input-dto.js";
 import { TimelineEventsQueryDto } from "./input-dto/timeline-events-query.input-dto.js";
+import { TimelineOverviewQueryDto } from "./input-dto/timeline-overview-query.input-dto.js";
 import { UpdateTimelineEventInputDto } from "./input-dto/update-timeline-event.input-dto.js";
 import { CreatedEventRelationViewDto } from "./view-dto/created-event-relation.view-dto.js";
 import { PaginatedTimelineEventsDto } from "./view-dto/paginated-timeline-events.view-dto.js";
@@ -92,6 +94,8 @@ export class TimelineEventsController {
   @ApiQuery({ name: "keyOnly", required: false })
   @ApiQuery({ name: "unresolved", required: false })
   @ApiQuery({ name: "recap", required: false })
+  @ApiQuery({ name: "revealAll", required: false })
+  @ApiQuery({ name: "revealTimelineId", required: false })
   @ApiQuery({ name: "search", required: false })
   @ApiQuery({ name: "sort", required: false })
   @ApiQuery({ name: "pageNumber", required: false })
@@ -112,12 +116,15 @@ export class TimelineEventsController {
   })
   @ApiOperation({ summary: "Get aggregated timeline statistics for a book" })
   @ApiParam({ description: "Book id", name: "bookId" })
+  @ApiQuery({ name: "revealAll", required: false })
+  @ApiQuery({ name: "revealTimelineId", required: false })
   @Get("api/books/:bookId/timeline/overview")
   overview(
     @CurrentUser() user: AuthenticatedUser,
     @Param("bookId", ParseUUIDPipe) bookId: string,
+    @Query(new ZodQueryPipe(TimelineOverviewQuerySchema)) query: TimelineOverviewQueryDto,
   ): Promise<TimelineOverviewView> {
-    return this.timelineEventService.overview(user.id, bookId);
+    return this.timelineEventService.overview({ bookId, query, userId: user.id });
   }
 
   @ApiNotFoundResponse({ description: "Book not found" })

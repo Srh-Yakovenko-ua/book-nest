@@ -50,7 +50,6 @@ const characterGraphQueryFields = {
   focusCharacterId: z.uuid().optional(),
   mode: CharacterGraphModeSchema.default("all"),
   relationshipTypes: queryStringArray(RelationshipTypeSchema),
-  revealEdgeIds: queryStringArray(z.uuid()),
 };
 
 export const CharacterGraphProjectionSchema = z.literal("family_tree");

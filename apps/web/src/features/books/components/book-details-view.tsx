@@ -12,6 +12,7 @@ import { PageTabs, PageTabsPanel } from "@/components/page-tabs";
 import { Badge } from "@/components/ui/badge";
 import {
   BookCharactersPanel,
+  requiresBookContextConsent,
   toCharacterBookContext,
   useBookCharacterSummary,
 } from "@/features/characters";
@@ -46,7 +47,10 @@ export function BookDetailsView({ book, titleRef }: BookDetailsViewProps) {
   const tNotes = useTranslations("notes");
   const tQuotes = useTranslations("quotes");
   const [tab, setTab] = useQueryState("tab", tabParser);
-  const charactersSummary = useBookCharacterSummary(book.id, toCharacterBookContext(book));
+  const charactersLocked = requiresBookContextConsent(book);
+  const charactersSummary = useBookCharacterSummary(book.id, toCharacterBookContext(book), {
+    enabled: !charactersLocked,
+  });
   const timelineSummaryQuery = useTimelineSummary(book.id);
   const notesScrollMemory = useBookTabScrollMemory(book.id);
   const quotesScrollMemory = useBookTabScrollMemory(book.id);
@@ -63,7 +67,9 @@ export function BookDetailsView({ book, titleRef }: BookDetailsViewProps) {
     { badge: tabCountBadge(book.quotesCount), label: tQuotes("bookTab.tab"), value: "quotes" },
     { label: t("readingHistory.tab"), value: "history" },
     {
-      badge: tabCountBadge(charactersSummary.data?.totalVisibleCharacters),
+      badge: charactersLocked
+        ? undefined
+        : tabCountBadge(charactersSummary.data?.totalVisibleCharacters),
       label: tCharacters("tab"),
       value: "characters",
     },

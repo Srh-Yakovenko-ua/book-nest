@@ -126,6 +126,14 @@ const globalSummaryInclude = {
   },
 } satisfies Prisma.CharacterInclude;
 
+function readerSummaryInclude(sourceBookIds: readonly string[]) {
+  const sourceAppearances = { book: SOFT_DELETE_SCOPE.active, bookId: { in: [...sourceBookIds] } };
+  return {
+    ...globalSummaryInclude,
+    _count: { select: { bookAppearances: { where: sourceAppearances } } },
+  } satisfies Prisma.CharacterInclude;
+}
+
 const seriesAppearanceInclude = {
   book: { select: { id: true, partNumber: true } },
   character: {
@@ -169,8 +177,25 @@ const readerBookSelect = {
   id: true,
   partNumber: true,
   readingProgress: { select: { currentPage: true, finishedAt: true } },
+  readingStatus: true,
   seriesId: true,
   title: true,
+} satisfies Prisma.BookSelect;
+
+const readerSourceBookSelect = {
+  id: true,
+  partNumber: true,
+  readingProgress: { select: { currentPage: true } },
+  readingStatus: true,
+  seriesId: true,
+} satisfies Prisma.BookSelect;
+
+const seriesBookSelect = {
+  createdAt: true,
+  id: true,
+  partNumber: true,
+  readingProgress: { select: { currentPage: true } },
+  readingStatus: true,
 } satisfies Prisma.BookSelect;
 
 const GLOBAL_CHARACTER_ORDER_BY: Record<
@@ -346,11 +371,11 @@ export type GlobalCharacterFilter = {
   hasPersonalImpression: boolean | undefined;
   hasSpoilers: boolean | undefined;
   importances: string[] | undefined;
-  includeSpoilerSearch: boolean;
   multipleBookCharacterIds: string[] | undefined;
   roleTypes: string[] | undefined;
   search: string | undefined;
   seriesId: string | undefined;
+  sourceBookIds: string[];
   speciesIds: string[] | undefined;
   tagIds: string[] | undefined;
   userId: string;
@@ -378,6 +403,8 @@ export type GraphNodeRow = {
 
 export type ReaderBookRow = Prisma.BookGetPayload<{ select: typeof readerBookSelect }>;
 
+export type ReaderSourceBookRow = Prisma.BookGetPayload<{ select: typeof readerSourceBookSelect }>;
+
 export type RosterPageRow = Prisma.BookCharacterGetPayload<{ select: typeof rosterPageSelect }>;
 
 export type RosterSummaryRow = Prisma.BookCharacterGetPayload<{
@@ -388,22 +415,7 @@ export type SeriesAppearanceRow = Prisma.BookCharacterGetPayload<{
   include: typeof seriesAppearanceInclude;
 }>;
 
-export type SeriesBookRow = {
-  createdAt: Date;
-  id: string;
-  partNumber: Nullable<number>;
-};
-
-export type SeriesMemberReadingContextRow = SeriesReadingContextBookRow & {
-  seriesId: Nullable<string>;
-};
-
-export type SeriesReadingContextBookRow = {
-  createdAt: Date;
-  id: string;
-  partNumber: Nullable<number>;
-  readingProgress: Nullable<{ finishedAt: Nullable<Date> }>;
-};
+export type SeriesBookRow = Prisma.BookGetPayload<{ select: typeof seriesBookSelect }>;
 
 export type UpdateBookCharacterData = {
   appearanceNotes?: Nullable<string>;
@@ -452,6 +464,11 @@ type ListRosterInput = RosterFilter & {
   skip: number;
   sort: BookCharactersSort;
   take: number;
+};
+
+type ReaderSourceScope = {
+  contextBookId: string | undefined;
+  sourceBookIds: readonly string[];
 };
 
 type RosterCriteria = {
@@ -678,16 +695,22 @@ export class CharactersRepository {
 
   async findAppearanceLeaders({
     limit,
+    sourceBookIds,
     userId,
   }: {
     limit: number;
+    sourceBookIds: readonly string[];
     userId: string;
   }): Promise<{ appearanceCount: number; leaderCount: number; leaders: CharacterLeaderRow[] }> {
     const groups = await this.prisma.bookCharacter.groupBy({
       _count: { characterId: true },
       by: ["characterId"],
       orderBy: { _count: { characterId: "desc" } },
-      where: { book: SOFT_DELETE_SCOPE.active, character: catalogCharacterScope(userId) },
+      where: {
+        book: SOFT_DELETE_SCOPE.active,
+        bookId: { in: [...sourceBookIds] },
+        character: catalogCharacterScope(userId),
+      },
     });
 
     const top = groups.at(0);
@@ -793,9 +816,11 @@ export class CharactersRepository {
 
   async findDuplicateNormalizedNames({
     archived,
+    sourceBookIds,
     userId,
   }: {
     archived: boolean;
+    sourceBookIds: readonly string[];
     userId: string;
   }): Promise<string[]> {
     const groups = await this.prisma.character.groupBy({
@@ -803,6 +828,7 @@ export class CharactersRepository {
       by: ["normalizedName"],
       having: { normalizedName: { _count: { gt: 1 } } },
       where: {
+        ...readerPresenceWhere(sourceBookIds),
         archivedAt: archived ? { not: null } : null,
         deletedAt: null,
         userId,
@@ -985,18 +1011,21 @@ export class CharactersRepository {
 
   listBookOrderKeys({
     characterIds,
+    sourceBookIds,
     userId,
   }: {
     characterIds: string[];
+    sourceBookIds: readonly string[];
     userId: string;
   }): Promise<CharacterBookOrderKeyRow[]> {
-    if (characterIds.length === 0) {
+    if (characterIds.length === 0 || sourceBookIds.length === 0) {
       return Promise.resolve([]);
     }
     return this.prisma.bookCharacter.findMany({
       select: characterBookOrderKeySelect,
       where: {
         book: { ...SOFT_DELETE_SCOPE.active, userId },
+        bookId: { in: [...sourceBookIds] },
         character: { deletedAt: null, userId },
         characterId: { in: characterIds },
       },
@@ -1015,7 +1044,7 @@ export class CharactersRepository {
     take: number;
   }): Promise<CharacterGlobalSummaryRow[]> {
     return this.prisma.character.findMany({
-      include: globalSummaryInclude,
+      include: readerSummaryInclude(filter.sourceBookIds),
       orderBy: GLOBAL_CHARACTER_ORDER_BY[sort],
       skip,
       take,
@@ -1056,11 +1085,21 @@ export class CharactersRepository {
     });
   }
 
-  async listMultipleBookCharacterIds({ userId }: { userId: string }): Promise<string[]> {
+  async listMultipleBookCharacterIds({
+    sourceBookIds,
+    userId,
+  }: {
+    sourceBookIds: readonly string[];
+    userId: string;
+  }): Promise<string[]> {
     const groups = await this.prisma.bookCharacter.groupBy({
       by: ["characterId"],
       having: { characterId: { _count: { gt: 1 } } },
-      where: { book: SOFT_DELETE_SCOPE.active, character: catalogCharacterScope(userId) },
+      where: {
+        book: SOFT_DELETE_SCOPE.active,
+        bookId: { in: [...sourceBookIds] },
+        character: catalogCharacterScope(userId),
+      },
     });
     return groups.map((group) => group.characterId);
   }
@@ -1076,6 +1115,20 @@ export class CharactersRepository {
       select: readerBookSelect,
       where: { ...SOFT_DELETE_SCOPE.active, id: { in: bookIds }, userId },
     });
+  }
+
+  listOwnedSourceBooks(
+    { bookIds, userId }: { bookIds: readonly string[] | undefined; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<ReaderSourceBookRow[]> {
+    if (bookIds !== undefined && bookIds.length === 0) {
+      return Promise.resolve([]);
+    }
+    const where: Prisma.BookWhereInput = { ...SOFT_DELETE_SCOPE.active, userId };
+    if (bookIds !== undefined) {
+      where.id = { in: [...bookIds] };
+    }
+    return client.book.findMany({ select: readerSourceBookSelect, where });
   }
 
   listRoster({ skip, sort, take, ...filter }: ListRosterInput): Promise<RosterPageRow[]> {
@@ -1106,7 +1159,11 @@ export class CharactersRepository {
       where.OR = [
         { character: { name: contains } },
         { displayName: contains, displayNameIsSpoiler: false },
-        { character: { aliases: { some: { isSpoiler: false, name: contains } } } },
+        {
+          character: {
+            aliases: { some: { ...aliasesInSources(bookIds), isSpoiler: false, name: contains } },
+          },
+        },
       ];
     }
     return this.prisma.bookCharacter.findMany({
@@ -1125,47 +1182,8 @@ export class CharactersRepository {
   }): Promise<SeriesBookRow[]> {
     return this.prisma.book.findMany({
       orderBy: [{ partNumber: { nulls: "last", sort: "asc" } }, { createdAt: "asc" }],
-      select: { createdAt: true, id: true, partNumber: true },
+      select: seriesBookSelect,
       where: { ...SOFT_DELETE_SCOPE.active, seriesId, userId },
-    });
-  }
-
-  listSeriesBooksReadingContext({
-    seriesId,
-    userId,
-  }: {
-    seriesId: string;
-    userId: string;
-  }): Promise<SeriesReadingContextBookRow[]> {
-    return this.prisma.book.findMany({
-      orderBy: [{ partNumber: { nulls: "last", sort: "asc" } }, { createdAt: "asc" }],
-      select: {
-        createdAt: true,
-        id: true,
-        partNumber: true,
-        readingProgress: { select: { finishedAt: true } },
-      },
-      where: { ...SOFT_DELETE_SCOPE.active, seriesId, userId },
-    });
-  }
-
-  listSeriesBooksReadingContextBySeries(
-    { seriesIds, userId }: { seriesIds: string[]; userId: string },
-    client: Prisma.TransactionClient = this.prisma,
-  ): Promise<SeriesMemberReadingContextRow[]> {
-    if (seriesIds.length === 0) {
-      return Promise.resolve([]);
-    }
-    return client.book.findMany({
-      orderBy: [{ partNumber: { nulls: "last", sort: "asc" } }, { createdAt: "asc" }],
-      select: {
-        createdAt: true,
-        id: true,
-        partNumber: true,
-        readingProgress: { select: { finishedAt: true } },
-        seriesId: true,
-      },
-      where: { ...SOFT_DELETE_SCOPE.active, seriesId: { in: seriesIds }, userId },
     });
   }
 
@@ -1191,6 +1209,7 @@ export class CharactersRepository {
     limit,
     search,
     seriesId,
+    sourceBookIds,
     userId,
   }: {
     bookId: string;
@@ -1198,34 +1217,47 @@ export class CharactersRepository {
     limit: number;
     search: string | undefined;
     seriesId: Nullable<string>;
+    sourceBookIds: readonly string[];
     userId: string;
   }): Promise<CharacterGlobalSummaryRow[]> {
+    const include = readerSummaryInclude(sourceBookIds);
+    const and: Prisma.CharacterWhereInput[] = [readerPresenceWhere(sourceBookIds)];
+    if (search !== undefined) {
+      const contains = { contains: search, mode: "insensitive" } as const;
+      and.push({
+        OR: [
+          { name: contains },
+          {
+            aliases: {
+              some: { ...aliasesInSources(sourceBookIds), isSpoiler: false, name: contains },
+            },
+          },
+        ],
+      });
+    }
     const baseWhere: Prisma.CharacterWhereInput = {
+      AND: and,
       archivedAt: null,
       bookAppearances: { none: { bookId } },
       deletedAt: null,
       userId,
     };
-    if (search !== undefined) {
-      const contains = { contains: search, mode: "insensitive" } as const;
-      baseWhere.OR = [
-        { name: contains },
-        { aliases: { some: { isSpoiler: false, name: contains } } },
-      ];
-    }
 
     const sameSeries =
       seriesId === null
         ? []
         : await this.prisma.character.findMany({
-            include: globalSummaryInclude,
+            include,
             orderBy: [{ name: "asc" }, { createdAt: "asc" }],
             take: limit,
             where: {
               ...baseWhere,
               bookAppearances: {
                 none: { bookId },
-                some: { book: { ...SOFT_DELETE_SCOPE.active, seriesId } },
+                some: {
+                  book: { ...SOFT_DELETE_SCOPE.active, seriesId },
+                  bookId: { in: [...sourceBookIds] },
+                },
               },
               id: { notIn: exclusions.excludedCharacterIds },
             },
@@ -1238,7 +1270,7 @@ export class CharactersRepository {
 
     const excludeIds = [...exclusions.excludedCharacterIds, ...sameSeries.map((row) => row.id)];
     const others = await this.prisma.character.findMany({
-      include: globalSummaryInclude,
+      include,
       orderBy: [{ name: "asc" }, { createdAt: "asc" }],
       take: remaining,
       where: { ...baseWhere, id: { notIn: excludeIds } },
@@ -1443,11 +1475,11 @@ export function buildGlobalCharacterWhere(
     hasPersonalImpression,
     hasSpoilers,
     importances,
-    includeSpoilerSearch,
     multipleBookCharacterIds,
     roleTypes,
     search,
     seriesId,
+    sourceBookIds,
     speciesIds,
     tagIds,
     userId,
@@ -1480,15 +1512,14 @@ export function buildGlobalCharacterWhere(
     where.id = { in: multipleBookCharacterIds };
   }
 
+  const scope: ReaderSourceScope = { contextBookId, sourceBookIds };
   const scopeAppearance = (extra: Prisma.BookCharacterWhereInput): Prisma.BookCharacterWhereInput =>
-    scopeAppearanceToContextBook({ contextBookId, extra });
-
+    scopeAppearanceToReaderSources({ extra, scope });
   const scopeMembership = (
     extra: Prisma.CharacterGroupMembershipWhereInput,
-  ): Prisma.CharacterGroupMembershipWhereInput =>
-    scopeMembershipToContextBook({ contextBookId, extra });
+  ): Prisma.CharacterGroupMembershipWhereInput => scopeMembershipToReaderSources({ extra, scope });
 
-  const and: Prisma.CharacterWhereInput[] = [];
+  const and: Prisma.CharacterWhereInput[] = [readerPresenceWhere(sourceBookIds)];
   if (importances !== undefined) {
     and.push({ bookAppearances: { some: scopeAppearance({ importance: { in: importances } }) } });
   }
@@ -1498,8 +1529,8 @@ export function buildGlobalCharacterWhere(
         some: scopeAppearance({
           roles: {
             some: {
+              isSpoiler: false,
               roleType: { in: roleTypes },
-              ...spoilerSearchScope(includeSpoilerSearch),
             },
           },
         }),
@@ -1509,14 +1540,19 @@ export function buildGlobalCharacterWhere(
   if (bookId !== undefined) {
     and.push({
       bookAppearances: {
-        some: { book: SOFT_DELETE_SCOPE.active, bookId },
+        some: { AND: [{ book: SOFT_DELETE_SCOPE.active, bookId }, inReaderSources(sourceBookIds)] },
       },
     });
   }
   if (seriesId !== undefined) {
     and.push({
       bookAppearances: {
-        some: { book: { ...SOFT_DELETE_SCOPE.active, seriesId } },
+        some: {
+          AND: [
+            { book: { ...SOFT_DELETE_SCOPE.active, seriesId } },
+            inReaderSources(sourceBookIds),
+          ],
+        },
       },
     });
   }
@@ -1524,8 +1560,9 @@ export function buildGlobalCharacterWhere(
     and.push({
       groupMemberships: {
         some: scopeMembership({
+          group: { isSpoiler: false },
           groupId: { in: groupIds },
-          ...spoilerSearchScope(includeSpoilerSearch),
+          isSpoiler: false,
         }),
       },
     });
@@ -1537,7 +1574,7 @@ export function buildGlobalCharacterWhere(
     and.push(hasPersonalImpression ? withImpression : { NOT: withImpression });
   }
   if (hasSpoilers !== undefined) {
-    const spoilerContent = buildHasSpoilerContentWhere({ scopeAppearance, scopeMembership });
+    const spoilerContent = buildHasSpoilerContentWhere({ scope, scopeAppearance });
     and.push(hasSpoilers ? spoilerContent : { NOT: spoilerContent });
   }
   if (search !== undefined) {
@@ -1547,65 +1584,90 @@ export function buildGlobalCharacterWhere(
         { name: contains },
         {
           aliases: {
-            some: { name: contains, ...spoilerSearchScope(includeSpoilerSearch) },
+            some: {
+              AND: [aliasesInScope(scope)],
+              isSpoiler: false,
+              name: contains,
+            },
           },
         },
         {
           bookAppearances: {
             some: scopeAppearance({
               displayName: contains,
-              ...(includeSpoilerSearch ? {} : { displayNameIsSpoiler: false }),
+              displayNameIsSpoiler: false,
             }),
           },
         },
       ],
     });
   }
-  if (and.length > 0) {
-    where.AND = and;
-  }
+  where.AND = and;
   return where;
 }
 
-export function scopeAppearanceToContextBook({
-  contextBookId,
+export function readerPresenceWhere(sourceBookIds: readonly string[]): Prisma.CharacterWhereInput {
+  return {
+    OR: [
+      { bookAppearances: { none: { book: SOFT_DELETE_SCOPE.active } } },
+      {
+        bookAppearances: {
+          some: { book: SOFT_DELETE_SCOPE.active, bookId: { in: [...sourceBookIds] } },
+        },
+      },
+    ],
+  };
+}
+
+export function scopeAppearanceToReaderSources({
   extra,
+  scope,
 }: {
-  contextBookId: string | undefined;
   extra: Prisma.BookCharacterWhereInput;
+  scope: ReaderSourceScope;
 }): Prisma.BookCharacterWhereInput {
-  return contextBookId === undefined ? extra : { ...extra, bookId: contextBookId };
+  const inScope =
+    scope.contextBookId === undefined
+      ? inReaderSources(scope.sourceBookIds)
+      : { bookId: scope.contextBookId };
+  return { AND: [extra, inScope] };
 }
 
-export function scopeMembershipToContextBook({
-  contextBookId,
+export function scopeMembershipToReaderSources({
   extra,
+  scope,
 }: {
-  contextBookId: string | undefined;
   extra: Prisma.CharacterGroupMembershipWhereInput;
+  scope: ReaderSourceScope;
 }): Prisma.CharacterGroupMembershipWhereInput {
-  return contextBookId === undefined
-    ? extra
-    : { ...extra, OR: [{ bookId: null }, { bookId: contextBookId }] };
+  const bookInScope =
+    scope.contextBookId === undefined
+      ? { bookId: { in: [...scope.sourceBookIds] } }
+      : { bookId: scope.contextBookId };
+  return { AND: [extra, { OR: [{ bookId: null }, bookInScope] }] };
 }
 
-export function spoilerSearchScope(includeSpoilerSearch: boolean): { isSpoiler?: false } {
-  return includeSpoilerSearch ? {} : { isSpoiler: false };
+function aliasesInScope(scope: ReaderSourceScope): Prisma.CharacterAliasWhereInput {
+  return scope.contextBookId === undefined
+    ? aliasesInSources(scope.sourceBookIds)
+    : { OR: [{ bookId: null }, { bookId: scope.contextBookId }] };
+}
+
+function aliasesInSources(sourceBookIds: readonly string[]): Prisma.CharacterAliasWhereInput {
+  return { OR: [{ bookId: null }, { bookId: { in: [...sourceBookIds] } }] };
 }
 
 function buildHasSpoilerContentWhere({
+  scope,
   scopeAppearance,
-  scopeMembership,
 }: {
+  scope: ReaderSourceScope;
   scopeAppearance: (extra: Prisma.BookCharacterWhereInput) => Prisma.BookCharacterWhereInput;
-  scopeMembership: (
-    extra: Prisma.CharacterGroupMembershipWhereInput,
-  ) => Prisma.CharacterGroupMembershipWhereInput;
 }): Prisma.CharacterWhereInput {
   return {
     OR: [
-      { aliases: { some: { isSpoiler: true } } },
-      { groupMemberships: { some: scopeMembership({ isSpoiler: true }) } },
+      { aliases: { some: { AND: [aliasesInScope(scope)], isSpoiler: true } } },
+      { forms: { some: { isSpoiler: true } } },
       {
         bookAppearances: {
           some: scopeAppearance({
@@ -1676,6 +1738,10 @@ function buildRosterWhere({
 
 function characterRosterScope(userId: string): Prisma.CharacterWhereInput {
   return { deletedAt: null, userId };
+}
+
+function inReaderSources(sourceBookIds: readonly string[]): Prisma.BookCharacterWhereInput {
+  return { bookId: { in: [...sourceBookIds] } };
 }
 
 function rosterVisibleCore(

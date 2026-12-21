@@ -36,7 +36,6 @@ export function findVisibleRelationshipPath({
   nodes,
   partNumberById,
   readerContext,
-  revealEdgeIds,
   toId,
   typeFilter,
 }: {
@@ -48,7 +47,6 @@ export function findVisibleRelationshipPath({
   nodes: GraphNodeSource[];
   partNumberById: Map<string, Nullable<number>>;
   readerContext: RelationshipReaderContext;
-  revealEdgeIds: Set<string>;
   toId: string;
   typeFilter: Nullable<Set<RelationshipType>>;
 }): CharacterRelationshipPathView {
@@ -58,7 +56,6 @@ export function findVisibleRelationshipPath({
     mode,
     nodes,
     readerContext,
-    revealEdgeIds,
     typeFilter,
   });
   const nodeById = new Map(nodes.map((node) => [node.id, node]));

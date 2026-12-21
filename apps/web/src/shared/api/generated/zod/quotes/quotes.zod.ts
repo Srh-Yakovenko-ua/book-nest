@@ -388,7 +388,19 @@ export const QuotesControllerFacetsQueryParams = zod.object({
   bookId: zod.uuid().regex(quotesControllerFacetsQueryBookIdRegExp).optional(),
   createdFrom: zod.iso.date().regex(quotesControllerFacetsQueryCreatedFromRegExp).optional(),
   createdTo: zod.iso.date().regex(quotesControllerFacetsQueryCreatedToRegExp).optional(),
-  q: zod.string().max(quotesControllerFacetsQueryQMax).optional(),
+  includeHiddenSearch: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Own quotes archive opt-in, off by default: when true a quote marked as a spoiler may also match q by its own text, comment or chapter. It never widens the scope, the filters, the counts by hidden values or the sort.",
+    ),
+  q: zod
+    .string()
+    .max(quotesControllerFacetsQueryQMax)
+    .optional()
+    .describe(
+      "Search text. A quote marked as a spoiler matches only by its book metadata or its page, never by its own text, comment or chapter, unless includeHiddenSearch is set.",
+    ),
   searchIn: zod
     .enum(["quotes_and_book", "quotes"])
     .default(quotesControllerFacetsQuerySearchInDefault),
@@ -468,12 +480,14 @@ export const QuotesControllerFacetsResponse = zod.object({
     .int()
     .min(quotesControllerFacetsResponseWithCommentCountMin)
     .max(quotesControllerFacetsResponseWithCommentCountMax)
-    .describe("Quotes of the scope that carry a comment."),
+    .describe(
+      "Quotes of the scope not marked as a spoiler that carry a comment; a spoiler quote keeps its comment hidden and counts in neither comment bucket.",
+    ),
   withoutCommentCount: zod
     .int()
     .min(quotesControllerFacetsResponseWithoutCommentCountMin)
     .max(quotesControllerFacetsResponseWithoutCommentCountMax)
-    .describe("Quotes of the scope that carry no comment."),
+    .describe("Quotes of the scope not marked as a spoiler that carry no comment."),
   withoutSpoilerCount: zod
     .int()
     .min(quotesControllerFacetsResponseWithoutSpoilerCountMin)
@@ -676,7 +690,19 @@ export const QuotesControllerListQueryParams = zod.object({
   bookId: zod.uuid().regex(quotesControllerListQueryBookIdRegExp).optional(),
   createdFrom: zod.iso.date().regex(quotesControllerListQueryCreatedFromRegExp).optional(),
   createdTo: zod.iso.date().regex(quotesControllerListQueryCreatedToRegExp).optional(),
-  q: zod.string().max(quotesControllerListQueryQMax).optional(),
+  includeHiddenSearch: zod
+    .enum(["true", "false"])
+    .optional()
+    .describe(
+      "Own quotes archive opt-in, off by default: when true a quote marked as a spoiler may also match q by its own text, comment or chapter. It never widens the scope, the filters, the counts by hidden values or the sort.",
+    ),
+  q: zod
+    .string()
+    .max(quotesControllerListQueryQMax)
+    .optional()
+    .describe(
+      "Search text. A quote marked as a spoiler matches only by its book metadata or its page, never by its own text, comment or chapter, unless includeHiddenSearch is set.",
+    ),
   searchIn: zod
     .enum(["quotes_and_book", "quotes"])
     .default(quotesControllerListQuerySearchInDefault),

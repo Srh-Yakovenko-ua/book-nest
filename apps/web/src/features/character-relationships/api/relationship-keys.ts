@@ -8,6 +8,7 @@ import type { RelationshipGraphCriteria } from "../model/relationship-graph-crit
 import type { RelationshipGraphPathQuery } from "../model/relationship-graph-path";
 import type { RelationshipGraphLayoutKey } from "../model/relationship-graph-scope";
 import type { RelationshipListCriteria } from "../model/relationship-list-query";
+import type { OwnedRelationshipsFilter } from "../model/relationship-owner";
 import type { RelationshipReveal } from "../model/relationship-reveal";
 import type { RelationshipScopeKey } from "../model/relationship-scope";
 import type {
@@ -31,6 +32,7 @@ const RELATIONSHIP_KEY_SEGMENTS = {
   graphLayout: "graph-layout",
   groups: "groups",
   list: "list",
+  owned: "owned",
   pair: "pair",
   path: "path",
   roster: "relationship-roster",
@@ -97,6 +99,8 @@ export const relationshipKeys = {
     criteria: RelationshipListCriteria;
     scopeKey: RelationshipScopeKey;
   }) => [RELATIONSHIPS_ROOT, RELATIONSHIP_KEY_SEGMENTS.list, scopeKey, criteria] as const,
+  owned: ({ filter, purpose }: { filter: OwnedRelationshipsFilter; purpose: "list" | "match" }) =>
+    [RELATIONSHIPS_ROOT, RELATIONSHIP_KEY_SEGMENTS.owned, purpose, filter] as const,
   pair: ({
     participantAId,
     participantBId,

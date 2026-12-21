@@ -4,26 +4,30 @@ import type { QuoteView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 import { toast } from "sonner";
 
 import { useRecordImpressionWhenVisible } from "@/features/notes";
 import { QuoteFullViewDialog, useQuoteFullView, useUpdateQuote } from "@/features/quotes";
 
+import { useHomeMemoryReveal } from "../hooks/use-home-memory-reveal";
 import { useQuoteMemoryImpressions } from "../hooks/use-quote-memory-impressions";
 import { homeBookHref } from "../model/home-library-links";
 import { HomeMemoryBookLine, HomeMemoryFooter } from "./home-memory-details";
 import { HomeMemoryFavoriteToggle } from "./home-memory-favorite-toggle";
 import { HomeMemoryFrame } from "./home-memory-frame";
-import { HomeMemorySpoiler } from "./home-memory-spoiler";
+import { HomeMemorySpoiler, HomeMemorySpoilerHide } from "./home-memory-spoiler";
 
 export function HomeMemoryQuote({ notice, quote }: { notice: ReactNode; quote: QuoteView }) {
   const tFavorite = useTranslations("quotes.favorite");
-  const [isRevealed, setRevealed] = useState(false);
+  const tSpoiler = useTranslations("common.spoiler");
+  const { announcement, focusWhenToggled, hide, reveal, visibility } = useHomeMemoryReveal({
+    isSpoiler: quote.isSpoiler,
+    version: JSON.stringify([quote.text, quote.comment, quote.chapter]),
+  });
   const updateQuote = useUpdateQuote();
   const fullView = useQuoteFullView();
   const recordImpression = useQuoteMemoryImpressions();
-  const isHidden = quote.isSpoiler && !isRevealed;
+  const isHidden = visibility === "hidden";
 
   function toggleFavorite() {
     if (updateQuote.isPending) return;
@@ -51,7 +55,11 @@ export function HomeMemoryQuote({ notice, quote }: { notice: ReactNode; quote: Q
     >
       {notice}
       {isHidden ? (
-        <HomeMemorySpoiler onReveal={() => setRevealed(true)} />
+        <HomeMemorySpoiler
+          buttonRef={focusWhenToggled}
+          label={tSpoiler("showQuote")}
+          onClick={reveal}
+        />
       ) : (
         <QuoteMemoryText quote={quote} recordImpression={recordImpression} />
       )}
@@ -66,8 +74,21 @@ export function HomeMemoryQuote({ notice, quote }: { notice: ReactNode; quote: Q
 
       <HomeMemoryFooter
         createdAt={quote.createdAt}
+        hideAction={
+          visibility === "revealed" ? (
+            <HomeMemorySpoilerHide
+              buttonRef={focusWhenToggled}
+              label={tSpoiler("hideQuote")}
+              onClick={hide}
+            />
+          ) : null
+        }
         onOpenFull={isHidden ? null : fullView.openFrom}
       />
+
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
 
       <QuoteFullViewDialog
         bookHref={homeBookHref(quote.bookId)}

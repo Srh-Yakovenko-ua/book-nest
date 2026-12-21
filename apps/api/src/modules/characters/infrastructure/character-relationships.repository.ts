@@ -9,6 +9,7 @@ import type {
   UpdateRelationshipData,
 } from "../domain/character-relationship-write.js";
 
+import { assertNever } from "../../../core/assert-never.js";
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 
@@ -63,6 +64,20 @@ export type CreateRelationshipData = {
 export type ImpactRelationshipRow = Prisma.CharacterRelationshipGetPayload<{
   select: typeof impactRelationshipSelect;
 }>;
+
+export type OwnedRelationshipAnchor =
+  | { bookId: string; kind: "book" }
+  | {
+      characterId: string;
+      kind: "character";
+      otherCharacterId: Nullable<string>;
+      types: Nullable<RelationshipType[]>;
+    };
+
+export type OwnedRelationshipsPage = {
+  rows: RelationshipDetailsRow[];
+  totalCount: number;
+};
 
 export type ReaderRelationshipDetailsRow = Prisma.CharacterRelationshipGetPayload<{
   include: typeof readerDetailsInclude;
@@ -287,6 +302,35 @@ export class CharacterRelationshipsRepository {
     });
   }
 
+  async listOwnedRelationships({
+    anchor,
+    skip,
+    take,
+    userId,
+  }: {
+    anchor: OwnedRelationshipAnchor;
+    skip: number;
+    take: number;
+    userId: string;
+  }): Promise<OwnedRelationshipsPage> {
+    const where: Prisma.CharacterRelationshipWhereInput = {
+      ...ACTIVE_PARTICIPANTS_SCOPE,
+      ...ownedAnchorWhere(anchor),
+      userId,
+    };
+    const [rows, totalCount] = await Promise.all([
+      this.prisma.characterRelationship.findMany({
+        include: detailsInclude,
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        skip,
+        take,
+        where,
+      }),
+      this.prisma.characterRelationship.count({ where }),
+    ]);
+    return { rows, totalCount };
+  }
+
   listRelationshipsInBooks(
     {
       bookIds,
@@ -347,5 +391,35 @@ export class CharacterRelationshipsRepository {
       data,
       where: { id: relationshipId, userId },
     });
+  }
+}
+
+function incidentEndpoints({
+  characterId,
+  otherCharacterId,
+}: {
+  characterId: string;
+  otherCharacterId: Nullable<string>;
+}): Prisma.CharacterRelationshipWhereInput[] {
+  if (otherCharacterId === null) {
+    return [{ sourceCharacterId: characterId }, { targetCharacterId: characterId }];
+  }
+  return [
+    { sourceCharacterId: characterId, targetCharacterId: otherCharacterId },
+    { sourceCharacterId: otherCharacterId, targetCharacterId: characterId },
+  ];
+}
+
+function ownedAnchorWhere(anchor: OwnedRelationshipAnchor): Prisma.CharacterRelationshipWhereInput {
+  switch (anchor.kind) {
+    case "book":
+      return { bookStates: { some: { bookId: anchor.bookId } } };
+    case "character":
+      return {
+        OR: incidentEndpoints(anchor),
+        type: anchor.types === null ? undefined : { in: anchor.types },
+      };
+    default:
+      return assertNever(anchor);
   }
 }

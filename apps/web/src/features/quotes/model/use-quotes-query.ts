@@ -3,10 +3,12 @@
 import type { QuoteFilter, QuoteSort } from "@app/shared";
 
 import { useQueryStates } from "nuqs";
+import { useState } from "react";
 
 import type {
   QuotesAdvancedPatch,
   QuotesFacetsParams,
+  QuotesHiddenSearch,
   QuotesListParams,
   QuotesQueryState,
   QuotesViewMode,
@@ -20,6 +22,7 @@ import {
   quotesQueryParsers,
   toQuotesFacetsParams,
   toQuotesListParams,
+  withQuotesHiddenSearch,
 } from "./quotes-query";
 
 export type UseQuotesQueryResult = {
@@ -29,6 +32,7 @@ export type UseQuotesQueryResult = {
   hasActiveFilters: boolean;
   hasActiveSearch: boolean;
   hasFiltersBesidesSearch: boolean;
+  hiddenSearch: QuotesHiddenSearch;
   listParams: QuotesListParams;
   setFilter: (value: QuoteFilter) => void;
   setSearch: (value: string) => void;
@@ -40,6 +44,7 @@ export type UseQuotesQueryResult = {
 
 export function useQuotesQuery(): UseQuotesQueryResult {
   const [state, setState] = useQueryStates(quotesQueryParsers);
+  const [hiddenSearchApplied, setHiddenSearchApplied] = useState(false);
 
   return {
     applyAdvanced: ({ author, book, createdFrom, createdTo }) =>
@@ -50,17 +55,30 @@ export function useQuotesQuery(): UseQuotesQueryResult {
         createdFrom,
         createdTo,
       }),
-    clearFilters: () => void setState(QUOTES_FILTERS_RESET),
-    facetsParams: toQuotesFacetsParams(state),
+    clearFilters: () => {
+      void setState(QUOTES_FILTERS_RESET);
+      setHiddenSearchApplied(false);
+    },
+    facetsParams: withQuotesHiddenSearch({
+      applied: hiddenSearchApplied,
+      params: toQuotesFacetsParams(state),
+    }),
     hasActiveFilters: hasActiveQuotesFilters(state),
     hasActiveSearch: hasActiveQuotesSearch(state),
     hasFiltersBesidesSearch: hasQuotesFiltersBesidesSearch(state),
-    listParams: toQuotesListParams(state),
+    hiddenSearch: { applied: hiddenSearchApplied, setApplied: setHiddenSearchApplied },
+    listParams: withQuotesHiddenSearch({
+      applied: hiddenSearchApplied,
+      params: toQuotesListParams(state),
+    }),
     setFilter: (filter) => void setState({ filter }),
     setSearch: (q) => void setState({ q }),
     setSort: (sort) => void setState({ sort }),
     setView: (view) => void setState({ view }),
-    showBookOnly: (bookId) => void setState({ ...QUOTES_FILTERS_RESET, book: [bookId] }),
+    showBookOnly: (bookId) => {
+      void setState({ ...QUOTES_FILTERS_RESET, book: [bookId] });
+      setHiddenSearchApplied(false);
+    },
     state,
   };
 }

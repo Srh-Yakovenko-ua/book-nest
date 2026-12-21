@@ -3407,7 +3407,6 @@ export const CharactersControllerListQueryParams = zod.object({
     .array(zod.enum(["central", "major", "supporting", "episodic", "mentioned", "not_specified"]))
     .max(charactersControllerListQueryImportanceMax)
     .optional(),
-  includeSpoilerSearch: zod.string().optional(),
   multipleBooks: zod.string().optional(),
   pageNumber: zod
     .int()
@@ -3839,7 +3838,6 @@ export const CharactersControllerFacetsQueryParams = zod.object({
     .array(zod.enum(["central", "major", "supporting", "episodic", "mentioned", "not_specified"]))
     .max(charactersControllerFacetsQueryImportanceMax)
     .optional(),
-  includeSpoilerSearch: zod.string().optional(),
   multipleBooks: zod.string().optional(),
   possibleDuplicates: zod.string().optional(),
   q: zod.string().max(charactersControllerFacetsQueryQMax).optional(),
@@ -4795,6 +4793,324 @@ export const CharactersControllerSoftDeleteResponse = zod.object({
   purgeAt: zod.iso
     .datetime({ offset: true })
     .regex(charactersControllerSoftDeleteResponsePurgeAtRegExp),
+});
+
+/**
+ * @summary Get a global character for the owner to edit
+ */
+export const CharactersControllerGetForEditParams = zod.object({
+  characterId: zod.string().describe("Character id"),
+});
+
+export const charactersControllerGetForEditResponseAliasesItemPositionMin = -9007199254740991;
+export const charactersControllerGetForEditResponseAliasesItemPositionMax = 9007199254740991;
+
+export const charactersControllerGetForEditResponseAppearancesItemBookSeriesPartNumberMin =
+  -9007199254740991;
+export const charactersControllerGetForEditResponseAppearancesItemBookSeriesPartNumberMax = 9007199254740991;
+
+export const charactersControllerGetForEditResponseAppearancesItemFirstAppearanceAudioSecondsMin =
+  -9007199254740991;
+export const charactersControllerGetForEditResponseAppearancesItemFirstAppearanceAudioSecondsMax = 9007199254740991;
+
+export const charactersControllerGetForEditResponseAppearancesItemFirstAppearancePageMin =
+  -9007199254740991;
+export const charactersControllerGetForEditResponseAppearancesItemFirstAppearancePageMax = 9007199254740991;
+
+export const charactersControllerGetForEditResponseAppearancesItemRolesItemPositionMin =
+  -9007199254740991;
+export const charactersControllerGetForEditResponseAppearancesItemRolesItemPositionMax = 9007199254740991;
+
+export const charactersControllerGetForEditResponseAppearancesItemSortOrderMin = -9007199254740991;
+export const charactersControllerGetForEditResponseAppearancesItemSortOrderMax = 9007199254740991;
+
+export const charactersControllerGetForEditResponseAppearancesItemSpeciesOverrideIdRegExp =
+  new RegExp(
+    "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+  );
+export const charactersControllerGetForEditResponseFormsItemPositionMin = -9007199254740991;
+export const charactersControllerGetForEditResponseFormsItemPositionMax = 9007199254740991;
+
+export const charactersControllerGetForEditResponseSpeciesIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
+export const CharactersControllerGetForEditResponse = zod.object({
+  aliases: zod.array(
+    zod.object({
+      bookId: zod.string().nullable(),
+      id: zod.string(),
+      isSpoiler: zod.boolean(),
+      name: zod.string(),
+      position: zod
+        .int()
+        .min(charactersControllerGetForEditResponseAliasesItemPositionMin)
+        .max(charactersControllerGetForEditResponseAliasesItemPositionMax),
+      type: zod.enum([
+        "nickname",
+        "title",
+        "pseudonym",
+        "true_name",
+        "former_name",
+        "translation",
+        "other",
+      ]),
+    }),
+  ),
+  appearances: zod.array(
+    zod.object({
+      appearanceNotes: zod.string().nullable(),
+      appearanceNotesIsSpoiler: zod.boolean(),
+      attitude: zod
+        .union([
+          zod.literal("like"),
+          zod.literal("neutral"),
+          zod.literal("distrust"),
+          zod.literal("dislike"),
+          zod.literal("hate"),
+          zod.literal("unsure"),
+          zod.literal(null),
+        ])
+        .nullable(),
+      book: zod.object({
+        cover: zod
+          .object({
+            contentType: zod.string(),
+            createdAt: zod.string(),
+            height: zod.number(),
+            id: zod.string(),
+            kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+            name: zod.string().nullable(),
+            sizeBytes: zod.number(),
+            urls: zod.object({
+              card: zod.string(),
+              full: zod.string(),
+              thumb: zod.string(),
+            }),
+            width: zod.number(),
+          })
+          .nullable(),
+        id: zod.string(),
+        series: zod
+          .object({
+            id: zod.string(),
+            name: zod.string(),
+            partNumber: zod
+              .int()
+              .min(charactersControllerGetForEditResponseAppearancesItemBookSeriesPartNumberMin)
+              .max(charactersControllerGetForEditResponseAppearancesItemBookSeriesPartNumberMax)
+              .nullable(),
+          })
+          .nullable(),
+        title: zod.string(),
+      }),
+      bookId: zod.string(),
+      characterId: zod.string(),
+      createdAt: zod.string(),
+      description: zod.string().nullable(),
+      descriptionIsSpoiler: zod.boolean(),
+      displayName: zod.string().nullable(),
+      displayNameIsSpoiler: zod.boolean(),
+      firstAppearanceAudioSeconds: zod
+        .int()
+        .min(charactersControllerGetForEditResponseAppearancesItemFirstAppearanceAudioSecondsMin)
+        .max(charactersControllerGetForEditResponseAppearancesItemFirstAppearanceAudioSecondsMax)
+        .nullable(),
+      firstAppearanceChapter: zod.string().nullable(),
+      firstAppearanceNote: zod.string().nullable(),
+      firstAppearancePage: zod
+        .int()
+        .min(charactersControllerGetForEditResponseAppearancesItemFirstAppearancePageMin)
+        .max(charactersControllerGetForEditResponseAppearancesItemFirstAppearancePageMax)
+        .nullable(),
+      hiddenFields: zod.array(zod.string()),
+      id: zod.string(),
+      importance: zod.enum([
+        "central",
+        "major",
+        "supporting",
+        "episodic",
+        "mentioned",
+        "not_specified",
+      ]),
+      isPovCharacter: zod.boolean(),
+      isUnreliableNarrator: zod.boolean().nullable(),
+      isUnreliableNarratorSpoiler: zod.boolean(),
+      narratorType: zod
+        .union([
+          zod.literal("first_person"),
+          zod.literal("third_person_limited"),
+          zod.literal("third_person_omniscient"),
+          zod.literal("other"),
+          zod.literal(null),
+        ])
+        .nullable(),
+      personalImpression: zod.string().nullable(),
+      personalImpressionIsSpoiler: zod.boolean(),
+      portrait: zod
+        .object({
+          contentType: zod.string(),
+          createdAt: zod.string(),
+          height: zod.number(),
+          id: zod.string(),
+          kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+          name: zod.string().nullable(),
+          sizeBytes: zod.number(),
+          urls: zod.object({
+            card: zod.string(),
+            full: zod.string(),
+            thumb: zod.string(),
+          }),
+          width: zod.number(),
+        })
+        .nullable(),
+      portraitIsSpoiler: zod.boolean(),
+      roles: zod.array(
+        zod.object({
+          customRole: zod.string().nullable(),
+          id: zod.string(),
+          isSpoiler: zod.boolean(),
+          position: zod
+            .int()
+            .min(charactersControllerGetForEditResponseAppearancesItemRolesItemPositionMin)
+            .max(charactersControllerGetForEditResponseAppearancesItemRolesItemPositionMax),
+          roleType: zod.enum([
+            "protagonist",
+            "deuteragonist",
+            "antagonist",
+            "love_interest",
+            "supporting",
+            "episodic",
+            "mentioned",
+            "custom",
+          ]),
+        }),
+      ),
+      sortOrder: zod
+        .int()
+        .min(charactersControllerGetForEditResponseAppearancesItemSortOrderMin)
+        .max(charactersControllerGetForEditResponseAppearancesItemSortOrderMax)
+        .nullable(),
+      speciesOverride: zod
+        .object({
+          id: zod
+            .uuid()
+            .regex(charactersControllerGetForEditResponseAppearancesItemSpeciesOverrideIdRegExp),
+          key: zod.string().nullable(),
+          labels: zod.object({
+            en: zod.string(),
+            uk: zod.string(),
+          }),
+        })
+        .nullable(),
+      speciesOverrideIsSpoiler: zod.boolean(),
+      status: zod
+        .union([
+          zod.literal("active"),
+          zod.literal("missing"),
+          zod.literal("dead"),
+          zod.literal("unknown"),
+          zod.literal("transformed"),
+          zod.literal("other"),
+          zod.literal("not_specified"),
+          zod.literal(null),
+        ])
+        .nullable(),
+      statusCustomText: zod.string().nullable(),
+      statusIsSpoiler: zod.boolean(),
+      updatedAt: zod.string(),
+    }),
+  ),
+  archivedAt: zod.string().nullable(),
+  avatar: zod
+    .object({
+      contentType: zod.string(),
+      createdAt: zod.string(),
+      height: zod.number(),
+      id: zod.string(),
+      kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+      name: zod.string().nullable(),
+      sizeBytes: zod.number(),
+      urls: zod.object({
+        card: zod.string(),
+        full: zod.string(),
+        thumb: zod.string(),
+      }),
+      width: zod.number(),
+    })
+    .nullable(),
+  createdAt: zod.string(),
+  customGender: zod.string().nullable(),
+  entityKind: zod.enum(["individual", "collective", "unknown"]),
+  forms: zod.array(
+    zod.object({
+      characterId: zod.string(),
+      createdAt: zod.string(),
+      description: zod.string().nullable(),
+      formType: zod.enum([
+        "reincarnation",
+        "transformation",
+        "alter_ego",
+        "true_form",
+        "disguise",
+        "other",
+      ]),
+      id: zod.string(),
+      isSpoiler: zod.boolean(),
+      name: zod.string(),
+      portrait: zod
+        .object({
+          contentType: zod.string(),
+          createdAt: zod.string(),
+          height: zod.number(),
+          id: zod.string(),
+          kind: zod.enum(["avatar", "book_cover", "series_cover"]),
+          name: zod.string().nullable(),
+          sizeBytes: zod.number(),
+          urls: zod.object({
+            card: zod.string(),
+            full: zod.string(),
+            thumb: zod.string(),
+          }),
+          width: zod.number(),
+        })
+        .nullable(),
+      position: zod
+        .int()
+        .min(charactersControllerGetForEditResponseFormsItemPositionMin)
+        .max(charactersControllerGetForEditResponseFormsItemPositionMax),
+      updatedAt: zod.string(),
+    }),
+  ),
+  gender: zod.enum(["female", "male", "non_binary", "agender_or_na", "unknown", "custom"]),
+  globalAttitude: zod
+    .union([
+      zod.literal("like"),
+      zod.literal("neutral"),
+      zod.literal("distrust"),
+      zod.literal("dislike"),
+      zod.literal("hate"),
+      zod.literal("unsure"),
+      zod.literal(null),
+    ])
+    .nullable(),
+  hiddenFields: zod.array(zod.string()),
+  id: zod.string(),
+  isFavorite: zod.boolean(),
+  name: zod.string(),
+  neutralDescription: zod.string().nullable(),
+  pronouns: zod.string().nullable(),
+  species: zod
+    .object({
+      id: zod.uuid().regex(charactersControllerGetForEditResponseSpeciesIdRegExp),
+      key: zod.string().nullable(),
+      labels: zod.object({
+        en: zod.string(),
+        uk: zod.string(),
+      }),
+    })
+    .nullable(),
+  updatedAt: zod.string(),
 });
 
 /**
@@ -8793,5 +9109,5 @@ export const SeriesReadingContextControllerGetDefaultResponse = zod.object({
     .min(seriesReadingContextControllerGetDefaultResponsePartNumberMin)
     .max(seriesReadingContextControllerGetDefaultResponsePartNumberMax)
     .nullable(),
-  source: zod.enum(["last_finished_book", "first_book", "none"]),
+  source: zod.enum(["current_book", "last_finished_book", "ambiguous", "none"]),
 });

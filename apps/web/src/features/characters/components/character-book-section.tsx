@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookCharacterView, CharacterRevealFieldKey, Nullable } from "@app/shared";
+import type { BookCharacterView, CharacterRevealFieldKey } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
@@ -9,19 +9,18 @@ import { Fragment, useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { FormSection } from "@/features/books";
-import { cn } from "@/lib/utils";
 
 import { formatAudioPosition } from "../model/character-first-appearance";
 import { BOOK_CHARACTER_STATUS, explicitStatus } from "../model/character-options";
 import {
   type CharacterRevealControl,
   isFieldHidden,
-  REVEAL_FOCUS_TARGET,
-  revealFocusTarget,
+  revealPropsOf,
 } from "../model/character-spoiler";
 import { CharacterClampedText } from "./character-clamped-text";
 import { CharacterHiddenGroupNotice } from "./character-hidden-group-notice";
 import { CharacterSpoilerField } from "./character-spoiler-field";
+import { SpoilerRevealButton } from "./spoiler-reveal-button";
 
 type BookFieldsProps = {
   appearance: BookCharacterView;
@@ -55,7 +54,7 @@ export function BookFirstAppearancePosition({ appearance }: { appearance: BookCh
   ].filter((position) => position !== null);
 
   return (
-    <BookTraitCell focusField={null} label={t("firstAppearance")}>
+    <BookTraitCell label={t("firstAppearance")}>
       <ul className="flex flex-wrap gap-1.5">
         {positions.map((position) => (
           <li
@@ -72,26 +71,28 @@ export function BookFirstAppearancePosition({ appearance }: { appearance: BookCh
 
 export function BookNarratorField({ appearance, reveal }: BookFieldsProps) {
   const t = useTranslations("characters.page");
+  const tSpoiler = useTranslations("characters.spoiler");
   const tNarrator = useTranslations("characters.narratorType");
   const unreliableHidden = isFieldHidden(appearance.hiddenFields, "unreliableNarrator");
+  const unreliableLabel =
+    appearance.isUnreliableNarrator === true ? (
+      <p className="text-muted-foreground">{t("unreliableNarrator")}</p>
+    ) : null;
 
   return (
-    <BookTraitCell
-      focusField={unreliableHidden ? null : "unreliableNarrator"}
-      label={t("narrator")}
-    >
+    <BookTraitCell label={t("narrator")}>
       {appearance.narratorType === null ? null : <p>{tNarrator(appearance.narratorType)}</p>}
-      {unreliableHidden ? (
+      {unreliableHidden || reveal.isRevealed("unreliableNarrator") ? (
         <CharacterSpoilerField
-          hidden
-          label={t("unreliableNarrator")}
+          hidden={unreliableHidden}
+          label={tSpoiler("narratorReliability")}
           reveal={revealPropsOf(reveal, "unreliableNarrator")}
         >
-          {null}
+          {unreliableLabel}
         </CharacterSpoilerField>
-      ) : appearance.isUnreliableNarrator === true ? (
-        <p className="text-muted-foreground">{t("unreliableNarrator")}</p>
-      ) : null}
+      ) : (
+        unreliableLabel
+      )}
     </BookTraitCell>
   );
 }
@@ -102,12 +103,7 @@ export function BookRolesField({ appearance, reveal }: BookFieldsProps) {
   const labelId = useId();
 
   return (
-    <div
-      aria-labelledby={labelId}
-      className={cn("flex flex-col gap-2 rounded-lg", REVEAL_FOCUS_TARGET.focusClassName)}
-      role="group"
-      {...revealFocusTarget("roles")}
-    >
+    <div aria-labelledby={labelId} className="flex flex-col gap-2" role="group">
       <span
         className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
         id={labelId}
@@ -127,14 +123,10 @@ export function BookRolesField({ appearance, reveal }: BookFieldsProps) {
           ))}
         </ul>
       )}
-      {isFieldHidden(appearance.hiddenFields, "roles") ? (
-        <CharacterHiddenGroupNotice
-          actionLabel={t("revealHiddenRoles")}
-          message={t("hiddenRolesNotice")}
-          onReveal={() => void reveal.onReveal("roles")}
-          revealing={reveal.pending === "roles"}
-        />
-      ) : null}
+      <CharacterHiddenGroupNotice
+        hidden={isFieldHidden(appearance.hiddenFields, "roles")}
+        reveal={revealPropsOf(reveal, "roles")}
+      />
     </div>
   );
 }
@@ -161,27 +153,11 @@ export function BookStatusField({ appearance, reveal }: BookFieldsProps) {
   );
 }
 
-export function BookTraitCell({
-  children,
-  focusField,
-  label,
-}: {
-  children: ReactNode;
-  focusField: Nullable<CharacterRevealFieldKey>;
-  label: string;
-}) {
+export function BookTraitCell({ children, label }: { children: ReactNode; label: string }) {
   const labelId = useId();
 
   return (
-    <div
-      aria-labelledby={labelId}
-      className={cn(
-        "flex flex-col gap-1",
-        focusField === null ? null : ["rounded-lg", REVEAL_FOCUS_TARGET.focusClassName],
-      )}
-      role="group"
-      {...(focusField === null ? {} : revealFocusTarget(focusField))}
-    >
+    <div aria-labelledby={labelId} className="flex flex-col gap-1" role="group">
       <span
         className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
         id={labelId}
@@ -212,11 +188,7 @@ export function CharacterAboutSection({ appearance, reveal }: BookFieldsProps) {
       />
     ) : null,
     note.length === 0 ? null : (
-      <BookTraitCell
-        focusField={null}
-        key="firstAppearanceNote"
-        label={tEdit("firstAppearanceNote")}
-      >
+      <BookTraitCell key="firstAppearanceNote" label={tEdit("firstAppearanceNote")}>
         <p className="whitespace-pre-line">{note}</p>
       </BookTraitCell>
     ),
@@ -267,14 +239,6 @@ export function hasStatus(appearance: BookCharacterView): boolean {
   );
 }
 
-export function revealPropsOf(reveal: CharacterRevealControl, field: CharacterRevealFieldKey) {
-  return {
-    field,
-    onReveal: () => void reveal.onReveal(field),
-    pending: reveal.pending === field,
-  };
-}
-
 function BookDescriptionField({ appearance, reveal }: BookFieldsProps) {
   const t = useTranslations("characters.page");
 
@@ -293,17 +257,16 @@ function BookDescriptionField({ appearance, reveal }: BookFieldsProps) {
   return (
     <div
       aria-label={t("bookDescription")}
-      className={cn(
-        "rounded-lg text-sm leading-relaxed text-foreground",
-        REVEAL_FOCUS_TARGET.focusClassName,
-      )}
+      className="flex flex-col items-start gap-2 text-sm leading-relaxed text-foreground"
       role="group"
-      {...revealFocusTarget("description")}
     >
-      <CharacterClampedText
-        defaultExpanded={reveal.isRevealed("description")}
-        text={appearance.description?.trim() ?? ""}
-      />
+      <div className="w-full">
+        <CharacterClampedText
+          defaultExpanded={reveal.isRevealed("description")}
+          text={appearance.description?.trim() ?? ""}
+        />
+      </div>
+      <SpoilerRevealButton hidden={false} reveal={revealPropsOf(reveal, "description")} />
     </div>
   );
 }

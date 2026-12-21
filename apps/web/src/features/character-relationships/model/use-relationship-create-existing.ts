@@ -114,7 +114,7 @@ export function useRelationshipCreateExisting({
     items: pairItems,
   });
 
-  async function resolveDuplicate(savedEdge: RelationshipCreateEdge) {
+  async function resolveDuplicate(savedEdge: RelationshipCreateEdge): Promise<boolean> {
     const { data } = await pairQuery.refetch();
     const [onlyMatch, ...otherMatches] = findRelationshipPairMatches({
       identity: toRelationshipCreateIdentity(savedEdge),
@@ -122,6 +122,7 @@ export function useRelationshipCreateExisting({
     });
     const isSingleMatch = onlyMatch !== undefined && otherMatches.length === 0;
     setConflictId(isSingleMatch ? onlyMatch.relationship.id : null);
+    return onlyMatch !== undefined;
   }
 
   const block = toRelationshipExistingBlock({

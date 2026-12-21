@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-import type { RelationshipAction } from "../model/relationship-adapter";
+import type { RelationshipAction, RelationshipEditAction } from "../model/relationship-adapter";
 import type { RelationshipScope } from "../model/relationship-scope";
 
 import { toRelationshipScopeKey } from "../model/relationship-scope";
@@ -21,7 +21,7 @@ import { RelationshipDetailsContent } from "./relationship-details-content";
 type RelationshipDetailsDialogProps = {
   onClose: () => void;
   onDelete?: RelationshipAction;
-  onEdit?: RelationshipAction;
+  onEdit?: RelationshipEditAction;
   open: boolean;
   relationshipId: string;
   returnFocusTo?: Nullable<HTMLElement>;

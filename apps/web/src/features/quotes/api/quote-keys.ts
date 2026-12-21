@@ -11,6 +11,8 @@ const QUOTES_KEY_PARAMS_INDEX = 2;
 
 const QuotesBookScopeSchema = z.object({ book: z.array(z.string()).optional() });
 
+const QuotesHiddenSearchSchema = z.object({ includeHiddenSearch: z.literal("true").optional() });
+
 export const quoteKeys = {
   facets: (params: QuotesFacetsParams) => [QUOTES_ROOT, QUOTES_FACETS, params] as const,
   facetsRoot: [QUOTES_ROOT, QUOTES_FACETS] as const,
@@ -31,4 +33,16 @@ export function sharesQuotesBookScope({
   const parsed = QuotesBookScopeSchema.safeParse(previous[QUOTES_KEY_PARAMS_INDEX]);
   if (!parsed.success) return false;
   return (parsed.data.book ?? []).join(",") === (next.book ?? []).join(",");
+}
+
+export function sharesQuotesHiddenSearch({
+  next,
+  previous,
+}: {
+  next: QuotesFacetsParams;
+  previous: QueryKey | undefined;
+}): boolean {
+  if (previous === undefined) return false;
+  const parsed = QuotesHiddenSearchSchema.safeParse(previous[QUOTES_KEY_PARAMS_INDEX]);
+  return parsed.success && parsed.data.includeHiddenSearch === next.includeHiddenSearch;
 }

@@ -40,7 +40,6 @@ export type CharactersControllerFacetsParams = {
    * @maxItems 100
    */
   importance?: CharactersControllerFacetsImportanceItem[];
-  includeSpoilerSearch?: string;
   multipleBooks?: string;
   possibleDuplicates?: string;
   /**

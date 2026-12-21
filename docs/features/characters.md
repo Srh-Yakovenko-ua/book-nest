@@ -20,7 +20,7 @@ What the backend enforces as observable contract:
 
 - Every character, book, media, alias book, tag and series id is owner-checked; a foreign or missing id returns 404 (409 when a link already exists) with a stable machine error code.
 - A character's existence is never hidden. Lists, search, rosters, suggestions, series aggregates, details and the editor show every owned, non-deleted character the book or series window allows, regardless of reading progress or first appearance. The `firstAppearance*` fields are informational only.
-- List/search/roster/suggestion/series-aggregate responses are spoiler-safe: flagged field values are omitted, their names collected into `hiddenFields`, and hidden aliases / display names are matched by search only when `includeSpoilerSearch=true`.
+- List/search/roster/suggestion/series-aggregate responses are spoiler-safe: flagged field values are omitted, their names collected into `hiddenFields`, and search never matches a hidden alias or hidden display name. There is no opt-in: `includeSpoilerSearch` was removed and an old client sending it is ignored.
 - Detail responses (`GET /api/characters/:characterId`, with or without `contextBookId`) are masked by default. The client reveals a field or group by adding its key to `revealFieldIds`; reveal lives in component state only and resets on reload. The owner editor sends every reveal key to get full data.
 - Delete is a two-step trash: `DELETE ?confirm=true` soft-deletes and returns a `purgeAt` 30 days out; `POST .../restore` cancels the purge; a delayed BullMQ job hard-deletes and reclaims orphaned media after the window.
 
@@ -42,7 +42,7 @@ All endpoints require a valid access token (`JwtAccessGuard`, `@ApiBearerAuth`).
 | DELETE | `/api/characters/:characterId?confirm=true`     | 200     | 400, 401, 404 | `DeleteCharacterQuerySchema`              | `CharacterDeletionResult`               |
 | POST   | `/api/characters/:characterId/restore`          | 200     | 401, 404      | `:characterId` `ParseUUIDPipe`            | `CharacterDetailsView`                  |
 
-`GET /api/characters` is the global spoiler-safe summary list that also backs the planned command-palette search: `q` free-text (name/alias/displayName, spoiler-aware), multi-value `role`/`importance`/`species`/`gender`/`attitude`, `favorite`, `archived`, `sort` (`name` | `recently_added` | `recently_updated`), `contextBookId` (masks the character behind a `hidePresenceAsSpoiler` appearance in that book), and `includeSpoilerSearch`.
+`GET /api/characters` is the global spoiler-safe summary list that also backs the planned command-palette search: `q` free-text (name/alias/displayName, spoiler-aware), multi-value `role`/`importance`/`species`/`gender`/`attitude`, `favorite`, `archived`, `sort` (`name` | `recently_added` | `recently_updated`), and `contextBookId` (masks the character behind a `hidePresenceAsSpoiler` appearance in that book).
 
 `GET /api/characters/facets` takes the same filters as the list, without paging and sort, and returns how many characters each filter option would match: `importance`, `role`, `gender`, `species`, `attitude`, `tag` and `group`, each a list of `{ value, count }`. Every group is counted with all the other active filters applied but not its own, so choosing "male" still shows how many female characters there are. Options with no matches are left out. The catalog filter sheet shows these counts for its draft, before the user applies it. The route is declared above `:characterId` so the path is not read as an id.
 
@@ -89,7 +89,7 @@ A flag only counts when its field has a value (`domain/maskable-spoiler.ts`): a 
 
 Redaction layers:
 
-1. Search. Free-text search matches hidden aliases and hidden display names only when `includeSpoilerSearch=true`; otherwise the alias and displayName sub-conditions carry `isSpoiler: false` / `displayNameIsSpoiler: false` (`buildGlobalCharacterWhere`, `listSeriesAppearances`, the roster scope, `listSuggestions` in `infrastructure/characters.repository.ts`).
+1. Search. Free-text search never matches hidden aliases or hidden display names: the alias and displayName sub-conditions always carry `isSpoiler: false` / `displayNameIsSpoiler: false` (`buildGlobalCharacterWhere`, `listSeriesAppearances`, the roster scope, `listSuggestions` in `infrastructure/characters.repository.ts`).
 
 2. Summary redaction (`toCharacterSummaryView` in `character.mapper.ts`). Roster and series rows null `displayName`, `portrait` and `status` when masked and list them in `hiddenFields` (`computeSummaryHiddenFields`), so cards fall back to the global name and avatar and show no status. The global list and suggestions/duplicates use `toCharacterGlobalSummaryView`, which carries no book-scoped fields at all.
 

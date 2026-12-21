@@ -9,10 +9,13 @@ import { DetailSectionHeader } from "@/components/detail-section-header";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
+import type { RelationshipOwnerManagement } from "../model/relationship-owner";
+
 type CharacterRelationshipGroupsHeaderProps = {
   addButtonRef: RefObject<Nullable<HTMLButtonElement>>;
   headingRef: RefObject<Nullable<HTMLHeadingElement>>;
   onCreate?: () => void;
+  ownerManagement?: RelationshipOwnerManagement;
   scopeEmptyTitle: Nullable<string>;
 };
 
@@ -20,6 +23,7 @@ export function CharacterRelationshipGroupsHeader({
   addButtonRef,
   headingRef,
   onCreate,
+  ownerManagement,
   scopeEmptyTitle,
 }: CharacterRelationshipGroupsHeaderProps) {
   const t = useTranslations("relationships");
@@ -27,11 +31,27 @@ export function CharacterRelationshipGroupsHeader({
   return (
     <DetailSectionHeader
       actions={
-        onCreate === undefined ? null : (
-          <Button onClick={onCreate} ref={addButtonRef} type="button">
-            <UiIcon name="plus" size={16} />
-            {t("toolbar.create")}
-          </Button>
+        onCreate === undefined && ownerManagement === undefined ? null : (
+          <>
+            {ownerManagement === undefined ? null : (
+              <Button
+                className="max-sm:min-h-11"
+                id={ownerManagement.manageButtonId}
+                onClick={ownerManagement.onManage}
+                type="button"
+                variant="outline"
+              >
+                <UiIcon name="settings" size={16} />
+                {t("owner.manage")}
+              </Button>
+            )}
+            {onCreate === undefined ? null : (
+              <Button onClick={onCreate} ref={addButtonRef} type="button">
+                <UiIcon name="plus" size={16} />
+                {t("toolbar.create")}
+              </Button>
+            )}
+          </>
         )
       }
       description={

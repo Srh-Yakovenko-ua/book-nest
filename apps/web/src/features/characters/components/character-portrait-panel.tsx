@@ -19,6 +19,7 @@ import { effectiveCharacterName } from "../model/character-edit-form";
 import { isBookFieldMasked } from "../model/character-inheritance";
 import { CharacterImageField } from "./character-image-field";
 import { CharacterSpoilerField } from "./character-spoiler-field";
+import { CharacterSpoilerFlagField } from "./character-spoiler-flag-field";
 
 const BOOK_IMAGE_SOURCE = {
   book: "book",
@@ -214,7 +215,7 @@ function BookImageSourceField({
       {source === BOOK_IMAGE_SOURCE.book ? (
         <div
           aria-labelledby={`${idPrefix}-${BOOK_IMAGE_SOURCE.book}-label`}
-          className="pl-6.5"
+          className="flex flex-col gap-2 pl-6.5"
           role="group"
         >
           <CharacterImageField
@@ -228,6 +229,7 @@ function BookImageSourceField({
             uploadLabel={field.value === null ? t("imageAdd") : t("imageReplace")}
             variant="compact"
           />
+          <CharacterSpoilerFlagField control={control} flag="portraitIsSpoiler" />
         </div>
       ) : null}
     </>

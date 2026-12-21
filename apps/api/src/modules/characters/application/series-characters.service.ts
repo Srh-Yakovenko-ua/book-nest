@@ -14,19 +14,18 @@ import type {
 import { CHARACTER_ERROR_CODES, normalizeSearch } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
-import type { BookContextRow } from "../infrastructure/characters.repository.js";
+import type { BookContextRow, SeriesBookRow } from "../infrastructure/characters.repository.js";
 
 import { NotFoundError } from "../../../core/exceptions/errors.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { buildSeriesCharacterSummary, isTopImportance } from "../domain/character-summary.js";
 import { toCharacterSeriesProfileView } from "../domain/character.mapper.js";
-import { warnOnAmbiguousSeriesOrder } from "../domain/series-order-warning.js";
 import {
-  pickSeriesRepresentatives,
-  resolveAllowedBookIds,
-  resolveDefaultReadingContext,
-  sortSeriesSummaries,
-} from "../domain/series-representative.js";
+  resolveAsOfSourceBookIds,
+  resolveSeriesSourceAnchor,
+} from "../domain/default-reader-window.js";
+import { warnOnAmbiguousSeriesOrder } from "../domain/series-order-warning.js";
+import { pickSeriesRepresentatives, sortSeriesSummaries } from "../domain/series-representative.js";
 import { CharactersRepository } from "../infrastructure/characters.repository.js";
 import { CharacterAccessAsserter } from "./character-access.asserter.js";
 import { CharacterViewMapper } from "./character-view.mapper.js";
@@ -53,19 +52,14 @@ export class SeriesCharactersService {
     userId: string;
   }): Promise<SeriesReadingContextDefaultView> {
     await this.accessAsserter.assertSeriesOwned({ seriesId, userId });
-    const books = await this.charactersRepository.listSeriesBooksReadingContext({
-      seriesId,
-      userId,
-    });
+    const books = await this.charactersRepository.listSeriesBooks({ seriesId, userId });
     warnOnAmbiguousSeriesOrder({ seriesBooks: books, seriesId });
-    return resolveDefaultReadingContext({
-      books: books.map((book) => ({
-        createdAt: book.createdAt,
-        finishedAt: book.readingProgress?.finishedAt ?? null,
-        id: book.id,
-        partNumber: book.partNumber,
-      })),
-    });
+    const { anchor, source } = resolveSeriesSourceAnchor(books);
+    return {
+      contextBookId: anchor?.id ?? null,
+      partNumber: anchor?.partNumber ?? null,
+      source,
+    };
   }
 
   async getSeriesCharacterProfile({
@@ -157,7 +151,7 @@ export class SeriesCharactersService {
     });
     const representatives = pickSeriesRepresentatives({
       appearances,
-      contextBookId: query.contextBookId,
+      contextBookId: context.contextBookId ?? undefined,
       partNumberByBookId: context.partNumberByBookId,
     });
     const summaries = representatives.map((row) => this.viewMapper.toSummaryView(row));
@@ -210,7 +204,7 @@ export class SeriesCharactersService {
 
     const representatives = pickSeriesRepresentatives({
       appearances,
-      contextBookId: query.contextBookId,
+      contextBookId: context.contextBookId ?? undefined,
       partNumberByBookId: context.partNumberByBookId,
     });
 
@@ -254,11 +248,31 @@ export class SeriesCharactersService {
 
     const seriesBooks = await this.charactersRepository.listSeriesBooks({ seriesId, userId });
     warnOnAmbiguousSeriesOrder({ seriesBooks, seriesId });
+    const partNumberByBookId = new Map(seriesBooks.map((book) => [book.id, book.partNumber]));
+    const anchor = contextBook ?? resolveSeriesSourceAnchor(seriesBooks).anchor;
 
     return {
-      allowedBookIds: resolveAllowedBookIds({ contextBook, includeFuture, seriesBooks }),
-      contextBookId: contextBook?.id ?? null,
-      partNumberByBookId: new Map(seriesBooks.map((book) => [book.id, book.partNumber])),
+      allowedBookIds: resolveSeriesWindow({ anchor, includeFuture, seriesBooks }),
+      contextBookId: anchor?.id ?? null,
+      partNumberByBookId,
     };
   }
+}
+
+function resolveSeriesWindow({
+  anchor,
+  includeFuture,
+  seriesBooks,
+}: {
+  anchor: Nullable<{ id: string; partNumber: Nullable<number> }>;
+  includeFuture: boolean;
+  seriesBooks: SeriesBookRow[];
+}): string[] {
+  if (includeFuture) {
+    return seriesBooks.map((book) => book.id);
+  }
+  if (anchor === null) {
+    return [];
+  }
+  return resolveAsOfSourceBookIds({ anchor, seriesBooks });
 }

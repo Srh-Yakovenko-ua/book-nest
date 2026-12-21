@@ -37,6 +37,7 @@ import {
 import { CharacterGroupsRepository } from "../infrastructure/character-groups.repository.js";
 import { CharactersRepository } from "../infrastructure/characters.repository.js";
 import { CharacterAccessAsserter } from "./character-access.asserter.js";
+import { RelationshipReaderScopeResolver } from "./relationship-reader-scope.resolver.js";
 
 @Injectable()
 export class CharacterGroupsService {
@@ -45,6 +46,7 @@ export class CharacterGroupsService {
     private readonly charactersRepository: CharactersRepository,
     private readonly accessAsserter: CharacterAccessAsserter,
     private readonly transactionRunner: TransactionRunner,
+    private readonly scopeResolver: RelationshipReaderScopeResolver,
   ) {}
 
   async create({
@@ -140,6 +142,10 @@ export class CharacterGroupsService {
     const filter: GroupListFilter = {
       search: normalizeSearch(query.q),
       seriesId: query.seriesId,
+      sourceBookIds: await this.scopeResolver.resolveAggregateBookIds({
+        bookIds: undefined,
+        userId,
+      }),
       type: query.type,
       userId,
     };

@@ -30,6 +30,7 @@ import type {
 
 import { toRelationshipAuthoringSubject } from "../model/relationship-authoring";
 import { focusFirstRelationshipControl } from "../model/relationship-editor-focus";
+import { focusedElement } from "../model/relationship-return-focus";
 import { RelationshipCreateForm } from "./relationship-create-form";
 import { RelationshipEditContent } from "./relationship-edit-content";
 
@@ -44,6 +45,7 @@ const EDITOR_LAYOUT = {
 export type RelationshipEditorDialogProps = RelationshipAuthoringContext & {
   fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
   onClose: () => void;
+  onManageCreated?: (relationshipId: string) => void;
   onOpenDetails?: RelationshipDetailsOpener;
   onOpenExisting?: RelationshipExistingActionHandler;
   open: boolean;
@@ -52,8 +54,16 @@ export type RelationshipEditorDialogProps = RelationshipAuthoringContext & {
 };
 
 export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
-  const { fallbackFocusRef, onClose, onOpenDetails, onOpenExisting, open, returnFocusTo, target } =
-    props;
+  const {
+    fallbackFocusRef,
+    onClose,
+    onManageCreated,
+    onOpenDetails,
+    onOpenExisting,
+    open,
+    returnFocusTo,
+    target,
+  } = props;
   const subject = toRelationshipAuthoringSubject(props);
   const t = useTranslations("relationships.editor");
   const tDiscardChanges = useTranslations("common.discardChanges");
@@ -83,7 +93,7 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
   function returnFocusToOpener(event: Event) {
     event.preventDefault();
     const wasUnmountedWhileOpen = open;
-    if (wasUnmountedWhileOpen) return;
+    if (wasUnmountedWhileOpen || focusedElement() !== null) return;
     const focusTarget = returnFocusTo?.isConnected ? returnFocusTo : fallbackFocusRef?.current;
     if (!focusTarget?.isConnected) return;
     focusTarget.focus({ preventScroll: true });
@@ -130,6 +140,7 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
             <RelationshipCreateForm
               onCancel={guard.requestClose}
               onDraftChange={setDraft}
+              onManageCreated={onManageCreated}
               onOpenDetails={onOpenDetails}
               onOpenExisting={openExisting}
               onSaved={onClose}

@@ -116,7 +116,8 @@ export const NOTES_ARCHIVE_PARSERS = {
 
 export type NotesActiveFilterEntry =
   | { dimension: NotesPresenceDimension; key: string; kind: "presence"; value: boolean }
-  | { dimension: NotesValueDimension; key: string; kind: "value"; value: string };
+  | { dimension: NotesValueDimension; key: string; kind: "value"; value: string }
+  | { key: "hiddenSearch"; kind: "hiddenSearch" };
 
 export type NotesAdvancedValues = inferParserType<typeof NOTES_DIMENSION_PARSERS>;
 
@@ -131,6 +132,7 @@ export type NotesArchiveState<Scope extends NotesArchiveScope = NotesArchiveScop
 export type NotesDatasetParams = Partial<NotesFixedScope> &
   Partial<Pick<NotesAdvancedValues, NotesValueDimension>> &
   Partial<Record<NotesPresenceDimension, boolean>> & {
+    includeHiddenSearch?: true;
     search?: string;
     searchIn?: BookNoteSearchScope;
   };
@@ -221,6 +223,8 @@ export function notesFilterRemovalPatch(
   state: NotesArchiveState,
 ): NotesStatePatch {
   switch (entry.kind) {
+    case "hiddenSearch":
+      return {};
     case "presence":
       return entry.dimension === "hasPage" ? { hasPage: null } : { hasChapter: null };
     case "value":
@@ -228,6 +232,16 @@ export function notesFilterRemovalPatch(
     default:
       return assertNever(entry);
   }
+}
+
+export function notesHiddenSearchParams<TParams extends NotesDatasetParams>({
+  applied,
+  params,
+}: {
+  applied: boolean;
+  params: TParams;
+}): TParams {
+  return applied && params.search !== undefined ? { ...params, includeHiddenSearch: true } : params;
 }
 
 export function toNotesDatasetParams(

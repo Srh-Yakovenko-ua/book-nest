@@ -15,6 +15,7 @@ type RelationshipBookRecordLabels = Pick<ReturnType<typeof useRelationshipLabels
 type RelationshipPanelBookRecordProps = {
   canRevealDescription: boolean;
   isRevealPending: boolean;
+  onHideDescription?: () => void;
   onRevealDescription: (state: SafeBookStateView) => void;
   shownState: RelationshipPanelShownState;
   state: SafeBookStateView;
@@ -41,6 +42,7 @@ export function hasRelationshipBookRecordDetails({
 export function RelationshipPanelBookRecord({
   canRevealDescription,
   isRevealPending,
+  onHideDescription,
   onRevealDescription,
   shownState,
   state,
@@ -77,6 +79,7 @@ export function RelationshipPanelBookRecord({
       <RelationshipBookStateDescription
         canRevealDescription={canRevealDescription}
         isRevealPending={isRevealPending}
+        onHideDescription={onHideDescription}
         onRevealDescription={onRevealDescription}
         state={state}
       />

@@ -47,6 +47,7 @@ import { CharacterAccessAsserter } from "./character-access.asserter.js";
 import { CharacterDetailsAssembler } from "./character-details.assembler.js";
 import { CharacterViewMapper } from "./character-view.mapper.js";
 import { GlobalCharacterFilterResolver } from "./global-character-filter.resolver.js";
+import { RelationshipReaderScopeResolver } from "./relationship-reader-scope.resolver.js";
 
 @Injectable()
 export class CharactersService {
@@ -58,6 +59,7 @@ export class CharactersService {
     private readonly accessAsserter: CharacterAccessAsserter,
     private readonly bookCharactersService: BookCharactersService,
     private readonly filterResolver: GlobalCharacterFilterResolver,
+    private readonly scopeResolver: RelationshipReaderScopeResolver,
   ) {}
 
   async createGlobalCharacter({
@@ -170,7 +172,7 @@ export class CharactersService {
     if (query.contextBookId === undefined) {
       return this.detailsAssembler.loadMaskedGlobalCharacterDetails({
         characterId,
-        revealFieldIds,
+        intent: { kind: "reader", revealFieldIds },
         userId,
       });
     }
@@ -178,6 +180,20 @@ export class CharactersService {
       characterId,
       contextBookId: query.contextBookId,
       revealFieldIds,
+      userId,
+    });
+  }
+
+  async getCharacterForEdit({
+    characterId,
+    userId,
+  }: {
+    characterId: string;
+    userId: string;
+  }): Promise<CharacterDetailsView> {
+    return this.detailsAssembler.loadMaskedGlobalCharacterDetails({
+      characterId,
+      intent: { kind: "owner_edit" },
       userId,
     });
   }
@@ -192,8 +208,13 @@ export class CharactersService {
     userId: string;
   }): Promise<Paginator<CharacterAppearanceBook>> {
     await this.accessAsserter.assertCharacterOwned({ characterId, userId });
+    const sourceBookIds = await this.scopeResolver.resolveAggregateBookIds({
+      bookIds: undefined,
+      userId,
+    });
     const keys = await this.charactersRepository.listBookOrderKeys({
       characterIds: [characterId],
+      sourceBookIds,
       userId,
     });
     const sortedBooks = groupSortedCharacterBooks(keys).get(characterId) ?? [];
@@ -231,6 +252,7 @@ export class CharactersService {
     ]);
     const booksPreviewByCharacterId = await this.loadBooksPreview({
       characterIds: rows.map((row) => row.id),
+      sourceBookIds: filter.sourceBookIds,
       userId,
     });
 
@@ -249,15 +271,21 @@ export class CharactersService {
 
   async overview({ userId }: { userId: string }): Promise<CharacterOverviewView> {
     const baseQuery = CharactersListQuerySchema.parse({});
+    const sourceBookIds = await this.scopeResolver.resolveAggregateBookIds({
+      bookIds: undefined,
+      userId,
+    });
     const baseFilter = (overrides: Partial<CharactersListQuery> = {}): GlobalCharacterFilter =>
       toGlobalFilter({
         duplicateNormalizedNames: undefined,
         multipleBookCharacterIds: undefined,
         query: { ...baseQuery, ...overrides },
+        sourceBookIds,
         userId,
       });
 
     const multipleBookCharacterIds = await this.charactersRepository.listMultipleBookCharacterIds({
+      sourceBookIds,
       userId,
     });
 
@@ -271,11 +299,13 @@ export class CharactersService {
             duplicateNormalizedNames: undefined,
             multipleBookCharacterIds,
             query: baseQuery,
+            sourceBookIds,
             userId,
           }),
         ),
         this.charactersRepository.findAppearanceLeaders({
           limit: CHARACTER_OVERVIEW_LEADERS_MAX,
+          sourceBookIds,
           userId,
         }),
       ]);
@@ -357,12 +387,18 @@ export class CharactersService {
 
   private async loadBooksPreview({
     characterIds,
+    sourceBookIds,
     userId,
   }: {
     characterIds: string[];
+    sourceBookIds: readonly string[];
     userId: string;
   }): Promise<Map<string, CharacterAppearanceBook[]>> {
-    const keys = await this.charactersRepository.listBookOrderKeys({ characterIds, userId });
+    const keys = await this.charactersRepository.listBookOrderKeys({
+      characterIds,
+      sourceBookIds,
+      userId,
+    });
     const previewBooksByCharacterId = new Map<string, CharacterBookOrderKey[]>();
     for (const [characterId, sortedBooks] of groupSortedCharacterBooks(keys)) {
       previewBooksByCharacterId.set(

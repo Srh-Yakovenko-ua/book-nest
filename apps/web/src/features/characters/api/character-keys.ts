@@ -74,8 +74,10 @@ export const characterKeys = {
   factsTotalCharacterScope: (characterId: string) =>
     [CHARACTERS_ROOT, FACTS.total, characterId] as const,
   groupOptions: (params: CharacterGroupsControllerListParams) =>
-    [CHARACTER_GROUPS_ROOT, "options", params] as const,
+    [...characterKeys.groupOptionsScope(), params] as const,
+  groupOptionsScope: () => [CHARACTER_GROUPS_ROOT, "options"] as const,
   overview: () => [CHARACTERS_ROOT, "overview"] as const,
+  ownerEdit: (characterId: string) => [CHARACTERS_ROOT, "owner-edit", characterId] as const,
   search: (params: CharactersControllerListParams) => [CHARACTERS_ROOT, "search", params] as const,
   searchScope: () => [CHARACTERS_ROOT, "search"] as const,
   suggestions: (bookId: string, params: BookCharacterSuggestionsControllerListParams) =>

@@ -56,6 +56,7 @@ import {
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
 
+import type { TimelineEditorGuard } from "../model/editor-target-guard";
 import type { EventFormMessages, EventFormValues } from "../model/event-form-schema";
 
 import { useCreateTimelineEvent } from "../api/use-create-timeline-event";
@@ -83,9 +84,12 @@ import { ResolvedByField } from "./resolved-by-field";
 
 const THREAD_CHIP_VALUES = ["none", "open", "resolved"] as const;
 
+const EVENT_MARKER_WARNING_ID = "event-marker-warning";
+
 type EventFormDialogProps = {
   bookId: string;
   createTimelineId: Nullable<string>;
+  editorGuard: TimelineEditorGuard;
   event?: TimelineEventView;
   onOpenChange: (open: boolean) => void;
   open: boolean;
@@ -99,6 +103,7 @@ type EventFormProps = {
   createEvent: ReturnType<typeof useCreateTimelineEvent>;
   createTimelineId: Nullable<string>;
   dirtyRef: RefObject<boolean>;
+  editorGuard: TimelineEditorGuard;
   event?: TimelineEventView;
   onRequestClose: () => void;
   onSaved: () => void;
@@ -113,6 +118,7 @@ type SectionKey = "details" | "place" | "relations" | "thread";
 export function EventFormDialog({
   bookId,
   createTimelineId,
+  editorGuard,
   event,
   onOpenChange,
   open,
@@ -159,6 +165,7 @@ export function EventFormDialog({
               createEvent={createEvent}
               createTimelineId={createTimelineId}
               dirtyRef={dirtyRef}
+              editorGuard={editorGuard}
               event={event}
               onRequestClose={requestClose}
               onSaved={() => onOpenChange(false)}
@@ -201,6 +208,7 @@ function EventForm({
   createEvent,
   createTimelineId,
   dirtyRef,
+  editorGuard,
   event,
   onRequestClose,
   onSaved,
@@ -496,14 +504,17 @@ function EventForm({
 
           <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-field/60 px-3 py-2.5">
             <div className="flex min-w-0 flex-col gap-0.5">
-              <Label htmlFor="event-spoiler">{tRoot("spoiler.label")}</Label>
-              <p className="text-xs text-muted-foreground">{tRoot("spoiler.hint")}</p>
+              <Label htmlFor="event-spoiler">{tRoot("spoiler.flag")}</Label>
+              <p className="text-xs text-muted-foreground" id="event-spoiler-help">
+                {tRoot("spoiler.help")}
+              </p>
             </div>
             <Controller
               control={control}
               name="isSpoiler"
               render={({ field }) => (
                 <Switch
+                  aria-describedby="event-spoiler-help"
                   checked={field.value}
                   className="mt-1"
                   id="event-spoiler"
@@ -554,7 +565,10 @@ function EventForm({
                 name="page"
                 render={({ field }) => (
                   <Input
-                    aria-describedby={errors.page ? "event-page-error" : undefined}
+                    aria-describedby={pageDescribedBy({
+                      hasError: errors.page !== undefined,
+                      hasMarkerWarning: page === null,
+                    })}
                     aria-invalid={errors.page !== undefined}
                     autoComplete="off"
                     className="h-10"
@@ -578,6 +592,19 @@ function EventForm({
               <FieldError error={errors.page} id="event-page-error" />
             </div>
           </div>
+
+          {page === null ? (
+            <div
+              className="flex gap-2 rounded-lg border border-border bg-secondary/30 px-3 py-2.5"
+              id={EVENT_MARKER_WARNING_ID}
+            >
+              <UiIcon aria-hidden className="mt-0.5 shrink-0 text-icon" name="info" size={14} />
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="text-xs font-medium text-foreground">{t("markerWarning")}</p>
+                <p className="text-xs text-muted-foreground">{t("markerConsequence")}</p>
+              </div>
+            </div>
+          ) : null}
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="event-story-time">{t("storyTimeLabel")}</Label>
@@ -720,6 +747,7 @@ function EventForm({
                 render={({ field }) => (
                   <ResolvedByField
                     bookId={bookId}
+                    guard={editorGuard}
                     initialPreview={detailQuery.data?.resolvedBy ?? null}
                     onChange={field.onChange}
                     selfEventId={event?.id ?? null}
@@ -742,7 +770,7 @@ function EventForm({
             subtitle={t("sections.relations.subtitle")}
             title={t("sections.relations.title")}
           >
-            <EventRelationEditor bookId={bookId} eventId={event.id} />
+            <EventRelationEditor bookId={bookId} eventId={event.id} guard={editorGuard} />
           </FormSectionCard>
         ) : null}
       </div>
@@ -800,4 +828,18 @@ function FieldWithCounter({
 function joinSummary(parts: readonly string[]): string | undefined {
   const filled = parts.filter((part) => part !== "");
   return filled.length === 0 ? undefined : filled.join(" · ");
+}
+
+function pageDescribedBy({
+  hasError,
+  hasMarkerWarning,
+}: {
+  hasError: boolean;
+  hasMarkerWarning: boolean;
+}): string | undefined {
+  const ids = [
+    hasError ? "event-page-error" : null,
+    hasMarkerWarning ? EVENT_MARKER_WARNING_ID : null,
+  ].filter((id) => id !== null);
+  return ids.length === 0 ? undefined : ids.join(" ");
 }

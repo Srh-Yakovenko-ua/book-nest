@@ -11,10 +11,14 @@ import { NotFoundError } from "../../../core/exceptions/errors.js";
 import { buildPaginator, pageSlice } from "../../../core/paginator.js";
 import { toCharacterAggregateFactView } from "../domain/character-fact.js";
 import { CharacterFactsRepository } from "../infrastructure/character-facts.repository.js";
+import { RelationshipReaderScopeResolver } from "./relationship-reader-scope.resolver.js";
 
 @Injectable()
 export class CharacterAggregateFactsService {
-  constructor(private readonly characterFactsRepository: CharacterFactsRepository) {}
+  constructor(
+    private readonly characterFactsRepository: CharacterFactsRepository,
+    private readonly scopeResolver: RelationshipReaderScopeResolver,
+  ) {}
 
   async list({
     characterId,
@@ -32,13 +36,7 @@ export class CharacterAggregateFactsService {
     if (appearances === null) {
       throw characterNotFoundError();
     }
-    const scopedAppearances =
-      query.bookId === undefined
-        ? appearances
-        : appearances.filter((appearance) => appearance.bookId === query.bookId);
-    if (scopedAppearances.length === 0 && query.bookId !== undefined) {
-      throw characterNotFoundError();
-    }
+    const scopedAppearances = await this.resolveSourceAppearances({ appearances, query, userId });
 
     const scope = {
       bookCharacterIds: scopedAppearances.map((appearance) => appearance.id),
@@ -57,6 +55,32 @@ export class CharacterAggregateFactsService {
       pageSize: query.pageSize,
       totalCount,
     });
+  }
+
+  private async resolveSourceAppearances<Appearance extends { bookId: string }>({
+    appearances,
+    query,
+    userId,
+  }: {
+    appearances: Appearance[];
+    query: CharacterAggregateFactsQuery;
+    userId: string;
+  }): Promise<Appearance[]> {
+    const { bookId } = query;
+    if (bookId !== undefined) {
+      const selected = appearances.filter((appearance) => appearance.bookId === bookId);
+      if (selected.length === 0) {
+        throw characterNotFoundError();
+      }
+      return selected;
+    }
+    const aggregateBookIds = new Set(
+      await this.scopeResolver.resolveAggregateBookIds({
+        bookIds: appearances.map((appearance) => appearance.bookId),
+        userId,
+      }),
+    );
+    return appearances.filter((appearance) => aggregateBookIds.has(appearance.bookId));
   }
 }
 

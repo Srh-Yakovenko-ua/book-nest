@@ -1,11 +1,13 @@
 import { z } from "zod";
 
 import {
+  CharacterRelationshipDetailsViewSchema,
   READING_POSITION_QUERY_KEYS,
   RelationshipBookStateStatusSchema,
   RelationshipCategorySchema,
   type RelationshipReaderScope,
   RelationshipReaderScopeSchema,
+  type RelationshipType,
   RelationshipTypeSchema,
   SafeBookStateViewSchema,
   SafeParticipantViewSchema,
@@ -179,4 +181,67 @@ export const PaginatedCharacterRelationshipGroupsViewSchema = createPaginatedSch
 
 export type PaginatedCharacterRelationshipGroupsView = z.infer<
   typeof PaginatedCharacterRelationshipGroupsViewSchema
+>;
+
+const refineOwnedCharacterRelationshipsQuery = (
+  value: {
+    bookId?: string;
+    characterId?: string;
+    otherCharacterId?: string;
+    relationshipTypes?: RelationshipType[];
+  },
+  ctx: z.RefinementCtx,
+): void => {
+  if ((value.bookId === undefined) === (value.characterId === undefined)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Exactly one of bookId or characterId is required",
+      path: [value.bookId === undefined ? "characterId" : "bookId"],
+    });
+  }
+  if (value.characterId === undefined && value.otherCharacterId !== undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "otherCharacterId requires characterId",
+      path: ["otherCharacterId"],
+    });
+  }
+  if (value.characterId === undefined && value.relationshipTypes !== undefined) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "relationshipTypes requires characterId",
+      path: ["relationshipTypes"],
+    });
+  }
+  if (value.otherCharacterId !== undefined && value.otherCharacterId === value.characterId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "otherCharacterId must differ from characterId",
+      path: ["otherCharacterId"],
+    });
+  }
+};
+
+export const OwnedCharacterRelationshipsQuerySchema = z
+  .object({
+    ...paginationQueryFields({
+      pageSizeDefault: CHARACTER_RELATIONSHIP_LIST_LIMITS.pageSizeDefault,
+    }),
+    bookId: z.uuid().optional(),
+    characterId: z.uuid().optional(),
+    otherCharacterId: z.uuid().optional(),
+    relationshipTypes: queryStringArray(RelationshipTypeSchema),
+  })
+  .superRefine(refineOwnedCharacterRelationshipsQuery);
+
+export type OwnedCharacterRelationshipsQuery = z.infer<
+  typeof OwnedCharacterRelationshipsQuerySchema
+>;
+
+export const PaginatedOwnedCharacterRelationshipsViewSchema = createPaginatedSchema(
+  CharacterRelationshipDetailsViewSchema,
+);
+
+export type PaginatedOwnedCharacterRelationshipsView = z.infer<
+  typeof PaginatedOwnedCharacterRelationshipsViewSchema
 >;

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import type { RelationshipActions, RelationshipBookDetails } from "../model/relationship-adapter";
 
 import { hasRelationshipActions } from "../model/relationship-adapter";
+import { hasRelationshipItemHiddenValues } from "../model/relationship-reveal";
 import { useRelationshipCounterpartRole } from "../model/use-relationship-counterpart-role";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { RelationshipActionsMenu } from "./relationship-actions-menu";
@@ -92,6 +93,7 @@ export function RelationshipGroupRow({
       {hasRelationshipActions(actions) ? (
         <RelationshipActionsMenu
           actions={actions}
+          hasHiddenValues={hasRelationshipItemHiddenValues(item)}
           label={tGroups("rowMenu", { name: counterpartName, role: role ?? t("typeHidden") })}
           ownBookDetails={ownBookDetails}
           participantNames={{ source: relationship.source.name, target: relationship.target.name }}

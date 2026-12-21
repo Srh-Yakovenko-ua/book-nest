@@ -16,7 +16,6 @@ import {
 } from "@/lib/recovery-feedback";
 
 import { useDeleteRelationship } from "../api/use-delete-relationship";
-import { useRelationshipEditable } from "../api/use-relationship-editable";
 import { isRelationshipGone } from "../model/relationship-save-error";
 
 type DeleteRelationshipDialogProps = {
@@ -38,12 +37,7 @@ export function DeleteRelationshipDialog({
   const tToast = useTranslations("relationships.toast");
   const tCommon = useTranslations("common");
   const deleteRelationship = useDeleteRelationship();
-  const editable = useRelationshipEditable({
-    enabled: open && deleteRelationship.isIdle,
-    relationshipId,
-  });
   const [rejected, setRejected] = useState(false);
-  const relationship = editable.data;
 
   function currentPhase(): ConfirmationPhase {
     if (deleteRelationship.isPending) return { kind: "pending" };
@@ -96,14 +90,7 @@ export function DeleteRelationshipDialog({
   return (
     <DestructiveConfirmation
       confirmLabel={t("confirmAction")}
-      description={
-        relationship === undefined
-          ? t("descriptionUnknown")
-          : t("description", {
-              source: relationship.sourceCharacterName,
-              target: relationship.targetCharacterName,
-            })
-      }
+      description={t("descriptionUnknown")}
       onCloseAutoFocus={onCloseAutoFocus}
       onConfirm={confirmDelete}
       onOpenChange={changeOpen}
@@ -112,14 +99,7 @@ export function DeleteRelationshipDialog({
       phase={currentPhase()}
       title={t("confirmTitle")}
     >
-      <div className="flex flex-col gap-2 text-sm">
-        {relationship === undefined ? null : (
-          <p className="text-foreground">
-            {t("bookStates", { count: relationship.bookStates.length })}
-          </p>
-        )}
-        <p className="font-medium text-foreground">{t("irreversible")}</p>
-      </div>
+      <p className="text-sm font-medium text-foreground">{t("irreversible")}</p>
     </DestructiveConfirmation>
   );
 }

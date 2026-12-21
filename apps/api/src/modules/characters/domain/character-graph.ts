@@ -128,7 +128,6 @@ export type PreparedEdge = {
   descriptionHidden: boolean;
   directionality: Nullable<RelationshipDirectionality>;
   id: string;
-  revealed: boolean;
   source: string;
   sourceLabel: Nullable<string>;
   status: Nullable<RelationshipBookStateStatus>;
@@ -154,7 +153,6 @@ type BuildCharacterGraphInput = {
   nodes: GraphNodeSource[];
   partNumberById: Map<string, Nullable<number>>;
   readerContext: RelationshipReaderContext;
-  revealEdgeIds: Set<string>;
   typeFilter: Nullable<Set<RelationshipType>>;
 };
 
@@ -185,7 +183,6 @@ export function buildCharacterGraph(input: BuildCharacterGraphInput): CharacterG
     mode: input.mode,
     nodes: input.nodes,
     readerContext: input.readerContext,
-    revealEdgeIds: input.revealEdgeIds,
     typeFilter: input.typeFilter,
   });
 
@@ -346,7 +343,6 @@ export function computeVisibleGraphEdges({
   mode,
   nodes,
   readerContext,
-  revealEdgeIds,
   typeFilter,
 }: {
   categoryFilter: Nullable<Set<RelationshipCategory>>;
@@ -354,7 +350,6 @@ export function computeVisibleGraphEdges({
   mode: CharacterGraphMode;
   nodes: GraphNodeIdentity[];
   readerContext: RelationshipReaderContext;
-  revealEdgeIds: Set<string>;
   typeFilter: Nullable<Set<RelationshipType>>;
 }): PreparedEdge[] {
   const nodeIds = new Set(nodes.map((node) => node.id));
@@ -377,10 +372,11 @@ export function computeVisibleGraphEdges({
     }
 
     const effective = projection.effective;
-    const revealable = projection.typeHidden || effective.state.isDescriptionSpoiler;
-    const revealed = revealable && revealEdgeIds.has(edge.id);
-    const typeHidden = projection.typeHidden && !revealed;
-    const descriptionHidden = isBookStateDescriptionHidden({ revealed, state: effective.state });
+    const typeHidden = projection.typeHidden;
+    const descriptionHidden = isBookStateDescriptionHidden({
+      revealed: false,
+      state: effective.state,
+    });
     const semantics = maskEdgeSemantics({ relationship: edge, typeHidden });
 
     if (
@@ -396,7 +392,6 @@ export function computeVisibleGraphEdges({
       descriptionHidden,
       directionality: semantics.directionality,
       id: edge.id,
-      revealed,
       source: edge.sourceCharacterId,
       sourceLabel: semantics.sourceLabel,
       status: maskBookStateStatus({
@@ -463,7 +458,7 @@ export function toGraphEdgeView(edge: PreparedEdge): CharacterGraphEdgeView {
     descriptionHidden: edge.descriptionHidden,
     directionality: edge.directionality,
     id: edge.id,
-    revealed: edge.revealed,
+    revealed: false,
     source: edge.source,
     sourceLabel: edge.sourceLabel,
     status: edge.status,

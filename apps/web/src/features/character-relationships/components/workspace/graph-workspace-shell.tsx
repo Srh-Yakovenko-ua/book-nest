@@ -45,6 +45,7 @@ import {
   useGraphWorkspaceScene,
 } from "../../api/use-graph-workspace-queries";
 import { useRelationshipGraphLayout } from "../../api/use-relationship-graph-layout";
+import { focusedElement } from "../../model/relationship-return-focus";
 import { GENEALOGY_LAYOUT } from "../../model/workspace/graph-genealogy-layout";
 import {
   revealGenealogyCharacter,
@@ -201,6 +202,7 @@ export function GraphWorkspaceShell({ book, bookRefresh }: GraphWorkspaceShellPr
   const handledReturnFocus = useRef<Nullable<PathReturnFocus>>(null);
   const [pathReturn, setPathReturn] = useState<Nullable<PathReturn>>(null);
   const statusId = useId();
+  const [lostSelectionCount, setLostSelectionCount] = useState(0);
   const filtersTriggerId = useId();
   const helpPanelId = useId();
   const helpTriggerId = useId();
@@ -455,6 +457,7 @@ export function GraphWorkspaceShell({ book, bookRefresh }: GraphWorkspaceShellPr
     selection === null;
   if (isPersonSelectionGone) {
     setLocal((current) => ({ ...current, selection: null }));
+    setLostSelectionCount((count) => count + 1);
   }
 
   const genealogyPresentation = presentation?.genealogy ?? null;
@@ -476,6 +479,11 @@ export function GraphWorkspaceShell({ book, bookRefresh }: GraphWorkspaceShellPr
   if (isBranchGone) {
     setLocal((current) => ({ ...current, branchId: null }));
   }
+
+  useEffect(() => {
+    if (lostSelectionCount === 0 || focusedElement() !== null) return;
+    document.getElementById(statusId)?.focus();
+  }, [lostSelectionCount, statusId]);
 
   const returnFocus = local.returnFocus;
   useEffect(() => {

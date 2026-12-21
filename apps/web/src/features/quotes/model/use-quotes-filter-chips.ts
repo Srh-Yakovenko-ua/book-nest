@@ -15,12 +15,14 @@ import {
   quoteBookIds,
   quoteCreatedRange,
   type QuotesAdvancedPatch,
+  type QuotesHiddenSearch,
   type QuotesQueryState,
 } from "./quotes-query";
 
 type UseQuotesFilterChipsOptions = {
   facets: QuotesFacetsView | undefined;
   facetsStatus: FacetOptionsStatus;
+  hiddenSearch: QuotesHiddenSearch;
   onApplyAdvanced: (patch: QuotesAdvancedPatch) => void;
   state: QuotesQueryState;
 };
@@ -28,11 +30,13 @@ type UseQuotesFilterChipsOptions = {
 export function useQuotesFilterChips({
   facets,
   facetsStatus,
+  hiddenSearch,
   onApplyAdvanced,
   state,
 }: UseQuotesFilterChipsOptions): ActiveFilterChip[] {
   const locale = useLocale();
   const t = useTranslations("books.library.activeFilters");
+  const tHiddenSearch = useTranslations("common.spoiler.hiddenSearch");
   const tQuotes = useTranslations("quotes.activeFilters");
   const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
@@ -99,6 +103,14 @@ export function useQuotesFilterChips({
       key: "created",
       label: createdLabel,
       onRemove: () => applyAdvanced({ createdFrom: null, createdTo: null }),
+    });
+  }
+
+  if (hiddenSearch.applied) {
+    chips.push({
+      key: "hiddenSearch",
+      label: tHiddenSearch("chip"),
+      onRemove: () => hiddenSearch.setApplied(false),
     });
   }
 

@@ -17,7 +17,11 @@ import {
 import { FormSection } from "@/features/books";
 import { useRefocusWhenRemoved } from "@/hooks/use-refocus-when-removed";
 
-import { type CharacterRevealControl, isFieldHidden } from "../model/character-spoiler";
+import {
+  type CharacterRevealControl,
+  isFieldHidden,
+  revealPropsOf,
+} from "../model/character-spoiler";
 import { CharacterClampedText } from "./character-clamped-text";
 import { CharacterSpoilerField } from "./character-spoiler-field";
 
@@ -54,18 +58,9 @@ export function CharacterImpressionCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuItem
-                className="items-start"
-                disabled={hidden}
-                onSelect={() => onEdit(menuRef.current)}
-              >
-                <UiIcon className="mt-0.5" name="edit" size={14} />
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  {t("editMenuItem")}
-                  {hidden ? (
-                    <span className="text-xs text-muted-foreground">{t("editLockedHint")}</span>
-                  ) : null}
-                </span>
+              <DropdownMenuItem onSelect={() => onEdit(menuRef.current)}>
+                <UiIcon name="edit" size={14} />
+                {t("editMenuItem")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={onDelete} variant="destructive">
@@ -80,13 +75,8 @@ export function CharacterImpressionCard({
       >
         <CharacterSpoilerField
           hidden={hidden}
-          hiddenMessage={t("hiddenNotice")}
           label={t("caption")}
-          reveal={{
-            field: "personalImpression",
-            onReveal: () => void reveal.onReveal("personalImpression"),
-            pending: reveal.pending === "personalImpression",
-          }}
+          reveal={revealPropsOf(reveal, "personalImpression")}
         >
           <div className="border-l-2 border-l-terracotta/60 pl-3.5">
             <CharacterClampedText

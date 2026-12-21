@@ -30,7 +30,6 @@ export function computeExploreGraphFlags({
     mode: "all",
     nodes,
     readerContext,
-    revealEdgeIds: new Set(),
     typeFilter: null,
   });
   const familyTree = selectFamilyTreeEdges({

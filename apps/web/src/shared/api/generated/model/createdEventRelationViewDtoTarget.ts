@@ -7,6 +7,8 @@
  */
 
 export type CreatedEventRelationViewDtoTarget = {
+  /** @nullable */
+  bookId?: string | null;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991
@@ -15,6 +17,7 @@ export type CreatedEventRelationViewDtoTarget = {
   /** @nullable */
   chapter: string | null;
   id: string;
+  isSpoiler?: boolean;
   /**
    * @minimum -9007199254740991
    * @maximum 9007199254740991

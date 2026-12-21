@@ -134,6 +134,35 @@
     "recovery": {
       "openTrash": "Go to Trash",
       "capacityReached": "Not done: too many actions can still be undone. Undo one of them or dismiss its notification first."
+    },
+    "spoiler": {
+      "hidden": "Spoiler hidden",
+      "wholeDescription": "Open the content if you're ready to see plot details.",
+      "showNote": "Show note",
+      "showQuote": "Show quote",
+      "hideNote": "Hide note",
+      "hideQuote": "Hide quote",
+      "revealed": "Content revealed",
+      "concealed": "Content hidden",
+      "editBoundary": {
+        "title": "Open editor?",
+        "description": "The form may show hidden values in this record. Spoiler marks will stay unless you change them.",
+        "confirm": "Open editor"
+      },
+      "hiddenSearch": {
+        "label": "Also search hidden records",
+        "help": "Search may find your hidden records, but their content will stay hidden.",
+        "chip": "Search hidden records"
+      },
+      "widerContext": {
+        "title": "Open this book context?",
+        "description": "“{book}” may include plot details you haven't encountered. Marked spoilers will remain hidden.",
+        "confirm": "Open context",
+        "active": "Open context: {book}",
+        "returnProtected": "Return to protected view",
+        "unavailable": "Story content for this book is unavailable in protected view",
+        "chooseBook": "Choose a book"
+      }
     }
   },
   "nav": {
@@ -655,11 +684,6 @@
       "savedAge": "Saved {age}",
       "openFull": "Open in full",
       "favorite": "Favorite memory",
-      "spoiler": {
-        "title": "This memory contains a spoiler",
-        "description": "It may reveal important events of the book.",
-        "reveal": "Show memory"
-      },
       "error": {
         "title": "Couldn't load today's book memory",
         "retry": "Try again"
@@ -5054,7 +5078,7 @@
       "characters": {
         "context": {
           "label": "As of book",
-          "hint": "Characters and relationships are shown up to and including this book, with no spoilers from later parts.",
+          "asOf": "As of: {book}",
           "option": "Part {part} · {title}",
           "loading": "Working out the reading context…",
           "error": "Couldn't work out the reading context for this series. Please try again."
@@ -6802,15 +6826,7 @@
         "unfavorite": "Remove from favorites"
       },
       "page": "p. {page}",
-      "showFull": "Show in full",
-      "spoilerGate": {
-        "title": "This note contains a spoiler",
-        "description": {
-          "book": "It may reveal important events of the book.",
-          "series": "It may reveal important events of the series."
-        },
-        "show": "Show note"
-      }
+      "showFull": "Show in full"
     },
     "fullView": {
       "fallbackTitle": "Note",
@@ -6827,8 +6843,7 @@
       "pin": "Pinned note",
       "favorite": "Favorite note",
       "delete": "Delete note",
-      "unlinkCharacter": "Unlink from character",
-      "hiddenTextReason": "Open the hidden text first"
+      "unlinkCharacter": "Unlink from character"
     },
     "form": {
       "createTitle": "Add a note",
@@ -6887,8 +6902,8 @@
         "restore": "Restore saved location",
         "removed": "The saved location will be removed when you save."
       },
-      "spoiler": "This is a spoiler",
-      "spoilerHelp": "Mark this if the note contains important plot details.",
+      "spoiler": "Contains a spoiler",
+      "spoilerHelp": "Marked content stays hidden until you choose to reveal it.",
       "favorite": "Add note to favorites",
       "favoriteHelp": "Favorite notes are easy to find with the filter.",
       "pinned": "Pin note",
@@ -7114,8 +7129,6 @@
       "retry": "Try again",
       "loading": "Loading notes…",
       "all": "All notes ({count})",
-      "spoilerTitle": "Spoiler note",
-      "spoilerHint": "Open to read",
       "untitled": "Untitled note"
     }
   },
@@ -7520,8 +7533,7 @@
       "delete": "Delete quote",
       "edit": "Edit",
       "menuLabel": "Quote actions",
-      "retry": "Retry",
-      "hiddenTextReason": "Open the hidden text first"
+      "retry": "Retry"
     },
     "bookTab": {
       "tab": "Quotes",
@@ -7596,11 +7608,10 @@
       "pagePlaceholder": "For example: 87",
       "comment": "Comment",
       "commentPlaceholder": "Your thoughts, impressions or context for this quote...",
-      "spoilerToggle": "This is a spoiler",
-      "spoilerToggleHelper": "Tick this if the quote reveals important plot details.",
+      "spoilerToggle": "Contains a spoiler",
+      "spoilerToggleHelper": "Marked content stays hidden until you choose to reveal it.",
       "favoriteToggle": "Add to favorites",
       "favoriteToggleHelper": "Save this quote to the “Favorites” section.",
-      "spoilerNote": "Quotes marked as spoilers stay hidden until the “Show quote” button is pressed.",
       "addSubmit": "Save quote",
       "editSubmit": "Save changes",
       "addSuccess": "Quote added",
@@ -7794,10 +7805,7 @@
       "bookPlaceholder": "Book"
     },
     "spoiler": {
-      "statusBadge": "Spoiler",
-      "hiddenText": "This quote contains a spoiler",
-      "gateDescription": "It may reveal important events from the book.",
-      "showQuote": "Show quote"
+      "statusBadge": "Spoiler"
     },
     "advancedFilters": {
       "title": "Filters",
@@ -7850,13 +7858,23 @@
       "oldest": "Oldest first"
     },
     "recap": "Up to my position",
-    "guard": "Spoiler guard",
     "guarded": {
-      "reasonFuture": "This event is beyond your current reading position",
-      "reasonManual": "This event contains a spoiler",
-      "reasonBoth": "This event is hidden",
-      "gateDescription": "The event details are hidden.",
-      "reveal": "Show event"
+      "future": "You haven't reached this event yet",
+      "unknown": "Reading position is unknown",
+      "reveal": "Show event",
+      "hide": "Hide"
+    },
+    "bulkReveal": {
+      "action": "Show all events",
+      "allLines": "All timelines for this book",
+      "title": "Show all events?",
+      "description": "Events in “{scope}” will be shown, including those marked as spoilers. You can hide them again.",
+      "confirm": "Show events",
+      "active": "Spoilers revealed",
+      "restore": "Hide spoilers"
+    },
+    "readerState": {
+      "error": "Couldn't load your reading position"
     },
     "positionMarker": "You are here · p. {page}",
     "noChapter": "No chapter specified",
@@ -7971,7 +7989,10 @@
       "hasDescription": "has a description",
       "hasNote": "has a note",
       "saveChanges": "Save changes",
-      "relationsInstantSaveHint": "Relation changes are saved instantly"
+      "relationsInstantSaveHint": "Relation changes are saved instantly",
+      "markerWarning": "This position can't be reliably compared with your current reading progress.",
+      "markerConsequence": "Until the position is known, the related story content may remain unavailable in protected view.",
+      "revealLinked": "Show linked event"
     },
     "filters": {
       "title": "Filters",
@@ -8154,6 +8175,7 @@
     },
     "actions": {
       "menu": "Actions for the event “{title}”",
+      "maskedMenu": "Event actions",
       "edit": "Edit",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -8180,11 +8202,13 @@
     "deleteDialog": {
       "title": "Delete event?",
       "confirmAction": "Delete event",
-      "namedDescription": "The event “{title}” and its relations will be permanently deleted. This action cannot be undone."
+      "namedDescription": "The event “{title}” and its relations will be permanently deleted. This action cannot be undone.",
+      "description": "The event and its relations will be permanently deleted. This action cannot be undone."
     },
     "spoiler": {
       "label": "Spoiler",
-      "hint": "The event stays hidden while the spoiler guard is on."
+      "flag": "Contains a spoiler",
+      "help": "Marked content stays hidden until you choose to reveal it."
     },
     "picker": {
       "empty": "Nothing found",
@@ -8600,7 +8624,7 @@
         "editTitle": "Editing: {name}",
         "nameRequired": "Enter a name",
         "saveBlocked": "Apply or cancel the name changes before saving the character.",
-        "spoiler": "This name contains a spoiler"
+        "spoiler": "Hide name"
       },
       "editTooltip": "Edit name",
       "empty": "No names added yet",
@@ -8617,8 +8641,8 @@
       "sectionHint": "Use the pencil next to a name to edit it.",
       "sectionTitle": "Other names",
       "spoilerToggle": {
-        "mark": "Mark name as spoiler",
-        "markName": "Mark name “{name}” as spoiler",
+        "mark": "Hide name",
+        "markName": "Hide name “{name}”",
         "unmark": "Remove spoiler mark",
         "unmarkName": "Remove spoiler mark from name “{name}”"
       },
@@ -8891,7 +8915,7 @@
       "title": "Edit character",
       "unreliableNarrator": "Unreliable narrator",
       "unreliableNarratorHint": "The narrator may conceal, distort, or misperceive events.",
-      "unreliableNarratorSpoiler": "Mark as spoiler"
+      "unreliableNarratorSpoiler": "Hide narrator reliability"
     },
     "empty": {
       "add": "Add character",
@@ -8987,6 +9011,7 @@
         "label": "Search facts",
         "placeholder": "Search by title or text…"
       },
+      "contextHelp": "Facts are available in the selected book context. The general view uses available books only.",
       "source": "Source:",
       "tabs": {
         "facts": "Facts",
@@ -9115,9 +9140,6 @@
       "gender": "Gender",
       "generalInfoCard": "General information",
       "globalAliases": "Other names of the character",
-      "hiddenAliasesNotice": "Some names are hidden",
-      "hiddenFormsNotice": "Some forms are hidden",
-      "hiddenRolesNotice": "Some roles are hidden",
       "hub": {
         "attitude": {
           "book": "Attitude in this book",
@@ -9169,7 +9191,6 @@
             "menuItem": "Delete impression",
             "title": "Delete this impression?"
           },
-          "editLockedHint": "Show the impression first to edit it.",
           "editMenuItem": "Edit impression",
           "emptyHint": "Write down your thoughts about the character in this book",
           "form": {
@@ -9184,12 +9205,11 @@
             },
             "label": "My impression",
             "placeholder": "What do you think about this character? What feelings do they stir?",
-            "spoiler": "Contains spoilers",
-            "spoilerHint": "Hide the text until it's revealed manually",
+            "spoiler": "Hide impression",
+            "spoilerHint": "Marked content stays hidden until you choose to reveal it.",
             "submitCreate": "Save impression",
             "submitEdit": "Save changes"
           },
-          "hiddenNotice": "The impression contains spoilers",
           "menu": "Impression actions",
           "title": "My impression",
           "toast": {
@@ -9206,7 +9226,7 @@
             "empty": "No impressions to show yet.",
             "openError": "Couldn't open the impression for this book",
             "previewIn": "Impression in",
-            "revealFirst": "This impression is hidden as a spoiler. Reveal it in the book to edit it.",
+            "revealFirst": "This impression is hidden as a spoiler. Edit it in the book.",
             "title": "Impressions"
           }
         },
@@ -9304,7 +9324,7 @@
           "title": "Recent facts"
         },
         "bookContext": {
-          "all": "All books",
+          "all": "Available books",
           "label": "Book"
         },
         "contextRecovery": {
@@ -9347,7 +9367,7 @@
       "narrator": "Narrator",
       "neutralDescription": "Neutral description",
       "notFoundDescription": "It may have been deleted, or the link is incorrect.",
-      "notFoundTitle": "Character not found",
+      "notFoundTitle": "Record unavailable",
       "openBook": "Open book: {title}",
       "openFormPortrait": "Open image: {name}",
       "openGlobalProfile": "Open the global profile",
@@ -9355,10 +9375,6 @@
       "pov": "POV",
       "pronouns": "Pronouns",
       "readFullDescription": "Read in full",
-      "revealHiddenAliases": "Show hidden",
-      "revealHiddenAliasesAria": "Show hidden: {group}",
-      "revealHiddenForms": "Show spoiler forms",
-      "revealHiddenRoles": "Show hidden roles",
       "roles": "Story roles",
       "seriesPart": "{name}, part {part}",
       "showAllAppearances": "{count, plural, one {Show # book} other {Show all # books}}",
@@ -9408,8 +9424,8 @@
       "remove": "Remove role “{role}”",
       "removeTooltip": "Remove role",
       "spoilerToggle": {
-        "mark": "Mark role as spoiler",
-        "markRole": "Mark role “{role}” as spoiler",
+        "mark": "Hide role",
+        "markRole": "Hide role “{role}”",
         "unmark": "Remove spoiler mark",
         "unmarkRole": "Remove spoiler mark from role “{role}”"
       },
@@ -9431,34 +9447,50 @@
       "name": "Name: A–Z"
     },
     "spoiler": {
-      "hidden": "Hidden (spoiler)",
-      "reveal": "Show",
-      "revealAria": "Show field: {field}"
+      "flagHelp": "Marked content stays hidden until you choose to reveal it.",
+      "hidden": "Hidden",
+      "hide": {
+        "appearanceNotes": "Hide appearance details",
+        "bookAliases": "Hide names in this book",
+        "description": "Hide description",
+        "displayName": "Hide name",
+        "forms": "Hide forms",
+        "globalAliases": "Hide other names",
+        "personalImpression": "Hide impression",
+        "portrait": "Hide portrait",
+        "roles": "Hide roles",
+        "speciesOverride": "Hide species",
+        "status": "Hide status",
+        "unreliableNarrator": "Hide narrator reliability"
+      },
+      "narratorReliability": "Narrator reliability",
+      "show": {
+        "appearanceNotes": "Show appearance details",
+        "bookAliases": "Show names in this book",
+        "description": "Show description",
+        "displayName": "Show name",
+        "forms": "Show forms",
+        "globalAliases": "Show other names",
+        "personalImpression": "Show impression",
+        "portrait": "Show portrait",
+        "roles": "Show roles",
+        "speciesOverride": "Show species",
+        "status": "Show status",
+        "unreliableNarrator": "Show narrator reliability"
+      }
     },
     "spoilers": {
-      "appearanceNotes": "Appearance in this book",
-      "description": "Details in this book",
       "displayName": "Name in this book",
       "emptyValueHint": "Fill in the field first",
-      "groups": {
-        "cards": "On cards and the character page",
-        "details": "Only on the details page"
-      },
       "hints": {
         "appearanceNotes": "Only the appearance text, not the image",
         "description": "Only the description for this book",
         "displayName": "The main name is shown instead",
-        "personalImpression": "Your personal notes",
         "portrait": "The main avatar or a placeholder is shown instead",
         "speciesOverride": "The main species is shown instead, if set",
         "status": "Hidden on cards, revealable in details"
       },
-      "personalImpression": "My impression",
-      "portrait": "Image in this book",
-      "revealHint": "Marked fields stay hidden until you reveal them on the character page.",
-      "sectionTitle": "Spoilers",
-      "speciesOverride": "Species in this book",
-      "status": "Status"
+      "portrait": "Image in this book"
     },
     "states": {
       "countError": "The characters could not be counted, so the map and new relationships are unavailable for now.",
@@ -9772,6 +9804,20 @@
       "language": {
         "label": "Interface language",
         "hint": "Used for BookNest pages and emails."
+      }
+    },
+    "spoilerProtection": {
+      "title": "Spoiler protection",
+      "description": "Marked spoiler content and story details from unavailable book contexts are hidden automatically.",
+      "status": "Active",
+      "help": {
+        "trigger": "How spoiler protection works",
+        "manual": "Marked spoilers stay hidden even after you finish reading.",
+        "limitation": "Mark plot details yourself. Unmarked spoilers in free text may be visible.",
+        "scope": "Reveals are temporary and apply only in the current context.",
+        "sources": "The general view uses books you've finished or started with known progress.",
+        "bulk": "In timelines you can temporarily show all events in the selected context.",
+        "authorNeutral": "Use a neutral name, description and portrait for the general profile. Add plot details in the book context."
       }
     },
     "saveStatus": {
@@ -11008,7 +11054,7 @@
       "descriptionHidden": "Description hidden to avoid spoilers",
       "open": "Open relationship: {source} and {target}",
       "participantLabel": "{name}: {label}",
-      "typeHidden": "Relationship type hidden"
+      "typeHidden": "Relationship"
     },
     "categories": {
       "conflict": "Conflict",
@@ -11021,9 +11067,7 @@
       "supernatural": "Supernatural"
     },
     "deleteDialog": {
-      "bookStates": "{count, plural, =0 {It has no book details.} one {Its details for # book will be deleted with it.} other {Its details for # books will be deleted with it.}}",
       "deleting": "Deleting…",
-      "description": "The relationship between {source} and {target} will be deleted from every book and series.",
       "descriptionUnknown": "The relationship will be deleted from every book and series, together with all its details.",
       "confirmTitle": "Delete relationship?",
       "confirmAction": "Delete relationship",
@@ -11048,9 +11092,10 @@
         "empty": "This relationship has no book entries yet.",
         "ended": "Ends: {position}",
         "heading": "History by book",
+        "hideDescription": "Hide relationship description",
         "introduced": "Starts: {position}",
         "part": "Book {number}",
-        "revealDescription": "Show description",
+        "revealDescription": "Show relationship description",
         "timelineHeading": "Relationship history"
       },
       "labels": "Roles",
@@ -11069,7 +11114,8 @@
         "heading": "Relationship type",
         "hiddenDescription": "It may reveal parts of the story you have not reached yet.",
         "hiddenTitle": "Relationship type hidden",
-        "reveal": "Show type"
+        "hide": "Hide relationship type",
+        "reveal": "Show relationship type"
       }
     },
     "directionality": {
@@ -11149,7 +11195,7 @@
         "characterNotFound": "This character no longer exists. Choose another one.",
         "customTypeRequired": "Enter a type name",
         "directionMismatch": "The direction does not match the type. Choose the type again.",
-        "duplicate": "This relationship between these characters already exists.",
+        "duplicate": "This record already exists.",
         "duplicateCreate": "A relationship of this type between these characters already exists. To add details for another book, edit the existing relationship.",
         "invalidValue": "Check this field.",
         "pageInvalid": "Enter a whole number above zero",
@@ -11162,6 +11208,8 @@
       "existing": {
         "actions": {
           "addBookDetails": "Add details for this book",
+          "editOwned": "Open existing record",
+          "manageRecords": "Manage relationships",
           "openDetails": "Open existing relationship"
         },
         "duplicateHint": "To add details for another book, edit the existing relationship.",
@@ -11173,6 +11221,7 @@
         "more": "{count} more",
         "mutual": "Mutual relationship",
         "none": "They have no existing relationships",
+        "ownedDuplicate": "This record already exists.",
         "showAll": "Details",
         "summary": "Existing relationships ({count})",
         "title": "Existing relationships between them"
@@ -11243,11 +11292,12 @@
         "audio": "Audio",
         "audioPlaceholder": "1:05:30",
         "chapter": "Chapter",
-        "chapterHint": "To track progress by chapter, enter a number, for example 5",
         "endedHeading": "End of the relationship",
         "endedPrompt": "Enter the place in the book linked to the end of this relationship",
         "introducedHeading": "Start of the relationship",
         "introducedPrompt": "Enter the place in the book linked to the start of this relationship",
+        "markerConsequence": "Until the position is known, the related story content may remain unavailable in protected view.",
+        "markerWarning": "This position can't be reliably compared with your current reading progress.",
         "page": "Page",
         "section": "Positions in the book",
         "summaryAudio": "audio {audio}",
@@ -11385,14 +11435,15 @@
         }
       },
       "spoilers": {
-        "hideDescription": "Hide description",
-        "hideDescriptionHint": "Hides the description text from readers",
-        "hideRelationshipHint": "In reader mode, not even its existence is shown",
+        "bookless": "For a plot-related relationship, add a state in a book context.",
+        "hideDescription": "Hide relationship description",
+        "hideDescriptionHint": "The description will be hidden separately from the relationship type.",
+        "hideRelationshipHint": "The relationship won't appear in protected lists or maps.",
         "hideType": "Hide relationship type",
-        "hideTypeHint": "Hides the relationship type and roles from readers",
+        "hideTypeHint": "If the relationship is available, it will be shown without its type.",
         "hint": "These settings hide the relationship from readers, not from the characters.",
-        "relationship": "Hide the whole relationship",
-        "section": "Spoilers",
+        "relationship": "Hide the existence of the relationship",
+        "section": "Spoiler protection",
         "summaryDescription": "Description hidden",
         "summaryNone": "No extra restrictions",
         "summaryType": "Type hidden",
@@ -11500,7 +11551,7 @@
       },
       "edge": {
         "description": "Relationship “{label}”: {source} and {target}",
-        "hiddenType": "Hidden type",
+        "hiddenType": "Relationship",
         "open": "Open relationship “{label}”: {source} and {target}"
       },
       "empty": {
@@ -11558,7 +11609,7 @@
         "from": "From",
         "idle": "Choose two characters to see how they are connected.",
         "loading": "Looking for a connection…",
-        "notFound": "There is no visible connection between these characters in this context.",
+        "notFound": "No path found",
         "placeholder": "Choose a character",
         "retry": "Try again",
         "sameCharacter": "Choose two different characters.",
@@ -11659,6 +11710,21 @@
         "title": "Nothing found"
       }
     },
+    "owner": {
+      "confirm": "Open my records",
+      "consent": "This section may include your own records with spoilers. Open it only if you're ready to view and edit them.",
+      "empty": "No records yet",
+      "error": "Couldn't load records",
+      "errorDescription": "Check your connection and try again.",
+      "heading": "Manage records",
+      "loadMoreError": "Couldn't load more records",
+      "loading": "Loading records",
+      "lookupError": "Couldn't complete the action",
+      "manage": "Manage relationships",
+      "pair": "{source} and {target}",
+      "retry": "Try again",
+      "return": "Return to protected view"
+    },
     "pairTitles": {
       "acquaintance_of": "Acquaintances",
       "adoptive_child_of": "{first, select, female {Adoptive daughter} male {Adoptive son} other {Adoptive child}} and {second, select, female {mother} male {father} other {parent}}",
@@ -11751,18 +11817,6 @@
         "partial": "Showing {loaded, number} of {total, plural, one {# relationship} other {# relationships}}"
       }
     },
-    "reveal": {
-      "cancel": "Cancel",
-      "confirm": "Show",
-      "description": {
-        "description": "The description for “{book}” may contain spoilers.",
-        "title": "Show the description?"
-      },
-      "type": {
-        "description": "The type, roles and canon status may reveal parts of the story you have not reached yet.",
-        "title": "Show the relationship type?"
-      }
-    },
     "reverseTypes": {
       "clone_of": "Original of",
       "distrusts": "Distrusted by",
@@ -11800,12 +11854,14 @@
       "bookStateRemoved": "Book details removed",
       "createError": "Could not create the relationship",
       "created": "Relationship created",
-      "deleteError": "Could not delete the relationship",
-      "deleted": "Relationship deleted",
+      "deleteError": "Couldn't complete the action",
+      "deleted": "Record deleted",
       "deletedElsewhere": "This relationship was already deleted",
       "gone": "This relationship was already deleted",
+      "manageRecord": "Manage record",
       "open": "Open relationship",
       "removeBookStateError": "Could not remove the book details",
+      "saved": "Record saved",
       "updateError": "Could not save the changes",
       "updated": "Relationship updated"
     },
@@ -12208,7 +12264,7 @@
       },
       "connection": {
         "custom": "Custom relationship type",
-        "hidden": "Relationship details are hidden",
+        "hidden": "Relationship",
         "many": "Several connections"
       },
       "canvas": {
@@ -12391,7 +12447,7 @@
         "noMatchesHint": "Try a different name",
         "notFound": {
           "description": "Among the connections of this book available to you, there is no path between them.",
-          "title": "No path found between these characters"
+          "title": "No path found"
         },
         "result": {
           "back": "Back to the map",
@@ -12418,13 +12474,13 @@
         "unknown": "Could not confirm that the search finished completely."
       },
       "legend": {
-        "masked": "Hidden",
+        "masked": "Relationship",
         "mixed": "Several connection types",
         "title": "Connection legend"
       },
       "pair": {
         "count": "{count, plural, one {# connection} other {# connections}}",
-        "masked": "Hidden"
+        "masked": "Relationship"
       },
       "personList": {
         "clearSearch": "Clear search",

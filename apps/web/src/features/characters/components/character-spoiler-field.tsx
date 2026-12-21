@@ -1,51 +1,36 @@
 "use client";
 
-import type { CharacterRevealFieldKey } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
 import { UiIcon } from "@/components/icons";
-import { cn } from "@/lib/utils";
 
-import { REVEAL_FOCUS_TARGET, revealFocusTarget } from "../model/character-spoiler";
+import type { SpoilerFieldReveal } from "../model/character-spoiler";
+
 import { SpoilerRevealButton } from "./spoiler-reveal-button";
 
 type CharacterSpoilerFieldProps = {
   children: ReactNode;
   hidden: boolean;
-  hiddenMessage?: string;
   label: string;
+  placeholder?: ReactNode;
   reveal?: SpoilerFieldReveal;
-};
-
-type SpoilerFieldReveal = {
-  field: CharacterRevealFieldKey;
-  onReveal: () => void;
-  pending: boolean;
 };
 
 export function CharacterSpoilerField({
   children,
   hidden,
-  hiddenMessage,
   label,
+  placeholder,
   reveal,
 }: CharacterSpoilerFieldProps) {
   const t = useTranslations("characters.spoiler");
   const labelId = useId();
 
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-1.5",
-        reveal === undefined ? null : ["rounded-lg", REVEAL_FOCUS_TARGET.focusClassName],
-      )}
-      {...(reveal === undefined
-        ? {}
-        : { "aria-labelledby": labelId, role: "group", ...revealFocusTarget(reveal.field) })}
-    >
+    <div aria-labelledby={labelId} className="flex flex-col gap-1.5" role="group">
       <span
         className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
         id={labelId}
@@ -53,23 +38,19 @@ export function CharacterSpoilerField({
         {label}
       </span>
       {hidden ? (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-border bg-secondary/50 px-3 py-2.5">
-          <span className="flex items-center gap-2 text-sm text-muted-foreground">
-            <UiIcon name="lock" size={16} />
-            {hiddenMessage ?? t("hidden")}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-border bg-secondary/50 px-3 py-2.5">
+          {placeholder}
+          <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-muted-foreground">
+            <UiIcon name="eye-off" size={16} />
+            {t("hidden")}
           </span>
-          {reveal === undefined ? null : (
-            <SpoilerRevealButton
-              accessibleName={t("revealAria", { field: label })}
-              onReveal={reveal.onReveal}
-              revealing={reveal.pending}
-            >
-              {t("reveal")}
-            </SpoilerRevealButton>
-          )}
+          {reveal === undefined ? null : <SpoilerRevealButton hidden reveal={reveal} />}
         </div>
       ) : (
-        <div className="text-sm leading-relaxed text-foreground">{children}</div>
+        <div className="flex flex-col items-start gap-2">
+          <div className="w-full text-sm leading-relaxed text-foreground">{children}</div>
+          {reveal === undefined ? null : <SpoilerRevealButton hidden={false} reveal={reveal} />}
+        </div>
       )}
     </div>
   );

@@ -20,6 +20,9 @@ export const timelineEventsControllerListEventsQueryPageNumberMax = 21474836;
 export const timelineEventsControllerListEventsQueryPageSizeDefault = 50;
 export const timelineEventsControllerListEventsQueryPageSizeMax = 100;
 
+export const timelineEventsControllerListEventsQueryRevealTimelineIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
 export const timelineEventsControllerListEventsQuerySearchMax = 100;
 
 export const timelineEventsControllerListEventsQuerySortDefault = `book_order`;
@@ -62,6 +65,11 @@ export const TimelineEventsControllerListEventsQueryParams = zod.object({
     .max(timelineEventsControllerListEventsQueryPageSizeMax)
     .default(timelineEventsControllerListEventsQueryPageSizeDefault),
   recap: zod.enum(["true", "false"]).optional(),
+  revealAll: zod.enum(["true", "false"]).optional(),
+  revealTimelineId: zod
+    .uuid()
+    .regex(timelineEventsControllerListEventsQueryRevealTimelineIdRegExp)
+    .optional(),
   search: zod.string().max(timelineEventsControllerListEventsQuerySearchMax).optional(),
   sort: zod
     .enum(["book_order", "timeline_order", "importance", "newest", "oldest"])
@@ -77,6 +85,11 @@ export const timelineEventsControllerListEventsResponseItemsItemBookOrderMax = 9
 export const timelineEventsControllerListEventsResponseItemsItemPageNumberMin = -9007199254740991;
 export const timelineEventsControllerListEventsResponseItemsItemPageNumberMax = 9007199254740991;
 
+export const timelineEventsControllerListEventsResponseItemsItemResolvedByGuardPageNumberMin =
+  -9007199254740991;
+export const timelineEventsControllerListEventsResponseItemsItemResolvedByGuardPageNumberMax = 9007199254740991;
+
+export const timelineEventsControllerListEventsResponseItemsItemResolvedByGuardDefault = null;
 export const timelineEventsControllerListEventsResponseItemsItemTimelineOrderMin =
   -9007199254740991;
 export const timelineEventsControllerListEventsResponseItemsItemTimelineOrderMax = 9007199254740991;
@@ -131,6 +144,19 @@ export const TimelineEventsControllerListEventsResponse = zod.object({
         .nullable(),
       personalNote: zod.string().nullable(),
       resolvedByEventId: zod.string().nullable(),
+      resolvedByGuard: zod
+        .object({
+          bookId: zod.string(),
+          isSpoiler: zod.boolean(),
+          pageNumber: zod
+            .int()
+            .min(timelineEventsControllerListEventsResponseItemsItemResolvedByGuardPageNumberMin)
+            .max(timelineEventsControllerListEventsResponseItemsItemResolvedByGuardPageNumberMax)
+            .nullable(),
+          timelineId: zod.string(),
+        })
+        .nullish()
+        .default(timelineEventsControllerListEventsResponseItemsItemResolvedByGuardDefault),
       storyTime: zod.string().nullable(),
       summary: zod.string().nullable(),
       threadStatus: zod
@@ -258,6 +284,11 @@ export const timelineEventsControllerCreateEventResponseBookOrderMax = 900719925
 export const timelineEventsControllerCreateEventResponsePageNumberMin = -9007199254740991;
 export const timelineEventsControllerCreateEventResponsePageNumberMax = 9007199254740991;
 
+export const timelineEventsControllerCreateEventResponseResolvedByGuardPageNumberMin =
+  -9007199254740991;
+export const timelineEventsControllerCreateEventResponseResolvedByGuardPageNumberMax = 9007199254740991;
+
+export const timelineEventsControllerCreateEventResponseResolvedByGuardDefault = null;
 export const timelineEventsControllerCreateEventResponseTimelineOrderMin = -9007199254740991;
 export const timelineEventsControllerCreateEventResponseTimelineOrderMax = 9007199254740991;
 
@@ -297,6 +328,19 @@ export const TimelineEventsControllerCreateEventResponse = zod.object({
     .nullable(),
   personalNote: zod.string().nullable(),
   resolvedByEventId: zod.string().nullable(),
+  resolvedByGuard: zod
+    .object({
+      bookId: zod.string(),
+      isSpoiler: zod.boolean(),
+      pageNumber: zod
+        .int()
+        .min(timelineEventsControllerCreateEventResponseResolvedByGuardPageNumberMin)
+        .max(timelineEventsControllerCreateEventResponseResolvedByGuardPageNumberMax)
+        .nullable(),
+      timelineId: zod.string(),
+    })
+    .nullish()
+    .default(timelineEventsControllerCreateEventResponseResolvedByGuardDefault),
   storyTime: zod.string().nullable(),
   summary: zod.string().nullable(),
   threadStatus: zod
@@ -329,6 +373,18 @@ export const TimelineEventsControllerOverviewParams = zod.object({
   bookId: zod.string().describe("Book id"),
 });
 
+export const timelineEventsControllerOverviewQueryRevealTimelineIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+
+export const TimelineEventsControllerOverviewQueryParams = zod.object({
+  revealAll: zod.enum(["true", "false"]).optional(),
+  revealTimelineId: zod
+    .uuid()
+    .regex(timelineEventsControllerOverviewQueryRevealTimelineIdRegExp)
+    .optional(),
+});
+
 export const timelineEventsControllerOverviewResponseByImportanceItemCountMin = 0;
 export const timelineEventsControllerOverviewResponseByImportanceItemCountMax = 9007199254740991;
 
@@ -354,6 +410,8 @@ export const timelineEventsControllerOverviewResponseReadingPositionCurrentPageM
   -9007199254740991;
 export const timelineEventsControllerOverviewResponseReadingPositionCurrentPageMax = 9007199254740991;
 
+export const timelineEventsControllerOverviewResponseReadingPositionIsDnfDefault = false;
+export const timelineEventsControllerOverviewResponseReadingPositionStateDefault = `unknown`;
 export const timelineEventsControllerOverviewResponseResolvedCountMin = 0;
 export const timelineEventsControllerOverviewResponseResolvedCountMax = 9007199254740991;
 
@@ -445,7 +503,13 @@ export const TimelineEventsControllerOverviewResponse = zod.object({
       .max(timelineEventsControllerOverviewResponseReadingPositionCurrentPageMax)
       .nullable(),
     guardDefault: zod.boolean(),
+    isDnf: zod
+      .boolean()
+      .default(timelineEventsControllerOverviewResponseReadingPositionIsDnfDefault),
     positionKnown: zod.boolean(),
+    state: zod
+      .enum(["comparable", "finished", "not_started", "unknown"])
+      .default(timelineEventsControllerOverviewResponseReadingPositionStateDefault),
   }),
   resolvedCount: zod
     .int()
@@ -496,34 +560,47 @@ export const timelineEventsControllerGetEventResponseBookOrderMax = 900719925474
 export const timelineEventsControllerGetEventResponsePageNumberMin = -9007199254740991;
 export const timelineEventsControllerGetEventResponsePageNumberMax = 9007199254740991;
 
+export const timelineEventsControllerGetEventResponseResolvedByGuardPageNumberMin =
+  -9007199254740991;
+export const timelineEventsControllerGetEventResponseResolvedByGuardPageNumberMax = 9007199254740991;
+
+export const timelineEventsControllerGetEventResponseResolvedByGuardDefault = null;
 export const timelineEventsControllerGetEventResponseTimelineOrderMin = -9007199254740991;
 export const timelineEventsControllerGetEventResponseTimelineOrderMax = 9007199254740991;
 
+export const timelineEventsControllerGetEventResponseRelationsIncomingItemEventBookIdDefault = null;
 export const timelineEventsControllerGetEventResponseRelationsIncomingItemEventBookOrderMin =
   -9007199254740991;
 export const timelineEventsControllerGetEventResponseRelationsIncomingItemEventBookOrderMax = 9007199254740991;
 
+export const timelineEventsControllerGetEventResponseRelationsIncomingItemEventIsSpoilerDefault = true;
 export const timelineEventsControllerGetEventResponseRelationsIncomingItemEventPageNumberMin =
   -9007199254740991;
 export const timelineEventsControllerGetEventResponseRelationsIncomingItemEventPageNumberMax = 9007199254740991;
 
+export const timelineEventsControllerGetEventResponseRelationsOutgoingItemEventBookIdDefault = null;
 export const timelineEventsControllerGetEventResponseRelationsOutgoingItemEventBookOrderMin =
   -9007199254740991;
 export const timelineEventsControllerGetEventResponseRelationsOutgoingItemEventBookOrderMax = 9007199254740991;
 
+export const timelineEventsControllerGetEventResponseRelationsOutgoingItemEventIsSpoilerDefault = true;
 export const timelineEventsControllerGetEventResponseRelationsOutgoingItemEventPageNumberMin =
   -9007199254740991;
 export const timelineEventsControllerGetEventResponseRelationsOutgoingItemEventPageNumberMax = 9007199254740991;
 
+export const timelineEventsControllerGetEventResponseResolvedByBookIdDefault = null;
 export const timelineEventsControllerGetEventResponseResolvedByBookOrderMin = -9007199254740991;
 export const timelineEventsControllerGetEventResponseResolvedByBookOrderMax = 9007199254740991;
 
+export const timelineEventsControllerGetEventResponseResolvedByIsSpoilerDefault = true;
 export const timelineEventsControllerGetEventResponseResolvedByPageNumberMin = -9007199254740991;
 export const timelineEventsControllerGetEventResponseResolvedByPageNumberMax = 9007199254740991;
 
+export const timelineEventsControllerGetEventResponseResolvesItemBookIdDefault = null;
 export const timelineEventsControllerGetEventResponseResolvesItemBookOrderMin = -9007199254740991;
 export const timelineEventsControllerGetEventResponseResolvesItemBookOrderMax = 9007199254740991;
 
+export const timelineEventsControllerGetEventResponseResolvesItemIsSpoilerDefault = true;
 export const timelineEventsControllerGetEventResponseResolvesItemPageNumberMin = -9007199254740991;
 export const timelineEventsControllerGetEventResponseResolvesItemPageNumberMax = 9007199254740991;
 
@@ -563,6 +640,19 @@ export const TimelineEventsControllerGetEventResponse = zod.object({
     .nullable(),
   personalNote: zod.string().nullable(),
   resolvedByEventId: zod.string().nullable(),
+  resolvedByGuard: zod
+    .object({
+      bookId: zod.string(),
+      isSpoiler: zod.boolean(),
+      pageNumber: zod
+        .int()
+        .min(timelineEventsControllerGetEventResponseResolvedByGuardPageNumberMin)
+        .max(timelineEventsControllerGetEventResponseResolvedByGuardPageNumberMax)
+        .nullable(),
+      timelineId: zod.string(),
+    })
+    .nullish()
+    .default(timelineEventsControllerGetEventResponseResolvedByGuardDefault),
   storyTime: zod.string().nullable(),
   summary: zod.string().nullable(),
   threadStatus: zod
@@ -591,12 +681,23 @@ export const TimelineEventsControllerGetEventResponse = zod.object({
       zod.object({
         direction: zod.enum(["incoming", "outgoing"]),
         event: zod.object({
+          bookId: zod
+            .string()
+            .nullish()
+            .default(
+              timelineEventsControllerGetEventResponseRelationsIncomingItemEventBookIdDefault,
+            ),
           bookOrder: zod
             .int()
             .min(timelineEventsControllerGetEventResponseRelationsIncomingItemEventBookOrderMin)
             .max(timelineEventsControllerGetEventResponseRelationsIncomingItemEventBookOrderMax),
           chapter: zod.string().nullable(),
           id: zod.string(),
+          isSpoiler: zod
+            .boolean()
+            .default(
+              timelineEventsControllerGetEventResponseRelationsIncomingItemEventIsSpoilerDefault,
+            ),
           pageNumber: zod
             .int()
             .min(timelineEventsControllerGetEventResponseRelationsIncomingItemEventPageNumberMin)
@@ -614,12 +715,23 @@ export const TimelineEventsControllerGetEventResponse = zod.object({
       zod.object({
         direction: zod.enum(["incoming", "outgoing"]),
         event: zod.object({
+          bookId: zod
+            .string()
+            .nullish()
+            .default(
+              timelineEventsControllerGetEventResponseRelationsOutgoingItemEventBookIdDefault,
+            ),
           bookOrder: zod
             .int()
             .min(timelineEventsControllerGetEventResponseRelationsOutgoingItemEventBookOrderMin)
             .max(timelineEventsControllerGetEventResponseRelationsOutgoingItemEventBookOrderMax),
           chapter: zod.string().nullable(),
           id: zod.string(),
+          isSpoiler: zod
+            .boolean()
+            .default(
+              timelineEventsControllerGetEventResponseRelationsOutgoingItemEventIsSpoilerDefault,
+            ),
           pageNumber: zod
             .int()
             .min(timelineEventsControllerGetEventResponseRelationsOutgoingItemEventPageNumberMin)
@@ -636,12 +748,19 @@ export const TimelineEventsControllerGetEventResponse = zod.object({
   }),
   resolvedBy: zod
     .object({
+      bookId: zod
+        .string()
+        .nullish()
+        .default(timelineEventsControllerGetEventResponseResolvedByBookIdDefault),
       bookOrder: zod
         .int()
         .min(timelineEventsControllerGetEventResponseResolvedByBookOrderMin)
         .max(timelineEventsControllerGetEventResponseResolvedByBookOrderMax),
       chapter: zod.string().nullable(),
       id: zod.string(),
+      isSpoiler: zod
+        .boolean()
+        .default(timelineEventsControllerGetEventResponseResolvedByIsSpoilerDefault),
       pageNumber: zod
         .int()
         .min(timelineEventsControllerGetEventResponseResolvedByPageNumberMin)
@@ -654,12 +773,19 @@ export const TimelineEventsControllerGetEventResponse = zod.object({
     .nullable(),
   resolves: zod.array(
     zod.object({
+      bookId: zod
+        .string()
+        .nullish()
+        .default(timelineEventsControllerGetEventResponseResolvesItemBookIdDefault),
       bookOrder: zod
         .int()
         .min(timelineEventsControllerGetEventResponseResolvesItemBookOrderMin)
         .max(timelineEventsControllerGetEventResponseResolvesItemBookOrderMax),
       chapter: zod.string().nullable(),
       id: zod.string(),
+      isSpoiler: zod
+        .boolean()
+        .default(timelineEventsControllerGetEventResponseResolvesItemIsSpoilerDefault),
       pageNumber: zod
         .int()
         .min(timelineEventsControllerGetEventResponseResolvesItemPageNumberMin)
@@ -747,6 +873,11 @@ export const timelineEventsControllerUpdateEventResponseBookOrderMax = 900719925
 export const timelineEventsControllerUpdateEventResponsePageNumberMin = -9007199254740991;
 export const timelineEventsControllerUpdateEventResponsePageNumberMax = 9007199254740991;
 
+export const timelineEventsControllerUpdateEventResponseResolvedByGuardPageNumberMin =
+  -9007199254740991;
+export const timelineEventsControllerUpdateEventResponseResolvedByGuardPageNumberMax = 9007199254740991;
+
+export const timelineEventsControllerUpdateEventResponseResolvedByGuardDefault = null;
 export const timelineEventsControllerUpdateEventResponseTimelineOrderMin = -9007199254740991;
 export const timelineEventsControllerUpdateEventResponseTimelineOrderMax = 9007199254740991;
 
@@ -786,6 +917,19 @@ export const TimelineEventsControllerUpdateEventResponse = zod.object({
     .nullable(),
   personalNote: zod.string().nullable(),
   resolvedByEventId: zod.string().nullable(),
+  resolvedByGuard: zod
+    .object({
+      bookId: zod.string(),
+      isSpoiler: zod.boolean(),
+      pageNumber: zod
+        .int()
+        .min(timelineEventsControllerUpdateEventResponseResolvedByGuardPageNumberMin)
+        .max(timelineEventsControllerUpdateEventResponseResolvedByGuardPageNumberMax)
+        .nullable(),
+      timelineId: zod.string(),
+    })
+    .nullish()
+    .default(timelineEventsControllerUpdateEventResponseResolvedByGuardDefault),
   storyTime: zod.string().nullable(),
   summary: zod.string().nullable(),
   threadStatus: zod
@@ -858,6 +1002,11 @@ export const timelineEventsControllerReorderEventResponseBookOrderMax = 90071992
 export const timelineEventsControllerReorderEventResponsePageNumberMin = -9007199254740991;
 export const timelineEventsControllerReorderEventResponsePageNumberMax = 9007199254740991;
 
+export const timelineEventsControllerReorderEventResponseResolvedByGuardPageNumberMin =
+  -9007199254740991;
+export const timelineEventsControllerReorderEventResponseResolvedByGuardPageNumberMax = 9007199254740991;
+
+export const timelineEventsControllerReorderEventResponseResolvedByGuardDefault = null;
 export const timelineEventsControllerReorderEventResponseTimelineOrderMin = -9007199254740991;
 export const timelineEventsControllerReorderEventResponseTimelineOrderMax = 9007199254740991;
 
@@ -897,6 +1046,19 @@ export const TimelineEventsControllerReorderEventResponse = zod.object({
     .nullable(),
   personalNote: zod.string().nullable(),
   resolvedByEventId: zod.string().nullable(),
+  resolvedByGuard: zod
+    .object({
+      bookId: zod.string(),
+      isSpoiler: zod.boolean(),
+      pageNumber: zod
+        .int()
+        .min(timelineEventsControllerReorderEventResponseResolvedByGuardPageNumberMin)
+        .max(timelineEventsControllerReorderEventResponseResolvedByGuardPageNumberMax)
+        .nullable(),
+      timelineId: zod.string(),
+    })
+    .nullish()
+    .default(timelineEventsControllerReorderEventResponseResolvedByGuardDefault),
   storyTime: zod.string().nullable(),
   summary: zod.string().nullable(),
   threadStatus: zod
@@ -964,6 +1126,11 @@ export const timelineEventsControllerMoveEventResponseBookOrderMax = 90071992547
 export const timelineEventsControllerMoveEventResponsePageNumberMin = -9007199254740991;
 export const timelineEventsControllerMoveEventResponsePageNumberMax = 9007199254740991;
 
+export const timelineEventsControllerMoveEventResponseResolvedByGuardPageNumberMin =
+  -9007199254740991;
+export const timelineEventsControllerMoveEventResponseResolvedByGuardPageNumberMax = 9007199254740991;
+
+export const timelineEventsControllerMoveEventResponseResolvedByGuardDefault = null;
 export const timelineEventsControllerMoveEventResponseTimelineOrderMin = -9007199254740991;
 export const timelineEventsControllerMoveEventResponseTimelineOrderMax = 9007199254740991;
 
@@ -1003,6 +1170,19 @@ export const TimelineEventsControllerMoveEventResponse = zod.object({
     .nullable(),
   personalNote: zod.string().nullable(),
   resolvedByEventId: zod.string().nullable(),
+  resolvedByGuard: zod
+    .object({
+      bookId: zod.string(),
+      isSpoiler: zod.boolean(),
+      pageNumber: zod
+        .int()
+        .min(timelineEventsControllerMoveEventResponseResolvedByGuardPageNumberMin)
+        .max(timelineEventsControllerMoveEventResponseResolvedByGuardPageNumberMax)
+        .nullable(),
+      timelineId: zod.string(),
+    })
+    .nullish()
+    .default(timelineEventsControllerMoveEventResponseResolvedByGuardDefault),
   storyTime: zod.string().nullable(),
   summary: zod.string().nullable(),
   threadStatus: zod
@@ -1044,9 +1224,11 @@ export const TimelineEventsControllerCreateRelationBody = zod.object({
   targetEventId: zod.uuid().regex(timelineEventsControllerCreateRelationBodyTargetEventIdRegExp),
 });
 
+export const timelineEventsControllerCreateRelationResponseTargetBookIdDefault = null;
 export const timelineEventsControllerCreateRelationResponseTargetBookOrderMin = -9007199254740991;
 export const timelineEventsControllerCreateRelationResponseTargetBookOrderMax = 9007199254740991;
 
+export const timelineEventsControllerCreateRelationResponseTargetIsSpoilerDefault = true;
 export const timelineEventsControllerCreateRelationResponseTargetPageNumberMin = -9007199254740991;
 export const timelineEventsControllerCreateRelationResponseTargetPageNumberMax = 9007199254740991;
 
@@ -1056,12 +1238,19 @@ export const TimelineEventsControllerCreateRelationResponse = zod.object({
   relationType: zod.enum(["follows_from", "foreshadows", "related"]),
   sourceEventId: zod.string(),
   target: zod.object({
+    bookId: zod
+      .string()
+      .nullish()
+      .default(timelineEventsControllerCreateRelationResponseTargetBookIdDefault),
     bookOrder: zod
       .int()
       .min(timelineEventsControllerCreateRelationResponseTargetBookOrderMin)
       .max(timelineEventsControllerCreateRelationResponseTargetBookOrderMax),
     chapter: zod.string().nullable(),
     id: zod.string(),
+    isSpoiler: zod
+      .boolean()
+      .default(timelineEventsControllerCreateRelationResponseTargetIsSpoilerDefault),
     pageNumber: zod
       .int()
       .min(timelineEventsControllerCreateRelationResponseTargetPageNumberMin)

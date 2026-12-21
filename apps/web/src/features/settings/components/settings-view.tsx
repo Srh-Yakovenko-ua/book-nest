@@ -17,6 +17,7 @@ import { useSettings } from "../api/use-settings";
 import { AppearanceSettingsSection } from "./appearance-settings-section";
 import { NotificationSettingsSection } from "./notification-settings-section";
 import { RegionalSettingsSection } from "./regional-settings-section";
+import { SpoilerProtectionSettingsSection } from "./spoiler-protection-settings-section";
 
 export function SettingsView() {
   const t = useTranslations("settings.page");
@@ -38,6 +39,7 @@ export function SettingsView() {
       <div className="flex max-w-3xl flex-col gap-6">
         <SettingsSections />
         <AppearanceSettingsSection />
+        <SpoilerProtectionSettingsSection />
         <ProfileSettingsCard />
       </div>
     </div>

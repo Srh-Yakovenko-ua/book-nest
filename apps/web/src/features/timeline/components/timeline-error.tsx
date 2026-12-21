@@ -4,10 +4,12 @@ import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 type TimelineErrorProps = {
+  message?: string;
   onRetry: () => void;
+  retryLabel?: string;
 };
 
-export function TimelineError({ onRetry }: TimelineErrorProps) {
+export function TimelineError({ message, onRetry, retryLabel }: TimelineErrorProps) {
   const t = useTranslations("timeline.states");
 
   return (
@@ -18,10 +20,12 @@ export function TimelineError({ onRetry }: TimelineErrorProps) {
       <span className="grid size-11 place-items-center rounded-full bg-destructive/10 text-destructive">
         <UiIcon name="alert-circle" size={22} />
       </span>
-      <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{t("errorText")}</p>
+      <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+        {message ?? t("errorText")}
+      </p>
       <Button onClick={onRetry} size="sm" variant="secondary">
         <UiIcon name="refresh" size={14} />
-        {t("retry")}
+        {retryLabel ?? t("retry")}
       </Button>
     </div>
   );

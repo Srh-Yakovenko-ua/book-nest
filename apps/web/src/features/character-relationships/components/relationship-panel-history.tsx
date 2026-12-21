@@ -20,8 +20,10 @@ import {
 type RelationshipPanelHistoryProps = {
   canRevealDescription: boolean;
   currentState: Nullable<RelationshipPanelShownState>;
+  onHideDescription?: () => void;
   onRevealDescription: (state: SafeBookStateView) => void;
   relationship: Pick<SafeRelationshipEdgeView, "type" | "typeHidden">;
+  revealedStateId?: Nullable<string>;
   revealPendingStateId: Nullable<string>;
   states: readonly SafeBookStateView[];
 };
@@ -29,8 +31,10 @@ type RelationshipPanelHistoryProps = {
 export function RelationshipPanelHistory({
   canRevealDescription,
   currentState,
+  onHideDescription,
   onRevealDescription,
   relationship,
+  revealedStateId = null,
   revealPendingStateId,
   states,
 }: RelationshipPanelHistoryProps) {
@@ -83,6 +87,7 @@ export function RelationshipPanelHistory({
           <RelationshipPanelBookRecord
             canRevealDescription={canRevealDescription}
             isRevealPending={revealPendingStateId === single.id}
+            onHideDescription={revealedStateId === single.id ? onHideDescription : undefined}
             onRevealDescription={onRevealDescription}
             shownState={shownState}
             state={single}
@@ -108,6 +113,7 @@ export function RelationshipPanelHistory({
                 <RelationshipPanelBookRecord
                   canRevealDescription={canRevealDescription}
                   isRevealPending={revealPendingStateId === state.id}
+                  onHideDescription={revealedStateId === state.id ? onHideDescription : undefined}
                   onRevealDescription={onRevealDescription}
                   shownState={toShownState(state)}
                   state={state}

@@ -1,11 +1,4 @@
-import type {
-  Nullable,
-  ReadingStatus,
-  TimelineReadingPosition,
-  UpdateTimelineEventInput,
-} from "@app/shared";
-
-import { isClosedReadingStatus } from "@app/shared";
+import type { Nullable, UpdateTimelineEventInput } from "@app/shared";
 
 export const DEFAULT_TIMELINE_NAME = "Основна часова лінія";
 
@@ -62,18 +55,4 @@ export function emptyToNull(value: Nullable<string> | undefined): Nullable<strin
   }
   const trimmed = value.trim();
   return trimmed.length === 0 ? null : trimmed;
-}
-
-export function resolveReadingPosition({
-  currentPage,
-  readingStatus,
-}: {
-  currentPage: Nullable<number>;
-  readingStatus: ReadingStatus;
-}): TimelineReadingPosition {
-  return {
-    currentPage,
-    guardDefault: !isClosedReadingStatus(readingStatus),
-    positionKnown: currentPage !== null,
-  };
 }

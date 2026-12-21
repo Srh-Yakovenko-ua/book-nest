@@ -1,20 +1,18 @@
 import type { Nullable } from "@app/shared";
 
+import type { ReaderSourceBook } from "./default-reader-window.js";
 import type { ReadingPositionGate } from "./reading-position.js";
 
 import { NotFoundError } from "../../../core/exceptions/errors.js";
+import { resolveAsOfSourceBookIds } from "./default-reader-window.js";
 import { warnOnAmbiguousSeriesOrder } from "./series-order-warning.js";
-import { resolveAllowedBookIds } from "./series-representative.js";
 
 export type ContextBookReader = {
   findOwnedBookContext(args: {
     bookId: string;
     userId: string;
   }): Promise<Nullable<{ id: string; partNumber: Nullable<number>; seriesId: Nullable<string> }>>;
-  listSeriesBooks(args: {
-    seriesId: string;
-    userId: string;
-  }): Promise<{ id: string; partNumber: Nullable<number> }[]>;
+  listSeriesBooks(args: { seriesId: string; userId: string }): Promise<ReaderSourceBook[]>;
 };
 
 export type ResolvedReadingContext = {
@@ -47,7 +45,7 @@ export async function resolveReadingContext({
   const seriesBooks = await reader.listSeriesBooks({ seriesId: contextBook.seriesId, userId });
   warnOnAmbiguousSeriesOrder({ seriesBooks, seriesId: contextBook.seriesId });
   return {
-    allowedBookIds: resolveAllowedBookIds({ contextBook, includeFuture: false, seriesBooks }),
+    allowedBookIds: resolveAsOfSourceBookIds({ anchor: contextBook, seriesBooks }),
     partNumberById: new Map(seriesBooks.map((book) => [book.id, book.partNumber])),
   };
 }

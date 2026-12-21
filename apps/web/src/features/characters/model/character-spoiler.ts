@@ -6,17 +6,22 @@ export const ALL_REVEAL_FIELD_KEYS: CharacterRevealFieldKey[] = [
   ...CharacterRevealFieldKeySchema.options,
 ];
 
-export const REVEAL_FOCUS_TARGET = {
-  attribute: "data-reveal-target",
-  focusClassName:
-    "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ring/50",
-} as const;
+const REVEAL_FOCUS_TARGET_ATTRIBUTE = "data-reveal-target";
 
 export type CharacterRevealControl = {
   conceal: (field: CharacterRevealFieldKey) => void;
+  hide: (field: CharacterRevealFieldKey) => void;
   isRevealed: (field: CharacterRevealFieldKey) => boolean;
   onReveal: (field: CharacterRevealFieldKey) => Promise<boolean>;
   pending: Nullable<CharacterRevealFieldKey>;
+};
+
+export type SpoilerFieldReveal = {
+  field: CharacterRevealFieldKey;
+  onHide: () => void;
+  onReveal: () => void;
+  pending: boolean;
+  revealed: boolean;
 };
 
 export function addRevealKey(
@@ -30,7 +35,7 @@ export function findRevealFocusTarget(
   container: ParentNode,
   key: CharacterRevealFieldKey,
 ): HTMLElement | null {
-  return container.querySelector<HTMLElement>(`[${REVEAL_FOCUS_TARGET.attribute}="${key}"]`);
+  return container.querySelector<HTMLElement>(`[${REVEAL_FOCUS_TARGET_ATTRIBUTE}="${key}"]`);
 }
 
 export function isFieldHidden(hiddenFields: readonly string[], field: string): boolean {
@@ -38,5 +43,18 @@ export function isFieldHidden(hiddenFields: readonly string[], field: string): b
 }
 
 export function revealFocusTarget(key: CharacterRevealFieldKey) {
-  return { [REVEAL_FOCUS_TARGET.attribute]: key, tabIndex: -1 } as const;
+  return { [REVEAL_FOCUS_TARGET_ATTRIBUTE]: key } as const;
+}
+
+export function revealPropsOf(
+  reveal: CharacterRevealControl,
+  field: CharacterRevealFieldKey,
+): SpoilerFieldReveal {
+  return {
+    field,
+    onHide: () => reveal.hide(field),
+    onReveal: () => void reveal.onReveal(field),
+    pending: reveal.pending === field,
+    revealed: reveal.isRevealed(field),
+  };
 }

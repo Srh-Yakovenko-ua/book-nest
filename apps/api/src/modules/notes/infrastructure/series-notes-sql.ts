@@ -17,13 +17,14 @@ import {
   buildSeriesIdsInReadingStates,
 } from "../../series/index.js";
 import { hasValues } from "./note-archive-filters.js";
-import { NOTE_QUICK_FILTER_SQL } from "./note-quick-filter.js";
+import { matchNoteOwnTextSql, NOTE_QUICK_FILTER_SQL, NOTE_UNMARKED } from "./note-quick-filter.js";
 
 export type SeriesNotesDataset = {
   authorIds: string[] | undefined;
   categories: NoteCategory[] | undefined;
   customCategories: string[] | undefined;
   genres: string[] | undefined;
+  includeHiddenSearch: boolean;
   readingStates: SeriesReadingState[] | undefined;
   search: string | undefined;
   seriesIds: string[] | undefined;
@@ -65,6 +66,7 @@ export function buildSeriesNotesDatasetConditions({
   categories,
   customCategories,
   genres,
+  includeHiddenSearch,
   readingStates,
   search,
   seriesIds,
@@ -108,7 +110,7 @@ export function buildSeriesNotesDatasetConditions({
   }
 
   if (search !== undefined) {
-    conditions.push(buildSeriesNotesSearchCondition(search));
+    conditions.push(composeSeriesNotesSearchCondition({ includeHiddenSearch, search }));
   }
 
   return Prisma.join(conditions, " AND ");
@@ -131,18 +133,7 @@ export function buildSeriesNotesPageQuery({
 }
 
 export function buildSeriesNotesSearchCondition(search: string): Prisma.Sql {
-  const authorNameMatches = buildSeriesCanonicalAuthorMatch({
-    matchesAuthor: (author) => ilikeContains({ column: Prisma.sql`${author}.name`, search }),
-    seriesId: SERIES_NOTES_SQL.seriesIdColumn,
-  });
-
-  return Prisma.sql`(
-    ${ilikeContains({ column: Prisma.sql`note.text`, search })}
-    OR ${ilikeContains({ column: Prisma.sql`note.title`, search })}
-    OR ${ilikeContains({ column: Prisma.sql`series.name`, search })}
-    OR ${authorNameMatches}
-    OR ${ilikeContains({ column: Prisma.sql`note.custom_category`, search })}
-  )`;
+  return composeSeriesNotesSearchCondition({ includeHiddenSearch: false, search });
 }
 
 export function parseSeriesNotesTotal(rows: unknown): number {
@@ -162,11 +153,40 @@ function buildNoteCategoryDimensionSql({
     alternatives.push(Prisma.sql`note.category = ANY(${categories}::text[])`);
   }
   if (hasValues(customCategories)) {
-    alternatives.push(Prisma.sql`note.custom_category = ANY(${customCategories}::text[])`);
+    alternatives.push(
+      Prisma.sql`(${NOTE_UNMARKED.sql} AND note.custom_category = ANY(${customCategories}::text[]))`,
+    );
   }
   return alternatives.length === 0 ? undefined : Prisma.sql`(${Prisma.join(alternatives, " OR ")})`;
 }
 
 function buildSeriesNotesWhere({ dataset, quickFilter }: SeriesNotesSelection): Prisma.Sql {
   return Prisma.sql`${buildSeriesNotesDatasetConditions(dataset)} AND ${NOTE_QUICK_FILTER_SQL[quickFilter]}`;
+}
+
+function composeSeriesNotesSearchCondition({
+  includeHiddenSearch,
+  search,
+}: {
+  includeHiddenSearch: boolean;
+  search: string;
+}): Prisma.Sql {
+  const authorNameMatches = buildSeriesCanonicalAuthorMatch({
+    matchesAuthor: (author) => ilikeContains({ column: Prisma.sql`${author}.name`, search }),
+    seriesId: SERIES_NOTES_SQL.seriesIdColumn,
+  });
+  const ownTextMatches = matchNoteOwnTextSql({
+    condition: Prisma.sql`(
+      ${ilikeContains({ column: Prisma.sql`note.text`, search })}
+      OR ${ilikeContains({ column: Prisma.sql`note.title`, search })}
+      OR ${ilikeContains({ column: Prisma.sql`note.custom_category`, search })}
+    )`,
+    includeHiddenSearch,
+  });
+
+  return Prisma.sql`(
+    ${ilikeContains({ column: Prisma.sql`series.name`, search })}
+    OR ${authorNameMatches}
+    OR ${ownTextMatches}
+  )`;
 }

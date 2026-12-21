@@ -60,6 +60,7 @@ function ActiveFilterChips({
   const tReading = useTranslations("series.readingFilter");
   const tStatus = useTranslations("series.status");
   const tCommon = useTranslations("common");
+  const tHiddenSearch = useTranslations("common.spoiler.hiddenSearch");
   const tUnavailable = useTranslations("common.filters.unavailable");
 
   function optionName(
@@ -112,6 +113,8 @@ function ActiveFilterChips({
 
   function chipLabel(entry: NotesActiveFilterEntry): string {
     switch (entry.kind) {
+      case "hiddenSearch":
+        return tHiddenSearch("chip");
       case "presence":
         return t(
           `presence.${PRESENCE_MESSAGE_KEYS[entry.dimension]}.${entry.value ? "yes" : "no"}`,

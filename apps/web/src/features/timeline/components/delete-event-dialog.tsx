@@ -22,10 +22,18 @@ import { useDeleteTimelineEvent } from "../api/use-delete-timeline-event";
 type DeleteEventDialogProps = {
   bookId: string;
   event: Nullable<TimelineEventView>;
+  isMasked: boolean;
+  onDeleted: (eventId: string) => void;
   onOpenChange: (open: boolean) => void;
 };
 
-export function DeleteEventDialog({ bookId, event, onOpenChange }: DeleteEventDialogProps) {
+export function DeleteEventDialog({
+  bookId,
+  event,
+  isMasked,
+  onDeleted,
+  onOpenChange,
+}: DeleteEventDialogProps) {
   const t = useTranslations("timeline.deleteDialog");
   const tToast = useTranslations("timeline.toast");
   const tCommon = useTranslations("common");
@@ -66,6 +74,7 @@ export function DeleteEventDialog({ bookId, event, onOpenChange }: DeleteEventDi
       settleFailure({ error, session });
       return;
     }
+    onDeleted(event.id);
     if (isFeedbackSessionCurrent(session)) toast.success(tToast("deleted"));
     changeOpen(false);
   }
@@ -73,7 +82,11 @@ export function DeleteEventDialog({ bookId, event, onOpenChange }: DeleteEventDi
   return (
     <DestructiveConfirmation
       confirmLabel={t("confirmAction")}
-      description={t("namedDescription", { title: event?.title ?? "" })}
+      description={
+        isMasked || event === null
+          ? t("description")
+          : t("namedDescription", { title: event.title })
+      }
       onConfirm={confirmDelete}
       onOpenChange={changeOpen}
       open={event !== null}

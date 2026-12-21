@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import type { RelationshipAction } from "../model/relationship-adapter";
+import type { RelationshipAction, RelationshipEditAction } from "../model/relationship-adapter";
 import type { RelationshipGraphCriteria } from "../model/relationship-graph-criteria";
 import type {
   RelationshipGraphPathEndpoints,
@@ -42,7 +42,7 @@ import { RelationshipGraphPathControls } from "./relationship-graph-path-control
 
 export type RelationshipGraphProps = {
   onDelete?: RelationshipAction;
-  onEdit?: RelationshipAction;
+  onEdit?: RelationshipEditAction;
   scope: RelationshipGraphScope;
 };
 
@@ -182,7 +182,14 @@ export function RelationshipGraph({ onDelete, onEdit, scope }: RelationshipGraph
         <RelationshipDetailsDialog
           onClose={closeDetails}
           onDelete={runFromDetails(onDelete)}
-          onEdit={runFromDetails(onEdit)}
+          onEdit={
+            onEdit === undefined
+              ? undefined
+              : (relationshipId, options) => {
+                  closeDetails();
+                  onEdit(relationshipId, options);
+                }
+          }
           open={details.open}
           relationshipId={details.relationshipId}
           scope={scope}

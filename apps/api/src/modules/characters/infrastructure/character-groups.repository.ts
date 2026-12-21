@@ -11,6 +11,7 @@ import type {
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
+import { readerPresenceWhere } from "./characters.repository.js";
 
 const detailsInclude = {
   memberships: {
@@ -20,9 +21,16 @@ const detailsInclude = {
   },
 } satisfies Prisma.CharacterGroupInclude;
 
-const summaryInclude = {
-  _count: { select: { memberships: true } },
-} satisfies Prisma.CharacterGroupInclude;
+function readerSummaryInclude(sourceBookIds: readonly string[]) {
+  const visibleMemberships: Prisma.CharacterGroupMembershipWhereInput = {
+    character: { ...readerPresenceWhere(sourceBookIds), deletedAt: null },
+    isSpoiler: false,
+    OR: [{ bookId: null }, { bookId: { in: [...sourceBookIds] } }],
+  };
+  return {
+    _count: { select: { memberships: { where: visibleMemberships } } },
+  } satisfies Prisma.CharacterGroupInclude;
+}
 
 const graphMembershipSelect = {
   bookId: true,
@@ -36,7 +44,7 @@ export type CharacterGroupDetailsRow = Prisma.CharacterGroupGetPayload<{
 }>;
 
 export type CharacterGroupSummaryRow = Prisma.CharacterGroupGetPayload<{
-  include: typeof summaryInclude;
+  include: ReturnType<typeof readerSummaryInclude>;
 }>;
 
 export type CreateGroupData = {
@@ -66,6 +74,7 @@ export type GraphMembershipRow = Prisma.CharacterGroupMembershipGetPayload<{
 export type GroupListFilter = {
   search: string | undefined;
   seriesId: string | undefined;
+  sourceBookIds: readonly string[];
   type: string | undefined;
   userId: string;
 };
@@ -205,7 +214,7 @@ export class CharacterGroupsRepository {
     take: number;
   }): Promise<CharacterGroupSummaryRow[]> {
     return this.prisma.characterGroup.findMany({
-      include: summaryInclude,
+      include: readerSummaryInclude(filter.sourceBookIds),
       orderBy: [{ name: "asc" }, { createdAt: "asc" }],
       skip,
       take,
@@ -231,6 +240,7 @@ export class CharacterGroupsRepository {
 function buildGroupWhere(filter: GroupListFilter): Prisma.CharacterGroupWhereInput {
   const { search, seriesId, type, userId } = filter;
   const where: Prisma.CharacterGroupWhereInput = {
+    isSpoiler: false,
     OR: [{ seriesId: null }, { series: SOFT_DELETE_SCOPE.active }],
     userId,
   };

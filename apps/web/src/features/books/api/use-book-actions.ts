@@ -150,6 +150,7 @@ export function useBulkReadingStatus() {
       if (!mayHaveChanged(result)) return;
       void bookChangeEffects.booksChanged(queryClient, { changes: ["statusChanged"] });
       void resetRelationshipReaderViews(queryClient);
+      void bookChangeEffects.readerSourcesChanged(queryClient);
     },
   });
 }

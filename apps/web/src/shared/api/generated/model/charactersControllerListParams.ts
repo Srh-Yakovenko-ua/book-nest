@@ -41,7 +41,6 @@ export type CharactersControllerListParams = {
    * @maxItems 100
    */
   importance?: CharactersControllerListImportanceItem[];
-  includeSpoilerSearch?: string;
   multipleBooks?: string;
   /**
    * @minimum 1

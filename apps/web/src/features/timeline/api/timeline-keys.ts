@@ -2,6 +2,7 @@ import type { Nullable } from "@app/shared";
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { TimelineEventsFilterState } from "../model/timeline-events-query";
+import type { TimelineProjection } from "../model/timeline-projection";
 
 const TIMELINE_ROOT = "/api/timeline";
 
@@ -9,11 +10,16 @@ export const timelineKeys = {
   event: (eventId: string) => [...timelineKeys.eventDetails, eventId] as const,
   eventDetails: [TIMELINE_ROOT, "event"] as const,
   events: (bookId: string) => [TIMELINE_ROOT, "events", bookId] as const,
-  eventsList: (bookId: string, filters: TimelineEventsFilterState) =>
-    [TIMELINE_ROOT, "events", bookId, filters] as const,
+  eventsList: (
+    bookId: string,
+    filters: TimelineEventsFilterState,
+    projection: TimelineProjection,
+  ) => [TIMELINE_ROOT, "events", bookId, filters, projection] as const,
   locations: (bookId: string) => [...timelineKeys.locationsRoot, bookId] as const,
   locationsRoot: [TIMELINE_ROOT, "locations"] as const,
   overview: (bookId: string) => [TIMELINE_ROOT, "overview", bookId] as const,
+  overviewView: (bookId: string, projection: TimelineProjection) =>
+    [...timelineKeys.overview(bookId), projection] as const,
   root: [TIMELINE_ROOT] as const,
   summary: (bookId: string) => [TIMELINE_ROOT, "summary", bookId] as const,
   timelines: (bookId: string) => [TIMELINE_ROOT, "lines", bookId] as const,

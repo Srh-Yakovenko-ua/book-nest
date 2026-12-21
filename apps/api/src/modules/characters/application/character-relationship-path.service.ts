@@ -71,7 +71,6 @@ export class CharacterRelationshipPathService {
       nodes: nodeRows.map((node) => toGraphNodeSource({ mediaViewOf, node })),
       partNumberById: readerPartNumberById(context),
       readerContext: context,
-      revealEdgeIds: new Set(query.revealEdgeIds ?? []),
       toId: query.toId,
       typeFilter: toGraphFilterSet(query.relationshipTypes),
     });

@@ -1,48 +1,45 @@
 import type { Nullable, TimelineEventSort } from "@app/shared";
 
 import { Injectable } from "@nestjs/common";
-import { z } from "zod";
 
+import type { Prisma } from "../../../generated/prisma/client.js";
+import type { EventVisibility } from "../domain/event-visibility.js";
 import type { UpdateEventFields } from "../domain/timeline-fields.js";
 
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
-import { Prisma } from "../../../generated/prisma/client.js";
 import { timelineEventsOrderBy } from "../domain/event-sort.js";
 import { TIMELINE_POSITION_STEP } from "../domain/sparse-position.js";
+import {
+  type EventVisibilityWhere,
+  restrictToVisible,
+  unmarkedEventWhere,
+  visibleEventWhere,
+} from "./timeline-event-visibility.js";
 
 const THREAD_STATUS = {
   open: "open",
   resolved: "resolved",
 } as const;
 
-const TimelineOverviewCountsRowSchema = z.object({
-  eventsAfterPosition: z.number(),
-  eventsBeforePosition: z.number(),
-  eventsWithoutPage: z.number(),
-  resolvedCount: z.number(),
-  totalEvents: z.number(),
-  unresolvedCount: z.number(),
-});
-
-const EMPTY_TIMELINE_OVERVIEW_COUNTS: z.infer<typeof TimelineOverviewCountsRowSchema> = {
-  eventsAfterPosition: 0,
-  eventsBeforePosition: 0,
-  eventsWithoutPage: 0,
-  resolvedCount: 0,
-  totalEvents: 0,
-  unresolvedCount: 0,
-};
+const eventGuardSelect = {
+  select: { bookId: true, isSpoiler: true, pageNumber: true, timelineId: true },
+} satisfies Prisma.BookTimelineEventDefaultArgs;
 
 const eventViewArgs = {
-  include: { timeline: { select: { colorKey: true, name: true } } },
+  include: {
+    resolvedBy: eventGuardSelect,
+    timeline: { select: { colorKey: true, name: true } },
+  },
 } satisfies Prisma.BookTimelineEventDefaultArgs;
 
 const eventPreviewSelect = {
   select: {
+    bookId: true,
     bookOrder: true,
     chapter: true,
     id: true,
+    isSpoiler: true,
     pageNumber: true,
     timeline: { select: { name: true } },
     timelineId: true,
@@ -112,13 +109,13 @@ export type EventScalarRow = Prisma.BookTimelineEventGetPayload<Record<string, n
 
 export type EventsFilter = {
   bookId: string;
-  currentPage: Nullable<number>;
   eventTypes: string[] | undefined;
   importances: string[] | undefined;
   recap: boolean;
   search: string | undefined;
   timelineId: string | undefined;
   unresolved: boolean;
+  visibility: EventVisibility;
   withoutChapter: boolean;
 };
 
@@ -128,13 +125,13 @@ export type TimelineOverviewAggregate = {
   byImportance: { count: number; importance: string }[];
   byType: { count: number; eventType: string }[];
   chapterDensity: { chapter: Nullable<string>; count: number }[];
-  eventsAfterPosition: number;
-  eventsBeforePosition: number;
-  eventsUnknownPosition: number;
   resolvedCount: number;
   totalEvents: number;
+  unmarkedPageCounts: { count: number; pageNumber: Nullable<number> }[];
   unresolvedCount: number;
 };
+
+type EventWhere = Prisma.BookTimelineEventWhereInput;
 
 type ListEventsInput = EventsFilter & {
   skip: number;
@@ -148,59 +145,57 @@ export class TimelineEventRepository {
 
   async aggregateOverview({
     bookId,
-    currentPage,
+    visibility,
   }: {
     bookId: string;
-    currentPage: Nullable<number>;
+    visibility: EventVisibility;
   }): Promise<TimelineOverviewAggregate> {
-    const [countsRows, byTypeRows, byImportanceRows, chapterRows] = await Promise.all([
-      this.prisma.$queryRaw(Prisma.sql`
-        SELECT
-          (count(*))::int AS "totalEvents",
-          (count(*) FILTER (WHERE event.thread_status = ${THREAD_STATUS.open}))::int
-            AS "unresolvedCount",
-          (count(*) FILTER (WHERE event.thread_status = ${THREAD_STATUS.resolved}))::int
-            AS "resolvedCount",
-          (count(*) FILTER (WHERE event.page_number IS NULL))::int AS "eventsWithoutPage",
-          (count(*) FILTER (WHERE event.page_number <= ${currentPage}))::int
-            AS "eventsBeforePosition",
-          (count(*) FILTER (WHERE event.page_number > ${currentPage}))::int
-            AS "eventsAfterPosition"
-        FROM book_timeline_events event
-        JOIN book_timelines timeline ON timeline.id = event.timeline_id
-        WHERE event.book_id = ${bookId}::uuid
-          AND timeline.deleted_at IS NULL
-      `),
-      this.prisma.bookTimelineEvent.groupBy({
-        _count: { _all: true },
-        by: ["eventType"],
-        where: { bookId, timeline: SOFT_DELETE_SCOPE.active },
-      }),
-      this.prisma.bookTimelineEvent.groupBy({
-        _count: { _all: true },
-        by: ["importance"],
-        where: { bookId, timeline: SOFT_DELETE_SCOPE.active },
-      }),
-      this.prisma.bookTimelineEvent.groupBy({
-        _count: { _all: true },
-        by: ["chapter"],
-        orderBy: { chapter: "asc" },
-        where: { bookId, timeline: SOFT_DELETE_SCOPE.active },
-      }),
-    ]);
+    const bookEvents: EventWhere = { bookId, timeline: SOFT_DELETE_SCOPE.active };
+    const visible = visibleEventWhere(visibility);
+    const visibleEvents = restrictToVisible({ visibility: visible, where: bookEvents });
+    const unmarkedEvents = restrictToVisible({
+      visibility: unmarkedEventWhere(visibility.reveal),
+      where: bookEvents,
+    });
 
-    const counts =
-      z.array(TimelineOverviewCountsRowSchema).parse(countsRows)[0] ??
-      EMPTY_TIMELINE_OVERVIEW_COUNTS;
+    const [totalEvents, threadRows, byTypeRows, byImportanceRows, chapterRows, pageRows] =
+      await Promise.all([
+        this.prisma.bookTimelineEvent.count({ where: bookEvents }),
+        this.prisma.bookTimelineEvent.groupBy({
+          _count: { _all: true },
+          by: ["threadStatus"],
+          where: {
+            AND: [
+              visibleEvents,
+              { OR: [{ threadStatus: THREAD_STATUS.open }, resolvedThreadWhere(visible)] },
+            ],
+          },
+        }),
+        this.prisma.bookTimelineEvent.groupBy({
+          _count: { _all: true },
+          by: ["eventType"],
+          where: visibleEvents,
+        }),
+        this.prisma.bookTimelineEvent.groupBy({
+          _count: { _all: true },
+          by: ["importance"],
+          where: visibleEvents,
+        }),
+        this.prisma.bookTimelineEvent.groupBy({
+          _count: { _all: true },
+          by: ["chapter"],
+          orderBy: { chapter: "asc" },
+          where: visibleEvents,
+        }),
+        this.prisma.bookTimelineEvent.groupBy({
+          _count: { _all: true },
+          by: ["pageNumber"],
+          where: unmarkedEvents,
+        }),
+      ]);
 
-    const positionSplit =
-      currentPage === null
-        ? { after: 0, before: 0, unknown: counts.totalEvents }
-        : {
-            after: counts.eventsAfterPosition,
-            before: counts.eventsBeforePosition,
-            unknown: counts.eventsWithoutPage,
-          };
+    const threadCount = (status: string): number =>
+      threadRows.find((row) => row.threadStatus === status)?._count._all ?? 0;
 
     return {
       byImportance: byImportanceRows.map((row) => ({
@@ -209,12 +204,13 @@ export class TimelineEventRepository {
       })),
       byType: byTypeRows.map((row) => ({ count: row._count._all, eventType: row.eventType })),
       chapterDensity: chapterRows.map((row) => ({ chapter: row.chapter, count: row._count._all })),
-      eventsAfterPosition: positionSplit.after,
-      eventsBeforePosition: positionSplit.before,
-      eventsUnknownPosition: positionSplit.unknown,
-      resolvedCount: counts.resolvedCount,
-      totalEvents: counts.totalEvents,
-      unresolvedCount: counts.unresolvedCount,
+      resolvedCount: threadCount(THREAD_STATUS.resolved),
+      totalEvents,
+      unmarkedPageCounts: pageRows.map((row) => ({
+        count: row._count._all,
+        pageNumber: row.pageNumber,
+      })),
+      unresolvedCount: threadCount(THREAD_STATUS.open),
     };
   }
 
@@ -335,14 +331,36 @@ export class TimelineEventRepository {
     return neighbor?.timelineOrder ?? null;
   }
 
-  listEvents({ skip, sort, take, ...filter }: ListEventsInput): Promise<EventViewRow[]> {
-    return this.prisma.bookTimelineEvent.findMany({
-      orderBy: timelineEventsOrderBy(sort),
-      skip,
-      take,
-      where: buildEventsWhere(filter),
-      ...eventViewArgs,
+  async listEvents({ skip, sort, take, ...filter }: ListEventsInput): Promise<EventViewRow[]> {
+    const where = buildEventsWhere(filter);
+    const visible = visibleEventWhere(filter.visibility);
+    if (sort !== "importance" || visible.kind === "every") {
+      return this.findEventViews({ orderBy: timelineEventsOrderBy(sort), skip, take, where });
+    }
+
+    const rankedWhere: EventWhere = { AND: [where, visible.where] };
+    const rankedCount = await this.prisma.bookTimelineEvent.count({ where: rankedWhere });
+    const ranked =
+      skip < rankedCount
+        ? await this.findEventViews({
+            orderBy: timelineEventsOrderBy("importance"),
+            skip,
+            take,
+            where: rankedWhere,
+          })
+        : [];
+    const remaining = take - ranked.length;
+    if (remaining <= 0) {
+      return ranked;
+    }
+
+    const neutral = await this.findEventViews({
+      orderBy: timelineEventsOrderBy("book_order"),
+      skip: Math.max(0, skip - rankedCount),
+      take: remaining,
+      where: { AND: [where, { NOT: visible.where }] },
     });
+    return [...ranked, ...neutral];
   }
 
   async maxBookOrder(
@@ -559,44 +577,67 @@ export class TimelineEventRepository {
       ...eventViewArgs,
     });
   }
+
+  private findEventViews({
+    orderBy,
+    skip,
+    take,
+    where,
+  }: {
+    orderBy: Prisma.BookTimelineEventOrderByWithRelationInput[];
+    skip: number;
+    take: number;
+    where: EventWhere;
+  }): Promise<EventViewRow[]> {
+    return this.prisma.bookTimelineEvent.findMany({ orderBy, skip, take, where, ...eventViewArgs });
+  }
 }
 
-function buildEventsWhere(filter: EventsFilter): Prisma.BookTimelineEventWhereInput {
-  const where: Prisma.BookTimelineEventWhereInput = {
+function buildEventsWhere(filter: EventsFilter): EventWhere {
+  const where: EventWhere = {
     bookId: filter.bookId,
     timeline: SOFT_DELETE_SCOPE.active,
   };
-  const and: Prisma.BookTimelineEventWhereInput[] = [];
-
   if (filter.timelineId !== undefined) {
     where.timelineId = filter.timelineId;
   }
-  if (filter.eventTypes !== undefined) {
-    where.eventType = { in: filter.eventTypes };
-  }
-  if (filter.importances !== undefined) {
-    where.importance = { in: filter.importances };
-  }
-  if (filter.unresolved) {
-    where.threadStatus = THREAD_STATUS.open;
-  }
-  if (filter.withoutChapter) {
-    and.push({ chapter: null });
-  }
-  if (filter.recap && filter.currentPage !== null) {
-    and.push({ pageNumber: { lte: filter.currentPage, not: null } });
-  }
-  if (filter.search !== undefined) {
-    and.push({ OR: buildSearchConditions(filter.search) });
-  }
-  if (and.length > 0) {
-    where.AND = and;
-  }
 
-  return where;
+  const narrativeFilters = buildNarrativeFilters(filter);
+  if (narrativeFilters.length === 0) {
+    return where;
+  }
+  return restrictToVisible({
+    visibility: visibleEventWhere(filter.visibility),
+    where: { ...where, AND: narrativeFilters },
+  });
 }
 
-function buildSearchConditions(search: string): Prisma.BookTimelineEventWhereInput[] {
+function buildNarrativeFilters(filter: EventsFilter): EventWhere[] {
+  const filters: EventWhere[] = [];
+  const readerPage = filter.visibility.reader.currentPage;
+
+  if (filter.eventTypes !== undefined) {
+    filters.push({ eventType: { in: filter.eventTypes } });
+  }
+  if (filter.importances !== undefined) {
+    filters.push({ importance: { in: filter.importances } });
+  }
+  if (filter.unresolved) {
+    filters.push({ threadStatus: THREAD_STATUS.open });
+  }
+  if (filter.withoutChapter) {
+    filters.push({ chapter: null });
+  }
+  if (filter.recap && readerPage !== null) {
+    filters.push({ pageNumber: { lte: readerPage, not: null } });
+  }
+  if (filter.search !== undefined) {
+    filters.push({ OR: buildSearchConditions(filter.search) });
+  }
+  return filters;
+}
+
+function buildSearchConditions(search: string): EventWhere[] {
   const contains = { contains: search, mode: "insensitive" } as const;
   return [
     { title: contains },
@@ -606,4 +647,16 @@ function buildSearchConditions(search: string): Prisma.BookTimelineEventWhereInp
     { location: contains },
     { timeline: { name: contains } },
   ];
+}
+
+function resolvedThreadWhere(visible: EventVisibilityWhere): EventWhere {
+  if (visible.kind === "every") {
+    return { threadStatus: THREAD_STATUS.resolved };
+  }
+  return {
+    AND: [
+      { threadStatus: THREAD_STATUS.resolved },
+      { OR: [{ resolvedByEventId: null }, { resolvedBy: { is: visible.where } }] },
+    ],
+  };
 }

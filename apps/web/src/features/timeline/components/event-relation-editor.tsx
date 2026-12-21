@@ -14,9 +14,12 @@ import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
 
+import type { TimelineEditorGuard } from "../model/editor-target-guard";
+
 import { useCreateEventRelation } from "../api/use-create-event-relation";
 import { useDeleteEventRelation } from "../api/use-delete-event-relation";
 import { useTimelineEvent } from "../api/use-timeline-event";
+import { isEditorTargetShown } from "../model/editor-target-guard";
 import { TimelineEventSingleSelectPicker } from "./timeline-event-single-select-picker";
 
 const RELATION_CHIP_ORDER = [
@@ -28,9 +31,10 @@ const RELATION_CHIP_ORDER = [
 type EventRelationEditorProps = {
   bookId: string;
   eventId: string;
+  guard: TimelineEditorGuard;
 };
 
-export function EventRelationEditor({ bookId, eventId }: EventRelationEditorProps) {
+export function EventRelationEditor({ bookId, eventId, guard }: EventRelationEditorProps) {
   const t = useTranslations("timeline.form");
   const tRelation = useTranslations("timeline.relationType");
   const tInverse = useTranslations("timeline.relationTypeInverse");
@@ -41,6 +45,15 @@ export function EventRelationEditor({ bookId, eventId }: EventRelationEditorProp
   const deleteRelation = useDeleteEventRelation();
 
   const [relationType, setRelationType] = useState<TimelineRelationType>("related");
+  const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  function revealTarget(targetEventId: string) {
+    setRevealedIds((current) => new Set(current).add(targetEventId));
+  }
+
+  function isTargetShown(entry: TimelineEventRelationEntry): boolean {
+    return isEditorTargetShown({ guard, revealedIds, target: entry.event });
+  }
 
   const outgoing = detailQuery.data?.relations.outgoing ?? [];
   const incoming = detailQuery.data?.relations.incoming ?? [];
@@ -91,7 +104,10 @@ export function EventRelationEditor({ bookId, eventId }: EventRelationEditorProp
         <TimelineEventSingleSelectPicker
           bookId={bookId}
           excludeIds={excludeIds}
+          guard={guard}
+          onRevealTarget={revealTarget}
           onSelect={addRelation}
+          revealedIds={revealedIds}
           searchLabel={t("relationTargetPlaceholder")}
           selectedId={null}
         />
@@ -110,8 +126,11 @@ export function EventRelationEditor({ bookId, eventId }: EventRelationEditorProp
                 <span className="text-xs text-muted-foreground">
                   {tRelation(entry.relationType)}
                 </span>
-                <span className="truncate text-sm text-foreground">{entry.event.title}</span>
-                <RelationRowMeta entry={entry} />
+                <RelationTarget
+                  entry={entry}
+                  isShown={isTargetShown(entry)}
+                  onReveal={() => revealTarget(entry.event.id)}
+                />
               </span>
               <Button
                 aria-label={t("relationRemove")}
@@ -142,8 +161,11 @@ export function EventRelationEditor({ bookId, eventId }: EventRelationEditorProp
                 <span className="text-xs text-muted-foreground">
                   {tInverse(entry.relationType)}
                 </span>
-                <span className="truncate text-sm text-foreground">{entry.event.title}</span>
-                <RelationRowMeta entry={entry} />
+                <RelationTarget
+                  entry={entry}
+                  isShown={isTargetShown(entry)}
+                  onReveal={() => revealTarget(entry.event.id)}
+                />
               </li>
             ))}
           </ul>
@@ -165,5 +187,39 @@ function RelationRowMeta({ entry }: { entry: TimelineEventRelationEntry }) {
         <span className="tabular-nums">{t("list.page", { page: pageNumber })}</span>
       )}
     </span>
+  );
+}
+
+function RelationTarget({
+  entry,
+  isShown,
+  onReveal,
+}: {
+  entry: TimelineEventRelationEntry;
+  isShown: boolean;
+  onReveal: () => void;
+}) {
+  const t = useTranslations();
+
+  if (!isShown) {
+    return (
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <UiIcon className="shrink-0 text-icon" name="eye-off" size={14} />
+          {t("common.spoiler.hidden")}
+        </span>
+        <Button className="h-11 sm:h-8" onClick={onReveal} size="sm" type="button" variant="ghost">
+          <UiIcon name="eye" size={14} />
+          {t("timeline.form.revealLinked")}
+        </Button>
+      </span>
+    );
+  }
+
+  return (
+    <>
+      <span className="truncate text-sm text-foreground">{entry.event.title}</span>
+      <RelationRowMeta entry={entry} />
+    </>
   );
 }

@@ -5,6 +5,7 @@ import type {
   CharacterRelationshipSafeDetailsView,
   PaginatedCharacterRelationshipGroupsView,
   PaginatedCharacterRelationshipListView,
+  PaginatedOwnedCharacterRelationshipsView,
 } from "@app/shared";
 
 import {
@@ -14,6 +15,7 @@ import {
   CharacterRelationshipListSortSchema,
   CharacterRelationshipPathQuerySchema,
   CreateCharacterRelationshipSchema,
+  OwnedCharacterRelationshipsQuerySchema,
   RelationshipReaderScopeSchema,
   UpdateCharacterRelationshipSchema,
   UpsertRelationshipBookStateSchema,
@@ -63,6 +65,7 @@ import { CharacterRelationshipGroupsQueryDto } from "./input-dto/character-relat
 import { CharacterRelationshipListQueryDto } from "./input-dto/character-relationship-list-query.input-dto.js";
 import { CharacterRelationshipPathQueryDto } from "./input-dto/character-relationship-path-query.input-dto.js";
 import { CreateCharacterRelationshipInputDto } from "./input-dto/create-character-relationship.input-dto.js";
+import { OwnedCharacterRelationshipsQueryDto } from "./input-dto/owned-character-relationships-query.input-dto.js";
 import { UpdateCharacterRelationshipInputDto } from "./input-dto/update-character-relationship.input-dto.js";
 import { UpsertRelationshipBookStateInputDto } from "./input-dto/upsert-relationship-book-state.input-dto.js";
 import { CharacterRelationshipDeletionResultViewDto } from "./view-dto/character-relationship-deletion-result.view-dto.js";
@@ -71,6 +74,7 @@ import { CharacterRelationshipPathViewDto } from "./view-dto/character-relations
 import { CharacterRelationshipSafeDetailsViewDto } from "./view-dto/character-relationship-safe-details.view-dto.js";
 import { PaginatedCharacterRelationshipGroupsViewDto } from "./view-dto/paginated-character-relationship-groups.view-dto.js";
 import { PaginatedCharacterRelationshipListViewDto } from "./view-dto/paginated-character-relationship-list.view-dto.js";
+import { PaginatedOwnedCharacterRelationshipsViewDto } from "./view-dto/paginated-owned-character-relationships.view-dto.js";
 
 @ApiTags("character-relationships")
 @Controller("api/character-relationships")
@@ -260,7 +264,6 @@ export class CharacterRelationshipsController {
   @ApiQuery({ name: "mode", required: false })
   @ApiQuery({ name: "categories", required: false })
   @ApiQuery({ name: "relationshipTypes", required: false })
-  @ApiQuery({ name: "revealEdgeIds", required: false })
   @ApiQuery({
     description: "Reader chapter within the context book for page-level spoiler masking",
     name: "contextChapter",
@@ -283,6 +286,50 @@ export class CharacterRelationshipsController {
     query: CharacterRelationshipPathQueryDto,
   ): Promise<CharacterRelationshipPathView> {
     return this.pathService.findPath({ query, userId: user.id });
+  }
+
+  @ApiBadRequestResponse({
+    description:
+      "Neither or both of bookId and characterId, otherCharacterId or relationshipTypes without characterId, or otherCharacterId equal to characterId",
+  })
+  @ApiNotFoundResponse({ description: "The anchor book or character" })
+  @ApiOkResponse({
+    description:
+      "A page of the owner's full, unmasked relationship records anchored to one book or one character, for explicit owner management",
+    type: PaginatedOwnedCharacterRelationshipsViewDto,
+  })
+  @ApiOperation({
+    summary: "List the owner's full relationship records for one book or one character",
+  })
+  @ApiQuery({
+    description: "Only relationships with a saved state in this owned book; excludes characterId",
+    name: "bookId",
+    required: false,
+  })
+  @ApiQuery({
+    description: "Only relationships of this owned character; excludes bookId",
+    name: "characterId",
+    required: false,
+  })
+  @ApiQuery({
+    description: "Only relationships between characterId and this character, in either direction",
+    name: "otherCharacterId",
+    required: false,
+  })
+  @ApiQuery({
+    description: "Comma-separated or repeated; requires characterId",
+    name: "relationshipTypes",
+    required: false,
+  })
+  @ApiQuery({ name: "pageNumber", required: false })
+  @ApiQuery({ name: "pageSize", required: false })
+  @Get("owned")
+  listOwned(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query(new ZodQueryPipe(OwnedCharacterRelationshipsQuerySchema))
+    query: OwnedCharacterRelationshipsQueryDto,
+  ): Promise<PaginatedOwnedCharacterRelationshipsView> {
+    return this.contextService.listOwned({ query, userId: user.id });
   }
 
   @ApiBadRequestResponse({

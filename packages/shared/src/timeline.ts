@@ -1,6 +1,13 @@
 import { z } from "zod";
 
-import { createPaginatedSchema, paginationQueryFields } from "./common.js";
+import type { ReadingStatus } from "./book-enums.js";
+
+import {
+  BooleanQuerySchema,
+  createPaginatedSchema,
+  type Nullable,
+  paginationQueryFields,
+} from "./common.js";
 import { CountSchema } from "./internal.js";
 import {
   BOOK_NEST_PALETTE_COLORS,
@@ -108,8 +115,6 @@ export type TimelineDeleteStrategy = z.infer<typeof TimelineDeleteStrategySchema
 export const TimelineReorderScopeSchema = z.enum(["book", "timeline"]);
 
 export type TimelineReorderScope = z.infer<typeof TimelineReorderScopeSchema>;
-
-const QueryBooleanSchema = z.enum(["true", "false"]).transform((value) => value === "true");
 
 const parseCsvList = (raw: unknown): string[] | undefined => {
   if (raw === undefined || raw === null) {
@@ -242,21 +247,31 @@ export const CreateEventRelationInputSchema = z.object({
 
 export type CreateEventRelationInput = z.infer<typeof CreateEventRelationInputSchema>;
 
+const timelineRevealQueryFields = {
+  revealAll: BooleanQuerySchema.optional(),
+  revealTimelineId: z.string().uuid().optional(),
+};
+
 export const TimelineEventsQuerySchema = z.object({
   eventType: multiEnumQuery(TimelineEventTypeSchema),
   importance: multiEnumQuery(TimelineImportanceSchema),
-  important: QueryBooleanSchema.optional(),
-  keyOnly: QueryBooleanSchema.optional(),
+  important: BooleanQuerySchema.optional(),
+  keyOnly: BooleanQuerySchema.optional(),
   ...paginationQueryFields({ pageSizeDefault: EVENTS_DEFAULT_PAGE_SIZE }),
-  recap: QueryBooleanSchema.optional(),
+  recap: BooleanQuerySchema.optional(),
+  ...timelineRevealQueryFields,
   search: z.string().trim().max(EVENT_SEARCH_MAX).optional(),
   sort: TimelineEventSortSchema.default("book_order"),
   timelineId: z.string().uuid().optional(),
-  unresolved: QueryBooleanSchema.optional(),
-  withoutChapter: QueryBooleanSchema.optional(),
+  unresolved: BooleanQuerySchema.optional(),
+  withoutChapter: BooleanQuerySchema.optional(),
 });
 
 export type TimelineEventsQuery = z.infer<typeof TimelineEventsQuerySchema>;
+
+export const TimelineOverviewQuerySchema = z.object(timelineRevealQueryFields);
+
+export type TimelineOverviewQuery = z.infer<typeof TimelineOverviewQuerySchema>;
 
 export const TimelineViewSchema = z.object({
   colorKey: TimelineColorKeySchema,
@@ -279,9 +294,11 @@ export const TimelineListViewSchema = z.object({
 export type TimelineListView = z.infer<typeof TimelineListViewSchema>;
 
 export const TimelineEventPreviewSchema = z.object({
+  bookId: z.string().nullable().default(null),
   bookOrder: z.number().int(),
   chapter: z.string().nullable(),
   id: z.string(),
+  isSpoiler: z.boolean().default(true),
   pageNumber: z.number().int().nullable(),
   timelineId: z.string(),
   timelineName: z.string(),
@@ -289,6 +306,15 @@ export const TimelineEventPreviewSchema = z.object({
 });
 
 export type TimelineEventPreview = z.infer<typeof TimelineEventPreviewSchema>;
+
+export const TimelineEventGuardSchema = z.object({
+  bookId: z.string(),
+  isSpoiler: z.boolean(),
+  pageNumber: z.number().int().nullable(),
+  timelineId: z.string(),
+});
+
+export type TimelineEventGuard = z.infer<typeof TimelineEventGuardSchema>;
 
 export const TimelineEventViewSchema = z.object({
   bookId: z.string(),
@@ -304,6 +330,7 @@ export const TimelineEventViewSchema = z.object({
   pageNumber: z.number().int().nullable(),
   personalNote: z.string().nullable(),
   resolvedByEventId: z.string().nullable(),
+  resolvedByGuard: TimelineEventGuardSchema.nullable().default(null),
   storyTime: z.string().nullable(),
   summary: z.string().nullable(),
   threadStatus: TimelineThreadStatusSchema.nullable(),
@@ -390,13 +417,103 @@ export const TimelineChapterDensitySchema = z.object({
   count: z.number().int().nonnegative(),
 });
 
+export const TIMELINE_READER_STATES = ["comparable", "finished", "not_started", "unknown"] as const;
+
+export const TimelineReaderStateSchema = z.enum(TIMELINE_READER_STATES);
+
+export type TimelineReaderState = z.infer<typeof TimelineReaderStateSchema>;
+
+export const TimelineEventPositionStatusSchema = z.enum(["future", "reached", "unknown"]);
+
+export type TimelineEventPositionStatus = z.infer<typeof TimelineEventPositionStatusSchema>;
+
 export const TimelineReadingPositionSchema = z.object({
   currentPage: z.number().int().nullable(),
   guardDefault: z.boolean(),
+  isDnf: z.boolean().default(false),
   positionKnown: z.boolean(),
+  state: TimelineReaderStateSchema.default("unknown"),
 });
 
 export type TimelineReadingPosition = z.infer<typeof TimelineReadingPositionSchema>;
+
+export function resolveTimelineReadingPosition({
+  currentPage,
+  pagesCount,
+  readingStatus,
+}: {
+  currentPage: Nullable<number>;
+  pagesCount: Nullable<number>;
+  readingStatus: ReadingStatus;
+}): TimelineReadingPosition {
+  const state = resolveTimelineReaderState({ currentPage, pagesCount, readingStatus });
+  const comparablePage = state === "comparable" ? currentPage : null;
+  return {
+    currentPage: comparablePage,
+    guardDefault: true,
+    isDnf: readingStatus === "dnf",
+    positionKnown: comparablePage !== null,
+    state,
+  };
+}
+
+export function timelineEventPositionStatus({
+  pageNumber,
+  reader,
+}: {
+  pageNumber: Nullable<number>;
+  reader: Pick<TimelineReadingPosition, "currentPage" | "state">;
+}): TimelineEventPositionStatus {
+  switch (reader.state) {
+    case "comparable":
+      if (pageNumber === null || reader.currentPage === null) {
+        return "unknown";
+      }
+      return pageNumber <= reader.currentPage ? "reached" : "future";
+    case "finished":
+      return "reached";
+    case "not_started":
+      return "future";
+    case "unknown":
+      return "unknown";
+  }
+}
+
+function isComparableReaderPage({
+  currentPage,
+  pagesCount,
+}: {
+  currentPage: Nullable<number>;
+  pagesCount: Nullable<number>;
+}): boolean {
+  if (currentPage === null || !Number.isSafeInteger(currentPage) || currentPage < 0) {
+    return false;
+  }
+  return pagesCount === null || currentPage <= pagesCount;
+}
+
+function resolveTimelineReaderState({
+  currentPage,
+  pagesCount,
+  readingStatus,
+}: {
+  currentPage: Nullable<number>;
+  pagesCount: Nullable<number>;
+  readingStatus: ReadingStatus;
+}): TimelineReaderState {
+  switch (readingStatus) {
+    case "dnf":
+    case "paused":
+    case "reading":
+    case "rereading":
+      return isComparableReaderPage({ currentPage, pagesCount }) ? "comparable" : "unknown";
+    case "finished":
+      return "finished";
+    case "not_started":
+    case "want_to_read":
+      return "not_started";
+  }
+}
 
 export const TimelineOverviewViewSchema = z.object({
   byImportance: z.array(TimelineImportanceDistributionSchema),
