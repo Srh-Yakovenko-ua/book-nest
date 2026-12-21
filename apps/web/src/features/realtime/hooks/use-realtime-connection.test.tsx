@@ -34,6 +34,8 @@ const USER: UserView = {
   role: "user",
 };
 
+const OTHER_USER_ID = "22222222-2222-4222-8222-222222222222";
+
 const DISCONNECT_REASON = {
   client: "io client disconnect",
   server: "io server disconnect",
@@ -51,7 +53,6 @@ const LONGEST_MANUAL_RECONNECT_DELAY_MS = 5_000;
 const UNREAD_COUNT = 7;
 
 let socket: FakeSocket;
-let onRefreshFailed: Mock<() => void>;
 let refresh: Mock<() => Promise<string>>;
 
 function createFakeSocket() {
@@ -103,12 +104,11 @@ beforeEach(() => {
   socket = createFakeSocket();
   ioMock.mockReset();
   ioMock.mockReturnValue(socket);
-  onRefreshFailed = vi.fn<() => void>();
   refresh = vi.fn<() => Promise<string>>(() => Promise.resolve("access-token-1"));
   registerAuthBridge({
     getAccessToken: () => useAuthStore.getState().accessToken,
+    getGeneration: () => useAuthStore.getState().generation,
     getUserId: () => null,
-    onRefreshFailed,
     refresh,
   });
   useAuthStore.getState().setSession("access-token-1", USER);
@@ -123,8 +123,8 @@ afterEach(() => {
 });
 
 describe("useRealtimeConnection", () => {
-  it("opens no socket while the session is not authenticated", () => {
-    useAuthStore.getState().setStatus("loading");
+  it("opens no socket while nobody is signed in", () => {
+    useAuthStore.getState().clearSession();
 
     renderConnection(createTestQueryClient());
 
@@ -152,12 +152,31 @@ describe("useRealtimeConnection", () => {
     renderConnection(createTestQueryClient());
 
     act(() => {
-      useAuthStore.getState().setSession("access-token-2", USER);
+      useAuthStore.getState().renewSession("access-token-2", USER);
     });
 
     expect(socket.auth).toEqual({ token: "access-token-2" });
     expect(socket.disconnect).toHaveBeenCalledTimes(1);
     expect(socket.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces the socket when another reader signs in without signing out first", () => {
+    renderConnection(createTestQueryClient());
+    const readerSocket = socket;
+    socket = createFakeSocket();
+    ioMock.mockReturnValue(socket);
+
+    act(() => {
+      useAuthStore.getState().setSession("other-token", { ...USER, id: OTHER_USER_ID });
+    });
+
+    expect(readerSocket.connect).not.toHaveBeenCalled();
+    expect(readerSocket.disconnect).toHaveBeenCalledTimes(1);
+    expect(readerSocket.removeAllListeners).toHaveBeenCalledTimes(1);
+    expect(ioMock).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({ auth: { token: "other-token" } }),
+    );
   });
 
   it("writes the unread count from a notifications.changed frame into the query cache", () => {
@@ -315,13 +334,12 @@ describe("useRealtimeConnection", () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
-  it("clears the session when the refresh is rejected as unauthorized", async () => {
+  it("closes the socket when the refresh is rejected as unauthorized", async () => {
     refresh.mockRejectedValue(new ApiError(401, "unauthorized"));
     renderConnection(createTestQueryClient());
 
     await refuseHandshake(REALTIME_CONTRACT.errorCodes.unauthorized);
 
-    expect(onRefreshFailed).toHaveBeenCalledTimes(1);
     expect(socket.disconnect).toHaveBeenCalledTimes(1);
   });
 
@@ -331,7 +349,21 @@ describe("useRealtimeConnection", () => {
 
     await refuseHandshake(REALTIME_CONTRACT.errorCodes.unauthorized);
 
-    expect(onRefreshFailed).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user).toEqual(USER);
     expect(socket.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the socket open while the session of a signed-in reader is recovering", () => {
+    renderConnection(createTestQueryClient());
+    act(() => {
+      socket.simulateConnect();
+    });
+
+    act(() => {
+      useAuthStore.getState().setStatus("recovering");
+    });
+
+    expect(ioMock).toHaveBeenCalledTimes(1);
+    expect(socket.disconnect).not.toHaveBeenCalled();
   });
 });

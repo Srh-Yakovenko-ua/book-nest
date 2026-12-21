@@ -1,7 +1,7 @@
 import type { UserView } from "@app/shared";
 
 import { act, useEffect, useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 
@@ -14,10 +14,12 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { useAuthStore } from "../model/auth-store";
 import { AuthGuard } from "./auth-guard";
+import { SessionNotice } from "./session-notice";
 
 const readers = {
   first: {
@@ -72,6 +74,10 @@ beforeEach(() => {
   useAuthStore.setState(useAuthStore.getInitialState(), true);
 });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("AuthGuard", () => {
   it("starts the signed-in content afresh when another reader signs in", async () => {
     mountGuardedProbe();
@@ -112,9 +118,108 @@ describe("AuthGuard", () => {
     act(() => useAuthStore.getState().setSession("token-a", readers.first));
     await userEvent.type(screen.getByRole("textbox", { name: "Draft" }), "draft");
 
-    act(() => useAuthStore.getState().setSession("token-a-rotated", { ...readers.first }));
+    act(() => {
+      useAuthStore.getState().renewSession("token-a-rotated", { ...readers.first });
+    });
 
     expect(screen.getByRole("textbox", { name: "Draft" })).toHaveValue("draft");
     expect(probe.mount).toHaveBeenCalledTimes(1);
   });
+
+  it("remounts the page when the same reader signs in again", () => {
+    mountGuardedProbe();
+    act(() => useAuthStore.getState().setSession("token-a", readers.first));
+
+    act(() => useAuthStore.getState().setSession("token-b", { ...readers.first }));
+
+    expect(probe.unmount).toHaveBeenCalledTimes(1);
+    expect(probe.mount).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers a retry in place while the reader is not known yet", () => {
+    mountGuardedProbe();
+
+    act(() => useAuthStore.getState().setStatus("recovering"));
+
+    expect(screen.getByRole("status")).toHaveTextContent(messages.auth.session.refreshFailed);
+    expect(
+      screen.getByRole("button", { name: messages.common.contentState.tryAgain }),
+    ).toBeEnabled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("announces every new try and keeps the focus on the message", async () => {
+    const answers: ((error: Error) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((_resolve, reject) => answers.push(reject))),
+    );
+    mountGuardedProbe();
+    act(() => useAuthStore.getState().setStatus("recovering"));
+
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.common.contentState.tryAgain }),
+    );
+
+    expect(screen.getByRole("status")).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent(messages.auth.session.checking);
+
+    await waitFor(() => expect(answers).toHaveLength(1));
+    act(() => answers.forEach((fail) => fail(new TypeError("Failed to fetch"))));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(messages.auth.session.refreshFailed),
+    );
+  });
+
+  it("keeps the page while a known reader's session is recovering", async () => {
+    mountGuardedProbe();
+    act(() => useAuthStore.getState().setSession("token-a", readers.first));
+    await userEvent.type(screen.getByLabelText("Draft"), "half a note");
+
+    act(() => useAuthStore.getState().setStatus("recovering"));
+
+    expect(screen.getByLabelText("Draft")).toHaveValue("half a note");
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("offers a retry above the page and leaves the typed text and focus alone", async () => {
+    renderWithProviders(
+      <AuthGuard>
+        <SessionNotice />
+        <DraftProbe />
+      </AuthGuard>,
+    );
+    act(() => useAuthStore.getState().setSession("token-a", readers.first));
+    await userEvent.type(screen.getByLabelText("Draft"), "half a note");
+
+    act(() => useAuthStore.getState().setStatus("recovering"));
+
+    expect(screen.getByRole("status")).toHaveTextContent(messages.auth.session.refreshFailed);
+    expect(
+      screen.getByRole("button", { name: messages.common.contentState.tryAgain }),
+    ).toBeEnabled();
+    expect(screen.getByLabelText("Draft")).toHaveFocus();
+    expect(screen.getByLabelText("Draft")).toHaveValue("half a note");
+  });
+
+  it("moves the focus to the message when it would otherwise be lost", () => {
+    mountGuardedProbe();
+
+    act(() => useAuthStore.getState().setStatus("recovering"));
+
+    expect(screen.getByRole("status")).toHaveFocus();
+  });
+
+  it.each(["expired", "sign-out-unconfirmed", "signing-out"] as const)(
+    "hides the page and leaves for the login page when the session is %s",
+    (status) => {
+      mountGuardedProbe();
+      act(() => useAuthStore.getState().setSession("token-a", readers.first));
+
+      act(() => useAuthStore.getState().clearSession(status));
+
+      expect(screen.queryByLabelText("Draft")).not.toBeInTheDocument();
+      expect(router.replace).toHaveBeenCalledWith("/login?from=%2Fbooks");
+    },
+  );
 });

@@ -14,8 +14,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { useAuthStore } from "../model/auth-store";
 import { LoginForm } from "./login-form";
 
 const auth = messages.auth;
@@ -48,6 +49,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.clear();
+  useAuthStore.setState(useAuthStore.getInitialState(), true);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -64,5 +67,52 @@ describe("LoginForm", () => {
     expect(
       await within(screen.getByRole("alert")).findByText(auth.errors.tooManyAttempts),
     ).toBeInTheDocument();
+  });
+});
+
+describe("LoginForm session notice", () => {
+  it("says the session has ended without offering a retry", () => {
+    useAuthStore.getState().clearSession("expired");
+    renderWithProviders(<LoginForm />);
+
+    const notice = screen.getByRole("status");
+
+    expect(notice).toHaveTextContent(auth.session.expired);
+    expect(within(notice).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("stays silent for an ordinary signed-out visitor", () => {
+    useAuthStore.getState().clearSession();
+    renderWithProviders(<LoginForm />);
+
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("repeats an unconfirmed sign-out and removes the notice once the server confirms", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { status: "logged_out" }));
+    useAuthStore.getState().clearSession("sign-out-unconfirmed");
+    renderWithProviders(<LoginForm />);
+    expect(screen.getByRole("status")).toHaveTextContent(auth.session.signOutUnconfirmed);
+
+    await userEvent.click(screen.getByRole("button", { name: auth.session.retrySignOut }));
+
+    await waitFor(() => expect(screen.getByRole("status")).toBeEmptyDOMElement());
+    expect(screen.getByRole("status")).toHaveFocus();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/auth/logout"),
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("keeps the notice when the repeated sign-out fails again", async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError("Failed to fetch")));
+    useAuthStore.getState().clearSession("sign-out-unconfirmed");
+    renderWithProviders(<LoginForm />);
+
+    await userEvent.click(screen.getByRole("button", { name: auth.session.retrySignOut }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("button", { name: auth.session.retrySignOut })).toBeEnabled();
+    expect(screen.getByRole("status")).toHaveTextContent(auth.session.signOutUnconfirmed);
   });
 });

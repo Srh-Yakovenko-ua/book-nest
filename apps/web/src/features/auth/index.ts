@@ -8,6 +8,7 @@ export { LoginForm } from "./components/login-form";
 export { RegisterForm } from "./components/register-form";
 export { ResendVerificationForm } from "./components/resend-verification-form";
 export { ResetPasswordForm } from "./components/reset-password-form";
+export { SessionNotice } from "./components/session-notice";
 export { SessionProvider, useSession } from "./components/session-provider";
 export { VerifyEmailScreen } from "./components/verify-email-screen";
 export { AUTH_COVER } from "./lib/cover-images";

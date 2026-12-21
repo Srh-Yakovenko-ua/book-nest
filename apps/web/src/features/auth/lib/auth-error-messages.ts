@@ -1,6 +1,7 @@
 import { AUTH_ERROR_CODES } from "@app/shared";
 
 import { HTTP_STATUS } from "@/lib/api-errors";
+import { SessionSupersededError } from "@/lib/auth-bridge";
 import { ApiError } from "@/lib/http-client";
 
 const AUTH_ERROR_KEY_LIST = [
@@ -102,6 +103,8 @@ export function resolveFieldMessage(field: string, message: string | undefined):
 }
 
 export function resolveServerError(error: unknown): ServerFormError {
+  if (error instanceof SessionSupersededError) return { fieldErrors: [], formMessageKey: null };
+
   if (!(error instanceof ApiError)) {
     return { fieldErrors: [], formMessageKey: "errors.serviceUnavailable" };
   }

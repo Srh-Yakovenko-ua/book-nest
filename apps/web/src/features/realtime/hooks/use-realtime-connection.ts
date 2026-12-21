@@ -11,7 +11,6 @@ import { useAuthStore } from "@/features/auth";
 import { assertNever } from "@/lib/assert-never";
 import { getAuthBridge } from "@/lib/auth-bridge";
 import { env } from "@/lib/env";
-import { ApiError } from "@/lib/http-client";
 import { createLogger } from "@/lib/logger";
 
 import { applyRealtimeEvent, parseRealtimeFrame } from "../model/realtime-events";
@@ -36,16 +35,16 @@ const RECONNECTION = {
   serverDisconnectReason: string;
 };
 
-const SESSION_REVOKED_STATUS = 401;
-
 const log = createLogger("realtime");
 
 export function useRealtimeConnection(): void {
   const queryClient = useQueryClient();
-  const status = useAuthStore((state) => state.status);
+  const signedInGeneration = useAuthStore((state) =>
+    state.user === null ? null : state.generation,
+  );
 
   useEffect(() => {
-    if (status !== "authenticated") return;
+    if (signedInGeneration === null) return;
 
     const initialToken = useAuthStore.getState().accessToken;
     if (initialToken === null) return;
@@ -98,9 +97,6 @@ export function useRealtimeConnection(): void {
         .then(handshakeWith)
         .catch((error: unknown) => {
           log.warn("token refresh for the realtime handshake failed", error);
-          if (error instanceof ApiError && error.status === SESSION_REVOKED_STATUS) {
-            authBridge.onRefreshFailed();
-          }
           socket.disconnect();
         });
     };
@@ -147,6 +143,7 @@ export function useRealtimeConnection(): void {
     });
 
     const unsubscribeFromToken = useAuthStore.subscribe((state) => {
+      if (state.generation !== signedInGeneration) return;
       if (state.accessToken === null || state.accessToken === presentedToken) return;
       socket.disconnect();
       handshakeWith(state.accessToken);
@@ -158,7 +155,7 @@ export function useRealtimeConnection(): void {
       socket.disconnect();
       socket.removeAllListeners();
     };
-  }, [queryClient, status]);
+  }, [queryClient, signedInGeneration]);
 }
 
 function isRealtimeErrorCode(value: string): value is RealtimeErrorCode {

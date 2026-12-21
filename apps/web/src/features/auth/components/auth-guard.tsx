@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 
 import { useGuardedSession } from "../hooks/use-guarded-session";
 import { GuardFallback } from "./guard-fallback";
+import { SessionRecovery } from "./session-recovery";
 
 export function AuthGuard({ children }: { children: ReactNode }) {
   const session = useGuardedSession();
@@ -22,7 +23,8 @@ export function AuthGuard({ children }: { children: ReactNode }) {
     router.replace(`/login?from=${encodeURIComponent(from)}`);
   }, [session.kind, router, from]);
 
+  if (session.kind === "recovering") return <SessionRecovery />;
   if (session.kind !== "signed-in") return <GuardFallback />;
 
-  return <Fragment key={session.userId}>{children}</Fragment>;
+  return <Fragment key={session.generation}>{children}</Fragment>;
 }

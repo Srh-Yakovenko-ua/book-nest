@@ -12,7 +12,7 @@ const meta = {
   argTypes: {
     variant: {
       control: "inline-radio",
-      options: ["error", "success"],
+      options: ["error", "success", "warning"],
     },
   },
   component: FormBanner,

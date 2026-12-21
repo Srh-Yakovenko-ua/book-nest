@@ -25,6 +25,7 @@ import { AuthSocial } from "./auth-social";
 import { AuthTextField } from "./auth-text-field";
 import { FormBanner } from "./form-banner";
 import { PasswordField } from "./password-field";
+import { SessionNotice } from "./session-notice";
 
 export function LoginForm() {
   const t = useTranslations("auth");
@@ -82,6 +83,8 @@ export function LoginForm() {
   return (
     <div className="flex flex-col">
       <AuthHeading subtitle={t("login.subtitle")} title={t("login.title")} />
+
+      <SessionNotice />
 
       {formMessageKey ? (
         <FormBanner className="mb-5" variant="error">
