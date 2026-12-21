@@ -1,3 +1,4 @@
+import type { TimelineView } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
 import { HttpStatus } from "@nestjs/common";
@@ -6,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import type { AuthTestContext } from "../../../test/auth-test-context.js";
 
+import { PrismaService } from "../../../core/database/prisma.service.js";
 import { createAuthTestContext } from "../../../test/auth-test-context.js";
 import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
@@ -64,6 +66,34 @@ async function createTimeline(
 
 async function listTimelines(token: string, bookId: string): Promise<request.Response> {
   return authed("get", `/api/books/${bookId}/timelines`, token);
+}
+
+async function moveTimeline(
+  token: string,
+  bookId: string,
+  timelineId: string,
+  neighbours: { afterTimelineId?: string; beforeTimelineId?: string },
+): Promise<request.Response> {
+  const list = await listTimelines(token, bookId);
+  const lines: TimelineView[] = list.body.timelines;
+  const res = await authed("post", `/api/books/${bookId}/timelines/reorder`, token).send({
+    ...neighbours,
+    expectedUpdatedAt: lines.find((line) => line.id === timelineId)?.updatedAt,
+    timelineId,
+  });
+  expect(res.status).toBe(HttpStatus.OK);
+  return res;
+}
+
+function readOrder(res: request.Response): {
+  distinctPositions: number;
+  names: TimelineView["name"][];
+} {
+  const lines: TimelineView[] = res.body.timelines;
+  return {
+    distinctPositions: new Set(lines.map((line) => line.position)).size,
+    names: lines.map((line) => line.name),
+  };
 }
 
 describe("timeline lazy default", () => {
@@ -298,6 +328,103 @@ describe("timeline reorder", () => {
     });
     expect(stale.status).toBe(HttpStatus.CONFLICT);
     expect(stale.body.code).toBe("timeline_reorder_conflict");
+  });
+
+  it("keeps the requested order and distinct positions across two moves in a row", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const initial = await listTimelines(accessToken, bookId);
+    const defaultLine: TimelineView = initial.body.timelines[0];
+    await createTimeline(accessToken, bookId, { name: "A" });
+    const lineB = await createTimeline(accessToken, bookId, { name: "B" });
+    const lineC = await createTimeline(accessToken, bookId, { name: "C" });
+
+    const firstMove = await moveTimeline(accessToken, bookId, lineC.body.id, {
+      beforeTimelineId: lineB.body.id,
+    });
+    expect(readOrder(firstMove).names).toEqual([defaultLine.name, "A", "C", "B"]);
+
+    const secondMove = readOrder(
+      await moveTimeline(accessToken, bookId, lineB.body.id, { beforeTimelineId: lineC.body.id }),
+    );
+    expect(secondMove.names).toEqual([defaultLine.name, "A", "B", "C"]);
+    expect(secondMove.distinctPositions).toBe(4);
+  });
+
+  it("moves a line down between its neighbour and the line that follows it", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const initial = await listTimelines(accessToken, bookId);
+    const defaultLine: TimelineView = initial.body.timelines[0];
+    const lineA = await createTimeline(accessToken, bookId, { name: "A" });
+    const lineB = await createTimeline(accessToken, bookId, { name: "B" });
+    await createTimeline(accessToken, bookId, { name: "C" });
+
+    const order = readOrder(
+      await moveTimeline(accessToken, bookId, lineA.body.id, { afterTimelineId: lineB.body.id }),
+    );
+    expect(order.names).toEqual([defaultLine.name, "B", "A", "C"]);
+    expect(order.distinctPositions).toBe(4);
+  });
+
+  it("moves a line to the first place and then to the last place", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const initial = await listTimelines(accessToken, bookId);
+    const defaultLine: TimelineView = initial.body.timelines[0];
+    const lineA = await createTimeline(accessToken, bookId, { name: "A" });
+    const lineB = await createTimeline(accessToken, bookId, { name: "B" });
+
+    const movedFirst = readOrder(
+      await moveTimeline(accessToken, bookId, lineB.body.id, { beforeTimelineId: defaultLine.id }),
+    );
+    expect(movedFirst.names).toEqual(["B", defaultLine.name, "A"]);
+    expect(movedFirst.distinctPositions).toBe(3);
+
+    const movedLast = readOrder(
+      await moveTimeline(accessToken, bookId, lineB.body.id, { afterTimelineId: lineA.body.id }),
+    );
+    expect(movedLast.names).toEqual([defaultLine.name, "A", "B"]);
+    expect(movedLast.distinctPositions).toBe(3);
+  });
+
+  it("inserts a line between two lines that already share a position", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const initial = await listTimelines(accessToken, bookId);
+    const defaultLine: TimelineView = initial.body.timelines[0];
+    const lineA = await createTimeline(accessToken, bookId, { name: "A" });
+    const lineB = await createTimeline(accessToken, bookId, { name: "B" });
+    const lineC = await createTimeline(accessToken, bookId, { name: "C" });
+    await app.get(PrismaService).bookTimeline.update({
+      data: { position: lineA.body.position },
+      where: { id: lineB.body.id },
+    });
+    const tied = readOrder(await listTimelines(accessToken, bookId));
+    expect(tied.names).toEqual([defaultLine.name, "A", "B", "C"]);
+    expect(tied.distinctPositions).toBe(3);
+
+    const order = readOrder(
+      await moveTimeline(accessToken, bookId, lineC.body.id, { beforeTimelineId: lineB.body.id }),
+    );
+    expect(order.names).toEqual([defaultLine.name, "A", "C", "B"]);
+    expect(order.distinctPositions).toBe(4);
+  });
+
+  it("places a line right after afterTimelineId when both neighbours are passed", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const initial = await listTimelines(accessToken, bookId);
+    const defaultLine: TimelineView = initial.body.timelines[0];
+    await createTimeline(accessToken, bookId, { name: "A" });
+    const lineB = await createTimeline(accessToken, bookId, { name: "B" });
+    const lineC = await createTimeline(accessToken, bookId, { name: "C" });
+
+    const moved = await moveTimeline(accessToken, bookId, lineC.body.id, {
+      afterTimelineId: defaultLine.id,
+      beforeTimelineId: lineB.body.id,
+    });
+    expect(readOrder(moved).names).toEqual([defaultLine.name, "C", "A", "B"]);
   });
 });
 

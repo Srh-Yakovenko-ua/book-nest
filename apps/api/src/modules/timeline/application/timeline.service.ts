@@ -381,17 +381,15 @@ export class TimelineService {
     return error;
   }
 
-  private async neighborTimelinePosition({
-    bookId,
+  private neighborTimelineIndex({
     movingId,
     neighborId,
-    tx,
+    otherLines,
   }: {
-    bookId: string;
     movingId: string;
     neighborId: string | undefined;
-    tx: Prisma.TransactionClient;
-  }): Promise<Nullable<number>> {
+    otherLines: readonly { id: string }[];
+  }): Nullable<number> {
     if (neighborId === undefined) {
       return null;
     }
@@ -400,16 +398,49 @@ export class TimelineService {
         code: TIMELINE_ERROR_CODES.invalidNeighbor,
       });
     }
-    const neighbor = await this.timelineRepository.findTimelineInBook(
-      { bookId, timelineId: neighborId },
-      tx,
-    );
-    if (neighbor === null) {
+    const index = otherLines.findIndex((line) => line.id === neighborId);
+    if (index === -1) {
       throw new ValidationError("The neighbor timeline does not belong to this book", {
         code: TIMELINE_ERROR_CODES.invalidNeighbor,
       });
     }
-    return neighbor.position;
+    return index;
+  }
+
+  private async resolveNeighborPositions({
+    afterTimelineId,
+    beforeTimelineId,
+    bookId,
+    movingId,
+    tx,
+  }: {
+    afterTimelineId: string | undefined;
+    beforeTimelineId: string | undefined;
+    bookId: string;
+    movingId: string;
+    tx: Prisma.TransactionClient;
+  }): Promise<{ after: Nullable<number>; before: Nullable<number> }> {
+    const lines = await this.timelineRepository.listPositions(bookId, tx);
+    const otherLines = lines.filter((line) => line.id !== movingId);
+    const afterIndex = this.neighborTimelineIndex({
+      movingId,
+      neighborId: afterTimelineId,
+      otherLines,
+    });
+    const beforeIndex = this.neighborTimelineIndex({
+      movingId,
+      neighborId: beforeTimelineId,
+      otherLines,
+    });
+
+    const insertionIndex = afterIndex === null ? beforeIndex : afterIndex + 1;
+    if (insertionIndex === null) {
+      return { after: null, before: null };
+    }
+    return {
+      after: otherLines[insertionIndex - 1]?.position ?? null,
+      before: otherLines[insertionIndex]?.position ?? null,
+    };
   }
 
   private async resolveTimelinePosition({
@@ -426,19 +457,14 @@ export class TimelineService {
     tx: Prisma.TransactionClient;
   }): Promise<number> {
     const compute = async (): Promise<Nullable<number>> => {
-      const after = await this.neighborTimelinePosition({
+      const neighbors = await this.resolveNeighborPositions({
+        afterTimelineId,
+        beforeTimelineId,
         bookId,
         movingId,
-        neighborId: afterTimelineId,
         tx,
       });
-      const before = await this.neighborTimelinePosition({
-        bookId,
-        movingId,
-        neighborId: beforeTimelineId,
-        tx,
-      });
-      const result = computeSparsePosition({ after, before });
+      const result = computeSparsePosition(neighbors);
       return result.ok ? result.position : null;
     };
 
