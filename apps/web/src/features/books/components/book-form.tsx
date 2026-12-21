@@ -849,6 +849,7 @@ export function BookForm(props: BookFormProps) {
 
   const onSubmit = handleSubmit(async (values) => {
     if (isRepeatUnsafe) return;
+    const session = captureFeedbackSession();
     setSeriesConflict(null);
     if (
       seriesSelection?.kind === "existing" &&
@@ -886,7 +887,7 @@ export function BookForm(props: BookFormProps) {
           payload.coverMediaId = media.id;
         }
       } catch {
-        toast.error(t("cover.errors.upload"));
+        if (isFeedbackSessionCurrent(session)) toast.error(t("cover.errors.upload"));
         return;
       }
     } else if (coverState.kind === "removed") {
@@ -901,7 +902,6 @@ export function BookForm(props: BookFormProps) {
       });
       return;
     }
-    const session = captureFeedbackSession();
     setUnconfirmedBook(null);
     createdBookCheck.reset();
     let created: BookView;

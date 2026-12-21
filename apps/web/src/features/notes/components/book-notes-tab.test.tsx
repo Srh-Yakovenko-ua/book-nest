@@ -560,6 +560,31 @@ describe("BookNotesTab states", () => {
     expect(screen.queryByText(COPY.firstPageError)).not.toBeInTheDocument();
   });
 
+  it("reads the filter counts again together with the list after a failed refresh", async () => {
+    const favoriteChip = () =>
+      screen.getByRole("radio", {
+        name: new RegExp(`^${messages.notes.archive.quickFilter.favorite}`),
+      });
+    const favorites = (count: number) => ({
+      ...FACETS,
+      quickCounts: { ...FACETS.quickCounts, favorite: count },
+    });
+    respondToFacets = () => json(favorites(2));
+    const { queryClient } = renderTab();
+    await waitFor(() => expect(favoriteChip()).toHaveTextContent(/2$/));
+
+    respondToList = () => json({ message: "boom" }, 500);
+    respondToFacets = () => json({ message: "boom" }, 500);
+    await act(() => queryClient.invalidateQueries());
+    await screen.findByText(messages.common.refetchError);
+    respondToList = () => json(notesPage([makeBookNote()]));
+    respondToFacets = () => json(favorites(1));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    await waitFor(() => expect(favoriteChip()).toHaveTextContent(/1$/));
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+  });
+
   it("retries the first page after it fails", async () => {
     respondToList = () => json({ message: "boom" }, 500);
 

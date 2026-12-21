@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { useRef } from "react";
 import { toast } from "sonner";
 
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+
 import { useUpdateNote } from "../api/use-update-note";
 
 type NoteToggles = {
@@ -21,12 +23,13 @@ export function useNoteToggles(note: NoteView): NoteToggles {
 
   async function toggle(input: UpdateNoteInput, successMessage: string) {
     if (updateNote.isPending || isSavingRef.current) return;
+    const scope = captureSession();
     isSavingRef.current = true;
     try {
       await updateNote.mutateAsync({ input, noteId: note.id });
       toast.success(successMessage);
     } catch {
-      toast.error(t("updateError"));
+      if (isCurrentSession(scope)) toast.error(t("updateError"));
     } finally {
       isSavingRef.current = false;
     }

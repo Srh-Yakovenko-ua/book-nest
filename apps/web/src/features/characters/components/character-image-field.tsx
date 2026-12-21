@@ -21,6 +21,7 @@ import {
   normalizeImageFile,
   useUploadMedia,
 } from "@/features/media";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { cn } from "@/lib/utils";
 
 export type CharacterImageUpload = {
@@ -95,13 +96,15 @@ export function CharacterImageField({
       return;
     }
 
+    const scope = captureSession();
     let normalized: File;
     try {
       normalized = await normalizeImageFile(file);
     } catch {
-      toast.error(t("errors.heic"));
+      if (isCurrentSession(scope)) toast.error(t("errors.heic"));
       return;
     }
+    if (!isCurrentSession(scope)) return;
 
     if (!ACCEPTED_IMAGE_TYPES.includes(normalized.type)) {
       toast.error(t("errors.type"));

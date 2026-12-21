@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe("useToggleFavoriteDedication", () => {
-  it("keeps the cached notes and quotes counts after the book comes back without them", async () => {
+  it("keeps the last full detail and marks it stale after the book comes back without its counts", async () => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     client.setQueryData(
       bookKeys.detail(BOOK_ID),
@@ -46,10 +46,11 @@ describe("useToggleFavoriteDedication", () => {
     await act(() => result.current.mutateAsync({ id: BOOK_ID, isFavoriteDedication: true }));
 
     expect(client.getQueryData(bookKeys.detail(BOOK_ID))).toMatchObject({
-      isFavoriteDedication: true,
+      isFavoriteDedication: false,
       notesCount: 4,
       quotesCount: 9,
     });
+    expect(client.getQueryState(bookKeys.detail(BOOK_ID))?.isInvalidated).toBe(true);
   });
 
   it("does not cache a book without a notes count when no detail was cached", async () => {

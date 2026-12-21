@@ -6,6 +6,7 @@
     "retry": "Повторити",
     "statusUnknown": "Статус невідомий",
     "refetchError": "Не вдалося оновити дані. Показуємо останні завантажені.",
+    "savedNotRefreshed": "Зміни збережено. Не вдалося оновити дані.",
     "contentState": {
       "search": {
         "title": "Нічого не знайдено",
@@ -1418,11 +1419,13 @@
         "partial": "Змінено {affected} із {total}",
         "none": "Жодну книгу не змінено",
         "rejected": "Не вдалося зберегти зміни. Спробуйте ще раз",
+        "alreadyAsRequested": "Потрібний стан уже встановлено, але невідомо, чи це результат цієї дії",
         "unknown": "Не вдалося перевірити результат. Оновіть дані",
         "verifying": "Перевіряємо результат операції…",
         "retryFailed": "Повторити невдалі",
         "items": {
           "succeeded": "Виконано: {count, number} із {total, number}",
+          "alreadyAsRequested": "Уже в потрібному стані: {count, number} із {total, number}",
           "failed": "Не вдалося: {count, number}",
           "skipped": "Пропущено: {count, number}",
           "unknown": "Не підтверджено: {count, number}"
@@ -7326,7 +7329,7 @@
       },
       "unrated": {
         "title": "Є що оцінити",
-        "description": "Прочитані книги без вашої оцінки",
+        "description": "Завершені книги без вашої оцінки",
         "count": "{count, plural, one {# книга без оцінки} few {# книги без оцінки} many {# книг без оцінки} other {# книг без оцінки}}"
       }
     }

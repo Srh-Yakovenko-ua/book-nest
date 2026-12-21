@@ -14,7 +14,7 @@ export function useBookMutationSync(change: SavedBookChange = "statusChanged") {
   const queryClient = useQueryClient();
 
   return (book: BookView) => {
-    void bookChangeEffects.bookSaved(queryClient, { book, change });
+    void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change });
   };
 }
 

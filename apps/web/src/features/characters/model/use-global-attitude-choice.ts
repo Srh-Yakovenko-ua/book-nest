@@ -6,6 +6,8 @@ import { isBefore, parseISO } from "date-fns";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+
 import { useUpdateCharacter } from "../api/use-update-character";
 import { useLatestAttitudeSave } from "./use-latest-attitude-save";
 
@@ -20,10 +22,11 @@ export function useGlobalAttitudeChoice(character: CharacterDetailsView) {
   const savedGlobalAttitude = savedCharacter.globalAttitude;
 
   async function saveGlobalAttitude(globalAttitude: Nullable<CharacterAttitude>) {
+    const scope = captureSession();
     try {
       await updateCharacter.mutateAsync({ characterId: character.id, input: { globalAttitude } });
     } catch {
-      toast.error(tToast("updateError"));
+      if (isCurrentSession(scope)) toast.error(tToast("updateError"));
     }
   }
 

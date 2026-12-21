@@ -23,7 +23,7 @@ export function useEditLoan() {
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
     onSuccess: (book) => {
-      void bookChangeEffects.bookSaved(queryClient, { book, change: "loanChanged" });
+      void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change: "loanChanged" });
     },
   });
 }
@@ -38,7 +38,7 @@ export function useExtendLoan() {
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
     onSuccess: (book) => {
-      void bookChangeEffects.bookSaved(queryClient, { book, change: "loanChanged" });
+      void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change: "loanChanged" });
     },
   });
 }
@@ -53,7 +53,7 @@ export function useReturnLoan() {
     mutationKey: bookWriteKeys.all,
     onError: (error, id) => bookWriteFailed({ error, id }),
     onSuccess: (book) => {
-      void bookChangeEffects.bookSaved(queryClient, { book, change: "loanChanged" });
+      void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change: "loanChanged" });
     },
   });
 }
@@ -68,7 +68,7 @@ export function useSetLoanReminder() {
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
     onSuccess: (book) => {
-      void bookChangeEffects.bookSaved(queryClient, { book, change: "loanChanged" });
+      void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change: "loanChanged" });
     },
   });
 }

@@ -4,10 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { queryClientWrapper } from "@/test-query-cache";
 
-import { makeBookDetailsView, makeBookView } from "../components/book-details.fixtures";
+import {
+  makeBookDetailsView,
+  makeBookView,
+  makeEditGuard,
+} from "../components/book-details.fixtures";
 import { useBook } from "./use-book";
 import { useMarkOwned } from "./use-ownership";
 import { useChangeReadingStatus } from "./use-reading-progress";
+import { useUnreadBookSave } from "./use-unread-book-save";
 
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -26,11 +31,13 @@ const TITLES = {
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
+let isReadFailing: boolean;
 let ownedWrite: ReturnType<typeof heldResponse>;
 let readingWrite: ReturnType<typeof heldResponse>;
 let shownTitles: Set<string>;
 
 beforeEach(() => {
+  isReadFailing = false;
   ownedWrite = heldResponse();
   readingWrite = heldResponse();
   shownTitles = new Set();
@@ -40,8 +47,11 @@ beforeEach(() => {
     if (path === PATHS.markOwned) return ownedWrite.response;
     if (path === PATHS.readingStatus) return readingWrite.response;
     if (path !== PATHS.detail) return Promise.reject(new Error(`unexpected fetch: ${path}`));
+    if (isReadFailing) return Promise.resolve(new Response("{}", { status: 503 }));
     const title = detailReadCount() === 1 ? TITLES.opened : TITLES.authoritative;
-    return Promise.resolve(jsonResponse(makeBookDetailsView({ id: BOOK_ID, title })));
+    return Promise.resolve(
+      jsonResponse(makeBookDetailsView({ editGuard: makeEditGuard(), id: BOOK_ID, title })),
+    );
   });
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -65,6 +75,29 @@ describe("two writes of the same book in flight", () => {
 
     await waitFor(() => expect(result.current.book.data?.title).toBe(TITLES.authoritative));
     expect(detailReadCount()).toBe(2);
+    expect([...shownTitles]).toEqual([TITLES.opened, TITLES.authoritative]);
+  });
+
+  it("shows the last full book when the read after both writes fails, and only reads again", async () => {
+    const { result } = await openBookAndWriteTwice();
+    const lastRead = result.current.book.data;
+    isReadFailing = true;
+
+    ownedWrite.answer(jsonResponse(makeBookView({ id: BOOK_ID, title: TITLES.owned })));
+    await waitFor(() => expect(result.current.markOwned.isSuccess).toBe(true));
+    readingWrite.answer(jsonResponse(makeBookView({ id: BOOK_ID, title: TITLES.reading })));
+
+    await waitFor(() => expect(result.current.book.isRefetchError).toBe(true));
+    expect(result.current.book.data).toEqual(lastRead);
+    expect(result.current.book.data?.editGuard).toBeDefined();
+    expect(result.current.hasUnreadSave).toBe(true);
+
+    isReadFailing = false;
+    void result.current.book.refetch();
+
+    await waitFor(() => expect(result.current.book.data?.title).toBe(TITLES.authoritative));
+    expect(result.current.hasUnreadSave).toBe(false);
+    expect(writeCount()).toBe(2);
     expect([...shownTitles]).toEqual([TITLES.opened, TITLES.authoritative]);
   });
 
@@ -103,12 +136,20 @@ function jsonResponse(body: unknown): Response {
 }
 
 async function openBookAndWriteTwice() {
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+  });
   const view = renderHook(
     () => {
       const book = useBook(BOOK_ID);
       if (book.data !== undefined) shownTitles.add(book.data.title);
-      return { book, changeStatus: useChangeReadingStatus(), markOwned: useMarkOwned() };
+      const hasUnreadSave = useUnreadBookSave({ bookId: BOOK_ID, read: book });
+      return {
+        book,
+        changeStatus: useChangeReadingStatus(),
+        hasUnreadSave,
+        markOwned: useMarkOwned(),
+      };
     },
     { wrapper: queryClientWrapper(client) },
   );
@@ -121,4 +162,8 @@ async function openBookAndWriteTwice() {
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
 
   return view;
+}
+
+function writeCount(): number {
+  return fetchMock.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET").length;
 }

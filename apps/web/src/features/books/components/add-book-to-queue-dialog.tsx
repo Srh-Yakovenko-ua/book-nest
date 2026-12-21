@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { cn } from "@/lib/utils";
 import { BooksControllerListSort } from "@/shared/api/generated/model";
@@ -141,6 +142,7 @@ function AddBookToQueueForm({
     if (selectedBookId === null) return;
     const input = form.buildInput(selectedBookId);
     if (input === null) return;
+    const scope = captureSession();
     inFlight.current = true;
     onPendingChange(true);
     void add
@@ -153,7 +155,10 @@ function AddBookToQueueForm({
           );
           onDone();
         },
-        (error: unknown) => toast.error(t(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)])),
+        (error: unknown) => {
+          if (!isCurrentSession(scope)) return;
+          toast.error(t(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)]));
+        },
       )
       .finally(() => {
         inFlight.current = false;

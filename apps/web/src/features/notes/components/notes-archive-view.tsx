@@ -34,7 +34,9 @@ import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { useNotesFacets } from "../api/use-notes-facets";
 import { useNotesOverview } from "../api/use-notes-overview";
 import { useNotesSummary } from "../api/use-notes-summary";
+import { useRereadNotes } from "../api/use-reread-notes";
 import { useSeriesPresence } from "../api/use-series-presence";
+import { useUnreadNoteSave } from "../api/use-unread-note-save";
 import { useIsWideViewport } from "../hooks/use-is-wide-viewport";
 import { useNoteRediscoveryImpressions } from "../hooks/use-note-rediscovery-impression";
 import { usePostFinishReview } from "../hooks/use-post-finish-review";
@@ -92,6 +94,8 @@ function NotesArchive({
   const router = useRouter();
   const { config } = query;
   const notes = useNotesArchiveList(query.listParams);
+  const hasUnreadSave = useUnreadNoteSave(notes);
+  const rereadNotes = useRereadNotes();
   const facets = useNotesFacets(config.scope, query.datasetParams);
   const summary = useNotesSummary(config.scope);
   const overview = useNotesOverview(
@@ -210,8 +214,9 @@ function NotesArchive({
             state={
               activity.refetchFailed
                 ? {
+                    hasUnreadSave,
                     isRetrying: activity.update === "refreshing",
-                    onRetry: () => void notes.refetch(),
+                    onRetry: rereadNotes,
                   }
                 : null
             }

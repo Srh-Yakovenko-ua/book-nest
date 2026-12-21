@@ -20,10 +20,10 @@ import {
 import type { LibraryBooksPage } from "../api/use-books";
 import type { LibraryActions } from "../model/book-card-actions";
 import type { BookDeleteConsent, BulkDeleteOutcome } from "../model/book-delete";
-import type { IsBulkApplied } from "../model/bulk-result";
+import type { IsAsRequested } from "../model/bulk-result";
 
 import { bookKeys } from "../api/book-keys";
-import { findAppliedBooks } from "../api/find-applied-books";
+import { findBooksAsRequested } from "../api/find-books-as-requested";
 import {
   useBulkAddTags,
   useBulkAddToList,
@@ -36,7 +36,7 @@ import {
 } from "../api/use-book-actions";
 import { bulkActionOutcome } from "../model/book-card-actions";
 import { bulkDeleteReport } from "../model/book-delete";
-import { bulkApplied } from "../model/bulk-result";
+import { bulkAsRequested } from "../model/bulk-result";
 import { useLibrarySelectionStore } from "../model/selection-store";
 import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
 import { useBulkWrite } from "./use-bulk-write";
@@ -44,7 +44,7 @@ import { useDeletedBooksFeedback } from "./use-deleted-books-feedback";
 
 type BulkRun = {
   bookIds: readonly string[];
-  isApplied: IsBulkApplied;
+  isAsRequested: IsAsRequested;
   run: (bookIds: readonly string[]) => Promise<BulkActionResult>;
   success: (count: number) => string;
 };
@@ -122,7 +122,7 @@ export function useLibraryActions({
   }
 
   async function runBulk(bulk: BulkRun): Promise<BulkActionResult> {
-    const { bookIds, isApplied, run, success } = bulk;
+    const { bookIds, isAsRequested, run, success } = bulk;
     const release = holdBooks(bookIds);
     if (release === null) throw new Error("Another change to these books is still running");
     const total = new Set(bookIds).size;
@@ -130,11 +130,11 @@ export function useLibraryActions({
       announceCount: (result) => announceCount({ result, success, total }),
       bookIds,
       deselect: useLibrarySelectionStore.getState().deselect,
-      findApplied: (requestedIds) =>
-        findAppliedBooks({
+      findAsRequested: (requestedIds) =>
+        findBooksAsRequested({
           bookIds: requestedIds,
           booksOf: (page: LibraryBooksPage) => page.items,
-          isApplied,
+          isAsRequested,
           queryClient,
           queryKey: bookKeys.lists,
         }),
@@ -173,35 +173,35 @@ export function useLibraryActions({
     onAddTags: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        isApplied: bulkApplied.tagged(input.tags),
+        isAsRequested: bulkAsRequested.tagged(input.tags),
         run: (bookIds) => addTags.mutateAsync({ ...input, bookIds }),
         success: (count) => tResult("tagsAdded", { count }),
       }),
     onAddToList: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        isApplied: bulkApplied.listed(input),
+        isAsRequested: bulkAsRequested.listed(input),
         run: (bookIds) => addToList.mutateAsync({ ...input, bookIds }),
         success: (count) => tResult("addedToList", { count }),
       }),
     onAddToQueue: (bookIds) =>
       runBulk({
         bookIds,
-        isApplied: bulkApplied.queued,
+        isAsRequested: bulkAsRequested.queued,
         run: (requestedIds) => addToQueue.mutateAsync(requestedIds),
         success: (count) => tResult("queueAdded", { count }),
       }),
     onChangeOwnership: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        isApplied: bulkApplied.ownership(input.ownershipStatus),
+        isAsRequested: bulkAsRequested.ownership(input.ownershipStatus),
         run: (bookIds) => changeOwnership.mutateAsync({ ...input, bookIds }),
         success: (count) => tResult("ownershipChanged", { count }),
       }),
     onChangeReadingStatus: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        isApplied: bulkApplied.readingStatus(input.readingStatus),
+        isAsRequested: bulkAsRequested.readingStatus(input.readingStatus),
         run: (bookIds) => changeReadingStatus.mutateAsync({ ...input, bookIds }),
         success: (count) => tResult("readingStatusChanged", { count }),
       }),
@@ -215,7 +215,7 @@ export function useLibraryActions({
     onSetFavorite: (input) =>
       runBulk({
         bookIds: input.bookIds,
-        isApplied: bulkApplied.favorite(input.isFavorite),
+        isAsRequested: bulkAsRequested.favorite(input.isFavorite),
         run: (bookIds) => setFavorite.mutateAsync({ ...input, bookIds }),
         success: (count) =>
           input.isFavorite

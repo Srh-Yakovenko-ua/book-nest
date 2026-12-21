@@ -8,13 +8,13 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
-import type { IsBulkApplied } from "@/features/books/model/bulk-result";
+import type { IsAsRequested } from "@/features/books/model/bulk-result";
 
-import { findAppliedBooks } from "@/features/books/api/find-applied-books";
+import { findBooksAsRequested } from "@/features/books/api/find-books-as-requested";
 import { BookListDialog } from "@/features/books/components/book-list-dialog";
 import { useBulkWrite } from "@/features/books/hooks/use-bulk-write";
 import { bulkActionOutcome } from "@/features/books/model/book-card-actions";
-import { bulkApplied } from "@/features/books/model/bulk-result";
+import { bulkAsRequested } from "@/features/books/model/bulk-result";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { focusWhenNothingFocused, isNothingFocused } from "@/lib/focus-on-mount";
 
@@ -32,7 +32,7 @@ const BULK_SELECTION_MAX = Math.min(BOOK_BULK_LIMITS.bookIdsMax, LIST_INPUT_LIMI
 
 type BulkRun = {
   bookIds: readonly string[];
-  isApplied: IsBulkApplied;
+  isAsRequested: IsAsRequested;
   run: (bookIds: string[]) => Promise<BulkActionResult>;
   success: (count: number) => string;
 };
@@ -70,17 +70,17 @@ export function ListBulkActions({ books, listId, onFocusBook }: ListBulkActionsP
   if (selectedBookIds.length === 0) return null;
 
   async function runBulk(bulk: BulkRun): Promise<void> {
-    const { bookIds, isApplied, run, success } = bulk;
+    const { bookIds, isAsRequested, run, success } = bulk;
     setIsWriting(true);
     const result = await runBulkWrite({
       announceCount: ({ affected }) => toast.success(success(affected)),
       bookIds,
       deselect,
-      findApplied: (requestedIds) =>
-        findAppliedBooks({
+      findAsRequested: (requestedIds) =>
+        findBooksAsRequested({
           bookIds: requestedIds,
           booksOf: (page: CustomListDetail) => page.books.items,
-          isApplied,
+          isAsRequested,
           queryClient,
           queryKey: listKeys.detail(listId),
         }),
@@ -94,7 +94,10 @@ export function ListBulkActions({ books, listId, onFocusBook }: ListBulkActionsP
 
     if (!mountedRef.current) return;
     const isCountOnly = result.items === undefined;
-    if (isCountOnly || bulkActionOutcome({ requested: bookIds.length, result }) === "all") {
+    const isAllDone = bulkActionOutcome({ requested: bookIds.length, result }) === "all";
+    const stillSelectedIds = useListSelectionStore.getState().selectedIds;
+    const isNothingLeft = !bookIds.some((bookId) => stillSelectedIds.has(bookId));
+    if (isCountOnly || isAllDone || isNothingLeft) {
       exitSelection();
       requestAnimationFrame(() => {
         if (isNothingFocused()) onFocusBook(firstSelectedIndex);
@@ -109,7 +112,7 @@ export function ListBulkActions({ books, listId, onFocusBook }: ListBulkActionsP
   function handleAddToQueue() {
     runNow({
       bookIds: selectedBookIds,
-      isApplied: bulkApplied.queued,
+      isAsRequested: bulkAsRequested.queued,
       run: (bookIds) => addToQueue.mutateAsync(bookIds),
       success: (count) => tSelection("addedToQueue", { count }),
     });
@@ -118,7 +121,7 @@ export function ListBulkActions({ books, listId, onFocusBook }: ListBulkActionsP
   function handleFavorite(isFavorite: boolean) {
     runNow({
       bookIds: selectedBookIds,
-      isApplied: bulkApplied.favorite(isFavorite),
+      isAsRequested: bulkAsRequested.favorite(isFavorite),
       run: (bookIds) => setFavorite.mutateAsync({ bookIds, isFavorite }),
       success: (count) =>
         isFavorite
@@ -157,7 +160,7 @@ export function ListBulkActions({ books, listId, onFocusBook }: ListBulkActionsP
         onConfirm={({ listIds, newLists }) =>
           runBulk({
             bookIds: selectedBookIds,
-            isApplied: bulkApplied.listed({ listIds, newLists }),
+            isAsRequested: bulkAsRequested.listed({ listIds, newLists }),
             run: (bookIds) => addToLists.mutateAsync({ bookIds, listIds, newLists }),
             success: (count) => tSelection("addedToList", { count }),
           })

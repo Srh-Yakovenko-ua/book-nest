@@ -8,6 +8,7 @@ import { Fragment, useEffect, useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { parseIsoDay } from "@/lib/format";
 
 import { useQuotesOverview } from "../api/use-quotes-overview";
@@ -73,12 +74,13 @@ function PostFinishRecap({
 
   const reviewThenShowQuotes = () =>
     runAction(() => {
+      const scope = captureSession();
       let navigated = false;
       const showQuotesOnce = () => {
         if (navigated) return;
         navigated = true;
         clearTimeout(deadlineRef.current);
-        onShowBookOnly(postFinish.book.id);
+        if (isCurrentSession(scope)) onShowBookOnly(postFinish.book.id);
       };
 
       deadlineRef.current = setTimeout(showQuotesOnce, POST_FINISH_REVIEW.navigationDeadlineMs);

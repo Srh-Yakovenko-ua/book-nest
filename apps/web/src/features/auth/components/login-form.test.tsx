@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { onlineManager } from "@tanstack/react-query";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -16,6 +18,7 @@ vi.mock("next/navigation", () => ({
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
+import { useClearPreviousUserState } from "../hooks/use-clear-previous-user-state";
 import { useAuthStore } from "../model/auth-store";
 import { LoginForm } from "./login-form";
 
@@ -27,6 +30,11 @@ function jsonResponse(status: number, body: object): Response {
     headers: { "Content-Type": "application/json" },
     status,
   });
+}
+
+function LoginFormInSession() {
+  useClearPreviousUserState();
+  return <LoginForm />;
 }
 
 beforeEach(() => {
@@ -49,6 +57,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  onlineManager.setOnline(true);
   localStorage.clear();
   useAuthStore.setState(useAuthStore.getInitialState(), true);
   vi.unstubAllGlobals();
@@ -88,13 +97,40 @@ describe("LoginForm session notice", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
+  it("shows the first sign-out while it runs and offers a retry once it fails", async () => {
+    useAuthStore.getState().clearSession("signing-out");
+    renderWithProviders(<LoginForm />);
+
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent(auth.session.signingOut);
+    expect(within(notice).queryByRole("button")).not.toBeInTheDocument();
+
+    act(() => useAuthStore.getState().setStatus("sign-out-unconfirmed"));
+
+    expect(notice).toHaveTextContent(auth.session.signOutUnconfirmed);
+    expect(within(notice).getByRole("button", { name: auth.session.retrySignOut })).toBeEnabled();
+  });
+
   it("repeats an unconfirmed sign-out and removes the notice once the server confirms", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { status: "logged_out" }));
+    let confirm: () => void = () => undefined;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          confirm = () => resolve(jsonResponse(200, { status: "logged_out" }));
+        }),
+    );
     useAuthStore.getState().clearSession("sign-out-unconfirmed");
     renderWithProviders(<LoginForm />);
     expect(screen.getByRole("status")).toHaveTextContent(auth.session.signOutUnconfirmed);
 
     await userEvent.click(screen.getByRole("button", { name: auth.session.retrySignOut }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("status")).toHaveTextContent(auth.session.signingOut);
+    expect(
+      screen.queryByRole("button", { name: auth.session.retrySignOut }),
+    ).not.toBeInTheDocument();
+    confirm();
 
     await waitFor(() => expect(screen.getByRole("status")).toBeEmptyDOMElement());
     expect(screen.getByRole("status")).toHaveFocus();
@@ -113,6 +149,22 @@ describe("LoginForm session notice", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(await screen.findByRole("button", { name: auth.session.retrySignOut })).toBeEnabled();
+    expect(screen.getByRole("status")).toHaveTextContent(auth.session.signOutUnconfirmed);
+  });
+
+  it("fails a repeated sign-out at once offline instead of keeping it for the next reader", async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError("Failed to fetch")));
+    useAuthStore.getState().clearSession("sign-out-unconfirmed");
+    const { queryClient } = renderWithProviders(<LoginFormInSession />);
+    onlineManager.setOnline(false);
+
+    await userEvent.click(screen.getByRole("button", { name: auth.session.retrySignOut }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("button", { name: auth.session.retrySignOut })).toBeEnabled();
+    onlineManager.setOnline(true);
+    await act(() => queryClient.resumePausedMutations());
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("status")).toHaveTextContent(auth.session.signOutUnconfirmed);
   });
 });

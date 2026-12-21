@@ -13,6 +13,7 @@ const WrittenBookIdsSchema = z.union([
   z.string().transform((id) => [id]),
   z.array(z.string()),
   z.object({ id: z.string() }).transform(({ id }) => [id]),
+  z.object({ bookId: z.string() }).transform(({ bookId }) => [bookId]),
   z.object({ bookIds: z.array(z.string()) }).transform(({ bookIds }) => bookIds),
 ]);
 
@@ -21,6 +22,14 @@ export const bookWriteKeys = {
   edit: (bookId: string) => [...BOOK_EDITS, bookId] as const,
   favorite: [...BOOK_WRITES, "favorite"] as const,
 };
+
+export function isWriteOfBook({ options, state }: Mutation, bookId: string): boolean {
+  const { mutationKey } = options;
+  return (
+    writtenBookIds(state.variables).includes(bookId) ||
+    (mutationKey !== undefined && hashKey(mutationKey) === hashKey(bookWriteKeys.edit(bookId)))
+  );
+}
 
 export function pendingBookWrites(
   queryClient: QueryClient,
@@ -31,10 +40,7 @@ export function pendingBookWrites(
 ): Mutation[] {
   return queryClient.getMutationCache().findAll({
     mutationKey,
-    predicate: ({ options, state }) =>
-      writtenBookIds(state.variables).includes(bookId) ||
-      (options.mutationKey !== undefined &&
-        hashKey(options.mutationKey) === hashKey(bookWriteKeys.edit(bookId))),
+    predicate: (mutation) => isWriteOfBook(mutation, bookId),
     status: "pending",
   });
 }

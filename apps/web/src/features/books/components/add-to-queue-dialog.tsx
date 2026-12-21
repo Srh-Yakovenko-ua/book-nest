@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Link } from "@/i18n/navigation";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 
 import {
@@ -135,6 +136,7 @@ function AddToQueueForm({
   function submitAdd() {
     const input = form.buildInput(book.id);
     if (input === null) return;
+    const scope = captureSession();
     inFlight.current = true;
     onPendingChange(true);
     void add
@@ -148,7 +150,10 @@ function AddToQueueForm({
           onAdded?.();
           onDone();
         },
-        (error: unknown) => toast.error(tAdd(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)])),
+        (error: unknown) => {
+          if (!isCurrentSession(scope)) return;
+          toast.error(tAdd(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)]));
+        },
       )
       .finally(() => {
         inFlight.current = false;
@@ -159,6 +164,7 @@ function AddToQueueForm({
   function submitMove() {
     const order = form.buildOrder();
     if (order === null) return;
+    const scope = captureSession();
     inFlight.current = true;
     onPendingChange(true);
     void reorder
@@ -168,7 +174,9 @@ function AddToQueueForm({
           toast.success(t("moveToast"));
           onDone();
         },
-        () => toast.error(tQueue("reorder.error")),
+        () => {
+          if (isCurrentSession(scope)) toast.error(tQueue("reorder.error"));
+        },
       )
       .finally(() => {
         inFlight.current = false;

@@ -9,6 +9,8 @@ import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+
 import type { RelationshipDetailsOpener } from "../model/relationship-adapter";
 import type {
   RelationshipAuthoringSubject,
@@ -286,6 +288,7 @@ export function RelationshipCreateForm({
     }
     const savedSemantics = toRelationshipCreateSemantics({ draft: values, orientation: role });
     if (savedSemantics === null) return;
+    const scope = captureSession();
     existing.clearConflict();
     setOwnedDuplicate(null);
     try {
@@ -303,6 +306,7 @@ export function RelationshipCreateForm({
       });
       onSaved();
     } catch (error) {
+      if (!isCurrentSession(scope)) return;
       flow.reportSaveError(error);
       if (!isRelationshipDuplicateError(error)) return;
       const isReaderMatch = await existing.resolveDuplicate(savedSemantics);

@@ -22,6 +22,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
 import { useProfileTimeZone } from "@/features/settings";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { dateFnsLocale, parseIsoDay } from "@/lib/format";
 import { todayIsoDay } from "@/lib/iso-day";
 
@@ -162,6 +163,7 @@ function StatisticsBudgetForm({
       return;
     }
 
+    const scope = captureSession();
     try {
       await save.mutateAsync({
         changes: [
@@ -177,7 +179,7 @@ function StatisticsBudgetForm({
       toast.success(t("saved"));
       onDone();
     } catch {
-      toast.error(t("failed"));
+      if (isCurrentSession(scope)) toast.error(t("failed"));
     }
   }
 

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listKeys } from "@/features/lists/api/list-keys";
 import { makeCustomListDetail, makeListBookView } from "@/features/lists/model/lists.fixtures";
+import { registerAuthBridge, SessionSupersededError } from "@/lib/auth-bridge";
 import { RetiredEntityError } from "@/lib/retired-entity-error";
 import { queryClientWrapper, watchedQuery } from "@/test-query-cache";
 
@@ -11,7 +12,7 @@ import { makeBookDetailsView, makeBookView } from "../components/book-details.fi
 import { bookChangeEffects } from "./book-change-effects";
 import { bookKeys } from "./book-keys";
 import { useBook } from "./use-book";
-import { useDeleteBook, useToggleFavorite } from "./use-book-actions";
+import { useDeleteBook, useRestoreBooks, useToggleFavorite } from "./use-book-actions";
 import { LIBRARY_BOOKS_RETENTION } from "./use-books";
 
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -34,6 +35,47 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("useRestoreBooks", () => {
+  it("sends no further batch once another session has started", async () => {
+    const session = { generation: 1 };
+    registerAuthBridge({
+      getAccessToken: () => "token",
+      getGeneration: () => session.generation,
+      getUserId: () => "reader-1",
+      refresh: () => Promise.resolve("token"),
+    });
+    const receipts = Array.from({ length: 40 }, (_, index) => ({
+      ...DELETION_RECEIPT,
+      bookId: `${BOOK_ID.slice(0, -2)}${String(index).padStart(2, "0")}`,
+    }));
+    const answers: (() => void)[] = [];
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push(() => resolve(new Response(null, { status: 204 })));
+        }),
+    );
+    const { result } = renderHook(() => useRestoreBooks(), {
+      wrapper: queryClientWrapper(new QueryClient()),
+    });
+    let failure: unknown;
+    act(() => {
+      result.current.mutateAsync(receipts).catch((error: unknown) => {
+        failure = error;
+      });
+    });
+    await waitFor(() => expect(answers.length).toBeGreaterThan(0));
+    const firstBatchSize = answers.length;
+    expect(firstBatchSize).toBeLessThan(receipts.length);
+
+    session.generation = 2;
+    for (const answer of answers) answer();
+
+    await waitFor(() => expect(failure).toBeInstanceOf(SessionSupersededError));
+    expect(fetchMock).toHaveBeenCalledTimes(firstBatchSize);
+  });
 });
 
 describe("useToggleFavorite", () => {

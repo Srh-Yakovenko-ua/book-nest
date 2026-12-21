@@ -6,6 +6,7 @@
     "retry": "Retry",
     "statusUnknown": "Status unknown",
     "refetchError": "Could not refresh the data. Showing the last loaded version.",
+    "savedNotRefreshed": "Changes saved. Couldn't refresh the data.",
     "contentState": {
       "search": {
         "title": "No search results",
@@ -1418,11 +1419,13 @@
         "partial": "Changed {affected} of {total}",
         "none": "No books were changed",
         "rejected": "Couldn't save the changes. Please try again",
+        "alreadyAsRequested": "Everything is already as requested, but we can't tell if this action did it",
         "unknown": "Couldn't confirm the result. Refresh the data",
         "verifying": "Checking the operation result…",
         "retryFailed": "Retry failed",
         "items": {
           "succeeded": "Completed: {count, number} of {total, number}",
+          "alreadyAsRequested": "Already as requested: {count, number} of {total, number}",
           "failed": "Failed: {count, number}",
           "skipped": "Skipped: {count, number}",
           "unknown": "Unconfirmed: {count, number}"
@@ -7190,8 +7193,8 @@
         "readSingle": "{count, plural, one {# book read} other {# books read}} of {total}",
         "readTie": "{count, plural, one {# book read} other {# books read}} each",
         "readTieMore": "{extra, plural, one {# more genre has} other {# more genres have}} {count, plural, one {# book read} other {# books read}} each",
-        "noFinished": "No finished books yet",
-        "finishedWithoutGenres": "Your finished books have no genres yet",
+        "noFinished": "You haven't read any books yet",
+        "finishedWithoutGenres": "The books you have read have no genres yet",
         "queueSingle": "{count} of the genre's {total, plural, one {# book} other {# books}} in queue",
         "queueTie": "{count, plural, one {# book} other {# books}} in queue each",
         "queueTieMore": "{extra, plural, one {# more genre has} other {# more genres have}} {count, plural, one {# book} other {# books}} in queue each",

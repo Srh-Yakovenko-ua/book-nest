@@ -12,11 +12,13 @@ import { Illustration } from "@/components/illustration";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUnreadBookSave } from "@/features/books";
 import { useRouter } from "@/i18n/navigation";
 import { entityAvailabilityOf } from "@/lib/content-state";
 import { focusOnMount } from "@/lib/focus-on-mount";
 import { infiniteScrollStateOf } from "@/lib/infinite-scroll-state";
 
+import { listKeys } from "../api/list-keys";
 import { useListDetail } from "../api/use-list-detail";
 import { useListHeadingFocusStore } from "../model/list-heading-focus-store";
 import { LIST_QUICK_FILTER_KEYS } from "../model/list-quick-filters";
@@ -46,6 +48,7 @@ export function ListDetails({ id }: ListDetailsProps) {
 
   const {
     data,
+    dataUpdatedAt,
     error,
     fetchNextPage,
     hasNextPage,
@@ -59,6 +62,10 @@ export function ListDetails({ id }: ListDetailsProps) {
     isRefetching,
     refetch,
   } = useListDetail(id, params);
+  const hasUnreadSave = useUnreadBookSave({
+    mutationKeys: [listKeys.move(id)],
+    read: { dataUpdatedAt, isRefetchError },
+  });
 
   if (isPending) {
     return (
@@ -134,7 +141,11 @@ export function ListDetails({ id }: ListDetailsProps) {
   return (
     <div className="flex flex-col gap-6">
       <RefetchErrorBanner
-        state={isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null}
+        state={
+          isRefetchError
+            ? { hasUnreadSave, isRetrying: isRefetching, onRetry: () => void refetch() }
+            : null
+        }
       />
       <ListDetailsView
         id={id}

@@ -99,6 +99,13 @@ export function clearRecoveryFeedback() {
   recovery.shown.clear();
 }
 
+export function dismissSuccessMessages() {
+  for (const active of toast.getToasts()) {
+    if (!("type" in active) || active.type !== "success" || active.action !== undefined) continue;
+    toast.dismiss(active.id);
+  }
+}
+
 export function isFeedbackSessionCurrent(session: FeedbackSession): boolean {
   return session.epoch === recovery.epoch && isCurrentSession(session.scope);
 }

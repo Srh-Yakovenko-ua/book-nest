@@ -11,7 +11,7 @@ import type {
   BooksControllerQuickCountsParams,
 } from "@/shared/api/generated/model";
 
-import { canonicalIdSet, matchesApiRoot } from "@/lib/query-keys";
+import { canonicalIdSet, matchesAnyKeyPrefix, matchesApiRoot } from "@/lib/query-keys";
 
 import type {
   LibraryListParams,
@@ -26,6 +26,8 @@ const BookFacetsScopeSchema = z.object({
   publisher: z.string().optional(),
   scope: z.string(),
 });
+
+const BookTextSearchSchema = z.object({ q: z.string() });
 
 export const bookKeys = {
   chapters: (id: string) => [...bookKeys.detail(id), "chapters"] as const,
@@ -57,6 +59,16 @@ export const bookKeys = {
 
 export const matchesBookKey = matchesApiRoot(BOOKS_ROOT);
 
+const matchesBookTotalsKey = matchesAnyKeyPrefix(
+  bookKeys.favoritesSummary,
+  bookKeys.purchaseStores,
+);
+
+const matchesBookCountsKey = matchesAnyKeyPrefix(
+  [`${BOOKS_ROOT}/facets`],
+  [BOOKS_ROOT, "quick-counts"],
+);
+
 export function matchesAnyBookChapters({ queryKey }: { queryKey: QueryKey }): boolean {
   const [, , bookId] = queryKey;
   return typeof bookId === "string" && hashKey(queryKey) === hashKey(bookKeys.chapters(bookId));
@@ -80,6 +92,12 @@ export function matchesPublisherScopedBookKey(publisherId: string): QueryKeyMatc
   return (query) =>
     matchesBookKey(query) &&
     query.queryKey.some((part) => carriesPublisherScope({ part, publisherId }));
+}
+
+export function matchesTitledBookKey(query: { queryKey: QueryKey }): boolean {
+  if (!matchesBookKey(query) || matchesBookTotalsKey(query)) return false;
+  if (isBookPartKey(query.queryKey)) return false;
+  return !matchesBookCountsKey(query) || query.queryKey.some(carriesTextSearch);
 }
 
 export function sharesBookFacetsScope({
@@ -111,6 +129,10 @@ function carriesPublisherScope({ part, publisherId }: { part: unknown; publisher
   return publisher === publisherId || (Array.isArray(publisher) && publisher.includes(publisherId));
 }
 
+function carriesTextSearch(part: unknown): boolean {
+  return BookTextSearchSchema.safeParse(part).success;
+}
+
 function isBookDetailKey(key: QueryKey, id: string): boolean {
   return (
     Array.isArray(key) &&
@@ -119,4 +141,9 @@ function isBookDetailKey(key: QueryKey, id: string): boolean {
     key[1] === "detail" &&
     key[2] === id
   );
+}
+
+function isBookPartKey([root, view, ...rest]: QueryKey): boolean {
+  if (typeof root === "string" && root.endsWith("/reading-history")) return true;
+  return root === BOOKS_ROOT && view === "detail" && rest.length > 1;
 }

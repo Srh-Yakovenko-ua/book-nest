@@ -7,6 +7,7 @@ export { useLibraryOverview } from "./api/use-library-overview";
 export { type LibraryPresence, useLibraryPresence } from "./api/use-library-presence";
 export { useMarkOwned, useRemoveFromWishlist } from "./api/use-ownership";
 export { useSelectedTagsLookup } from "./api/use-tags-search";
+export { useUnreadBookSave } from "./api/use-unread-book-save";
 export { useFreshBookEdit } from "./api/use-update-book";
 export { AuthorsField, useAuthorsFieldFocus } from "./components/authors-field";
 export { BookDetails } from "./components/book-details";

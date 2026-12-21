@@ -13,12 +13,14 @@ import type {
 import { matchesApiRoot } from "@/lib/query-keys";
 
 const PUBLISHERS_ROOT = "/api/publishers";
+const PUBLISHER_OVERVIEWS = [PUBLISHERS_ROOT, "overview"] as const;
 
 export const publisherKeys = {
   detail: (id: string) => [PUBLISHERS_ROOT, "detail", id] as const,
   list: (params: PublishersControllerLibraryListParams) =>
     [PUBLISHERS_ROOT, "list", params] as const,
-  overview: (id: string) => [PUBLISHERS_ROOT, "overview", id] as const,
+  overview: (id: string) => [...PUBLISHER_OVERVIEWS, id] as const,
+  overviews: PUBLISHER_OVERVIEWS,
   picker: {
     all: [PUBLISHERS_ROOT, "picker"] as const,
     duplicates: (params: PublishersControllerDuplicateCandidatesParams) =>

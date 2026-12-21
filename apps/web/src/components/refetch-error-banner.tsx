@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export type RefetchErrorState = {
+  hasUnreadSave?: boolean;
   isRetrying: boolean;
   onRetry: () => void;
 };
@@ -47,7 +48,7 @@ export function RefetchErrorBanner({ className, message, state }: RefetchErrorBa
               name="alert-circle"
               size={16}
             />
-            {message ?? t("refetchError")}
+            {state.hasUnreadSave === true ? t("savedNotRefreshed") : (message ?? t("refetchError"))}
           </span>
           <Button
             className="h-7 px-2 text-xs"

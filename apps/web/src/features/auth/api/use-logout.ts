@@ -4,5 +4,9 @@ import { signOut } from "../lib/sign-out";
 import { authKeys } from "./auth-keys";
 
 export function useLogout() {
-  return useMutation({ mutationFn: signOut, mutationKey: authKeys.sessionChange });
+  return useMutation({
+    mutationFn: signOut,
+    mutationKey: authKeys.sessionChange,
+    networkMode: "always",
+  });
 }

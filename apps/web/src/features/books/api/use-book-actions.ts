@@ -296,8 +296,10 @@ async function settleInBatches<T, R>({
   run: (item: T) => Promise<R>;
   size: number;
 }): Promise<R[]> {
+  const scope = captureSession();
   const settled: R[] = [];
   for (let start = 0; start < items.length; start += size) {
+    assertCurrentSession(scope);
     settled.push(...(await Promise.all(items.slice(start, start + size).map(run))));
   }
   return settled;

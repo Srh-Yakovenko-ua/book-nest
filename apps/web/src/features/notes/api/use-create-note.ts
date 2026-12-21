@@ -12,6 +12,7 @@ import {
 import type { NoteCreateRequest } from "../model/note-form-schema";
 
 import { refreshAfterNoteMutation, refreshNotesWhenOutcomeUnknown } from "./note-mutation-effects";
+import { NOTE_WRITES } from "./notes-keys";
 
 export function useCreateNote() {
   const queryClient = useQueryClient();
@@ -19,6 +20,7 @@ export function useCreateNote() {
   return useMutation({
     mutationFn: async (request: NoteCreateRequest): Promise<NoteView> =>
       NoteViewSchema.parse(await sendCreateNote(request)),
+    mutationKey: NOTE_WRITES,
     onError: (error) => refreshNotesWhenOutcomeUnknown({ error, queryClient }),
     onSuccess: (note) => {
       void refreshAfterNoteMutation(queryClient, { kind: "create", note });

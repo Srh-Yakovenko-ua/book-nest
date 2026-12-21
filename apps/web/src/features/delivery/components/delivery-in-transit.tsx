@@ -207,9 +207,12 @@ export function DeliveryInTransit() {
   );
 
   function changeShipmentStatus(shipmentId: string, status: ActiveShipmentStatus) {
+    const scope = captureSession();
     void setShipmentStatus.mutateAsync({ shipmentId, status }).then(
       () => toast.success(tToast("statusUpdated")),
-      (error: unknown) => toast.error(deliveryErrorText(error)),
+      (error: unknown) => {
+        if (isCurrentSession(scope)) toast.error(deliveryErrorText(error));
+      },
     );
   }
 

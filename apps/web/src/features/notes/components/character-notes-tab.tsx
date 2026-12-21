@@ -23,6 +23,8 @@ import type { NoteFormTarget } from "./note-form-dialog";
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { useNotesFacets } from "../api/use-notes-facets";
+import { useRereadNotes } from "../api/use-reread-notes";
+import { useUnreadNoteSave } from "../api/use-unread-note-save";
 import { characterNotesChrome } from "../model/character-notes-chrome";
 import {
   hidesSpoilersByCharacter,
@@ -87,6 +89,8 @@ export function CharacterNotesTab({
   const [searchResetKey, setSearchResetKey] = useState(0);
   const query = useCharacterNotesTabQuery(scope);
   const notes = useNotesArchiveList(query.listParams);
+  const hasUnreadSave = useUnreadNoteSave(notes);
+  const rereadNotes = useRereadNotes();
   const facets = useNotesFacets("books", query.datasetParams);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
 
@@ -223,8 +227,9 @@ export function CharacterNotesTab({
           state={
             activity.refetchFailed
               ? {
+                  hasUnreadSave,
                   isRetrying: activity.update === "refreshing",
-                  onRetry: () => void notes.refetch(),
+                  onRetry: rereadNotes,
                 }
               : null
           }

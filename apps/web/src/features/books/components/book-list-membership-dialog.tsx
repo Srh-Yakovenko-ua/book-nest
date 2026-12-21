@@ -19,6 +19,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Multiselect } from "@/components/ui/multiselect";
 import { Skeleton } from "@/components/ui/skeleton";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
 
 import type { ListDraft } from "../model/book-organization-fields";
@@ -81,6 +82,7 @@ export function BookListMembershipDialog({
   function save(input: MembershipInput) {
     if (saving.current) return;
     saving.current = true;
+    const scope = captureSession();
     void setLists.mutateAsync(input).then(
       () => {
         saving.current = false;
@@ -90,7 +92,7 @@ export function BookListMembershipDialog({
       },
       () => {
         saving.current = false;
-        toast.error(tToast("error"));
+        if (isCurrentSession(scope)) toast.error(tToast("error"));
       },
     );
   }

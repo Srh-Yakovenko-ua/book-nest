@@ -2,7 +2,7 @@ import type { QueryKeyMatcher } from "@/lib/query-keys";
 
 import { wishlistKeys } from "@/features/books-to-buy/api/wishlist-keys";
 import { relationshipKeys } from "@/features/character-relationships/api/relationship-keys";
-import { characterKeys } from "@/features/characters/api/character-keys";
+import { characterKeys, matchesTitledCharacterKey } from "@/features/characters/api/character-keys";
 import { matchesDeliveryKey } from "@/features/delivery/api/delivery-keys";
 import { genresKeys, matchesGenreDerivedKey } from "@/features/genres/api/genres-keys";
 import { listKeys } from "@/features/lists/api/list-keys";
@@ -11,6 +11,7 @@ import {
   matchesNotesKey,
   matchesNotesReaderContextKey,
   matchesSeriesNotesKey,
+  notesKeys,
 } from "@/features/notes/api/notes-keys";
 import {
   matchesPublisherCatalogKey,
@@ -24,8 +25,8 @@ import { matchesTagAggregateKey, matchesTagPickerKey } from "@/features/tags/api
 import { timelineKeys } from "@/features/timeline/api/timeline-keys";
 import { matchesAnyKeyPrefix, matchesApiRoot } from "@/lib/query-keys";
 
-import { matchesBookKey } from "./book-keys";
-import { matchesReadingQueueKey } from "./reading-queue-keys";
+import { matchesBookKey, matchesTitledBookKey } from "./book-keys";
+import { matchesReadingQueueKey, matchesTitledReadingQueueKey } from "./reading-queue-keys";
 
 export const BOOK_KEY_FAMILIES = {
   authorPickers: matchesApiRoot("/api/authors"),
@@ -48,6 +49,12 @@ export const BOOK_KEY_FAMILIES = {
   statistics: matchesStatisticsKey,
   tagAggregates: matchesTagAggregateKey,
   tagPickers: matchesTagPickerKey,
+  titledBooks: matchesTitledBookKey,
+  titledCharacters: matchesTitledCharacterKey,
+  titledGoals: matchesAnyKeyPrefix(goalKeys.goals),
+  titledLists: matchesAnyKeyPrefix(listKeys.details, listKeys.overviews),
+  titledPublishers: matchesAnyKeyPrefix(publisherKeys.overviews),
+  titledQueue: matchesTitledReadingQueueKey,
   trash: matchesApiRoot("/api/trash"),
   wishlist: matchesAnyKeyPrefix(wishlistKeys.root),
 } as const satisfies Record<string, QueryKeyMatcher>;
@@ -198,6 +205,21 @@ export const BOOK_CHANGE_EFFECTS = {
     "home",
     "trash",
   ],
+  retitled: [
+    "titledBooks",
+    "titledQueue",
+    "titledLists",
+    "series",
+    "statistics",
+    "titledGoals",
+    "titledPublishers",
+    "titledCharacters",
+    "delivery",
+    "loans",
+    "notes",
+    "quotes",
+    "home",
+  ],
   seriesChanged: SERIES_FAMILIES,
   seriesCreated: ["series", "statistics"],
   seriesPlacementChanged: SERIES_FAMILIES,
@@ -210,19 +232,6 @@ export const BOOK_CHANGE_EFFECTS = {
 } as const satisfies Record<string, readonly BookKeyFamily[]>;
 
 export type BookChange = keyof typeof BOOK_CHANGE_EFFECTS;
-
-export const READER_POSITION_CHANGES: ReadonlySet<BookChange> = new Set<BookChange>([
-  "readingChanged",
-]);
-
-export const READER_WINDOW_CHANGES: ReadonlySet<BookChange> = new Set<BookChange>([
-  "created",
-  "removed",
-  "restored",
-  "seriesPlacementChanged",
-  "seriesRemoved",
-  "seriesRestored",
-]);
 
 const READER_SOURCE_VIEWS = [
   matchesAnyKeyPrefix(
@@ -237,16 +246,36 @@ const READER_SOURCE_VIEWS = [
   matchesTagAggregateKey,
 ] as const satisfies readonly QueryKeyMatcher[];
 
-export const READER_POSITION_VIEWS: readonly QueryKeyMatcher[] = [
-  ...READER_SOURCE_VIEWS,
-  matchesAnyKeyPrefix(relationshipKeys.all),
-];
-
-export const READER_WINDOW_VIEWS: readonly QueryKeyMatcher[] = [
+const READER_WINDOW_VIEWS = [
   matchesAnyKeyPrefix(
     characterKeys.allBookSummariesScope(),
+    characterKeys.exploreSummaryScope(),
     relationshipKeys.all,
     seriesKeys.allCharactersScope(),
     seriesKeys.allReadingContextsScope(),
   ),
-];
+] as const satisfies readonly QueryKeyMatcher[];
+
+const SERIES_PLACE_VIEWS = [
+  ...READER_WINDOW_VIEWS,
+  matchesAnyKeyPrefix(notesKeys.archivePart("series", "overview")),
+] as const satisfies readonly QueryKeyMatcher[];
+
+export const WITHDRAWN_READER_VIEWS: Partial<Record<BookChange, readonly QueryKeyMatcher[]>> = {
+  created: READER_WINDOW_VIEWS,
+  readingChanged: [...READER_SOURCE_VIEWS, matchesAnyKeyPrefix(relationshipKeys.all)],
+  removed: [
+    ...READER_WINDOW_VIEWS,
+    matchesAnyKeyPrefix(
+      characterKeys.allBooksScope(),
+      characterKeys.allDetailsScope(),
+      characterKeys.allFactsScope(),
+      quoteKeys.overview,
+    ),
+    matchesNotesReaderContextKey,
+  ],
+  restored: READER_WINDOW_VIEWS,
+  seriesPlacementChanged: SERIES_PLACE_VIEWS,
+  seriesRemoved: SERIES_PLACE_VIEWS,
+  seriesRestored: READER_WINDOW_VIEWS,
+};

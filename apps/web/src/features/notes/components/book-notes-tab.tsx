@@ -18,6 +18,8 @@ import { countEvidence } from "@/lib/content-state";
 import type { NoteEntityRef } from "../model/note-entity";
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
+import { useRereadNotes } from "../api/use-reread-notes";
+import { useUnreadNoteSave } from "../api/use-unread-note-save";
 import {
   hidesSpoilersByCharacter,
   notesArchiveContentState,
@@ -38,6 +40,8 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
   const t = useTranslations("notes");
   const query = useBookNotesTabQuery(book.id);
   const notes = useNotesArchiveList(query.listParams);
+  const hasUnreadSave = useUnreadNoteSave(notes);
+  const rereadNotes = useRereadNotes();
   const emptyCopy = useBookNotesEmptyCopy();
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [searchResetKey, setSearchResetKey] = useState(0);
@@ -142,8 +146,9 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
         state={
           activity.refetchFailed
             ? {
+                hasUnreadSave,
                 isRetrying: activity.update === "refreshing",
-                onRetry: () => void notes.refetch(),
+                onRetry: rereadNotes,
               }
             : null
         }

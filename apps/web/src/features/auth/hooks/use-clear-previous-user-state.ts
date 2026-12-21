@@ -1,6 +1,6 @@
 "use client";
 
-import type { QueryClient } from "@tanstack/react-query";
+import type { Mutation, MutationCache, QueryClient } from "@tanstack/react-query";
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -20,25 +20,46 @@ export function useClearPreviousUserState() {
       if (state.generation === previous.generation) return;
       clearRecoveryFeedback();
       toast.dismiss();
-      silencePendingMutations(queryClient);
-      queryClient.clear();
+      retireMutations(queryClient);
+      queryClient.getQueryCache().clear();
     });
   }, [queryClient]);
 }
 
-function neverSettle(): Promise<never> {
-  return new Promise(() => undefined);
+function rejectPausedMutation({
+  mutation,
+  mutationCache,
+}: {
+  mutation: Mutation;
+  mutationCache: MutationCache;
+}) {
+  mutationCache.add(mutation);
+  mutation.continue().catch(() => undefined);
 }
 
-function silencePendingMutations(queryClient: QueryClient) {
-  const pendingMutations = queryClient.getMutationCache().findAll({ status: "pending" });
-  for (const mutation of pendingMutations) {
-    if (mutation.options.mutationKey === authKeys.sessionChange) continue;
-    mutation.setOptions({
-      mutationFn: () => Promise.reject(new SessionSupersededError()),
-      onError: neverSettle,
-      onSettled: neverSettle,
-      onSuccess: neverSettle,
-    });
+function rejectSuperseded(): never {
+  throw new SessionSupersededError();
+}
+
+function retireMutation(mutation: Mutation) {
+  mutation.setOptions({
+    mutationFn: async () => rejectSuperseded(),
+    onSettled: (_data, error) => {
+      if (error === null) rejectSuperseded();
+    },
+    onSuccess: rejectSuperseded,
+  });
+}
+
+function retireMutations(queryClient: QueryClient) {
+  const mutationCache = queryClient.getMutationCache();
+  for (const mutation of mutationCache.getAll()) {
+    const { isPaused, status } = mutation.state;
+    const changesSession = mutation.options.mutationKey === authKeys.sessionChange;
+    const isFinishing = changesSession && !isPaused;
+    mutationCache.remove(mutation);
+    if (isFinishing || status !== "pending") continue;
+    retireMutation(mutation);
+    if (isPaused) rejectPausedMutation({ mutation, mutationCache });
   }
 }

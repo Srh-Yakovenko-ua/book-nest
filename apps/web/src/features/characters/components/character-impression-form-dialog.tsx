@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { useCloseGuard } from "@/hooks/use-close-guard";
 import { applyFieldErrors } from "@/lib/api-errors";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { initials } from "@/lib/initials";
 
 import type {
@@ -93,6 +94,7 @@ export function CharacterImpressionFormDialog({
   });
 
   const submit = handleSubmit(async (values) => {
+    const scope = captureSession();
     try {
       await updateBookCharacter.mutateAsync({
         bookId: appearance.bookId,
@@ -100,6 +102,7 @@ export function CharacterImpressionFormDialog({
         input: toCharacterImpressionInput(values),
       });
     } catch (error) {
+      if (!isCurrentSession(scope)) return;
       if (!applyFieldErrors(form, error)) {
         toast.error(t(isEdit ? "toast.updateError" : "toast.createError"));
       }

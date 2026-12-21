@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { bookKeys, matchesBookDeletePreview, sharesBookFacetsScope } from "./book-keys";
+import {
+  bookKeys,
+  matchesBookDeletePreview,
+  matchesTitledBookKey,
+  sharesBookFacetsScope,
+} from "./book-keys";
 
 const PUBLISHER = {
   first: "0b7e8f3a-5c2d-4e1f-9a6b-1c2d3e4f5a6b",
@@ -24,6 +29,19 @@ describe("bookKeys.deletePreview", () => {
 
     expect(matchesBookDeletePreview([BOOK.second])({ queryKey })).toBe(true);
     expect(matchesBookDeletePreview([PUBLISHER.first])({ queryKey })).toBe(false);
+  });
+});
+
+describe("matchesTitledBookKey", () => {
+  it.each([
+    ["the book itself", bookKeys.detail(BOOK.first), true],
+    ["its chapters", bookKeys.chapters(BOOK.first), false],
+    ["the facets", bookKeys.facets({ scope: "my" }), false],
+    ["the facets under a text search", bookKeys.facets({ q: "dune", scope: "my" }), true],
+    ["the favorites summary", bookKeys.favoritesSummary, false],
+    ["another resource", ["/api/publishers", "list", { q: "dune" }], false],
+  ] as const)("%s", (_, queryKey, isTitled) => {
+    expect(matchesTitledBookKey({ queryKey })).toBe(isTitled);
   });
 });
 

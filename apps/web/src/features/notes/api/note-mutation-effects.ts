@@ -109,24 +109,28 @@ export function writeUpdatedNote(queryClient: QueryClient, note: NoteView): void
   const replace = (item: NoteView) => (item.id === note.id ? note : item);
   const scope = NOTES_ARCHIVE_SCOPE_BY_ENTITY[note.entityType];
   const patchItems = (items: NoteView[], queryKey: QueryKey) =>
-    items.flatMap((item) =>
+    items.map((item) =>
       item.id === note.id
         ? resolveCachedNote({
             cached: item,
             params: queryKey[ARCHIVE_KEY_PARAMS_INDEX],
             updated: note,
           })
-        : [item],
+        : item,
     );
 
   for (const [queryKey, data] of queryClient.getQueriesData<InfiniteData<Paginator<NoteView>>>({
     queryKey: notesKeys.archivePart(scope, "list"),
   })) {
     if (data === undefined) continue;
-    queryClient.setQueryData<InfiniteData<Paginator<NoteView>>>(queryKey, {
-      ...data,
-      pages: data.pages.map((page) => ({ ...page, items: patchItems(page.items, queryKey) })),
-    });
+    queryClient.setQueryData<InfiniteData<Paginator<NoteView>>>(
+      queryKey,
+      {
+        ...data,
+        pages: data.pages.map((page) => ({ ...page, items: patchItems(page.items, queryKey) })),
+      },
+      { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt },
+    );
   }
 
   for (const [queryKey, data] of queryClient.getQueriesData<Paginator<NoteView>>({

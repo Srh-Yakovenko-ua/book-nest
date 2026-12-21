@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { makeBookView } from "../components/book-details.fixtures";
-import { bulkApplied, bulkItemsReport, verifiedBulkResult } from "./bulk-result";
+import {
+  bulkAsRequested,
+  bulkItemsReport,
+  unconfirmedBulkReport,
+  unconfirmedBulkResult,
+} from "./bulk-result";
 
 const BOOK = {
   alreadySet: "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
@@ -27,7 +32,14 @@ describe("bulkItemsReport", () => {
     });
 
     expect(report).toEqual({
-      counts: { failed: 1, skipped: 2, succeeded: 1, total: 5, unknown: 1 },
+      counts: {
+        alreadyAsRequested: 0,
+        failed: 1,
+        skipped: 2,
+        succeeded: 1,
+        total: 5,
+        unknown: 1,
+      },
       failedIds: [BOOK.failed],
       settledIds: [BOOK.changed, BOOK.gone],
     });
@@ -38,28 +50,47 @@ describe("bulkItemsReport", () => {
   });
 });
 
-describe("verifiedBulkResult", () => {
-  it("never calls a book failed when the read could not prove the change", () => {
-    expect(
-      verifiedBulkResult({
-        appliedIds: [BOOK.changed],
-        bookIds: [BOOK.changed, BOOK.unanswered],
-      }),
-    ).toEqual({
-      affected: 1,
+describe("a bulk write without an answer", () => {
+  const bookIds = [BOOK.alreadySet, BOOK.unanswered];
+
+  it("never counts a book in the wanted state as changed by this write", () => {
+    expect(unconfirmedBulkReport({ asRequestedIds: [BOOK.alreadySet], bookIds })).toEqual({
+      counts: {
+        alreadyAsRequested: 1,
+        failed: 0,
+        skipped: 0,
+        succeeded: 0,
+        total: 2,
+        unknown: 1,
+      },
+      failedIds: [],
+      settledIds: [BOOK.alreadySet],
+    });
+  });
+
+  it("tells its caller that nothing is confirmed", () => {
+    expect(unconfirmedBulkResult(bookIds)).toEqual({
+      affected: 0,
       items: [
-        { bookId: BOOK.changed, outcome: "succeeded" },
+        { bookId: BOOK.alreadySet, outcome: "unknown" },
         { bookId: BOOK.unanswered, outcome: "unknown" },
       ],
     });
   });
 });
 
-describe("bulkApplied", () => {
+describe("bulkAsRequested", () => {
+  it("recognizes a cleared ownership status only on books without one", () => {
+    const isCleared = bulkAsRequested.ownership("none");
+
+    expect(isCleared(makeBookView({ ownershipStatus: "none" }))).toBe(true);
+    expect(isCleared(makeBookView({ ownershipStatus: "owned" }))).toBe(false);
+  });
+
   it("proves a tag change only when the book carries every requested tag", () => {
     const book = makeBookView({ tags: [{ color: "sky", id: "tag-1", name: "класика" }] });
 
-    expect(bulkApplied.tagged(["класика"])(book)).toBe(true);
-    expect(bulkApplied.tagged(["класика", "подарунок"])(book)).toBe(false);
+    expect(bulkAsRequested.tagged(["класика"])(book)).toBe(true);
+    expect(bulkAsRequested.tagged(["класика", "подарунок"])(book)).toBe(false);
   });
 });
