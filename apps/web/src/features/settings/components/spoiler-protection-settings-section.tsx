@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 
 const SPOILER_HELP_POINTS = [
@@ -28,7 +29,6 @@ const SPOILER_HELP_POINTS = [
 export function SpoilerProtectionSettingsSection() {
   const t = useTranslations("settings.spoilerProtection");
   const tCommon = useTranslations("common");
-  const [isHelpOpen, setHelpOpen] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
@@ -43,43 +43,39 @@ export function SpoilerProtectionSettingsSection() {
         <CardDescription>{t("description")}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Button
-          className="h-11 sm:h-8"
-          onClick={() => setHelpOpen(true)}
-          type="button"
-          variant="secondary"
-        >
-          <UiIcon name="shield-check" size={16} />
-          {t("help.trigger")}
-        </Button>
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button className="h-11 sm:h-8" type="button" variant="secondary">
+              <UiIcon name="shield-check" size={16} />
+              {t("help.trigger")}
+            </Button>
+          </DialogTrigger>
+          <DialogContent
+            aria-describedby={undefined}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              closeButtonRef.current?.focus();
+            }}
+            showCloseButton={false}
+          >
+            <DialogHeader className="text-left">
+              <DialogTitle>{t("help.trigger")}</DialogTitle>
+            </DialogHeader>
+            <ul className="flex list-disc flex-col gap-3 pl-5 text-sm leading-relaxed text-foreground">
+              {SPOILER_HELP_POINTS.map((point) => (
+                <li key={point}>{t(`help.${point}`)}</li>
+              ))}
+            </ul>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button ref={closeButtonRef} type="button" variant="secondary">
+                  {tCommon("close")}
+                </Button>
+              </DialogClose>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </CardContent>
-
-      <Dialog onOpenChange={setHelpOpen} open={isHelpOpen}>
-        <DialogContent
-          aria-describedby={undefined}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            closeButtonRef.current?.focus();
-          }}
-          showCloseButton={false}
-        >
-          <DialogHeader className="text-left">
-            <DialogTitle>{t("help.trigger")}</DialogTitle>
-          </DialogHeader>
-          <ul className="flex list-disc flex-col gap-3 pl-5 text-sm leading-relaxed text-foreground">
-            {SPOILER_HELP_POINTS.map((point) => (
-              <li key={point}>{t(`help.${point}`)}</li>
-            ))}
-          </ul>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button ref={closeButtonRef} type="button" variant="secondary">
-                {tCommon("close")}
-              </Button>
-            </DialogClose>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </Card>
   );
 }

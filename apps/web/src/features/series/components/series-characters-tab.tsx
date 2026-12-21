@@ -4,7 +4,7 @@ import type { SeriesBookView, SeriesDetailsView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import type {
   RelationshipListAuthoringActions,
@@ -57,40 +57,48 @@ export function SeriesCharactersTab({ details, onAddBook }: SeriesCharactersTabP
   const { choice, context } = useSeriesCharactersContext({ books, seriesId: details.id });
   const [view, setView] = useCharactersViewMode();
   const selectTriggerRef = useRef<HTMLButtonElement>(null);
+  const isChooserFocusPending = useRef(false);
+
+  useEffect(() => {
+    if (!isChooserFocusPending.current) return;
+    const trigger = selectTriggerRef.current;
+    if (trigger === null) return;
+    isChooserFocusPending.current = false;
+    trigger.focus();
+  });
 
   function focusChooser() {
     selectTriggerRef.current?.focus();
   }
 
   function returnToProtected() {
+    isChooserFocusPending.current = true;
     choice.returnToProtected();
-    focusChooser();
   }
 
-  const chooser = (
-    <SeriesCharactersContextSelect
-      books={books}
-      onChange={choice.select}
-      triggerRef={selectTriggerRef}
-      value={choice.selectedBookId}
-    />
-  );
-  const consentDialog = (
-    <SeriesContextConsentDialog
-      book={choice.opening}
-      onCancel={choice.cancelOpening}
-      onConfirm={choice.confirmOpening}
-    />
-  );
+  function renderWithChooser({ body, toolbar }: { body: ReactNode; toolbar?: ReactNode }) {
+    return (
+      <div className="flex flex-col gap-5">
+        {toolbar}
+        <SeriesCharactersContextSelect
+          books={books}
+          onChange={choice.select}
+          triggerRef={selectTriggerRef}
+          value={choice.selectedBookId}
+        />
+        {body}
+        <SeriesContextConsentDialog
+          book={choice.opening}
+          onCancel={choice.cancelOpening}
+          onConfirm={choice.confirmOpening}
+        />
+      </div>
+    );
+  }
 
   switch (context.kind) {
     case "choose":
-      return (
-        <div className="flex flex-col gap-5">
-          {chooser}
-          {consentDialog}
-        </div>
-      );
+      return renderWithChooser({ body: null });
     case "empty":
       return <SeriesCharactersNoBooks onAddBook={onAddBook} />;
     case "error":
@@ -98,36 +106,34 @@ export function SeriesCharactersTab({ details, onAddBook }: SeriesCharactersTabP
         <CharactersErrorState description={t("characters.context.error")} onRetry={context.retry} />
       );
     case "locked":
-      return (
-        <div className="flex flex-col gap-5">
-          {chooser}
+      return renderWithChooser({
+        body: (
           <SeriesUnavailableContext
             onChooseBook={focusChooser}
             onOpen={() => choice.requestOpening(context.book)}
           />
-          {consentDialog}
-        </div>
-      );
+        ),
+      });
     case "pending":
       return <SeriesCharactersPending />;
     case "ready":
-      return (
-        <div className="flex flex-col gap-5">
-          <CharactersViewModes onChange={(mode) => void setView(mode)} value={view} />
-          {chooser}
-          {context.access === "opened" ? (
-            <SeriesOpenContextNotice book={context.book} onReturn={returnToProtected} />
-          ) : null}
-          <SeriesCharactersView
-            books={books}
-            contextBook={context.book}
-            key={`${context.book.id}:${context.access}`}
-            seriesId={details.id}
-            view={view}
-          />
-          {consentDialog}
-        </div>
-      );
+      return renderWithChooser({
+        body: (
+          <>
+            {context.access === "opened" ? (
+              <SeriesOpenContextNotice book={context.book} onReturn={returnToProtected} />
+            ) : null}
+            <SeriesCharactersView
+              books={books}
+              contextBook={context.book}
+              key={`${context.book.id}:${context.access}`}
+              seriesId={details.id}
+              view={view}
+            />
+          </>
+        ),
+        toolbar: <CharactersViewModes onChange={(mode) => void setView(mode)} value={view} />,
+      });
     default:
       return assertNever(context);
   }
