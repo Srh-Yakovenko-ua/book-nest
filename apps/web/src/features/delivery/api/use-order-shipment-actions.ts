@@ -27,6 +27,7 @@ import {
 } from "@/shared/api/generated/endpoints/shipments/shipments";
 
 import { useDeliverySync, useDeliverySyncAwaitingInTransitList } from "./delivery-cache";
+import { DELIVERY_WRITES } from "./delivery-keys";
 
 const STATUS_REQUESTS: Record<ActiveShipmentStatus, (shipmentId: string) => Promise<unknown>> = {
   in_transit: (shipmentId) => shipmentsControllerMarkInTransit(shipmentId),
@@ -35,7 +36,7 @@ const STATUS_REQUESTS: Record<ActiveShipmentStatus, (shipmentId: string) => Prom
 };
 
 const SET_SHIPMENT_STATUS = {
-  mutationKey: ["shipments", "set-status"],
+  mutationKey: [...DELIVERY_WRITES, "set-status"],
   variablesSchema: z.object({ shipmentId: z.string(), status: ActiveShipmentStatusSchema }),
 } as const;
 
@@ -46,6 +47,7 @@ export function useCancelShipment(shipmentId: string) {
   return useMutation({
     mutationFn: async (payload: CancelShipmentInput) =>
       BookOrderViewSchema.parseAsync(await shipmentsControllerCancelShipment(shipmentId, payload)),
+    mutationKey: DELIVERY_WRITES,
     onSuccess: sync,
   });
 }
@@ -55,6 +57,7 @@ export function useCreateShipment(orderId: string) {
   return useMutation({
     mutationFn: async (payload: CreateShipmentInput) =>
       BookOrderViewSchema.parseAsync(await shipmentsControllerCreateShipment(orderId, payload)),
+    mutationKey: DELIVERY_WRITES,
     onSuccess: sync,
   });
 }
@@ -73,6 +76,7 @@ export function useReceiveShipment() {
   return useMutation({
     mutationFn: async (shipmentId: string) =>
       BookOrderViewSchema.parseAsync(await shipmentsControllerMarkReceived(shipmentId)),
+    mutationKey: DELIVERY_WRITES,
     onSuccess: sync,
   });
 }
@@ -84,6 +88,7 @@ export function useReceiveShipments() {
       ReceiveShipmentsResultViewSchema.parse(
         await shipmentsControllerReceiveShipments({ shipmentIds }),
       ),
+    mutationKey: DELIVERY_WRITES,
     onSuccess: sync,
   });
 }
@@ -103,6 +108,7 @@ export function useUpdateOrder(orderId: string) {
   return useMutation({
     mutationFn: async (payload: UpdateBookOrderInput) =>
       BookOrderViewSchema.parseAsync(await bookOrdersControllerUpdate(orderId, payload)),
+    mutationKey: DELIVERY_WRITES,
     onSuccess: sync,
   });
 }
@@ -112,6 +118,7 @@ export function useUpdateShipment(shipmentId: string) {
   return useMutation({
     mutationFn: async (payload: UpdateShipmentInput) =>
       BookOrderViewSchema.parseAsync(await shipmentsControllerUpdateShipment(shipmentId, payload)),
+    mutationKey: DELIVERY_WRITES,
     onSuccess: sync,
   });
 }

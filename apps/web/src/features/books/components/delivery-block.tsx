@@ -18,8 +18,10 @@ import { deliveryStatuses } from "@/lib/book-status";
 import { formatDate } from "@/lib/format";
 import { isHttpsUrl } from "@/lib/is-https-url";
 import { instantToIsoDay, todayIsoDay } from "@/lib/iso-day";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useDeliveryHistory, useReceiveDelivery } from "../api/use-delivery";
+import { useUnreadBookSave } from "../api/use-unread-book-save";
 import { toDeliveryErrorKey } from "../model/delivery-error";
 import { CancelDeliveryDialog } from "./cancel-delivery-dialog";
 import { DeliveryDialog } from "./delivery-dialog";
@@ -49,7 +51,8 @@ export function DeliveryBlock({ book }: DeliveryBlockProps) {
           const errorKey = toDeliveryErrorKey(error);
           toast.error(errorKey === "generic" ? t("toast.error") : t(`errors.${errorKey}`));
         },
-        onSuccess: () => toast.success(t("toast.received")),
+        onSuccess: (updated) =>
+          linkSavedToast({ toastId: toast.success(t("toast.received")), write: updated }),
       },
     );
   }
@@ -250,6 +253,7 @@ function HistoryPreview({
   const timeZone = useProfileTimeZone();
   const [expanded, setExpanded] = useState(false);
   const history = useDeliveryHistory(bookId, expanded);
+  const hasUnreadSave = useUnreadBookSave({ bookId, read: history });
 
   const previewDate = terminalDay({ delivery: latest, timeZone }) ?? latest.orderDate;
   const previewLabel =
@@ -300,7 +304,11 @@ function HistoryPreview({
               className="py-1.5"
               state={
                 history.isRefetchError
-                  ? { isRetrying: history.isRefetching, onRetry: () => void history.refetch() }
+                  ? {
+                      hasUnreadSave,
+                      isRetrying: history.isRefetching,
+                      onRetry: () => void history.refetch(),
+                    }
                   : null
               }
             />

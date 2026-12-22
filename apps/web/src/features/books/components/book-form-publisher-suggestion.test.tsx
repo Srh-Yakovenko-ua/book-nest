@@ -374,6 +374,40 @@ describe("BookForm publisher submit gate", () => {
     expect(publisherInput()).toHaveValue(CHAS.name);
   });
 
+  it.each([
+    { lookup: "answers", status: 200 },
+    { lookup: "fails", status: 500 },
+  ])(
+    "creates nothing and shows no publisher message when the session ends as the lookup $lookup",
+    async ({ status }) => {
+      duplicateCandidates = [
+        candidate({ matchedName: "Час", matchKind: "alias", publisher: CHAS }),
+      ];
+      const { queryClient } = renderWithProviders(<BookForm mode="create" />);
+      await fillRequiredFields();
+      await typePublisher("Час");
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      duplicateLookupStatus = status;
+      let isSessionEnded = false;
+      queryClient.getQueryCache().subscribe((event) => {
+        if (isSessionEnded || event.type !== "updated") return;
+        if (event.action.type !== "success" && event.action.type !== "error") return;
+        isSessionEnded = true;
+        useAuthStore.getState().clearSession();
+      });
+
+      await submitBook();
+      await waitFor(() => expect(isSessionEnded).toBe(true));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Додати книгу" })).toBeEnabled(),
+      );
+
+      expect(createdBookRequest()).toBeUndefined();
+      expect(publisherInput()).toHaveValue("Час");
+      expect(publisherInput()).not.toHaveAttribute("aria-invalid", "true");
+    },
+  );
+
   it("stops the submit when the typed text matches several existing publishers", async () => {
     duplicateCandidates = [
       candidate({ matchedName: CHAS.name, matchKind: "exact", publisher: CHAS }),

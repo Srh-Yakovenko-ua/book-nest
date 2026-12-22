@@ -10,7 +10,7 @@ import {
 } from "@/shared/api/generated/endpoints/delivery-read/delivery-read";
 
 import { useDeliverySync } from "./delivery-cache";
-import { deliveryKeys } from "./delivery-keys";
+import { DELIVERY_WRITES, deliveryKeys } from "./delivery-keys";
 
 const CANCELLED_FOLLOW_UP_STALE_TIME = milliseconds({ minutes: 1 });
 
@@ -32,6 +32,7 @@ export function useReturnAllToWishlist() {
       CancelledFollowUpWishlistResultSchema.parse(
         await cancelledFollowUpControllerReturnAllToWishlist(),
       ),
+    mutationKey: DELIVERY_WRITES,
     onSuccess: sync,
   });
 }

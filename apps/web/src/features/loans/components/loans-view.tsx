@@ -21,6 +21,7 @@ import { RefreshingRegion } from "@/components/refreshing-region";
 import { TitleLeaf } from "@/components/title-leaf";
 import { useLibraryPresence } from "@/features/books/api/use-library-presence";
 import { useLoanCandidatesPresence } from "@/features/books/api/use-loan-candidates-presence";
+import { useUnreadBookSave } from "@/features/books/api/use-unread-book-save";
 import { LoanDialog } from "@/features/books/components/loan-dialog";
 import { bookCreateHref } from "@/features/books/model/book-create-href";
 import { useProfileTimeZone } from "@/features/settings";
@@ -43,6 +44,7 @@ import { cn } from "@/lib/utils";
 import type { LoanDirection } from "../model/loan-pages";
 import type { LoanAttentionKey, LoansAttention, LoansPeople } from "./loans-sidebar";
 
+import { LOAN_WRITES } from "../api/loan-keys";
 import { useLoanContact } from "../api/use-loan-contact";
 import { useLoansList } from "../api/use-loans-list";
 import { useLoansQuickCounts } from "../api/use-loans-quick-counts";
@@ -113,6 +115,7 @@ export function LoansView({ type }: { type: LoanType }) {
   const summary = useLoansSummary();
   const libraryPresence = useLibraryPresence();
   const list = useLoansList(query.listParams);
+  const hasUnreadSave = useUnreadBookSave({ mutationKeys: [LOAN_WRITES], read: list });
   const quickCounts = useLoansQuickCounts(toLoansQuickCountsParams(query.listParams));
   const selectedContact = useLoanContact(query.contactId === "" ? null : query.contactId);
   const contactName =
@@ -211,6 +214,7 @@ export function LoansView({ type }: { type: LoanType }) {
         state={
           listState.activity.refetchFailed
             ? {
+                hasUnreadSave,
                 isRetrying: listState.activity.update === "refreshing",
                 onRetry: () => void list.refetch(),
               }

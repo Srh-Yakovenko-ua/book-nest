@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-import type { UserView } from "@app/shared";
+import type { MediaCrop, UserView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { act } from "react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAuthStore } from "@/features/auth";
+import { makeMediaView } from "@/features/lists/model/lists.fixtures";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
@@ -21,6 +22,23 @@ vi.mock("@/i18n/navigation", () => ({
     <a href={href}>{children}</a>
   ),
   useRouter: () => ({ back: vi.fn(), push: routerPush, replace: vi.fn() }),
+}));
+
+vi.mock("@/features/media/components/image-crop-dialog", () => ({
+  ImageCropDialog: ({
+    file,
+    onCropped,
+  }: {
+    file: File;
+    onCropped: (result: { crop: MediaCrop; file: File }) => void;
+  }) => (
+    <button
+      onClick={() => onCropped({ crop: { height: 1600, width: 1200, x: 0, y: 0 }, file })}
+      type="button"
+    >
+      complete crop
+    </button>
+  ),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -74,10 +92,19 @@ function pathOf(input: RequestInfo | URL): string {
   return new URL(String(input), "http://localhost").pathname;
 }
 
+async function pickCover() {
+  await userEvent.upload(
+    screen.getByLabelText("Перетягніть зображення сюди"),
+    new File(["image"], "cover.png", { type: "image/png" }),
+  );
+  await userEvent.click(await screen.findByText("complete crop"));
+}
+
 function reply(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const pathname = pathOf(input);
   if (pathname.startsWith("/api/genres") || pathname === "/api/publishers/recent") return json([]);
   if (pathname === "/api/books" && init?.method === "POST") return createReply();
+  if (pathname === "/api/media") return json(makeMediaView());
   const items =
     pathname === "/api/books"
       ? foundTitles.map((title, index) => makeBookView({ id: `found-${index}`, title }))
@@ -168,5 +195,38 @@ describe("CreateBookForm when the answer to a create is lost", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.books.submit.error));
     expect(screen.queryByText(outcome.unresolved)).not.toBeInTheDocument();
     expect(submitButton()).toBeEnabled();
+  });
+});
+
+describe("CreateBookForm with a cover to upload first", () => {
+  it("creates the book with the uploaded cover", async () => {
+    createReply = () => json(makeBookView({ id: "book-created", title: TITLE }));
+    renderWithProviders(<CreateBookForm />);
+    await pickCover();
+    await submitBook();
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/books/book-created"));
+    expect(creates()).toHaveLength(1);
+    expect(toast.success).toHaveBeenCalledOnce();
+  });
+
+  it("creates nothing and stays silent when the session ends after the upload", async () => {
+    createReply = () => json(makeBookView({ id: "book-created", title: TITLE }));
+    const { queryClient } = renderWithProviders(<CreateBookForm />);
+    await pickCover();
+    let isUploaded = false;
+    queryClient.getMutationCache().subscribe((event) => {
+      if (isUploaded || event.type !== "updated" || event.action.type !== "success") return;
+      isUploaded = true;
+      useAuthStore.getState().clearSession();
+    });
+    await submitBook();
+
+    await waitFor(() => expect(isUploaded).toBe(true));
+    await waitFor(() => expect(submitButton()).toBeEnabled());
+    expect(creates()).toHaveLength(0);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(routerPush).not.toHaveBeenCalled();
   });
 });

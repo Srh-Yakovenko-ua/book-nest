@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import type { SessionScope } from "@/lib/auth-bridge";
 
-import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+import { assertCurrentSession, captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
 import type { RelationshipFormValues } from "./relationship-form-schema";
 
@@ -68,6 +68,7 @@ export function useRelationshipEditSave({
         input: update,
         relationshipId: relationship.id,
       });
+      assertCurrentSession(scope);
       onEdgeSaved();
       return { edge, kind: "saved" };
     } catch (error) {
@@ -93,6 +94,7 @@ export function useRelationshipEditSave({
       const bookStateChange = toRelationshipBookStateChange({ relationship, values });
       if (bookStateChange !== null) {
         await upsertBookState.mutateAsync({ ...bookStateChange, relationshipId: relationship.id });
+        assertCurrentSession(scope);
       }
     } catch (error) {
       if (isCurrentSession(scope)) reportBookStateError({ edgeSave, error });

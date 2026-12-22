@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatDateLong } from "@/lib/format";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useExtendLoan, useSetLoanReminder } from "../api/use-loan-actions";
 
@@ -49,11 +50,14 @@ export function LoanActionsMenu({ loan, onEdit, onReturn }: LoanActionsMenuProps
         onError: () => toast.error(t("extendError")),
         onSuccess: (book) => {
           const nextDate = book.loanInfo?.expectedReturnDate ?? null;
-          toast.success(
-            nextDate === null
-              ? t("extendSuccessPlain")
-              : t("extendSuccess", { date: formatDateLong(nextDate, locale) }),
-          );
+          linkSavedToast({
+            toastId: toast.success(
+              nextDate === null
+                ? t("extendSuccessPlain")
+                : t("extendSuccess", { date: formatDateLong(nextDate, locale) }),
+            ),
+            write: book,
+          });
         },
       },
     );
@@ -64,8 +68,13 @@ export function LoanActionsMenu({ loan, onEdit, onReturn }: LoanActionsMenuProps
       { id: loan.book.id, payload: { remindBeforeDays } },
       {
         onError: () => toast.error(t("reminderError")),
-        onSuccess: () =>
-          toast.success(remindBeforeDays === null ? t("reminderOffDone") : t("reminderOnDone")),
+        onSuccess: (book) =>
+          linkSavedToast({
+            toastId: toast.success(
+              remindBeforeDays === null ? t("reminderOffDone") : t("reminderOnDone"),
+            ),
+            write: book,
+          }),
       },
     );
   }

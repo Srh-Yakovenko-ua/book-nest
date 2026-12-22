@@ -41,3 +41,5 @@ export const loanKeys = {
 };
 
 export const matchesLoans = matchesApiRoot(LOAN_ROOTS.active);
+
+export const LOAN_WRITES = [LOAN_ROOTS.active, "write"] as const;

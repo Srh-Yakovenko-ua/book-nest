@@ -20,6 +20,7 @@ import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { formatDate } from "@/lib/format";
 import { todayIsoDay } from "@/lib/iso-day";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useReadFreshBook } from "../api/use-book";
 import { useStartReadingFromQueue } from "../api/use-reading-queue";
@@ -88,8 +89,8 @@ function StartReadingForm({
         }
         toast.error(t(isStaleQueueStart(error) ? "stale" : "error"));
       },
-      onSaved: ({ isMounted }) => {
-        toast.success(t("successToast"));
+      onSaved: ({ isMounted, result }) => {
+        linkSavedToast({ toastId: toast.success(t("successToast")), write: result });
         if (isMounted) onDone();
       },
       verify: async () => (await readFreshBook(book.id)).readingStatus === "reading",

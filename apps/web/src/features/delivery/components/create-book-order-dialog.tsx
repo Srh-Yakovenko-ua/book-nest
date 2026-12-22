@@ -36,6 +36,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { StoreAutocomplete } from "@/features/books/components/store-autocomplete";
 import { useDeliveryErrorText } from "@/features/books/hooks/use-delivery-error-text";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useCreateBookOrder } from "../api/use-create-book-order";
 import {
@@ -193,8 +194,8 @@ function CreateBookOrderForm({
     if (itemPricesIncomplete || !parsedDraft.success) return;
     createBookOrder.mutate(parsedDraft.data, {
       onError: (error) => toast.error(deliveryErrorText(error)),
-      onSuccess: () => {
-        toast.success(t("toast.success"));
+      onSuccess: (order) => {
+        linkSavedToast({ toastId: toast.success(t("toast.success")), write: order });
         onDone();
       },
     });

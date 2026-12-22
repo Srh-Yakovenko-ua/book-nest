@@ -21,6 +21,7 @@ import { useAnimatedHeight } from "@/hooks/use-animated-height";
 import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { Link } from "@/i18n/navigation";
 import { readingStatuses } from "@/lib/book-status";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import { useToggleFavorite } from "../api/use-book-actions";
@@ -105,10 +106,13 @@ export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
       { id: book.id, isFavorite: !isFavorite },
       {
         onError: (error) => showWriteFailure({ error, rejected: t("library.toast.error") }),
-        onSuccess: () =>
-          toast.success(
-            isFavorite ? t("library.toast.favoriteRemoved") : t("library.toast.favoriteAdded"),
-          ),
+        onSuccess: (updated) =>
+          linkSavedToast({
+            toastId: toast.success(
+              isFavorite ? t("library.toast.favoriteRemoved") : t("library.toast.favoriteAdded"),
+            ),
+            write: updated,
+          }),
       },
     );
   }

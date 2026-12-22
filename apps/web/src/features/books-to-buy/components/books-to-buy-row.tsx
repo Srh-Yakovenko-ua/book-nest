@@ -23,6 +23,7 @@ import {
 import { BookRow, useToggleFavorite } from "@/features/books";
 import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { Link } from "@/i18n/navigation";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import type { WishlistViewMode } from "../model/books-to-buy-derive";
 
@@ -70,10 +71,13 @@ export function BooksToBuyRow({
       { id: book.id, isFavorite: nextIsFavorite },
       {
         onError: (error) => showWriteFailure({ error, rejected: tLibrary("toast.error") }),
-        onSuccess: () =>
-          toast.success(
-            nextIsFavorite ? tLibrary("toast.favoriteAdded") : tLibrary("toast.favoriteRemoved"),
-          ),
+        onSuccess: (updated) =>
+          linkSavedToast({
+            toastId: toast.success(
+              nextIsFavorite ? tLibrary("toast.favoriteAdded") : tLibrary("toast.favoriteRemoved"),
+            ),
+            write: updated,
+          }),
       },
     );
   }

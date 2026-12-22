@@ -1,5 +1,6 @@
 "use client";
 
+import type { BookOrderView } from "@app/shared";
 import type { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 export const NOTE_MAX_LENGTH = 300;
 
@@ -98,8 +100,8 @@ export function mutationCallbacks(
 ) {
   return {
     onError: (error: Error) => toast.error(toErrorText(error)),
-    onSuccess: () => {
-      toast.success(success);
+    onSuccess: (order: BookOrderView) => {
+      linkSavedToast({ toastId: toast.success(success), write: order });
       onOpenChange(false);
     },
   };

@@ -9,7 +9,11 @@ import { toast } from "sonner";
 import type { FeedbackSession } from "@/lib/recovery-feedback";
 
 import { classifyMutationError } from "@/lib/api-errors";
-import { captureFeedbackSession, isFeedbackSessionCurrent } from "@/lib/recovery-feedback";
+import {
+  captureFeedbackSession,
+  isFeedbackSessionCurrent,
+  linkSavedToast,
+} from "@/lib/recovery-feedback";
 
 import type { BulkItemCounts, BulkItemsReport } from "../model/bulk-result";
 
@@ -58,10 +62,21 @@ export function useBulkWrite() {
       .join(" · ");
   }
 
-  function announceItems({ bulk, report }: { bulk: BulkWrite; report: BulkItemsReport }) {
+  function announceItems({
+    bulk,
+    report,
+    result,
+  }: {
+    bulk: BulkWrite;
+    report: BulkItemsReport;
+    result: BulkActionResult;
+  }) {
     const { counts, failedIds, settledIds } = report;
     if (counts.succeeded === counts.total) {
-      toast.success(bulk.success(counts.succeeded));
+      linkSavedToast({
+        toastId: toast.success(bulk.success(counts.succeeded)),
+        write: result,
+      });
       return;
     }
     bulk.deselect(settledIds);
@@ -132,7 +147,7 @@ export function useBulkWrite() {
     if (!isFeedbackSessionCurrent(session)) return result;
     const report = bulkItemsReport({ bookIds: bulk.bookIds, result });
     if (report === null) bulk.announceCount(result);
-    else announceItems({ bulk, report });
+    else announceItems({ bulk, report, result });
     return result;
   };
 }

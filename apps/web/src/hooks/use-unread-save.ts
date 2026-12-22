@@ -5,7 +5,7 @@ import type { Mutation, MutationKey } from "@tanstack/react-query";
 import { partialMatchKey, useMutationState } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { dismissSuccessMessages } from "@/lib/recovery-feedback";
+import { dismissSavedToast } from "@/lib/recovery-feedback";
 
 export type ReadOutcome = { dataUpdatedAt: number; isRefetchError: boolean };
 
@@ -18,21 +18,25 @@ export function useUnreadSave({
   mutationKeys: readonly MutationKey[];
   read: ReadOutcome;
 }): boolean {
-  const savedAt = useMutationState({
+  const saves = useMutationState({
     filters: {
       predicate: (mutation) => isWrittenUnder(mutation, mutationKeys) && isOwnSave(mutation),
       status: "success",
     },
-    select: ({ state }) => state.submittedAt,
+    select: (mutation) => mutation,
   });
-  const lastSavedAt = Math.max(0, ...savedAt);
-  const hasUnreadSave = read.isRefetchError && lastSavedAt > read.dataUpdatedAt;
+  const { dataUpdatedAt, isRefetchError } = read;
 
   useEffect(() => {
-    if (hasUnreadSave) dismissSuccessMessages();
-  }, [hasUnreadSave, lastSavedAt]);
+    if (!isRefetchError) return;
+    for (const { state } of saves) {
+      if (state.submittedAt <= dataUpdatedAt) continue;
+      dismissSavedToast(state.data);
+      dismissSavedToast(state.variables);
+    }
+  }, [dataUpdatedAt, isRefetchError, saves]);
 
-  return hasUnreadSave;
+  return isRefetchError && saves.some(({ state }) => state.submittedAt > dataUpdatedAt);
 }
 
 function isWrittenUnder({ options }: Mutation, mutationKeys: readonly MutationKey[]): boolean {

@@ -22,6 +22,7 @@ import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { Link, useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
 import { collectionResultsStatus } from "@/lib/collection-results";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import type { ListBookItemProps } from "../model/list-book-item";
@@ -156,11 +157,22 @@ export function ListDetailsView({
   const firstPage = pages[0];
   const bookCount = firstPage?.bookCount ?? 0;
 
-  function announceMove(book: ListBookView, position: number) {
+  function announceMove({
+    book,
+    move,
+    position,
+  }: {
+    book: ListBookView;
+    move: { bookId: string };
+    position: number;
+  }) {
     setMoveAnnouncement(
       t("reorder.announced", { n: position, title: book.title, total: bookCount }),
     );
-    toast.success(t("toast.moved", { position, title: book.title }));
+    linkSavedToast({
+      toastId: toast.success(t("toast.moved", { position, title: book.title })),
+      write: move,
+    });
   }
 
   const buildDrag = useListBookDrag({
@@ -171,7 +183,7 @@ export function ListDetailsView({
         { bookId, position },
         {
           onError: () => toast.error(t("toast.error")),
-          onSuccess: () => announceMove(book, position),
+          onSuccess: (_result, move) => announceMove({ book, move, position }),
         },
       );
     },
@@ -259,7 +271,7 @@ export function ListDetailsView({
       { bookId: book.id, direction },
       {
         onError: () => toast.error(t("toast.error")),
-        onSuccess: () => announceMove(book, nextPosition),
+        onSuccess: (_result, move) => announceMove({ book, move, position: nextPosition }),
       },
     );
   }

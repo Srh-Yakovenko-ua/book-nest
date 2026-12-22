@@ -13,7 +13,9 @@ import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-
 import {
   captureFeedbackSession,
   clearRecoveryFeedback,
+  dismissSavedToast,
   type FeedbackMessage,
+  linkSavedToast,
   type RecoveryDurability,
   type RecoveryToastRequest,
   reserveTransientRecovery,
@@ -134,6 +136,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   clearRecoveryFeedback();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -746,5 +749,22 @@ describe("toast lifetime", () => {
 
     await passTime(1_000 + SONNER_UNMOUNT_DELAY_MS);
     expect(screen.queryByText(messages.common.recovery.capacityReached)).not.toBeInTheDocument();
+  });
+});
+
+describe("saved toast", () => {
+  it("goes away even when it is dismissed before it reaches the screen", async () => {
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      queueMicrotask(() => callback(0));
+      return 0;
+    });
+    showToaster();
+    const write = { id: "dune" };
+
+    linkSavedToast({ toastId: toast.success("Dune saved"), write });
+    dismissSavedToast(write);
+
+    await flushToastQueue();
+    await waitFor(() => expect(screen.queryByText("Dune saved")).not.toBeInTheDocument());
   });
 });

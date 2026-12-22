@@ -2,13 +2,16 @@ import type { ReactNode } from "react";
 
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { linkSavedToast } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { seriesKeys } from "../api/series-keys";
-import { makeSeriesDetailsView } from "../model/series.fixtures";
+import { useUpdateSeries } from "../api/use-update-series";
+import { makeSeriesDetailsView, makeSeriesView } from "../model/series.fixtures";
 import { SeriesDetails } from "./series-details";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -16,6 +19,16 @@ vi.mock("@/i18n/navigation", () => ({
     <a href={href}>{children}</a>
   ),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+
+vi.mock("sonner", () => ({
+  toast: Object.assign(vi.fn(), {
+    dismiss: vi.fn(),
+    error: vi.fn(),
+    loading: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  }),
 }));
 
 const SERIES_ID = "series-1";
@@ -30,7 +43,7 @@ const ILLUSTRATION = {
   notFound: "error-not-found.png",
 } as const;
 
-const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>();
+const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 let detailStatus: number;
 
@@ -65,14 +78,34 @@ function renderSeriesDetails() {
   );
 }
 
-function reply(input: RequestInfo | URL): Promise<Response> {
+function reply(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const { pathname } = new URL(String(input), "http://localhost");
+  if (init?.method === "PATCH") return json(makeSeriesView({ id: SERIES_ID, name: SERIES_NAME }));
   if (pathname === `/api/series/${SERIES_ID}`) {
     if (detailStatus !== 200) return json({ message: "boom" }, detailStatus);
     return json(makeSeriesDetailsView({ id: SERIES_ID, name: SERIES_NAME }));
   }
   if (pathname.startsWith("/api/genres")) return json([]);
   return json({});
+}
+
+function SaveSeriesProbe() {
+  const updateSeries = useUpdateSeries(SERIES_ID);
+  return (
+    <button
+      onClick={() =>
+        updateSeries.mutate(
+          { name: SERIES_NAME },
+          {
+            onSuccess: (updated) =>
+              linkSavedToast({ toastId: toast.success(SERIES_NAME), write: updated }),
+          },
+        )
+      }
+    >
+      save series
+    </button>
+  );
 }
 
 beforeEach(() => {
@@ -99,6 +132,24 @@ describe("SeriesDetails", () => {
 
     expect(await screen.findByText(common.refetchError)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: SERIES_NAME })).toBeInTheDocument();
+  });
+
+  it("says once that a series was saved when only its refresh failed", async () => {
+    vi.mocked(toast.success).mockReturnValueOnce("saved-series");
+    renderWithProviders(
+      <NuqsTestingAdapter>
+        <SeriesDetails id={SERIES_ID} />
+        <SaveSeriesProbe />
+      </NuqsTestingAdapter>,
+    );
+    await screen.findByRole("heading", { level: 1, name: SERIES_NAME });
+
+    detailStatus = 500;
+    await userEvent.click(screen.getByRole("button", { name: "save series" }));
+
+    expect(await screen.findByText(common.savedNotRefreshed)).toBeInTheDocument();
+    expect(screen.queryByText(common.refetchError)).not.toBeInTheDocument();
+    await waitFor(() => expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith("saved-series"));
   });
 
   it("moves focus to the series title when a retried first load succeeds", async () => {

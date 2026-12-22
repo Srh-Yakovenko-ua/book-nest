@@ -62,6 +62,7 @@ import {
   captureFeedbackSession,
   type FeedbackSession,
   isFeedbackSessionCurrent,
+  linkSavedToast,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
 
@@ -607,7 +608,9 @@ export function BookForm(props: BookFormProps) {
     return { kind: "blocked" };
   }
 
-  async function resolvePublisherBeforeSubmit(): Promise<PublisherSubmitGate> {
+  async function resolvePublisherBeforeSubmit(
+    session: FeedbackSession,
+  ): Promise<PublisherSubmitGate> {
     if (publisherSelection !== null) return { kind: "ready" };
 
     const typedName = publisherQuery.trim();
@@ -623,8 +626,10 @@ export function BookForm(props: BookFormProps) {
         staleTime: 0,
       });
     } catch {
+      if (!isFeedbackSessionCurrent(session)) return { kind: "blocked" };
       return blockPublisherSubmit(t("publisher.lookupFailed"));
     }
+    if (!isFeedbackSessionCurrent(session)) return { kind: "blocked" };
 
     const [firstReliable, secondReliable] = candidates.filter(isReliableMatch);
     if (secondReliable !== undefined) return blockPublisherSubmit(t("publisher.ambiguous"));
@@ -864,7 +869,7 @@ export function BookForm(props: BookFormProps) {
       return;
     }
 
-    const publisherGate = await resolvePublisherBeforeSubmit();
+    const publisherGate = await resolvePublisherBeforeSubmit(session);
     if (publisherGate.kind === "blocked") return;
 
     const payload = buildQueuePriorityPayload(pruneStatusPayload(values));
@@ -883,6 +888,7 @@ export function BookForm(props: BookFormProps) {
             crop: coverState.crop,
             file: coverState.file,
           });
+          if (!isFeedbackSessionCurrent(session)) return;
           setUploadedCover({ file: coverState.file, mediaId: media.id });
           payload.coverMediaId = media.id;
         }
@@ -921,7 +927,7 @@ export function BookForm(props: BookFormProps) {
         },
       });
     } else {
-      toast.success(t("submit.success"));
+      linkSavedToast({ toastId: toast.success(t("submit.success")), write: created });
     }
     if (mountedRef.current) router.push(`/books/${created.id}`);
   });
@@ -968,18 +974,22 @@ export function BookForm(props: BookFormProps) {
   function finishEdit({
     dedicationEntered,
     isMounted,
+    result,
   }: {
     dedicationEntered: boolean;
     isMounted: boolean;
+    result?: unknown;
   }) {
     setEditSession((session) => (session === null ? null : { ...session, isSaved: true }));
     clearBookFormDraft(draftKey);
     if (fromDedications) {
-      if (dedicationEntered) toast.success(tDedications("added"));
+      if (dedicationEntered) {
+        linkSavedToast({ toastId: toast.success(tDedications("added")), write: result });
+      }
       if (isMounted) router.push("/dedications");
       return;
     }
-    toast.success(t("submit.editSuccess"));
+    linkSavedToast({ toastId: toast.success(t("submit.editSuccess")), write: result });
     if (isMounted) router.push(`/books/${bookId}`);
   }
 
@@ -1000,6 +1010,7 @@ export function BookForm(props: BookFormProps) {
 
   async function reviewEditConflict(guardKeys: EditBookGuardKey[]) {
     if (bookId === null) return;
+    const feedbackSession = captureFeedbackSession();
     setEditSession((session) =>
       session === null ? null : { ...session, conflict: { guardKeys, review: "loading" } },
     );
@@ -1008,9 +1019,9 @@ export function BookForm(props: BookFormProps) {
         { exact: true, queryKey: bookKeys.detail(bookId) },
         { throwOnError: true },
       );
-      setConflictReview("ready");
+      if (isFeedbackSessionCurrent(feedbackSession)) setConflictReview("ready");
     } catch {
-      setConflictReview("failed");
+      if (isFeedbackSessionCurrent(feedbackSession)) setConflictReview("failed");
     }
   }
 
@@ -1061,12 +1072,12 @@ export function BookForm(props: BookFormProps) {
           submitted,
         });
       },
-      onSaved: ({ hasLaterInput, isMounted }) => {
+      onSaved: ({ hasLaterInput, isMounted, result }) => {
         if (isMounted && hasLaterInput && savedBaseline !== null) {
           continueEdit(savedBaseline);
           return;
         }
-        finishEdit({ dedicationEntered, isMounted });
+        finishEdit({ dedicationEntered, isMounted, result });
       },
       readInput: () => ({ outsideForm: inputOutsideFormRef.current, values: getValues() }),
       verify: async () => {

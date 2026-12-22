@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { loanContactsControllerCreate } from "@/shared/api/generated/endpoints/loans/loans";
 
-import { loanKeys } from "./loan-keys";
+import { LOAN_WRITES, loanKeys } from "./loan-keys";
 
 export function useCreateLoanContact() {
   const queryClient = useQueryClient();
@@ -13,6 +13,7 @@ export function useCreateLoanContact() {
   return useMutation({
     mutationFn: async (input: CreateLoanContactInput): Promise<LoanContactView> =>
       LoanContactViewSchema.parse(await loanContactsControllerCreate(input)),
+    mutationKey: LOAN_WRITES,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: loanKeys.contacts.all });
     },

@@ -37,6 +37,7 @@ import {
   blockNegativeNumberKeys,
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useCreateSeries } from "../api/use-create-series";
 
@@ -113,8 +114,8 @@ function CreateSeriesForm({ onDone }: { onDone: () => void }) {
         setServerError(
           isApiErrorStatus(error, HTTP_STATUS.conflict) ? t("duplicate") : t("genericError"),
         ),
-      onSuccess: () => {
-        toast.success(tToast("created"));
+      onSuccess: (created) => {
+        linkSavedToast({ toastId: toast.success(tToast("created")), write: created });
         onDone();
       },
     });

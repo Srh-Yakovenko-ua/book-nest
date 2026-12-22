@@ -16,6 +16,7 @@ import { createTranslator } from "next-intl";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { registerAuthBridge } from "@/lib/auth-bridge";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
@@ -616,6 +617,57 @@ describe("RelationshipEditorDialog edit: saving", () => {
         path: PATHS.bookState,
       },
     ]);
+  });
+
+  describe("when the session ends between the two saves", () => {
+    let generation: number;
+
+    beforeEach(() => {
+      generation = 0;
+      registerAuthBridge({
+        getAccessToken: () => null,
+        getGeneration: () => generation,
+        getUserId: () => null,
+        refresh: () => Promise.reject(new Error("no refresh")),
+      });
+    });
+
+    afterEach(() => {
+      registerAuthBridge({
+        getAccessToken: () => null,
+        getGeneration: () => 0,
+        getUserId: () => null,
+        refresh: () => Promise.reject(new Error("no refresh")),
+      });
+    });
+
+    it.each([
+      { endsAfterSaves: 1, sent: ["PATCH"] },
+      { endsAfterSaves: 2, sent: ["PATCH", "PUT"] },
+    ])(
+      "stops after $sent without a message or leaving the editor",
+      async ({ endsAfterSaves, sent }) => {
+        const { onClose, queryClient } = renderEditor();
+        await rewriteDescription();
+        await openSection(editor.advanced.section);
+        await userEvent.click(canonicalSwitch());
+        let confirmedSaves = 0;
+        queryClient.getMutationCache().subscribe((event) => {
+          if (event.type !== "updated" || event.action.type !== "success") return;
+          confirmedSaves += 1;
+          if (confirmedSaves === endsAfterSaves) generation += 1;
+        });
+
+        await userEvent.click(saveButton());
+        await waitFor(() => expect(confirmedSaves).toBe(endsAfterSaves));
+        await waitFor(() => expect(saveButton()).toBeEnabled());
+
+        expect(writeMethods()).toEqual(sent);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(toast.success).not.toHaveBeenCalled();
+        expect(toast.error).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it("T13 E09 sends no book PUT and reports the failure when the PATCH fails", async () => {

@@ -17,6 +17,7 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useArchiveLoanContact } from "../../api/use-archive-loan-contact";
 
@@ -38,8 +39,8 @@ export function ArchiveLoanContactDialog({
   function onConfirm() {
     archiveContact.mutate(contact.id, {
       onError: () => toast.error(t("error")),
-      onSuccess: () => {
-        toast.success(t("success"));
+      onSuccess: (archived) => {
+        linkSavedToast({ toastId: toast.success(t("success")), write: archived });
         onOpenChange(false);
       },
     });

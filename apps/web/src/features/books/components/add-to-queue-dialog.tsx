@@ -20,6 +20,7 @@ import {
 import { Link } from "@/i18n/navigation";
 import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import {
   useAddToReadingQueue,
@@ -144,9 +145,12 @@ function AddToQueueForm({
       .then(
         (view) => {
           const position = queuePositionOf({ bookId: book.id, view });
-          toast.success(
-            position === null ? tAdd("successToast") : tAdd("successToastPosition", { position }),
-          );
+          linkSavedToast({
+            toastId: toast.success(
+              position === null ? tAdd("successToast") : tAdd("successToastPosition", { position }),
+            ),
+            write: view,
+          });
           onAdded?.();
           onDone();
         },
@@ -170,8 +174,8 @@ function AddToQueueForm({
     void reorder
       .mutateAsync(order)
       .then(
-        () => {
-          toast.success(t("moveToast"));
+        (view) => {
+          linkSavedToast({ toastId: toast.success(t("moveToast")), write: view });
           onDone();
         },
         () => {

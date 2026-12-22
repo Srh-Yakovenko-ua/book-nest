@@ -38,7 +38,7 @@ import { LoansView } from "./loans-view";
 const push = vi.fn();
 
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() }),
 }));
 
 vi.mock("@/i18n/navigation", () => ({
@@ -73,6 +73,7 @@ const sort = messages.loans.sort;
 const upcoming = messages.loans.sidebar.upcoming;
 const requestedUrls: string[] = [];
 const PINNED_CLOCK = {
+  afterMidday: "2026-11-15T12:05:00.000Z",
   kyivPastMidnight: "2026-11-15T22:30:00.000Z",
   midday: "2026-11-15T12:00:00.000Z",
   timeZone: "UTC",
@@ -166,6 +167,21 @@ describe("LoansView", () => {
     expect(await screen.findByText(messages.common.refetchError)).toBeInTheDocument();
     expect(screen.getByText("Дюна")).toBeInTheDocument();
     expect(screen.queryByText(copy.states.error.title)).not.toBeInTheDocument();
+  });
+
+  it("says once that a loan was saved when only the list refresh failed", async () => {
+    vi.mocked(toast.success).mockReturnValueOnce("saved-loan");
+    mockLoans([loanItem("lent_to_someone", "Дюна", { expectedReturnDate: isoDaysFromToday(5) })]);
+    renderLoans("lent_to_someone");
+    await openLoanMenu("Дюна");
+    vi.setSystemTime(PINNED_CLOCK.afterMidday);
+
+    listStatus = 500;
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Продовжити на 7 днів" }));
+
+    expect(await screen.findByText(messages.common.savedNotRefreshed)).toBeInTheDocument();
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+    await waitFor(() => expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith("saved-loan"));
   });
 
   it("fails only the summary region when the summary cannot load and keeps the loans usable", async () => {

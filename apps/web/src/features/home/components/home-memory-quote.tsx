@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { useRecordImpressionWhenVisible } from "@/features/notes";
 import { QuoteFullViewDialog, useQuoteFullView, useUpdateQuote } from "@/features/quotes";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useHomeMemoryReveal } from "../hooks/use-home-memory-reveal";
 import { useQuoteMemoryImpressions } from "../hooks/use-quote-memory-impressions";
@@ -36,7 +37,10 @@ export function HomeMemoryQuote({ notice, quote }: { notice: ReactNode; quote: Q
       {
         onError: () => toast.error(tFavorite("error")),
         onSuccess: (updated) =>
-          toast.success(updated.isFavorite ? tFavorite("added") : tFavorite("removed")),
+          linkSavedToast({
+            toastId: toast.success(updated.isFavorite ? tFavorite("added") : tFavorite("removed")),
+            write: updated,
+          }),
       },
     );
   }

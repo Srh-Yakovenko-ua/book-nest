@@ -7,6 +7,7 @@ import { useRef } from "react";
 import { toast } from "sonner";
 
 import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useUpdateNote } from "../api/use-update-note";
 
@@ -26,8 +27,8 @@ export function useNoteToggles(note: NoteView): NoteToggles {
     const scope = captureSession();
     isSavingRef.current = true;
     try {
-      await updateNote.mutateAsync({ input, noteId: note.id });
-      toast.success(successMessage);
+      const updated = await updateNote.mutateAsync({ input, noteId: note.id });
+      linkSavedToast({ toastId: toast.success(successMessage), write: updated });
     } catch {
       if (isCurrentSession(scope)) toast.error(t("updateError"));
     } finally {

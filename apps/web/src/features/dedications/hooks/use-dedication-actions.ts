@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { copyText } from "@/lib/copy-text";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useToggleFavoriteDedication } from "../api/use-toggle-favorite-dedication";
 
@@ -44,9 +45,12 @@ export function useDedicationActions({
         .then(
           (updated) => {
             onFavoriteChanged?.(updated);
-            toast.success(
-              updated.isFavoriteDedication ? t("favorite.added") : t("favorite.removed"),
-            );
+            linkSavedToast({
+              toastId: toast.success(
+                updated.isFavoriteDedication ? t("favorite.added") : t("favorite.removed"),
+              ),
+              write: updated,
+            });
           },
           () => {
             if (isCurrentSession(scope)) toast.error(t("favorite.error"));

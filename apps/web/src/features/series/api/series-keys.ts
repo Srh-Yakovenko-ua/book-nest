@@ -9,6 +9,12 @@ import { matchesApiRoot } from "@/lib/query-keys";
 export type SeriesListParams = SeriesControllerSearchParams & { pageSize: number };
 
 const SERIES_ROOT = "/api/series";
+const SERIES_WRITES = [SERIES_ROOT, "write"] as const;
+
+export const seriesWriteKeys = {
+  all: SERIES_WRITES,
+  one: (seriesId: string) => [...SERIES_WRITES, seriesId] as const,
+};
 
 export const seriesKeys = {
   allCharactersScope: () => [SERIES_ROOT, "characters"] as const,

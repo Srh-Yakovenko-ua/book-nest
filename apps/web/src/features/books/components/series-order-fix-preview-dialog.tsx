@@ -1,6 +1,7 @@
 "use client";
 
 import type {
+  ApplySeriesOrderFixResponse,
   MediaView,
   Nullable,
   SeriesOrderFixChange,
@@ -41,7 +42,7 @@ type SeriesOrderFixPreviewDialogProps = {
   onCloseAutoFocus: (event: Event) => void;
   onError: (key: SeriesOrderErrorKey) => void;
   onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
+  onSuccess: (fix: ApplySeriesOrderFixResponse) => void;
   target: null | SeriesOrderFixTarget;
 };
 
@@ -127,7 +128,7 @@ function FixPreview({
   onCancel: () => void;
   onError: (key: SeriesOrderErrorKey) => void;
   onPendingChange: (isPending: boolean) => void;
-  onSuccess: () => void;
+  onSuccess: (fix: ApplySeriesOrderFixResponse) => void;
   target: SeriesOrderFixTarget;
 }) {
   const t = useTranslations("readingQueue.seriesOrderCheck.preview");

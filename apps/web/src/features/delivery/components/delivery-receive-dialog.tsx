@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useDeliveryErrorText } from "@/features/books/hooks/use-delivery-error-text";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useReceiveShipment, useReceiveShipments } from "../api/use-order-shipment-actions";
 
@@ -48,8 +49,11 @@ export function DeliveryReceiveDialog({
     if (target.kind === "shipment") {
       receiveShipment.mutate(target.shipmentId, {
         onError: (error) => toast.error(deliveryErrorText(error)),
-        onSuccess: () => {
-          toast.success(tToast("receivedBulk", { count }));
+        onSuccess: (order) => {
+          linkSavedToast({
+            toastId: toast.success(tToast("receivedBulk", { count })),
+            write: order,
+          });
           onReceived?.();
           onOpenChange(false);
         },
@@ -65,7 +69,10 @@ export function DeliveryReceiveDialog({
         if (skipped > 0) {
           toast.warning(tToast("receivedShipmentsPartial", { received, skipped }));
         } else {
-          toast.success(tToast("receivedShipments", { count: received }));
+          linkSavedToast({
+            toastId: toast.success(tToast("receivedShipments", { count: received })),
+            write: result,
+          });
         }
         onReceived?.();
         onOpenChange(false);

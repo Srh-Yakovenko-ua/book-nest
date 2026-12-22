@@ -8,6 +8,7 @@ import { type ReactNode, useRef, useState } from "react";
 
 import type { SummaryCard } from "@/components/catalog/summary-cards";
 
+import { useUnreadBookSave } from "@/features/books/api/use-unread-book-save";
 import { useGenres } from "@/features/genres";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRouter } from "@/i18n/navigation";
@@ -22,6 +23,7 @@ import {
 } from "@/lib/content-state";
 import { formatNumber } from "@/lib/format";
 
+import { seriesWriteKeys } from "../api/series-keys";
 import { useSeriesList } from "../api/use-series-list";
 import { useSeriesOverview } from "../api/use-series-overview";
 import {
@@ -64,6 +66,10 @@ export function AllSeries() {
 
   const seriesQuery = useSeriesQuery();
   const seriesList = useSeriesList(seriesQuery.listParams);
+  const hasUnreadSave = useUnreadBookSave({
+    mutationKeys: [seriesWriteKeys.all],
+    read: seriesList,
+  });
   const { data, fetchNextPage, isPending, refetch } = seriesList;
   const overview = useSeriesOverview();
   const genres = useGenres();
@@ -282,6 +288,7 @@ export function AllSeries() {
         refetchError={
           listState.activity.refetchFailed
             ? {
+                hasUnreadSave,
                 isRetrying: listState.activity.update === "refreshing",
                 onRetry: () => void refetch(),
               }

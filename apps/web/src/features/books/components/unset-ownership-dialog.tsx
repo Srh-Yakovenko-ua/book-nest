@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookView } from "@app/shared";
+import type { BookView, BulkActionResult } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -23,6 +23,7 @@ import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { assertNever } from "@/lib/assert-never";
 import { ownershipStatuses } from "@/lib/book-status";
 import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import type { UnsetOwnershipTarget } from "../model/unset-ownership";
@@ -132,8 +133,11 @@ function UnsetOwnershipForm({
     let savedCount = 1;
     void submit({
       onRejected: () => toast.error(t("error")),
-      onSaved: ({ isMounted }) => {
-        toast.success(t("toast", { count: savedCount }));
+      onSaved: ({ isMounted, result }) => {
+        linkSavedToast({
+          toastId: toast.success(t("toast", { count: savedCount })),
+          write: result,
+        });
         if (isMounted) onDone();
       },
       verify:
@@ -142,7 +146,10 @@ function UnsetOwnershipForm({
           : null,
       write: async () => {
         try {
-          savedCount = otherBooks.length === 0 ? await saveSingle(firstBook.id) : await saveMany();
+          if (otherBooks.length === 0) return await saveSingle(firstBook.id);
+          const result = await saveMany();
+          savedCount = result.affected;
+          return result;
         } finally {
           onPendingChange(false);
         }
@@ -150,20 +157,17 @@ function UnsetOwnershipForm({
     });
   }
 
-  async function saveMany(): Promise<number> {
+  function saveMany(): Promise<BulkActionResult> {
     const bookIds = selected.map((book) => book.id);
-    const { affected } = await setOwnership.mutateAsync({ bookIds, ownershipStatus: status });
-    return affected;
+    return setOwnership.mutateAsync({ bookIds, ownershipStatus: status });
   }
 
-  async function saveSingle(bookId: string): Promise<number> {
+  function saveSingle(bookId: string): Promise<BookView> {
     switch (status) {
       case "owned":
-        await markOwned.mutateAsync(bookId);
-        return 1;
+        return markOwned.mutateAsync(bookId);
       case "want_to_buy":
-        await wantToBuy.mutateAsync({ id: bookId, payload: {} });
-        return 1;
+        return wantToBuy.mutateAsync({ id: bookId, payload: {} });
       default:
         return assertNever(status);
     }

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoanDialog } from "@/features/books/components/loan-dialog";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useLoanContact } from "../../api/use-loan-contact";
 import { useRestoreLoanContact } from "../../api/use-restore-loan-contact";
@@ -50,7 +51,8 @@ export function LoanContactDrawer({
   function restore(id: string) {
     restoreContact.mutate(id, {
       onError: () => toast.error(tRestore("error")),
-      onSuccess: () => toast.success(tRestore("success")),
+      onSuccess: (restored) =>
+        linkSavedToast({ toastId: toast.success(tRestore("success")), write: restored }),
     });
   }
 

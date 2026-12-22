@@ -1,6 +1,6 @@
 "use client";
 
-import type { Nullable, QuoteCreateIntentStatus } from "@app/shared";
+import type { Nullable, QuoteCreateIntentStatus, QuoteView } from "@app/shared";
 
 import { QUOTE_CREATE_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
@@ -15,6 +15,7 @@ import { assertNever } from "@/lib/assert-never";
 import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
+  linkSavedToast,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
 
@@ -56,16 +57,16 @@ export function useQuoteSubmission({
   const [outcome, setOutcome] = useState<Nullable<QuoteSubmissionOutcome>>(null);
   const [isRejected, setIsRejected] = useState(false);
 
-  function finishCreated(session: FeedbackSession) {
+  function finishCreated({ created, session }: { created?: QuoteView; session: FeedbackSession }) {
     if (!isFeedbackSessionCurrent(session)) return;
-    toast.success(t("addSuccess"));
+    linkSavedToast({ toastId: toast.success(t("addSuccess")), write: created });
     if (mountedRef.current) onCreated();
   }
 
   function finishFound({ session, submission }: SubmissionRun) {
     const draft = readDraft();
     if (!mountedRef.current || draft === null || isSameQuoteDraft(submission, draft)) {
-      finishCreated(session);
+      finishCreated({ session });
       return;
     }
     if (!isFeedbackSessionCurrent(session)) return;
@@ -174,8 +175,12 @@ export function useQuoteSubmission({
 
   async function send({ kind, ...run }: SubmissionAttempt): Promise<void> {
     const { bookId, input, intent } = run.submission;
+    let created: QuoteView;
     try {
-      await createQuote.mutateAsync({ bookId, input: { ...input, createIntent: intent } });
+      created = await createQuote.mutateAsync({
+        bookId,
+        input: { ...input, createIntent: intent },
+      });
     } catch (error) {
       const corrected =
         kind === "first" ? submissionOnServerClock({ error, submission: run.submission }) : null;
@@ -186,7 +191,7 @@ export function useQuoteSubmission({
       await settleFailure({ ...run, error, isReplay: kind === "replay" });
       return;
     }
-    finishCreated(run.session);
+    finishCreated({ created, session: run.session });
   }
 
   function recheck() {

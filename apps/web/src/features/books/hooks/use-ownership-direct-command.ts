@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { toLoanErrorKey, useReturnLoan } from "@/features/loans";
 import { assertNever } from "@/lib/assert-never";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useMarkOwned, useRemoveOwned } from "../api/use-ownership";
 
@@ -56,8 +57,8 @@ export function useOwnershipDirectCommand() {
         inFlight.current = false;
         setPending(null);
       },
-      onSuccess: () => {
-        toast.success(t("updated"));
+      onSuccess: (updated) => {
+        linkSavedToast({ toastId: toast.success(t("updated")), write: updated });
         onSuccess?.();
       },
     });

@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import type { EmptyReason, ResolvedContentState } from "@/lib/content-state";
 
 import { SummaryError } from "@/components/summary-error";
+import { useUnreadBookSave } from "@/features/books/api/use-unread-book-save";
 import { useProfileTimeZone } from "@/features/settings";
 import { useRouter } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
@@ -28,6 +29,7 @@ import type { HistorySummaryLabels } from "../model/history-summary-cards";
 import type { DeliveryLatestReceiptState } from "./delivery-history-sidebar";
 import type { HistoryContent } from "./delivery-history-view";
 
+import { DELIVERY_WRITES } from "../api/delivery-keys";
 import { useCancelledFollowUp } from "../api/use-cancelled-follow-up";
 import { useHistoryList } from "../api/use-history-list";
 import { useHistoryOutcome } from "../api/use-history-outcome";
@@ -64,6 +66,7 @@ export function DeliveryHistory() {
 
   const params = useHistoryParams();
   const listQuery = useHistoryList(params.listParams);
+  const hasUnreadSave = useUnreadBookSave({ mutationKeys: [DELIVERY_WRITES], read: listQuery });
   const summaryQuery = useHistorySummary();
   const outcomeQuery = useHistoryOutcome();
   const isCancelledTab = params.tab === "cancelled";
@@ -340,6 +343,7 @@ export function DeliveryHistory() {
       refetchError={
         listState.activity.refetchFailed
           ? {
+              hasUnreadSave,
               isRetrying: listState.activity.update === "refreshing",
               onRetry: () => void listQuery.refetch(),
             }

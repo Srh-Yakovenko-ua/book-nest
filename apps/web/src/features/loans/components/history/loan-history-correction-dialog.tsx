@@ -27,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useProfileTimeZone } from "@/features/settings";
 import { applyFieldErrors, getErrorMessage } from "@/lib/api-errors";
 import { ISO_DAY, todayIsoDay } from "@/lib/iso-day";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useCorrectLoanHistory } from "../../api/use-correct-loan-history";
 import { useLoanHistoryDetail } from "../../api/use-loan-history-detail";
@@ -155,8 +156,8 @@ function NoteForm({ loan, onDone }: { loan: LoanHistoryDetailView; onDone: () =>
           if (applyFieldErrors(form, error)) return;
           setError("note", { message: getErrorMessage(error, t("error")) });
         },
-        onSuccess: () => {
-          toast.success(t("success"));
+        onSuccess: (corrected) => {
+          linkSavedToast({ toastId: toast.success(t("success")), write: corrected });
           onDone();
         },
       },
@@ -256,8 +257,8 @@ function ReturnedDateForm({ loan, onDone }: { loan: LoanHistoryDetailView; onDon
           if (applyFieldErrors(form, error)) return;
           setError("returnedDate", { message: getErrorMessage(error, t("error")) });
         },
-        onSuccess: () => {
-          toast.success(t("success"));
+        onSuccess: (corrected) => {
+          linkSavedToast({ toastId: toast.success(t("success")), write: corrected });
           onDone();
         },
       },

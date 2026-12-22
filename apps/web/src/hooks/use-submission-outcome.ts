@@ -20,7 +20,7 @@ import { useMountedRef } from "./use-mounted-ref";
 
 type Submission = {
   onRejected: (settled: { error: unknown; isMounted: boolean }) => void;
-  onSaved: (settled: { hasLaterInput: boolean; isMounted: boolean }) => void;
+  onSaved: (settled: { hasLaterInput: boolean; isMounted: boolean; result?: unknown }) => void;
   readInput?: () => unknown;
   verify: Nullable<() => Promise<boolean>>;
   write: () => Promise<unknown>;
@@ -68,8 +68,9 @@ export function useSubmissionOutcome() {
     const sentInput = inputHash(submission);
     const session = captureFeedbackSession();
     setNotice(null);
+    let result: unknown;
     try {
-      await submission.write();
+      result = await submission.write();
     } catch (error) {
       if (!isFeedbackSessionCurrent(session)) return;
       if (classifyMutationError(error).kind === "rejected") {
@@ -80,7 +81,7 @@ export function useSubmissionOutcome() {
       return;
     }
     if (!isFeedbackSessionCurrent(session)) return;
-    submission.onSaved({ hasLaterInput: false, isMounted: mountedRef.current });
+    submission.onSaved({ hasLaterInput: false, isMounted: mountedRef.current, result });
   }
 
   return { isChecking: notice?.kind === "checking", notice, submit };
