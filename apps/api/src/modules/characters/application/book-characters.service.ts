@@ -224,6 +224,7 @@ export class BookCharactersService {
     const visibility = await this.resolveRosterVisibility({ bookId, query, userId });
     const filter = {
       bookId,
+      characterIds: query.characterIds === undefined ? undefined : [...new Set(query.characterIds)],
       favoritesOnly: query.favoritesOnly ?? false,
       importance: [...new Set(query.importance)],
       povOnly: query.povOnly ?? false,

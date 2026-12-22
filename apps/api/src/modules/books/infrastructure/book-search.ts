@@ -25,7 +25,7 @@ export function buildBookSearchConditions({
     return undefined;
   }
 
-  const contains = search;
+  const contains = escapeLikePattern(search);
   const conditions: Prisma.BookWhereInput[] = [
     { title: { contains, mode: "insensitive" } },
     { originalTitle: { contains, mode: "insensitive" } },
@@ -39,7 +39,7 @@ export function buildBookSearchConditions({
 
   const isbnQuery = search.replace(/[\s-]/g, "");
   if (isbnQuery.length > 0) {
-    conditions.push({ isbn: { contains: isbnQuery, mode: "insensitive" } });
+    conditions.push({ isbn: { contains: escapeLikePattern(isbnQuery), mode: "insensitive" } });
   }
   if (searchGenreKeys !== undefined && searchGenreKeys.length > 0) {
     conditions.push({ genres: { hasSome: searchGenreKeys } });

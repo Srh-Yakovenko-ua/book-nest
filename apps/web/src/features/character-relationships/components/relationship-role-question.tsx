@@ -36,17 +36,12 @@ type RelationshipRoleQuestionProps = {
   errorId: Nullable<string>;
   groupRef: Ref<HTMLDivElement>;
   onRoleChange: (role: CreateOrientation) => void;
-  orientations?: readonly CreateOrientation[];
   pair: Nullable<RelationshipRolePair>;
   questionId: string;
   role: Nullable<CreateOrientation>;
 };
 
-type RoleChoiceProps = Omit<
-  RelationshipRoleQuestionProps,
-  "committedCustomName" | "orientations" | "pair"
-> & {
-  orientations: readonly CreateOrientation[];
+type RoleChoiceProps = Omit<RelationshipRoleQuestionProps, "committedCustomName" | "pair"> & {
   pair: RelationshipRolePair;
 };
 
@@ -55,7 +50,6 @@ export function RelationshipRoleQuestion({
   errorId,
   groupRef,
   onRoleChange,
-  orientations = CREATE_ORIENTATIONS,
   pair,
   questionId,
   role,
@@ -82,14 +76,11 @@ export function RelationshipRoleQuestion({
 
   return (
     <>
-      {pair !== null &&
-      resolveRelationshipDirectionality(pair) === "directed" &&
-      orientations.length > 1 ? (
+      {pair !== null && resolveRelationshipDirectionality(pair) === "directed" ? (
         <RoleChoice
           errorId={errorId}
           groupRef={groupRef}
           onRoleChange={onRoleChange}
-          orientations={orientations}
           pair={pair}
           questionId={questionId}
           role={role}
@@ -103,19 +94,11 @@ export function RelationshipRoleQuestion({
   );
 }
 
-function RoleChoice({
-  errorId,
-  groupRef,
-  onRoleChange,
-  orientations,
-  pair,
-  questionId,
-  role,
-}: RoleChoiceProps) {
+function RoleChoice({ errorId, groupRef, onRoleChange, pair, questionId, role }: RoleChoiceProps) {
   const t = useTranslations("relationships.editor.role");
   const text = useRelationshipSemanticsText();
   const optionIdPrefix = useId();
-  const options = orientations.map((orientation) => ({
+  const options = CREATE_ORIENTATIONS.map((orientation) => ({
     orientation,
     participant: orientation === "forward" ? pair.source : pair.target,
   }));

@@ -26,6 +26,11 @@ import type {
 
 import { formatAudioPosition, parseAudioPosition } from "./relationship-audio-position";
 
+export type RelationshipEditRoles = {
+  firstLabelCharacterId: string;
+  sourceCharacterId: string;
+};
+
 type RelationshipBookStateChange = {
   bookId: string;
   input: UpsertRelationshipBookState;
@@ -33,8 +38,10 @@ type RelationshipBookStateChange = {
 
 type RelationshipEdgeSignatureSource = Pick<
   RelationshipFormInput,
-  "category" | "customType" | "source" | "target" | "type"
->;
+  "category" | "customType" | "type"
+> & { sourceCharacterId: string };
+
+type RelationshipLabelPair = readonly [Nullable<string>, Nullable<string>];
 
 export function findRelationshipBookState({
   bookId,
@@ -158,31 +165,27 @@ export function toRelationshipBookStateInput(
 export function toRelationshipEdgeSignature({
   category,
   customType,
-  source,
-  target,
+  sourceCharacterId,
   type,
 }: RelationshipEdgeSignatureSource): string {
-  return JSON.stringify([
-    source?.id ?? null,
-    target?.id ?? null,
-    category,
-    type,
-    customType.trim(),
-  ]);
+  return JSON.stringify([sourceCharacterId, category, type, customType.trim()]);
 }
 
 export function toUpdateRelationshipInput({
   confirmWarnings,
   relationship,
+  roles,
   values,
 }: {
   confirmWarnings: boolean;
   relationship: CharacterRelationshipDetailsView;
+  roles: RelationshipEditRoles;
   values: RelationshipFormValues;
 }): Nullable<UpdateCharacterRelationship> {
   const customType = values.type === "custom" ? values.customType : null;
-  const sourceLabel = emptyToNull(values.sourceLabel);
-  const targetLabel = emptyToNull(values.targetLabel);
+  const labels = toLabelChanges({ relationship, roles, values });
+  const isSourceSent =
+    roles.sourceCharacterId !== relationship.sourceCharacterId || Object.keys(labels).length > 0;
   const isTypeChanged =
     values.category !== relationship.category ||
     values.type !== relationship.type ||
@@ -190,8 +193,8 @@ export function toUpdateRelationshipInput({
   const changes = {
     ...(isTypeChanged ? { category: values.category, customType, type: values.type } : {}),
     ...(values.isCanonical === relationship.isCanonical ? {} : { isCanonical: values.isCanonical }),
-    ...(sourceLabel === relationship.sourceLabel ? {} : { sourceLabel }),
-    ...(targetLabel === relationship.targetLabel ? {} : { targetLabel }),
+    ...(isSourceSent ? { sourceCharacterId: roles.sourceCharacterId } : {}),
+    ...labels,
   };
   if (Object.keys(changes).length === 0) return null;
   return UpdateCharacterRelationshipSchema.parse({ ...changes, confirmWarnings });
@@ -199,4 +202,37 @@ export function toUpdateRelationshipInput({
 
 function toAudioText(seconds: Nullable<number>): string {
   return seconds === null ? "" : formatAudioPosition(seconds);
+}
+
+function toLabelChanges({
+  relationship,
+  roles,
+  values,
+}: {
+  relationship: CharacterRelationshipDetailsView;
+  roles: RelationshipEditRoles;
+  values: RelationshipFormValues;
+}): Pick<UpdateCharacterRelationship, "sourceLabel" | "targetLabel"> {
+  const [sourceLabel, targetLabel] = toSourceFirst({
+    isSourceFirst: roles.sourceCharacterId === roles.firstLabelCharacterId,
+    labels: [emptyToNull(values.sourceLabel), emptyToNull(values.targetLabel)],
+  });
+  const [storedSourceLabel, storedTargetLabel] = toSourceFirst({
+    isSourceFirst: roles.sourceCharacterId === relationship.sourceCharacterId,
+    labels: [relationship.sourceLabel, relationship.targetLabel],
+  });
+  return {
+    ...(sourceLabel === storedSourceLabel ? {} : { sourceLabel }),
+    ...(targetLabel === storedTargetLabel ? {} : { targetLabel }),
+  };
+}
+
+function toSourceFirst({
+  isSourceFirst,
+  labels: [first, second],
+}: {
+  isSourceFirst: boolean;
+  labels: RelationshipLabelPair;
+}): RelationshipLabelPair {
+  return isSourceFirst ? [first, second] : [second, first];
 }

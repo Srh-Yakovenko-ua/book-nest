@@ -62,7 +62,10 @@ export function QueueRelativeBookPicker({
           <UiIcon className="ml-2 shrink-0 opacity-60" name="chevron-down" size={16} />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[--radix-popover-trigger-width] p-0">
+      <PopoverContent
+        align="start"
+        className="w-(--radix-popover-trigger-width) max-w-(--radix-popover-content-available-width) p-0"
+      >
         <Command>
           <CommandInput placeholder={searchPlaceholder} />
           <CommandList>

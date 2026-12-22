@@ -18,12 +18,14 @@ import {
   isCatalogRelationshipType,
   isDuplicateRelationship,
   normalizeName,
+  RelationshipTypeSchema,
 } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { CharacterRelationshipModel } from "../../../generated/prisma/models.js";
 import type { RelationshipEdgeEndpoints } from "../domain/character-relationship-graph.js";
+import type { EditedEndpoints } from "../domain/character-relationship-write.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
@@ -38,11 +40,14 @@ import {
 } from "../domain/character-relationship-graph.js";
 import { collectRelationshipRuleFindings } from "../domain/character-relationship-rule-findings.js";
 import {
+  assertRoleSwapHasMeaning,
   buildBookStateData,
+  buildEndpointPatch,
   buildUpdateData,
   dedupeBookStates,
   hasRelationshipIdentityChanged,
   resolveDirectionality,
+  resolveEditedEndpoints,
   resolvePatchedCustomType,
   resolvePatchedRoleLabels,
 } from "../domain/character-relationship-write.js";
@@ -120,6 +125,13 @@ export class CharacterRelationshipsService {
         targetCharacterId: canonical.targetCharacterId,
         type: input.type,
       };
+      await this.lockRelationshipPair({
+        firstCharacterId: canonical.sourceCharacterId,
+        locksLineage: isLineageRelationshipType(input.type),
+        secondCharacterId: canonical.targetCharacterId,
+        tx,
+        userId,
+      });
       await this.lockRelationshipIdentity({ identity, tx, userId });
       await this.assertNoDuplicate({ identity, tx, userId });
       await this.assertRelationshipRules({
@@ -176,15 +188,8 @@ export class CharacterRelationshipsService {
     userId: string;
   }): Promise<CharacterRelationshipDeletionResultView> {
     return this.transactionRunner.run(async (tx) => {
-      const relationship = await this.relationshipsRepository.findOwnedRelationshipBare(
-        { relationshipId, userId },
-        tx,
-      );
-      if (relationship === null) {
-        throw new NotFoundError("Character relationship not found", {
-          code: CHARACTER_RELATIONSHIP_ERROR_CODES.notFound,
-        });
-      }
+      await this.accessAsserter.guardAgainstMerge({ userId }, tx);
+      await this.loadOwnedRelationship({ relationshipId, tx, userId });
       const bookStateCount = await this.relationshipsRepository.countBookStates(
         { relationshipId },
         tx,
@@ -206,27 +211,15 @@ export class CharacterRelationshipsService {
     const now = new Date();
     const row = await this.transactionRunner.run(async (tx) => {
       await this.accessAsserter.guardAgainstMerge({ userId }, tx);
-      const existing = await this.relationshipsRepository.findOwnedRelationshipBare(
-        { relationshipId, userId },
-        tx,
-      );
-      if (existing === null) {
-        throw new NotFoundError("Character relationship not found", {
-          code: CHARACTER_RELATIONSHIP_ERROR_CODES.notFound,
-        });
-      }
+      const existing = await this.loadRelationshipForUpdate({ input, relationshipId, tx, userId });
       const { data, effectiveCustomType, effectiveDirectionality, effectiveType } = buildUpdateData(
         { existing, input },
       );
 
+      const endpoints = resolveEditedEndpoints({ existing, input });
       const canonical = canonicalizeRelationshipEndpoints({
         directionality: effectiveDirectionality,
-        sourceCharacterId: existing.sourceCharacterId,
-        sourceLabel:
-          input.sourceLabel === undefined ? existing.sourceLabel : emptyToNull(input.sourceLabel),
-        targetCharacterId: existing.targetCharacterId,
-        targetLabel:
-          input.targetLabel === undefined ? existing.targetLabel : emptyToNull(input.targetLabel),
+        ...endpoints.requested,
       });
       const identity: RelationshipIdentity = {
         directionality: effectiveDirectionality,
@@ -237,13 +230,15 @@ export class CharacterRelationshipsService {
         type: effectiveType,
       };
 
-      if (hasRelationshipIdentityChanged({ next: identity, stored: existing })) {
-        if (canonical.sourceCharacterId !== existing.sourceCharacterId) {
-          data.sourceCharacterId = canonical.sourceCharacterId;
-          data.sourceLabel = canonical.sourceLabel;
-          data.targetCharacterId = canonical.targetCharacterId;
-          data.targetLabel = canonical.targetLabel;
-        }
+      const identityChanged = hasRelationshipIdentityChanged({ next: identity, stored: existing });
+      assertRoleSwapHasMeaning({
+        directionality: effectiveDirectionality,
+        existing,
+        identityChanged,
+        input,
+      });
+
+      if (identityChanged) {
         await this.lockRelationshipIdentity({ identity, tx, userId });
         await this.assertNoDuplicate({
           excludeRelationshipId: relationshipId,
@@ -264,7 +259,14 @@ export class CharacterRelationshipsService {
         });
       }
 
-      await this.relationshipsRepository.updateRelationship({ data, relationshipId, userId }, tx);
+      await this.relationshipsRepository.updateRelationship(
+        {
+          data: { ...data, ...buildEndpointPatch({ canonical, existing, identityChanged, input }) },
+          relationshipId,
+          userId,
+        },
+        tx,
+      );
       await this.recordPatchDictionaryUsage({
         effectiveCustomType,
         effectiveDirectionality,
@@ -272,6 +274,7 @@ export class CharacterRelationshipsService {
         existing,
         input,
         now,
+        storedRoles: endpoints.stored,
         tx,
         userId,
       });
@@ -388,6 +391,60 @@ export class CharacterRelationshipsService {
     }
   }
 
+  private async loadOwnedRelationship({
+    relationshipId,
+    tx,
+    userId,
+  }: {
+    relationshipId: string;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<CharacterRelationshipModel> {
+    const relationship = await this.relationshipsRepository.findOwnedRelationshipBare(
+      { relationshipId, userId },
+      tx,
+    );
+    if (relationship === null) {
+      throw new NotFoundError("Character relationship not found", {
+        code: CHARACTER_RELATIONSHIP_ERROR_CODES.notFound,
+      });
+    }
+    return relationship;
+  }
+
+  private async loadRelationshipForUpdate({
+    input,
+    relationshipId,
+    tx,
+    userId,
+  }: {
+    input: UpdateCharacterRelationship;
+    relationshipId: string;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<CharacterRelationshipModel> {
+    const found = await this.loadOwnedRelationship({ relationshipId, tx, userId });
+    const mayChangeIdentity =
+      input.type !== undefined ||
+      input.customType !== undefined ||
+      input.sourceCharacterId !== undefined;
+    if (!mayChangeIdentity) {
+      return found;
+    }
+    const mayFlipUnseenType = input.sourceCharacterId !== undefined && input.type === undefined;
+    await this.lockRelationshipPair({
+      firstCharacterId: found.sourceCharacterId,
+      locksLineage:
+        mayFlipUnseenType ||
+        isLineageRelationshipType(RelationshipTypeSchema.parse(found.type)) ||
+        (input.type !== undefined && isLineageRelationshipType(input.type)),
+      secondCharacterId: found.targetCharacterId,
+      tx,
+      userId,
+    });
+    return this.loadOwnedRelationship({ relationshipId, tx, userId });
+  }
+
   private async lockRelationshipIdentity({
     identity,
     tx,
@@ -397,24 +454,33 @@ export class CharacterRelationshipsService {
     tx: Prisma.TransactionClient;
     userId: string;
   }): Promise<void> {
-    if (isLineageRelationshipType(identity.type)) {
+    await this.relationshipsRepository.acquireRelationshipLock(
+      { key: buildRelationshipLockKey({ ...identity, userId }) },
+      tx,
+    );
+  }
+
+  private async lockRelationshipPair({
+    firstCharacterId,
+    locksLineage,
+    secondCharacterId,
+    tx,
+    userId,
+  }: {
+    firstCharacterId: string;
+    locksLineage: boolean;
+    secondCharacterId: string;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<void> {
+    if (locksLineage) {
       await this.relationshipsRepository.acquireRelationshipLock(
         { key: buildLineageLockKey(userId) },
         tx,
       );
     }
     await this.relationshipsRepository.acquireRelationshipLock(
-      {
-        key: buildRelationshipPairLockKey({
-          firstCharacterId: identity.sourceCharacterId,
-          secondCharacterId: identity.targetCharacterId,
-          userId,
-        }),
-      },
-      tx,
-    );
-    await this.relationshipsRepository.acquireRelationshipLock(
-      { key: buildRelationshipLockKey({ ...identity, userId }) },
+      { key: buildRelationshipPairLockKey({ firstCharacterId, secondCharacterId, userId }) },
       tx,
     );
   }
@@ -458,6 +524,7 @@ export class CharacterRelationshipsService {
     existing,
     input,
     now,
+    storedRoles,
     tx,
     userId,
   }: {
@@ -467,6 +534,7 @@ export class CharacterRelationshipsService {
     existing: CharacterRelationshipModel;
     input: UpdateCharacterRelationship;
     now: Date;
+    storedRoles: EditedEndpoints["stored"];
     tx: Prisma.TransactionClient;
     userId: string;
   }): Promise<void> {
@@ -485,7 +553,7 @@ export class CharacterRelationshipsService {
         userId,
       });
     }
-    for (const roleLabel of resolvePatchedRoleLabels({ existing, input })) {
+    for (const roleLabel of resolvePatchedRoleLabels({ existing: storedRoles, input })) {
       await this.roleSuggestionsRepository.upsertUsage(
         {
           label: roleLabel.label,

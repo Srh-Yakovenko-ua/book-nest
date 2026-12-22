@@ -3912,7 +3912,7 @@ export const getBookCharactersControllerListUrl = (
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["importance"];
+    const explodeParameters = ["characterIds", "importance"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {

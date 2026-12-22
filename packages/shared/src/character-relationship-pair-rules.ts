@@ -274,11 +274,8 @@ export const RELATIONSHIP_PAIR_RULES: Record<RelationshipPairRuleId, Relationshi
   unrequited_but_returned: {
     matches: [
       { direction: "any", left: ["unrequited_love_for"], right: ["mutual_romantic_interest"] },
-      {
-        direction: "opposite",
-        left: ["unrequited_love_for"],
-        right: ["romantic_interest_of", "unrequited_love_for"],
-      },
+      { direction: "same", left: ["unrequited_love_for"], right: ["romantic_interest_of"] },
+      { direction: "opposite", left: ["unrequited_love_for"], right: ["unrequited_love_for"] },
     ],
     severity: "warning",
   },

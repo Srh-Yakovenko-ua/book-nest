@@ -8,6 +8,9 @@ import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Controller, useWatch } from "react-hook-form";
 
+import type { SelectionCheck } from "@/lib/selection-check";
+
+import { SelectionCheckStatus } from "@/components/selection-check-status";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
@@ -30,20 +33,24 @@ const PARTICIPANT_COUNTERPART = {
 
 type RelationshipParticipantFieldsProps = {
   bookId: Nullable<string>;
+  check: SelectionCheck;
   control: RelationshipFormControl;
   errors: RelationshipFormErrors;
   focusCharacter: Nullable<RelationshipParticipant>;
   onParticipantChange: () => void;
+  onRetryCheck: () => void;
   onSwap: () => void;
   pairErrorRef: Ref<HTMLParagraphElement>;
 };
 
 export function RelationshipParticipantFields({
   bookId,
+  check,
   control,
   errors,
   focusCharacter,
   onParticipantChange,
+  onRetryCheck,
   onSwap,
   pairErrorRef,
 }: RelationshipParticipantFieldsProps) {
@@ -58,6 +65,7 @@ export function RelationshipParticipantFields({
     bookFirstHintId: ids.bookFirstHint,
     bookId,
     control,
+    disabled: check.kind === "checking",
     onParticipantChange,
   };
   const pairError = errors.root?.pair?.message;
@@ -108,6 +116,7 @@ export function RelationshipParticipantFields({
           </>
         )}
       </div>
+      <SelectionCheckStatus check={check} onRetry={onRetryCheck} />
       {pairError === undefined ? null : (
         <p
           className="text-sm text-error outline-none"
@@ -144,6 +153,7 @@ function ParticipantPickerField({
   bookFirstHintId,
   bookId,
   control,
+  disabled,
   error,
   excludedIds,
   label,
@@ -153,6 +163,7 @@ function ParticipantPickerField({
   bookFirstHintId: string;
   bookId: Nullable<string>;
   control: RelationshipFormControl;
+  disabled: boolean;
   error: RelationshipFormErrors["source"];
   excludedIds: readonly string[];
   label: string;
@@ -176,6 +187,7 @@ function ParticipantPickerField({
           <RelationshipParticipantPicker
             bookId={bookId}
             describedBy={describedBy.length === 0 ? undefined : describedBy.join(" ")}
+            disabled={disabled}
             excludedIds={excludedIds}
             id={inputId}
             invalid={error !== undefined}

@@ -1,8 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
+import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,19 +15,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Multiselect } from "@/components/ui/multiselect";
+import { useCloseGuard } from "@/hooks/use-close-guard";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
 
 import type { ListDraft } from "../model/book-organization-fields";
 
-import { useListsSearch } from "../api/use-lists-search";
-import {
-  BOOK_LIST_IDS_MAX,
-  BOOK_NEW_LISTS_MAX,
-  draftListValue,
-  splitListSelection,
-} from "../model/book-organization-fields";
+import { BOOK_LIST_IDS_MAX, BOOK_NEW_LISTS_MAX } from "../model/book-organization-fields";
 import { CreateListDialog } from "./create-list-dialog";
+import { ListMultiselect } from "./list-multiselect";
 
 type BookListDialogProps = {
   bookCount: number;
@@ -37,8 +33,9 @@ type BookListDialogProps = {
 
 export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: BookListDialogProps) {
   const t = useTranslations("books.library.listDialog");
+  const tCommon = useTranslations("common");
   const listFieldId = useId();
-  const { data: lists = [] } = useListsSearch("");
+  const contentRef = useRef<HTMLDivElement>(null);
   const [listIds, setListIds] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<ListDraft[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -47,6 +44,16 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
   const atMax = listIds.length + drafts.length >= BOOK_LIST_IDS_MAX;
   const atDraftsMax = drafts.length >= BOOK_NEW_LISTS_MAX;
   const canConfirm = (listIds.length > 0 || drafts.length > 0) && !isSubmitting;
+  const guard = useCloseGuard({
+    focusFallback: () => contentRef.current?.focus(),
+    isDirty: listIds.length > 0 || drafts.length > 0,
+    isOpen: open,
+    isPending: isSubmitting,
+    onClose: () => {
+      reset();
+      onOpenChange(false);
+    },
+  });
 
   function reset() {
     setListIds([]);
@@ -57,8 +64,7 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
     setIsSubmitting(true);
     try {
       await onConfirm({ listIds, newLists: drafts });
-      reset();
-      onOpenChange(false);
+      guard.close();
     } catch {
       return;
     } finally {
@@ -69,16 +75,16 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
   return (
     <Dialog
       onOpenChange={(next) => {
-        if (isSubmitting) return;
-        if (!next) reset();
-        onOpenChange(next);
+        if (!next) guard.requestClose();
       }}
       open={open}
     >
       <DialogContent
         aria-busy={isSubmitting}
         className="sm:max-w-md"
+        closeLabel={tCommon("close")}
         onOpenAutoFocus={focusDialogContent}
+        ref={contentRef}
       >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
@@ -87,31 +93,20 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
 
         <div className="flex flex-col gap-3">
           <Label htmlFor={listFieldId}>{t("listsLabel")}</Label>
-          <Multiselect
-            emptyText={t("empty")}
+          <ListMultiselect
+            disabled={isSubmitting}
+            drafts={drafts}
             id={listFieldId}
-            onValueChange={(next) => {
-              const result = splitListSelection({ drafts, selection: next });
-              setListIds(result.listIds.slice(0, BOOK_LIST_IDS_MAX));
-              setDrafts(result.newLists);
+            listIds={listIds}
+            onChange={(next) => {
+              setListIds(next.listIds);
+              setDrafts(next.newLists);
             }}
-            options={[
-              ...lists
-                .filter((list) => !atMax || listIds.includes(list.id))
-                .map((list) => ({ label: list.name, value: list.id })),
-              ...drafts.map((draft) => ({
-                label: draft.name,
-                value: draftListValue(draft.name),
-              })),
-            ]}
-            placeholder={t("placeholder")}
-            searchPlaceholder={t("search")}
-            value={[...listIds, ...drafts.map((draft) => draftListValue(draft.name))]}
           />
 
           <Button
             className="self-start"
-            disabled={atMax || atDraftsMax}
+            disabled={atMax || atDraftsMax || isSubmitting}
             onClick={() => setCreateOpen(true)}
             size="sm"
             type="button"
@@ -123,7 +118,7 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
         </div>
 
         <DialogFooter>
-          <Button disabled={isSubmitting} onClick={() => onOpenChange(false)} variant="secondary">
+          <Button disabled={isSubmitting} onClick={guard.requestClose} variant="secondary">
             {t("cancel")}
           </Button>
           <Button
@@ -135,6 +130,8 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <DiscardChangesDialog {...guard.discardDialog} />
 
       <CreateListDialog
         onConfirm={(draft) => setDrafts((current) => [...current, draft])}

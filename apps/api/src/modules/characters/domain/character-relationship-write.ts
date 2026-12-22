@@ -21,8 +21,15 @@ import {
   RelationshipTypeSchema,
 } from "@app/shared";
 
+import type { CanonicalEndpoints } from "./character-relationship-graph.js";
+
 import { BadRequestError } from "../../../core/exceptions/errors.js";
 import { emptyToNull } from "./character-fields.js";
+
+export type EditedEndpoints = {
+  requested: CanonicalEndpoints;
+  stored: CanonicalEndpoints;
+};
 
 export type PatchedRoleLabel = {
   label: string;
@@ -55,6 +62,27 @@ export type UpdateRelationshipData = {
   type?: string;
 };
 
+export function assertRoleSwapHasMeaning({
+  directionality,
+  existing,
+  identityChanged,
+  input,
+}: {
+  directionality: RelationshipDirectionality;
+  existing: { sourceCharacterId: string };
+  identityChanged: boolean;
+  input: Pick<UpdateCharacterRelationship, "sourceCharacterId" | "sourceLabel" | "targetLabel">;
+}): void {
+  const asksForSwap =
+    input.sourceCharacterId !== undefined && input.sourceCharacterId !== existing.sourceCharacterId;
+  const ordersLabels = input.sourceLabel !== undefined || input.targetLabel !== undefined;
+  if (asksForSwap && directionality === "symmetric" && !identityChanged && !ordersLabels) {
+    throw new BadRequestError("A symmetric relationship has no direction to change", {
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.validationFailed,
+    });
+  }
+}
+
 export function buildBookStateData(
   input: InitialRelationshipBookState | UpsertRelationshipBookState,
 ): UpdateBookStateData {
@@ -71,6 +99,28 @@ export function buildBookStateData(
     isTypeSpoiler: input.isTypeSpoiler,
     status: input.status,
   };
+}
+
+export function buildEndpointPatch({
+  canonical,
+  existing,
+  identityChanged,
+  input,
+}: {
+  canonical: CanonicalEndpoints;
+  existing: { sourceCharacterId: string };
+  identityChanged: boolean;
+  input: Pick<UpdateCharacterRelationship, "sourceCharacterId">;
+}): Partial<CanonicalEndpoints> {
+  const keepsStoredOrder = canonical.sourceCharacterId === existing.sourceCharacterId;
+  if (identityChanged && !keepsStoredOrder) {
+    return canonical;
+  }
+  if (input.sourceCharacterId === undefined) {
+    return {};
+  }
+  const { sourceLabel, targetLabel } = keepsStoredOrder ? canonical : swapEndpoints(canonical);
+  return { sourceLabel, targetLabel };
 }
 
 export function buildUpdateData({
@@ -210,6 +260,43 @@ export function resolveDirectionality({
   return expected;
 }
 
+export function resolveEditedEndpoints({
+  existing,
+  input,
+}: {
+  existing: CanonicalEndpoints;
+  input: Pick<UpdateCharacterRelationship, "sourceCharacterId" | "sourceLabel" | "targetLabel">;
+}): EditedEndpoints {
+  const sourceCharacterId = input.sourceCharacterId ?? existing.sourceCharacterId;
+  const isParticipant =
+    sourceCharacterId === existing.sourceCharacterId ||
+    sourceCharacterId === existing.targetCharacterId;
+  if (!isParticipant) {
+    throw new BadRequestError("sourceCharacterId must be a participant of the relationship", {
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.validationFailed,
+    });
+  }
+  const stored: CanonicalEndpoints =
+    sourceCharacterId === existing.sourceCharacterId
+      ? {
+          sourceCharacterId: existing.sourceCharacterId,
+          sourceLabel: existing.sourceLabel,
+          targetCharacterId: existing.targetCharacterId,
+          targetLabel: existing.targetLabel,
+        }
+      : swapEndpoints(existing);
+  return {
+    requested: {
+      ...stored,
+      sourceLabel:
+        input.sourceLabel === undefined ? stored.sourceLabel : emptyToNull(input.sourceLabel),
+      targetLabel:
+        input.targetLabel === undefined ? stored.targetLabel : emptyToNull(input.targetLabel),
+    },
+    stored,
+  };
+}
+
 export function resolvePatchedCustomType({
   effectiveCustomType,
   effectiveType,
@@ -301,4 +388,13 @@ function resolvePatchedRoleLabel({
     return null;
   }
   return { label, normalizedLabel: normalizeName(label) };
+}
+
+function swapEndpoints(endpoints: CanonicalEndpoints): CanonicalEndpoints {
+  return {
+    sourceCharacterId: endpoints.targetCharacterId,
+    sourceLabel: endpoints.targetLabel,
+    targetCharacterId: endpoints.sourceCharacterId,
+    targetLabel: endpoints.sourceLabel,
+  };
 }

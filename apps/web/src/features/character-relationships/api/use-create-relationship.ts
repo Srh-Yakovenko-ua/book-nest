@@ -7,7 +7,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { characterRelationshipsControllerCreate } from "@/shared/api/generated/endpoints/character-relationships/character-relationships";
 
-import { refreshRelationshipsAndDictionaries } from "./relationship-mutation-effects";
+import {
+  refreshRelationshipsAndDictionaries,
+  refreshRelationshipsWhenOutcomeUnknown,
+} from "./relationship-mutation-effects";
 
 export function useCreateRelationship() {
   const queryClient = useQueryClient();
@@ -19,6 +22,7 @@ export function useCreateRelationship() {
       CharacterRelationshipDetailsViewSchema.parse(
         await characterRelationshipsControllerCreate(input),
       ),
+    onError: (error) => refreshRelationshipsWhenOutcomeUnknown({ error, queryClient }),
     onSuccess: () => refreshRelationshipsAndDictionaries(queryClient),
   });
 }

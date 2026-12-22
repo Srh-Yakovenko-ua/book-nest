@@ -2,15 +2,22 @@ import type { BookCharacterRosterItem, Nullable } from "@app/shared";
 import type { z } from "zod";
 
 import { PaginatedBookCharacterRosterSchema } from "@app/shared";
-import { keepPreviousData, skipToken, useInfiniteQuery } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery } from "@tanstack/react-query";
 
+import { characterKeys } from "@/features/characters/api/character-keys";
+import {
+  useCharacterDistinctions,
+  withDistinctions,
+} from "@/features/characters/model/use-character-distinctions";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { resolveInfiniteSuggestions } from "@/lib/infinite-suggestions";
+import { matchesAnyKeyPrefix } from "@/lib/query-keys";
 import { bookCharactersControllerList } from "@/shared/api/generated/endpoints/characters/characters";
 import { BookCharactersControllerListSort } from "@/shared/api/generated/model";
 
 import type { RelationshipParticipant } from "../model/relationship-form-schema";
 
+import { toRelationshipParticipant } from "../model/relationship-participant";
 import { relationshipKeys } from "./relationship-keys";
 
 const RELATIONSHIP_ROSTER_SEARCH = {
@@ -53,13 +60,19 @@ export function useRelationshipRosterSearch({
   search,
 }: UseRelationshipRosterSearchArgs): RelationshipRosterSearch {
   const term = search.trim();
+  const distinctionsOf = useCharacterDistinctions();
   const debouncedTerm = useDebouncedValue(term, RELATIONSHIP_ROSTER_SEARCH.debounceMs);
 
   const query = useInfiniteQuery({
     getNextPageParam: (lastPage: RosterPage) =>
       lastPage.page < lastPage.pagesCount ? lastPage.page + 1 : undefined,
     initialPageParam: 1,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      bookId !== null &&
+      previousQuery !== undefined &&
+      matchesAnyKeyPrefix(characterKeys.bookRosterScope(bookId))(previousQuery)
+        ? previous
+        : undefined,
     queryFn:
       bookId === null || isHintTerm(term) || isHintTerm(debouncedTerm)
         ? skipToken
@@ -83,10 +96,11 @@ export function useRelationshipRosterSearch({
     }),
   });
 
-  const participants = toRosterParticipants({
-    excludedIds,
-    items: query.data?.pages.flatMap((page) => page.items) ?? [],
-  });
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const participants = withDistinctions(
+    toRosterParticipants({ excludedIds, items }),
+    distinctionsOf(items),
+  );
   const { isStale, status, ...pagination } = resolveInfiniteSuggestions({
     debouncedTerm,
     idle: toIdleKind({ bookId, term }),
@@ -128,10 +142,5 @@ function toRosterParticipants({
   const uniqueItems = new Map(items.map((item) => [item.characterId, item]));
   return [...uniqueItems.values()]
     .filter((item) => !excluded.has(item.characterId))
-    .map((item) => ({
-      avatarUrl: (item.portrait ?? item.avatar)?.urls.thumb ?? null,
-      gender: item.gender,
-      id: item.characterId,
-      name: item.displayName ?? item.name,
-    }));
+    .map(toRelationshipParticipant);
 }

@@ -10,6 +10,7 @@ import { characterRelationshipsControllerUpdate } from "@/shared/api/generated/e
 import {
   refreshRelationshipsAndDictionaries,
   refreshRelationshipsWhenGone,
+  refreshRelationshipsWhenOutcomeUnknown,
 } from "./relationship-mutation-effects";
 
 type UpdateRelationshipVariables = {
@@ -28,7 +29,10 @@ export function useUpdateRelationship() {
       CharacterRelationshipDetailsViewSchema.parse(
         await characterRelationshipsControllerUpdate(relationshipId, input),
       ),
-    onError: (error) => refreshRelationshipsWhenGone({ error, queryClient }),
+    onError: (error) => {
+      refreshRelationshipsWhenOutcomeUnknown({ error, queryClient });
+      return refreshRelationshipsWhenGone({ error, queryClient });
+    },
     onSuccess: () => refreshRelationshipsAndDictionaries(queryClient),
   });
 }

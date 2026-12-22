@@ -148,6 +148,7 @@ function BookListMembershipForm({
   retainedListIds,
 }: BookListMembershipFormProps) {
   const t = useTranslations("books.library.listDialog");
+  const tCommon = useTranslations("common.picker");
   const listFieldId = useId();
   const [listIds, setListIds] = useState(initialListIds);
   const [drafts, setDrafts] = useState<ListDraft[]>([]);
@@ -175,15 +176,18 @@ function BookListMembershipForm({
           disabled={isSaving}
           emptyText={t("empty")}
           id={listFieldId}
+          limitHint={atMax ? tCommon("limitReached", { limit: listIdsLimit }) : undefined}
           onValueChange={(next) => {
             const result = splitListSelection({ drafts, selection: next });
             setListIds(result.listIds.slice(0, listIdsLimit));
             setDrafts(result.newLists);
           }}
           options={[
-            ...lists
-              .filter((list) => !atMax || listIds.includes(list.id))
-              .map((list) => ({ label: list.name, value: list.id })),
+            ...lists.map((list) => ({
+              disabled: atMax && !listIds.includes(list.id),
+              label: list.name,
+              value: list.id,
+            })),
             ...drafts.map((draft) => ({
               label: draft.name,
               value: draftListValue(draft.name),

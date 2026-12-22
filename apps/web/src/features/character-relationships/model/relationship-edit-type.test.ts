@@ -3,20 +3,24 @@ import type { CatalogRelationshipType, Nullable, RelationshipType } from "@app/s
 import { describe, expect, it } from "vitest";
 
 import type { CreateOrientation } from "./relationship-create-semantics";
-import type { RelationshipEditTypePick } from "./relationship-edit-type";
+import type {
+  RelationshipEditRoleChange,
+  RelationshipEditTypePick,
+} from "./relationship-edit-type";
 
 import {
+  toRelationshipEditCustomRole,
   toRelationshipEditOrientation,
-  toRelationshipEditOrientations,
-  toRelationshipEditPairType,
+  toRelationshipEditRoleChange,
   toRelationshipEditRoleType,
   toRelationshipEditTypePick,
 } from "./relationship-edit-type";
 
-type PairRoleCase = {
-  forward: CatalogRelationshipType;
-  reverse: CatalogRelationshipType;
-  stored: CatalogRelationshipType;
+type RoleChangeCase = {
+  change: RelationshipEditRoleChange;
+  orientation: CreateOrientation;
+  storedSourceId: string;
+  type: RelationshipType;
 };
 
 type TypePickCase = {
@@ -26,6 +30,8 @@ type TypePickCase = {
   picked: CatalogRelationshipType;
   stored: Nullable<RelationshipType>;
 };
+
+const PARTICIPANTS = { sourceCharacterId: "geralt", targetCharacterId: "ciri" };
 
 describe("toRelationshipEditTypePick", () => {
   it.each<TypePickCase>([
@@ -73,8 +79,8 @@ describe("toRelationshipEditTypePick", () => {
     },
     {
       current: "guardian_of",
-      name: "answers the role at once for a one-way type",
-      pick: { kind: "changed", role: "answered", type: "unrequited_love_for" },
+      name: "asks for the role of a new one-way type",
+      pick: { kind: "changed", role: "pending", type: "unrequited_love_for" },
       picked: "unrequited_love_for",
       stored: "guardian_of",
     },
@@ -90,56 +96,84 @@ describe("toRelationshipEditTypePick", () => {
   });
 });
 
-describe("toRelationshipEditPairType", () => {
-  it.each<PairRoleCase>([
-    { forward: "guardian_of", reverse: "ward_of", stored: "guardian_of" },
-    { forward: "guardian_of", reverse: "ward_of", stored: "ward_of" },
-    { forward: "mentor_of", reverse: "pupil_of", stored: "pupil_of" },
-    { forward: "betrayed", reverse: "betrayed_by", stored: "betrayed" },
-  ])(
-    "R03 turns $stored into $forward forward and $reverse in reverse",
-    ({ forward, reverse, stored }) => {
-      expect({
-        forward: toRelationshipEditPairType({ orientation: "forward", type: stored }),
-        reverse: toRelationshipEditPairType({ orientation: "reverse", type: stored }),
-      }).toEqual({ forward, reverse });
+describe("toRelationshipEditRoleChange", () => {
+  it.each<RoleChangeCase>([
+    {
+      change: { kind: "type", type: "ward_of" },
+      orientation: "reverse",
+      storedSourceId: "geralt",
+      type: "guardian_of",
     },
-  );
-
-  it.each<Nullable<RelationshipType>>(["unrequited_love_for", "sibling_of", "custom", null])(
-    "R03 offers no reverse role for %s",
-    (type) => {
-      expect(toRelationshipEditPairType({ orientation: "reverse", type })).toBeNull();
+    {
+      change: { kind: "type", type: "guardian_of" },
+      orientation: "forward",
+      storedSourceId: "geralt",
+      type: "ward_of",
+    },
+    {
+      change: { kind: "type", type: "guardian_of" },
+      orientation: "reverse",
+      storedSourceId: "ciri",
+      type: "ward_of",
+    },
+    {
+      change: { kind: "source", sourceCharacterId: "ciri" },
+      orientation: "reverse",
+      storedSourceId: "geralt",
+      type: "unrequited_love_for",
+    },
+    {
+      change: { kind: "source", sourceCharacterId: "geralt" },
+      orientation: "forward",
+      storedSourceId: "ciri",
+      type: "custom",
+    },
+  ])(
+    "turns $type to $orientation from a source stored as $storedSourceId",
+    ({ change, orientation, storedSourceId, type }) => {
+      expect(
+        toRelationshipEditRoleChange({
+          orientation,
+          participants: PARTICIPANTS,
+          storedSourceId,
+          type,
+        }),
+      ).toEqual(change);
     },
   );
 });
 
 describe("toRelationshipEditOrientation", () => {
-  it.each<{ orientation: CreateOrientation; type: Nullable<RelationshipType> }>([
-    { orientation: "reverse", type: "ward_of" },
-    { orientation: "reverse", type: "pupil_of" },
-    { orientation: "forward", type: "guardian_of" },
-    { orientation: "forward", type: "unrequited_love_for" },
-    { orientation: "forward", type: "sibling_of" },
-    { orientation: "forward", type: "custom" },
-    { orientation: "forward", type: null },
-  ])("R03 answers the role of a stored $type as $orientation", ({ orientation, type }) => {
-    expect(toRelationshipEditOrientation(type)).toBe(orientation);
+  it.each<{ orientation: CreateOrientation; source: string; type: Nullable<RelationshipType> }>([
+    { orientation: "reverse", source: "geralt", type: "ward_of" },
+    { orientation: "forward", source: "ciri", type: "ward_of" },
+    { orientation: "forward", source: "geralt", type: "guardian_of" },
+    { orientation: "reverse", source: "ciri", type: "guardian_of" },
+    { orientation: "forward", source: "geralt", type: "unrequited_love_for" },
+    { orientation: "reverse", source: "ciri", type: "unrequited_love_for" },
+    { orientation: "forward", source: "geralt", type: "sibling_of" },
+    { orientation: "forward", source: "geralt", type: "custom" },
+    { orientation: "forward", source: "geralt", type: null },
+  ])("R03 reads $type from $source as $orientation", ({ orientation, source, type }) => {
+    expect(
+      toRelationshipEditOrientation({
+        participants: PARTICIPANTS,
+        sourceCharacterId: source,
+        type,
+      }),
+    ).toBe(orientation);
   });
 });
 
-describe("toRelationshipEditOrientations", () => {
-  it.each<RelationshipType>(["guardian_of", "ward_of", "pupil_of"])(
-    "R03 offers both roles for %s",
-    (type) => {
-      expect(toRelationshipEditOrientations(type)).toEqual(["forward", "reverse"]);
-    },
-  );
-
-  it.each<RelationshipType>(["unrequited_love_for", "opposes", "custom", "sibling_of"])(
-    "R03 offers no role choice for %s",
-    (type) => {
-      expect(toRelationshipEditOrientations(type)).toEqual(["forward"]);
+describe("toRelationshipEditCustomRole", () => {
+  it.each([
+    { directionality: "directed", role: "pending", storedType: "guardian_of" },
+    { directionality: "directed", role: "answered", storedType: "custom" },
+    { directionality: "symmetric", role: "answered", storedType: "sibling_of" },
+  ] as const)(
+    "leaves the role $role for a $directionality custom type over $storedType",
+    ({ directionality, role, storedType }) => {
+      expect(toRelationshipEditCustomRole({ directionality, storedType })).toBe(role);
     },
   );
 });

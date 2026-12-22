@@ -40,6 +40,7 @@ export function RelationshipParticipantChip({
 }: RelationshipParticipantChipProps) {
   const { name, qualifier } = splitCharacterQualifier(participant.name);
   const lineClassName = CHIP_LINE_FIT[lineFit];
+  const accessibleName = [participant.name, participant.distinction].filter(Boolean).join(", ");
 
   return (
     <span className="flex min-w-0 items-center gap-2" data-slot="relationship-participant-chip">
@@ -62,8 +63,13 @@ export function RelationshipParticipantChip({
             {qualifier}
           </span>
         )}
+        {participant.distinction === undefined ? null : (
+          <span className={cn("text-xs leading-4 text-muted-foreground", lineClassName)}>
+            {participant.distinction}
+          </span>
+        )}
       </span>
-      {qualifier === null ? null : <span className="sr-only">{participant.name}</span>}
+      {qualifier === null ? null : <span className="sr-only">{accessibleName}</span>}
     </span>
   );
 }

@@ -53,7 +53,7 @@ export const CreateWithKeyboard: Story = {
     const input = await surface.findByRole("combobox", { name: "Теги" });
     await userEvent.click(input);
     await userEvent.type(input, "magic");
-    await waitFor(() => expect(surface.getByText("Створити «magic»")).toBeVisible());
+    await waitFor(() => expect(surface.getByText("Додати новий тег «magic»")).toBeVisible());
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(surface.getByText("magic")).toBeVisible());
     await expect(surface.getByRole("button", { name: "Додати" })).toBeEnabled();

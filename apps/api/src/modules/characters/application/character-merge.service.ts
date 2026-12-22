@@ -8,9 +8,12 @@ import type { CharacterModel } from "../../../generated/prisma/models.js";
 import type {
   CharacterMergePlan,
   CharacterMergePlanInput,
-  RelationshipCandidate,
   SurvivorAppearance,
 } from "../domain/character-merge.js";
+import type {
+  MergeRelationshipRow,
+  RelationshipMergePlan,
+} from "../domain/character-relationship-merge.js";
 import type {
   LoserAliasRow,
   LoserBookCharacterRow,
@@ -28,12 +31,14 @@ import { BadRequestError, ConflictError, NotFoundError } from "../../../core/exc
 import { createLogger } from "../../../core/logger.js";
 import { rethrowUniqueConstraintAs } from "../../../core/prisma-errors.js";
 import { MediaService } from "../../media/index.js";
+import { buildCharacterMergePlan, membershipMergeKey } from "../domain/character-merge.js";
+import { listLineageRelationshipTypes } from "../domain/character-relationship-graph.js";
 import {
-  buildCharacterMergePlan,
-  buildSurvivorRelationshipKeys,
-  computeRelationshipCandidates,
-  membershipMergeKey,
-} from "../domain/character-merge.js";
+  buildRelationshipMergeLockKeys,
+  collectMergeRuleFindings,
+  hasLineageRelationship,
+  planRelationshipMerge,
+} from "../domain/character-relationship-merge.js";
 import { CharacterGroupsRepository } from "../infrastructure/character-groups.repository.js";
 import { CharacterMergeRepository } from "../infrastructure/character-merge.repository.js";
 import { CharacterRelationshipsRepository } from "../infrastructure/character-relationships.repository.js";
@@ -46,10 +51,13 @@ type LoserRows = {
   loserBookCharacters: LoserBookCharacterRow[];
   loserForms: LoserFormRow[];
   loserMemberships: LoserMembershipRow[];
-  loserRelationshipCandidates: RelationshipCandidate[];
-  loserRelationshipLockKeys: string[];
   loserTagIds: string[];
   loserTheoryCount: number;
+};
+
+type RelationshipRows = {
+  loserRows: MergeRelationshipRow[];
+  survivorRows: MergeRelationshipRow[];
 };
 
 type SurvivorKeys = {
@@ -57,7 +65,6 @@ type SurvivorKeys = {
   survivorAppearances: SurvivorAppearance[];
   survivorFormKeys: string[];
   survivorMembershipKeys: SurvivorMembershipKey[];
-  survivorRelationshipKeys: Set<string>;
   survivorTagIds: string[];
 };
 
@@ -102,17 +109,21 @@ export class CharacterMergeService {
     this.assertDistinct({ characterId, otherId });
     const { loser, survivor } = await this.resolveParties({ characterId, otherId, userId });
 
-    const loserRows = await this.loadLoserRows({
+    const loserRows = await this.loadLoserRows({ loserId: loser.id, userId });
+    const survivorKeys = await this.loadSurvivorKeys({ survivorId: survivor.id });
+    const relationshipRows = await this.loadRelationshipRows({
       loserId: loser.id,
       survivorId: survivor.id,
       userId,
     });
-    const survivorKeys = await this.loadSurvivorKeys({
+    const relationshipPlan = planRelationshipMerge({
+      ...relationshipRows,
       loserId: loser.id,
       survivorId: survivor.id,
-      userId,
     });
-    const plan = buildCharacterMergePlan(this.toPlanInput({ loser, loserRows, survivorKeys }));
+    const plan = buildCharacterMergePlan(
+      this.toPlanInput({ loser, loserRows, relationshipPlan, survivorKeys }),
+    );
     const hiddenCount = await this.mergeRepository.countHiddenLoserRecords({
       characterId: loser.id,
       userId,
@@ -126,7 +137,7 @@ export class CharacterMergeService {
     };
   }
 
-  private async acquireWriterLocks({
+  private async acquireMembershipLocks({
     loserRows,
     survivorId,
     tx,
@@ -135,9 +146,6 @@ export class CharacterMergeService {
     survivorId: string;
     tx: Prisma.TransactionClient;
   }): Promise<void> {
-    for (const key of loserRows.loserRelationshipLockKeys) {
-      await this.relationshipsRepository.acquireRelationshipLock({ key }, tx);
-    }
     const seenMembershipLocks = new Set<string>();
     for (const membership of loserRows.loserMemberships) {
       const lockKey = membershipMergeKey(membership);
@@ -149,6 +157,27 @@ export class CharacterMergeService {
         { bookId: membership.bookId, characterId: survivorId, groupId: membership.groupId },
         tx,
       );
+    }
+  }
+
+  private async acquireRelationshipLocks({
+    loserId,
+    survivorId,
+    tx,
+    userId,
+  }: {
+    loserId: string;
+    survivorId: string;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<void> {
+    const loserRows = await this.mergeRepository.findLoserRelationships(
+      { characterId: loserId, userId },
+      tx,
+    );
+    const keys = buildRelationshipMergeLockKeys({ loserId, loserRows, survivorId, userId });
+    for (const key of keys) {
+      await this.relationshipsRepository.acquireRelationshipLock({ key }, tx);
     }
   }
 
@@ -183,6 +212,10 @@ export class CharacterMergeService {
       { ids: plan.repointMembershipIds, survivorId },
       tx,
     );
+    await this.preserveBookStates({ plan, tx });
+    for (const labelFill of plan.relationshipLabelFills) {
+      await this.mergeRepository.repointRelationship(labelFill, tx);
+    }
     await this.mergeRepository.deleteRelationships({ ids: plan.dropRelationshipIds }, tx);
     for (const repoint of plan.relationshipRepoints) {
       await this.mergeRepository.repointRelationship(repoint, tx);
@@ -197,6 +230,36 @@ export class CharacterMergeService {
       throw new BadRequestError("A character cannot be merged into itself", {
         code: CHARACTER_MERGE_ERROR_CODES.sameCharacter,
       });
+    }
+  }
+
+  private async assertRelationshipsMergeable({
+    loserId,
+    plan,
+    survivorId,
+    tx,
+    userId,
+  }: {
+    loserId: string;
+    plan: RelationshipMergePlan;
+    survivorId: string;
+    tx: Prisma.TransactionClient;
+    userId: string;
+  }): Promise<void> {
+    if (plan.conflicts.length > 0) {
+      log.info({ conflicts: plan.conflicts, loserId, survivorId }, "refused a lossy merge");
+      throw relationshipMergeConflict();
+    }
+    const lineageEdges = hasLineageRelationship(plan.repoints)
+      ? await this.relationshipsRepository.findLineageEdges(
+          { types: listLineageRelationshipTypes(), userId },
+          tx,
+        )
+      : [];
+    const findings = collectMergeRuleFindings({ lineageEdges, loserId, plan, survivorId });
+    if (findings.length > 0) {
+      log.info({ findings, loserId, survivorId }, "refused a contradictory merge");
+      throw relationshipMergeConflict();
     }
   }
 
@@ -218,12 +281,10 @@ export class CharacterMergeService {
 
   private async loadLoserRows({
     loserId,
-    survivorId,
     tx,
     userId,
   }: {
     loserId: string;
-    survivorId: string;
     tx?: Prisma.TransactionClient;
     userId: string;
   }): Promise<LoserRows> {
@@ -232,7 +293,6 @@ export class CharacterMergeService {
       loserAliases,
       loserTagIds,
       loserMemberships,
-      loserRelationships,
       loserTheoryCount,
       loserForms,
     ] = await Promise.all([
@@ -240,29 +300,20 @@ export class CharacterMergeService {
       this.mergeRepository.findLoserAliases({ characterId: loserId }, tx),
       this.mergeRepository.findLoserTagIds({ characterId: loserId }, tx),
       this.mergeRepository.findLoserMemberships({ characterId: loserId }, tx),
-      this.mergeRepository.findLoserRelationships({ characterId: loserId, userId }, tx),
       this.mergeRepository.countLoserTheories({ characterId: loserId, userId }, tx),
       this.mergeRepository.findLoserForms({ characterId: loserId }, tx),
     ]);
-    const { candidates, lockKeys } = computeRelationshipCandidates({
-      loserId,
-      loserRows: loserRelationships,
-      survivorId,
-      userId,
-    });
     return {
       loserAliases,
       loserBookCharacters,
       loserForms,
       loserMemberships,
-      loserRelationshipCandidates: candidates,
-      loserRelationshipLockKeys: lockKeys,
       loserTagIds,
       loserTheoryCount,
     };
   }
 
-  private async loadSurvivorKeys({
+  private async loadRelationshipRows({
     loserId,
     survivorId,
     tx,
@@ -272,20 +323,32 @@ export class CharacterMergeService {
     survivorId: string;
     tx?: Prisma.TransactionClient;
     userId: string;
+  }): Promise<RelationshipRows> {
+    const [loserRows, survivorRows] = await Promise.all([
+      this.mergeRepository.findLoserRelationships({ characterId: loserId, userId }, tx),
+      this.mergeRepository.findSurvivorRelationships({ loserId, survivorId, userId }, tx),
+    ]);
+    return { loserRows, survivorRows };
+  }
+
+  private async loadSurvivorKeys({
+    survivorId,
+    tx,
+  }: {
+    survivorId: string;
+    tx?: Prisma.TransactionClient;
   }): Promise<SurvivorKeys> {
     const [
       survivorAppearances,
       survivorAliasKeys,
       survivorTagIds,
       survivorMembershipKeys,
-      survivorRelationships,
       survivorFormKeys,
     ] = await Promise.all([
       this.mergeRepository.findSurvivorAppearances({ characterId: survivorId }, tx),
       this.mergeRepository.findSurvivorAliasKeys({ characterId: survivorId }, tx),
       this.mergeRepository.findSurvivorTagIds({ characterId: survivorId }, tx),
       this.mergeRepository.findSurvivorMembershipKeys({ characterId: survivorId }, tx),
-      this.mergeRepository.findSurvivorRelationships({ loserId, survivorId, userId }, tx),
       this.mergeRepository.findSurvivorFormKeys({ characterId: survivorId }, tx),
     ]);
     return {
@@ -293,12 +356,34 @@ export class CharacterMergeService {
       survivorAppearances,
       survivorFormKeys,
       survivorMembershipKeys,
-      survivorRelationshipKeys: buildSurvivorRelationshipKeys({
-        rows: survivorRelationships,
-        userId,
-      }),
       survivorTagIds,
     };
+  }
+
+  private async preserveBookStates({
+    plan,
+    tx,
+  }: {
+    plan: CharacterMergePlan;
+    tx: Prisma.TransactionClient;
+  }): Promise<void> {
+    for (const transfer of plan.relationshipStateTransfers) {
+      const transferred = await this.mergeRepository.transferRelationshipBookStates(transfer, tx);
+      if (transferred !== transfer.stateIds.length) {
+        throw relationshipMergeConflict();
+      }
+    }
+    await this.mergeRepository.deleteRelationshipBookStates(
+      { ids: plan.coalescedRelationshipStateIds },
+      tx,
+    );
+    const unplannedStates = await this.mergeRepository.countRelationshipBookStates(
+      { relationshipIds: plan.dropRelationshipIds },
+      tx,
+    );
+    if (unplannedStates > 0) {
+      throw relationshipMergeConflict();
+    }
   }
 
   private async resolveParties({
@@ -343,21 +428,38 @@ export class CharacterMergeService {
         await this.mergeRepository.acquireMergeLock({ userId }, tx);
         const { loser, survivor } = await this.resolveParties({ characterId, otherId, tx, userId });
 
-        const loserRows = await this.loadLoserRows({
+        const loserRows = await this.loadLoserRows({ loserId: loser.id, tx, userId });
+        await this.acquireRelationshipLocks({
           loserId: loser.id,
           survivorId: survivor.id,
           tx,
           userId,
         });
-        await this.acquireWriterLocks({ loserRows, survivorId: survivor.id, tx });
-        const survivorKeys = await this.loadSurvivorKeys({
+        await this.acquireMembershipLocks({ loserRows, survivorId: survivor.id, tx });
+        const survivorKeys = await this.loadSurvivorKeys({ survivorId: survivor.id, tx });
+
+        const relationshipRows = await this.loadRelationshipRows({
           loserId: loser.id,
+          survivorId: survivor.id,
+          tx,
+          userId,
+        });
+        const relationshipPlan = planRelationshipMerge({
+          ...relationshipRows,
+          loserId: loser.id,
+          survivorId: survivor.id,
+        });
+        await this.assertRelationshipsMergeable({
+          loserId: loser.id,
+          plan: relationshipPlan,
           survivorId: survivor.id,
           tx,
           userId,
         });
 
-        const plan = buildCharacterMergePlan(this.toPlanInput({ loser, loserRows, survivorKeys }));
+        const plan = buildCharacterMergePlan(
+          this.toPlanInput({ loser, loserRows, relationshipPlan, survivorKeys }),
+        );
         await this.applyPlan({ loserId: loser.id, plan, survivorId: survivor.id, tx, userId });
 
         const purged = await this.mergeRepository.hardDeleteCharacter(
@@ -391,10 +493,12 @@ export class CharacterMergeService {
   private toPlanInput({
     loser,
     loserRows,
+    relationshipPlan,
     survivorKeys,
   }: {
     loser: CharacterModel;
     loserRows: LoserRows;
+    relationshipPlan: RelationshipMergePlan;
     survivorKeys: SurvivorKeys;
   }): CharacterMergePlanInput {
     return {
@@ -405,13 +509,18 @@ export class CharacterMergeService {
       loserMemberships: loserRows.loserMemberships,
       loserTagIds: loserRows.loserTagIds,
       loserTheoryCount: loserRows.loserTheoryCount,
-      relationshipCandidates: loserRows.loserRelationshipCandidates,
+      relationshipPlan,
       survivorAliasKeys: survivorKeys.survivorAliasKeys,
       survivorAppearances: survivorKeys.survivorAppearances,
       survivorFormKeys: survivorKeys.survivorFormKeys,
       survivorMembershipKeys: survivorKeys.survivorMembershipKeys,
-      survivorRelationshipKeys: survivorKeys.survivorRelationshipKeys,
       survivorTagIds: survivorKeys.survivorTagIds,
     };
   }
+}
+
+function relationshipMergeConflict(): ConflictError {
+  return new ConflictError("Merging would lose or contradict relationship data", {
+    code: CHARACTER_MERGE_ERROR_CODES.conflict,
+  });
 }

@@ -30,6 +30,7 @@ export const RELATIONSHIP_FORM_LIMITS = {
 
 export const RelationshipParticipantSchema = z.object({
   avatarUrl: z.string().nullable(),
+  distinction: z.string().optional(),
   gender: CharacterGenderSchema.optional(),
   id: z.string(),
   name: z.string(),

@@ -1,9 +1,10 @@
 "use client";
 
 import type { BookView, BulkActionResult } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
@@ -32,9 +33,19 @@ import { useReadFreshBook } from "../api/use-book";
 import { useBulkOwnershipStatus } from "../api/use-book-actions";
 import { useLibraryBooks } from "../api/use-books";
 import { useMarkOwned, useWantToBuy } from "../api/use-ownership";
+import { booksSharingIdentity } from "../model/book-edition";
 import { UNSET_OWNERSHIP, unsetOwnershipParams } from "../model/unset-ownership";
-import { BOOK_PICKER_SCROLL_AREA, BookPickerResults, BookPickerSelected } from "./book-picker";
+import { useBookEdition } from "../model/use-book-edition";
+import {
+  BookPickerLoadError,
+  BookPickerNotice,
+  BookPickerResults,
+  BookPickerSelected,
+} from "./book-picker";
 import { StatusChipGroup } from "./status-chip-group";
+
+const PICKER_SCROLL_AREA =
+  "rounded-lg border border-border [&>[data-slot=scroll-area-viewport]>div]:block!";
 
 export function UnsetOwnershipDialog({
   onOpenChange,
@@ -74,8 +85,9 @@ function UnsetOwnershipForm({
 }) {
   const t = useTranslations("books.unsetOwnership");
   const tOptions = useTranslations("books.ownershipStatus.options");
-  const tReading = useTranslations("books.readingStatus.options");
-  const tCommon = useTranslations("common");
+  const tPicker = useTranslations("books.singlePicker");
+  const editionOf = useBookEdition();
+  const selectedPaneRef = useRef<HTMLElement>(null);
 
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<BookView[]>([]);
@@ -89,12 +101,25 @@ function UnsetOwnershipForm({
   const readFreshBook = useReadFreshBook();
   const { isChecking, notice, submit } = useSubmissionOutcome();
   const isSaving = setOwnership.isPending || markOwned.isPending || wantToBuy.isPending;
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, isPlaceholderData } =
-    useLibraryBooks(unsetOwnershipParams(debouncedSearch));
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isLoadingError,
+    isPending,
+    isPlaceholderData,
+    refetch,
+  } = useLibraryBooks(unsetOwnershipParams(debouncedSearch));
 
   const results = (data?.pages ?? []).flatMap((page) => page.items);
-  const isAwaitingResults = isPending || (isPlaceholderData && results.length === 0);
+  const isStale = isPlaceholderData || search.trim() !== debouncedSearch.trim();
   const selectedIds = new Set(selected.map((book) => book.id));
+  const knownBooks = [...results, ...selected];
+  const ambiguousIds = booksSharingIdentity(knownBooks);
+  const editionById = new Map(
+    knownBooks.filter(({ id }) => ambiguousIds.has(id)).map((book) => [book.id, editionOf(book)]),
+  );
 
   const statusOptions = UNSET_OWNERSHIP.bulkStatuses.flatMap((value) => {
     const entry = ownershipStatuses.find((option) => option.value === value);
@@ -102,11 +127,37 @@ function UnsetOwnershipForm({
     return [{ icon: <UiIcon name={entry.icon} size={16} />, label: tOptions(value), value }];
   });
 
-  function toggle(book: BookView) {
-    setSelected((current) =>
-      current.some((entry) => entry.id === book.id)
-        ? current.filter((entry) => entry.id !== book.id)
-        : [...current, book],
+  function pick(book: BookView) {
+    if (isStale || selectedIds.has(book.id)) return;
+    setSelected([...selected, book]);
+  }
+
+  function remove(book: BookView) {
+    setSelected(selected.filter((entry) => entry.id !== book.id));
+  }
+
+  function renderResults(): ReactNode {
+    if (isLoadingError && !isStale) {
+      return <BookPickerLoadError message={tPicker("loadError")} onRetry={() => void refetch()} />;
+    }
+    if (results.length === 0) {
+      if (isPending || isStale) return <BookPickerNotice>{tPicker("loading")}</BookPickerNotice>;
+      return (
+        <BookPickerNotice>
+          {debouncedSearch.trim() === "" ? t("empty") : tPicker("noMatch")}
+        </BookPickerNotice>
+      );
+    }
+    return (
+      <BookPickerResults
+        editionById={editionById}
+        isAtLimit={false}
+        isLocked={isStale || isSelectingAll}
+        onPick={pick}
+        onRemove={remove}
+        results={results}
+        selectedIds={selectedIds}
+      />
     );
   }
 
@@ -179,7 +230,7 @@ function UnsetOwnershipForm({
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-medium text-ink">{t("library")}</h3>
           <Button
-            disabled={results.length === 0 || isSelectingAll}
+            disabled={results.length === 0 || isSelectingAll || isStale}
             loading={isSelectingAll}
             onClick={() => void selectAll()}
             size="sm"
@@ -204,17 +255,9 @@ function UnsetOwnershipForm({
             value={search}
           />
         </div>
-        <ScrollArea className={cn("h-72", BOOK_PICKER_SCROLL_AREA)}>
-          <BookPickerResults
-            emptyLabel={t("empty")}
-            isPending={isAwaitingResults}
-            loadingLabel={tCommon("loading")}
-            onToggle={toggle}
-            readingLabel={(readingStatus) => tReading(readingStatus)}
-            results={results}
-            selectedIds={selectedIds}
-          />
-          {hasNextPage ? (
+        <ScrollArea className={cn("h-72", PICKER_SCROLL_AREA)}>
+          {renderResults()}
+          {hasNextPage && !isStale ? (
             <div className="px-2 pb-2">
               <Button
                 className="w-full"
@@ -230,7 +273,11 @@ function UnsetOwnershipForm({
         </ScrollArea>
       </section>
 
-      <section className="flex min-w-0 flex-col gap-3">
+      <section
+        className="flex min-w-0 flex-col gap-3 outline-none"
+        ref={selectedPaneRef}
+        tabIndex={-1}
+      >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-medium text-ink">
             {t("selected", { count: selected.length })}
@@ -241,12 +288,12 @@ function UnsetOwnershipForm({
             </Button>
           ) : null}
         </div>
-        <ScrollArea className={cn("h-48", BOOK_PICKER_SCROLL_AREA)}>
+        <ScrollArea className={cn("h-48", PICKER_SCROLL_AREA)}>
           <BookPickerSelected
             books={selected}
-            emptyLabel={t("emptySelected")}
-            onRemove={toggle}
-            removeLabel={t("removeSelected")}
+            editionById={editionById}
+            onLastRemoved={() => selectedPaneRef.current?.focus()}
+            onRemove={remove}
           />
         </ScrollArea>
         <StatusChipGroup

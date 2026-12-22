@@ -14,7 +14,7 @@ import type {
 import type { CatalogSpeciesNames } from "./use-catalog-species-names";
 import type { CharactersCatalogAdvancedPatch } from "./use-characters-catalog-query";
 
-import { useCharacterGroupOptions } from "../api/use-character-group-options";
+import { useCharacterGroupNames } from "../api/use-character-group-options";
 
 const SPOILER_CHIP_LABEL_KEY = {
   with: "withSpoilers",
@@ -39,7 +39,7 @@ export function useCharactersCatalogFilterChips({
   const tRole = useTranslations("characters.roleType");
   const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
-  const groups = useCharacterGroupOptions(state.groupId.length > 0);
+  const groups = useCharacterGroupNames(state.groupId);
   const series = useSeriesDetails(state.seriesId ?? "", { enabled: state.seriesId !== null });
   const book = useBook(state.bookId ?? "", { enabled: state.bookId !== null });
   const { isPending: isTagLookupPending, tags } = useSelectedTagsLookup(state.tagId);
@@ -137,11 +137,12 @@ export function useCharactersCatalogFilterChips({
   }
 
   for (const value of state.groupId) {
-    const groupName = groups.data?.items.find((group) => group.id === value)?.name;
     chips.push({
       key: `groupId:${value}`,
       label: t("group", {
-        name: groupName ?? unresolvedLabel({ entity: "value", isPending: groups.isPending }),
+        name:
+          groups.names.get(value) ??
+          unresolvedLabel({ entity: "value", isPending: groups.isPending }),
       }),
       onRemove: () => onAdvancedChange({ groupId: state.groupId.filter((item) => item !== value) }),
     });

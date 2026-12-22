@@ -54,7 +54,10 @@ export function BookEditConflictNotice({
   const tFilters = useTranslations("common.filters");
   const titleId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
-  const { groupLabel, groupText } = useBookEditGroupText({ bookLists: book.lists });
+  const { groupLabel, groupText } = useBookEditGroupText({
+    bookLists: book.lists,
+    selectedListIds: getValues("listIds") ?? [],
+  });
   useWatch({ control });
 
   const current: BookEditSnapshot = bookViewToFormState(book);

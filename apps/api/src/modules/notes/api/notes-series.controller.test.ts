@@ -78,6 +78,11 @@ async function createSeriesNote(
   return res.body.id;
 }
 
+async function declareSeriesAuthor(token: string, seriesId: string, name: string): Promise<void> {
+  const res = await authed("patch", `/api/series/${seriesId}`, token).send({ authors: [{ name }] });
+  expect(res.status).toBe(HttpStatus.OK);
+}
+
 function listIds(body: { items: { id: string }[] }): string[] {
   return body.items.map((item) => item.id);
 }
@@ -122,16 +127,14 @@ describe("GET /api/notes/series scope", () => {
 describe("GET /api/notes/series canonical authors", () => {
   it("derives the preview authors from the series books before the series authors", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const seriesId = await createSeries(accessToken, {
-      authors: [{ name: "Declared Author" }],
-      name: "The Expanse",
-    });
+    const seriesId = await createSeries(accessToken, { name: "The Expanse" });
     await createSeriesBook(accessToken, {
       author: "James S. A. Corey",
       partNumber: 1,
       seriesId,
       title: "Leviathan Wakes",
     });
+    await declareSeriesAuthor(accessToken, seriesId, "Declared Author");
     await createSeriesNote(accessToken, seriesId);
 
     const res = await authed("get", SERIES_ARCHIVE_PATH, accessToken);
@@ -309,16 +312,14 @@ describe("GET /api/notes/series acceptance gaps", () => {
 
   it("SERIES-Q-05 filters by a stable canonical author id derived from the series books", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const expanseId = await createSeries(accessToken, {
-      authors: [{ name: "Declared Author" }],
-      name: "The Expanse",
-    });
+    const expanseId = await createSeries(accessToken, { name: "The Expanse" });
     await createSeriesBook(accessToken, {
       author: "James S. A. Corey",
       partNumber: 1,
       seriesId: expanseId,
       title: "Leviathan Wakes",
     });
+    await declareSeriesAuthor(accessToken, expanseId, "Declared Author");
     const earthseaId = await createSeries(accessToken, {
       authors: [{ name: "Ursula Le Guin" }],
       name: "Earthsea",

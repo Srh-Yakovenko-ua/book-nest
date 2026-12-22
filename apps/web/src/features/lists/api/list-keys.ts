@@ -13,6 +13,7 @@ export const listKeys = {
   index: LISTS_INDEX,
   list: (params: ListsListParams) => [...LISTS_INDEX, params] as const,
   move: (id: string) => [LISTS_ROOT, "move", id] as const,
+  name: (id: string) => [LISTS_ROOT, "name", id] as const,
   overview: (id: string) => [...LISTS_OVERVIEWS, id] as const,
   overviews: LISTS_OVERVIEWS,
   related: (id: string) => [LISTS_ROOT, "related", id] as const,

@@ -19,7 +19,10 @@ import { TaxonomySearchPaginationQuerySchema } from "./taxonomy.js";
 export const TAG_NAME_MIN = 2;
 export const TAG_NAME_MAX = 40;
 export const TAG_DESCRIPTION_MAX = 300;
-const BOOK_TAGS_MAX = 15;
+export const BOOK_TAGS_MAX = 15;
+const BOOK_TAGS_REPLACEMENT_MAX = 500;
+export const BOOK_TAGS_MAX_MESSAGE = `You can add at most ${BOOK_TAGS_MAX} tags`;
+const BOOK_TAGS_DUPLICATE_MESSAGE = "Tags must not contain duplicates";
 const TAG_SEARCH_MAX = 100;
 const TAGS_CATALOG_PAGE_NUMBER_MAX = 1000;
 
@@ -97,13 +100,18 @@ export const UpdateTagSchema = z
 
 export type UpdateTagInput = z.infer<typeof UpdateTagSchema>;
 
+const hasUniqueTagNames = (tags: string[]): boolean =>
+  new Set(tags.map(normalizeName)).size === tags.length;
+
 export const BookTagsInputSchema = z
   .array(TagNameSchema)
-  .max(BOOK_TAGS_MAX, "You can add at most 15 tags")
-  .refine((tags) => {
-    const seen = new Set(tags.map(normalizeName));
-    return seen.size === tags.length;
-  }, "Tags must not contain duplicates");
+  .max(BOOK_TAGS_MAX, BOOK_TAGS_MAX_MESSAGE)
+  .refine(hasUniqueTagNames, BOOK_TAGS_DUPLICATE_MESSAGE);
+
+export const BookTagsReplacementSchema = z
+  .array(TagNameSchema)
+  .max(BOOK_TAGS_REPLACEMENT_MAX, BOOK_TAGS_MAX_MESSAGE)
+  .refine(hasUniqueTagNames, BOOK_TAGS_DUPLICATE_MESSAGE);
 
 export const TagViewSchema = z.object({
   color: TagColorSchema.describe(
@@ -278,6 +286,7 @@ export const TagsSummaryViewSchema = z.object({
 export type TagsSummaryView = z.infer<typeof TagsSummaryViewSchema>;
 
 export const TAG_ERROR_CODES = {
+  bookTagLimitExceeded: "book_tag_limit_exceeded",
   impactChanged: "tag_impact_changed",
 } as const;
 

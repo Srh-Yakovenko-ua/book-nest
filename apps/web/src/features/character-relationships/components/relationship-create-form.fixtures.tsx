@@ -149,6 +149,7 @@ export const CREATE_DEFAULT_BOOK_STATE = {
 export const CREATE_DESCRIPTION = "Ґеральт забирає Цірі з Цинтри.";
 
 const createApi = {
+  checkReplies: new Array<Reply>(),
   createReplies: new Array<Reply>(),
   customTypes: (): Response => jsonResponse(makeCharacterPage([])),
   editables: new Array<CharacterRelationshipDetailsView>(),
@@ -199,6 +200,7 @@ export function getRequests(): URL[] {
 
 export function installCreateApi() {
   Element.prototype.scrollIntoView = vi.fn();
+  createApi.checkReplies = [];
   createApi.createReplies = [];
   createApi.customTypes = () => jsonResponse(makeCharacterPage([]));
   createApi.editables = [];
@@ -263,6 +265,10 @@ export function positionsTrigger(): HTMLElement {
 
 export function queryRolePreview(summary: string): Nullable<HTMLElement> {
   return screen.queryByText((_, element) => element?.textContent === summary, ROLE_PREVIEW_TEXT);
+}
+
+export function queueCheckReplies(...replies: Reply[]) {
+  createApi.checkReplies.push(...replies);
 }
 
 export function queueCreateReplies(...replies: Reply[]) {
@@ -407,6 +413,14 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response
   }
   if (method === "GET" && isRosterPath(url.pathname)) {
     const roster = [CREATE_PEOPLE.geralt, CREATE_PEOPLE.ciri, CREATE_PEOPLE.yennefer];
+    const checkedIds = url.searchParams.getAll("characterIds");
+    if (checkedIds.length > 0) {
+      const checked = roster.filter(({ id }) => checkedIds.includes(id));
+      return Promise.resolve(
+        createApi.checkReplies.shift() ??
+          jsonResponse(makeCharacterPage(checked.map(makeRosterCharacter))),
+      );
+    }
     return Promise.resolve(
       createApi.rosterReplies.shift() ??
         jsonResponse(makeCharacterPage(roster.map(makeRosterCharacter))),

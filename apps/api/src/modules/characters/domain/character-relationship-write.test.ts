@@ -1,6 +1,22 @@
+import { CHARACTER_RELATIONSHIP_ERROR_CODES } from "@app/shared";
 import { describe, expect, it } from "vitest";
 
-import { resolvePatchedRoleLabels } from "./character-relationship-write.js";
+import {
+  buildEndpointPatch,
+  resolveEditedEndpoints,
+  resolvePatchedRoleLabels,
+} from "./character-relationship-write.js";
+
+const ALICE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const BOB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const CAROL = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+const STORED_EDGE = {
+  sourceCharacterId: ALICE,
+  sourceLabel: "Hunter",
+  targetCharacterId: BOB,
+  targetLabel: "Prey",
+};
 
 const NO_STORED_ROLES = { sourceLabel: null, targetLabel: null };
 
@@ -143,5 +159,78 @@ describe("resolvePatchedRoleLabels", () => {
       { label: "Mentor", normalizedLabel: "mentor" },
       { label: "Pupil", normalizedLabel: "pupil" },
     ]);
+  });
+});
+
+describe("resolveEditedEndpoints", () => {
+  it("keeps the stored order and labels when no source is sent", () => {
+    expect(resolveEditedEndpoints({ existing: STORED_EDGE, input: {} }).requested).toEqual(
+      STORED_EDGE,
+    );
+  });
+
+  it("moves each stored label with its character when the other participant becomes the source", () => {
+    expect(
+      resolveEditedEndpoints({ existing: STORED_EDGE, input: { sourceCharacterId: BOB } })
+        .requested,
+    ).toEqual({
+      sourceCharacterId: BOB,
+      sourceLabel: "Prey",
+      targetCharacterId: ALICE,
+      targetLabel: "Hunter",
+    });
+  });
+
+  it("reads sent labels in the requested order and fills an omitted one from its own character", () => {
+    expect(
+      resolveEditedEndpoints({
+        existing: STORED_EDGE,
+        input: { sourceCharacterId: BOB, sourceLabel: "Stalker" },
+      }).requested,
+    ).toEqual({
+      sourceCharacterId: BOB,
+      sourceLabel: "Stalker",
+      targetCharacterId: ALICE,
+      targetLabel: "Hunter",
+    });
+  });
+
+  it("rejects a source outside the stored pair", () => {
+    expect(() =>
+      resolveEditedEndpoints({ existing: STORED_EDGE, input: { sourceCharacterId: CAROL } }),
+    ).toThrow(
+      expect.objectContaining({ code: CHARACTER_RELATIONSHIP_ERROR_CODES.validationFailed }),
+    );
+  });
+});
+
+describe("buildEndpointPatch", () => {
+  it("writes both endpoints and labels when the direction changes", () => {
+    const canonical = {
+      sourceCharacterId: BOB,
+      sourceLabel: "Prey",
+      targetCharacterId: ALICE,
+      targetLabel: "Hunter",
+    };
+
+    expect(
+      buildEndpointPatch({
+        canonical,
+        existing: STORED_EDGE,
+        identityChanged: true,
+        input: { sourceCharacterId: BOB },
+      }),
+    ).toEqual(canonical);
+  });
+
+  it("aligns labels with the stored order when a symmetric edge keeps its endpoints", () => {
+    expect(
+      buildEndpointPatch({
+        canonical: STORED_EDGE,
+        existing: { sourceCharacterId: BOB },
+        identityChanged: false,
+        input: { sourceCharacterId: ALICE },
+      }),
+    ).toEqual({ sourceLabel: "Prey", targetLabel: "Hunter" });
   });
 });

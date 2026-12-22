@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { GenreModel } from "../../../generated/prisma/models.js";
 
+import { escapeLikePattern } from "../../../core/database/like-pattern.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 
 const SYSTEM_GENRE_SCOPE = { userId: null };
@@ -35,14 +36,12 @@ export class GenresRepository {
   }
 
   async findSystemKeysByName(query: string): Promise<string[]> {
+    const contains = { contains: escapeLikePattern(query), mode: "insensitive" } as const;
     const rows = await this.prisma.genre.findMany({
       select: { key: true },
       where: {
         ...SYSTEM_GENRE_SCOPE,
-        OR: [
-          { name: { contains: query, mode: "insensitive" } },
-          { normalizedName: { contains: query, mode: "insensitive" } },
-        ],
+        OR: [{ name: contains }, { normalizedName: contains }],
       },
     });
     return [...new Set(rows.map((row) => row.key))];

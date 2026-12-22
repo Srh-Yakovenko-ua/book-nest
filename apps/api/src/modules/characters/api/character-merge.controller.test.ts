@@ -1,5 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 
+import { CHARACTER_MERGE_ERROR_CODES } from "@app/shared";
 import { getQueueToken } from "@nestjs/bullmq";
 import { HttpStatus } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
@@ -101,9 +102,10 @@ async function createOwnSpecies(token: string, name: string): Promise<string> {
   return res.body.id;
 }
 
-async function createRelationship(token: string, body: Record<string, unknown>): Promise<void> {
+async function createRelationship(token: string, body: Record<string, unknown>): Promise<string> {
   const res = await authed("post", "/api/character-relationships", token).send(body);
   expect(res.status).toBe(HttpStatus.CREATED);
+  return res.body.id;
 }
 
 async function createTag(token: string, name: string): Promise<string> {
@@ -208,13 +210,6 @@ describe("POST /api/characters/:characterId/merge", () => {
       type: "friend_of",
     });
     await createRelationship(accessToken, {
-      category: "conflict",
-      directionality: "symmetric",
-      sourceCharacterId: survivor,
-      targetCharacterId: loser,
-      type: "enemy_of",
-    });
-    await createRelationship(accessToken, {
       category: "mentorship",
       directionality: "directed",
       sourceCharacterId: loser,
@@ -232,7 +227,7 @@ describe("POST /api/characters/:characterId/merge", () => {
       facts: { dropped: 0, moved: 0 },
       forms: { dropped: 0, moved: 0 },
       memberships: { dropped: 1, moved: 1 },
-      relationships: { dropped: 2, moved: 1 },
+      relationships: { dropped: 1, moved: 1 },
       roles: { dropped: 2, moved: 1 },
       tags: { dropped: 1, moved: 1 },
       theories: { dropped: 0, moved: 1 },
@@ -501,5 +496,120 @@ describe("POST /api/characters/:characterId/merge with species", () => {
       key: "elf",
       labels: { en: "Elf", uk: "Ельф" },
     });
+  });
+});
+
+describe("POST /api/characters/:characterId/merge relationship safety", () => {
+  type Cast = {
+    accessToken: string;
+    books: [string, string];
+    loser: string;
+    survivor: string;
+    third: string;
+  };
+
+  async function seedCast(): Promise<Cast> {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const books: [string, string] = [
+      await createBook(accessToken, "Dune"),
+      await createBook(accessToken, "Dune Messiah"),
+    ];
+    const survivor = await createCharacter(accessToken, { name: "Survivor" });
+    const loser = await createCharacter(accessToken, { name: "Loser" });
+    const third = await createCharacter(accessToken, { name: "Third" });
+    for (const bookId of books) {
+      for (const characterId of [survivor, loser, third]) {
+        await linkToBook(accessToken, bookId, characterId, {});
+      }
+    }
+    return { accessToken, books, loser, survivor, third };
+  }
+
+  function friendship(
+    sourceCharacterId: string,
+    targetCharacterId: string,
+    initialBookStates: Record<string, unknown>[],
+  ): Record<string, unknown> {
+    return {
+      category: "social",
+      directionality: "symmetric",
+      initialBookStates,
+      sourceCharacterId,
+      targetCharacterId,
+      type: "friend_of",
+    };
+  }
+
+  it("moves the states of a duplicate relationship to the kept one with their ids and values", async () => {
+    const { accessToken, books, loser, survivor, third } = await seedCast();
+    const [book1, book2] = books;
+    const kept = await createRelationship(
+      accessToken,
+      friendship(survivor, third, [{ bookId: book1, description: "allies" }]),
+    );
+    const dropped = await createRelationship(
+      accessToken,
+      friendship(loser, third, [
+        { bookId: book1, description: "allies" },
+        { bookId: book2, description: "estranged", introducedPage: 40, isTypeSpoiler: true },
+      ]),
+    );
+    const moved = await prisma.characterRelationshipBookState.findFirstOrThrow({
+      where: { bookId: book2, relationshipId: dropped },
+    });
+
+    const merged = await authed("post", `/api/characters/${survivor}/merge`, accessToken).send({
+      otherId: loser,
+    });
+    expect(merged.status).toBe(HttpStatus.OK);
+
+    const states = await prisma.characterRelationshipBookState.findMany({
+      orderBy: { createdAt: "asc" },
+      where: { bookId: { in: books } },
+    });
+    expect(states).toHaveLength(2);
+    expect(states).toContainEqual({ ...moved, relationshipId: kept });
+    expect(await prisma.characterRelationship.count({ where: { id: dropped } })).toBe(0);
+  });
+
+  it("refuses differing states of one book and leaves everything in place", async () => {
+    const { accessToken, books, loser, survivor, third } = await seedCast();
+    const [book1] = books;
+    await createRelationship(
+      accessToken,
+      friendship(survivor, third, [{ bookId: book1, description: "allies" }]),
+    );
+    await createRelationship(
+      accessToken,
+      friendship(loser, third, [{ bookId: book1, description: "rivals" }]),
+    );
+
+    const merged = await authed("post", `/api/characters/${survivor}/merge`, accessToken).send({
+      otherId: loser,
+    });
+    expect(merged.status).toBe(HttpStatus.CONFLICT);
+    expect(merged.body).toMatchObject({ code: CHARACTER_MERGE_ERROR_CODES.conflict });
+
+    expect(await prisma.character.count({ where: { id: loser } })).toBe(1);
+    expect(await prisma.bookCharacter.count({ where: { characterId: loser } })).toBe(2);
+    expect(await prisma.characterRelationshipBookState.count({ where: { bookId: book1 } })).toBe(2);
+  });
+
+  it("previews but refuses a merge of two characters related to each other", async () => {
+    const { accessToken, loser, survivor } = await seedCast();
+    const relationship = await createRelationship(accessToken, friendship(survivor, loser, []));
+
+    const preview = await authed(
+      "get",
+      `/api/characters/${survivor}/merge-preview?otherId=${loser}`,
+      accessToken,
+    );
+    expect(preview.status).toBe(HttpStatus.OK);
+
+    const merged = await authed("post", `/api/characters/${survivor}/merge`, accessToken).send({
+      otherId: loser,
+    });
+    expect(merged.status).toBe(HttpStatus.CONFLICT);
+    expect(await prisma.characterRelationship.count({ where: { id: relationship } })).toBe(1);
   });
 });

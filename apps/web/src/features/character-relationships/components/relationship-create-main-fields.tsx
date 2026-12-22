@@ -5,6 +5,8 @@ import type { Ref } from "react";
 
 import { useTranslations } from "next-intl";
 
+import type { SelectionCheck } from "@/lib/selection-check";
+
 import { FormSectionCard } from "@/components/ui/form-section-card";
 
 import type { RelationshipCreateBookContext } from "../model/relationship-book-step";
@@ -51,9 +53,11 @@ type RelationshipCreateMainFieldsProps = {
     onRetryFocusLost: () => void;
   };
   participants: {
+    check: SelectionCheck;
     errorRef: Ref<HTMLParagraphElement>;
     focusCharacter: Nullable<RelationshipParticipant>;
     onChange: () => void;
+    onRetryCheck: () => void;
     onSwap: () => void;
   };
   role: {
@@ -106,10 +110,12 @@ export function RelationshipCreateMainFields({
           <FormSectionCard headingLevel={3} icon="users-round" title={tParticipants("legend")}>
             <RelationshipParticipantFields
               bookId={draft.bookId}
+              check={participants.check}
               control={control}
               errors={errors}
               focusCharacter={participants.focusCharacter}
               onParticipantChange={participants.onChange}
+              onRetryCheck={participants.onRetryCheck}
               onSwap={participants.onSwap}
               pairErrorRef={participants.errorRef}
             />

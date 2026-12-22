@@ -975,7 +975,7 @@ export const SeriesPickPrefillsPublisher: Story = {
   },
 };
 
-export const SeriesPickSyncsAuthorsAndSubsetRestores: Story = {
+export const LinkedSeriesLocksAuthors: Story = {
   beforeEach: mockWitcherSeries,
   play: async ({ canvas }) => {
     const surface = within(document.body);
@@ -993,44 +993,37 @@ export const SeriesPickSyncsAuthorsAndSubsetRestores: Story = {
     await userEvent.click(await surface.findByText("Відьмак"));
     await waitFor(() => expect(canvas.getByLabelText("Серія")).toHaveValue("Відьмак"));
 
-    await userEvent.click(
-      canvas.getByRole("button", { name: "Видалити автора «Анджей Сапковський»" }),
-    );
-
-    await waitFor(() =>
-      expect(
-        canvas.getByRole("button", { name: "Видалити автора «Анджей Сапковський»" }),
-      ).toBeVisible(),
-    );
-    await expect(canvas.getByLabelText("Серія")).toHaveValue("Відьмак");
-    await expect(canvas.queryByText(/повторно обрати серію/)).toBeNull();
+    await expect(canvas.getByText(/Авторів визначено серією/)).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "Видалити автора «Анджей Сапковський»" }),
+    ).toBeNull();
   },
 };
 
-export const ForeignAuthorClearsSeries: Story = {
+export const SeriesWithOtherAuthorsAsksFirst: Story = {
   beforeEach: mockWitcherSeries,
   play: async ({ canvas }) => {
     const surface = within(document.body);
 
-    await userEvent.type(canvas.getByLabelText("Назва"), "Меч призначення");
-
     const authorInput = canvas.getByLabelText("Автор");
     await userEvent.click(authorInput);
     await userEvent.click(await surface.findByText("Анджей Сапковський"));
-
-    await userEvent.click(canvas.getByRole("radio", { name: "Частина серії" }));
-
-    const seriesInput = canvas.getByLabelText("Серія");
-    await userEvent.click(seriesInput);
-    await userEvent.click(await surface.findByText("Відьмак"));
-    await waitFor(() => expect(canvas.getByLabelText("Серія")).toHaveValue("Відьмак"));
-
-    await userEvent.click(authorInput);
     await userEvent.type(authorInput, "Стівен Кінг");
     await userEvent.click(await surface.findByText(/^Створити «/));
 
-    await expect(await canvas.findByText(/повторно обрати серію/)).toBeVisible();
-    await waitFor(() => expect(canvas.getByLabelText("Серія")).toHaveValue(""));
+    await userEvent.click(canvas.getByRole("radio", { name: "Частина серії" }));
+    await userEvent.click(canvas.getByLabelText("Серія"));
+    await userEvent.click(await surface.findByText("Відьмак"));
+
+    const dialog = within(await surface.findByRole("alertdialog"));
+    await expect(dialog.getByText("Стівен Кінг")).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Залишити моїх авторів" }));
+
+    await waitFor(() => expect(surface.queryByRole("alertdialog")).toBeNull());
+    await expect(canvas.getByLabelText("Серія")).toHaveValue("");
+    await expect(
+      canvas.getByRole("button", { name: "Видалити автора «Стівен Кінг»" }),
+    ).toBeVisible();
   },
 };
 

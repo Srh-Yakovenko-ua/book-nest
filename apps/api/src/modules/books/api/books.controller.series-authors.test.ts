@@ -1,5 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 
+import { BOOK_SERIES_ERROR_CODES } from "@app/shared";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -11,6 +12,11 @@ import { truncateAllTables } from "../../../test/truncate.js";
 import { AuthModule } from "../../auth/auth.module.js";
 import { ListsModule } from "../../lists/lists.module.js";
 import { BooksModule } from "../books.module.js";
+
+const AUTHORS_CONFLICT_ERROR = expect.objectContaining({
+  code: BOOK_SERIES_ERROR_CODES.authorsConflict,
+  field: "authors",
+});
 
 let context: AuthTestContext;
 let app: INestApplication;
@@ -60,13 +66,13 @@ function searchSeries(accessToken: string): request.Test {
 }
 
 describe("POST /api/books series author linking", () => {
-  it("seeds the explicit newSeries authors while the series view derives authors from its book", async () => {
+  it("seeds the explicit newSeries authors when they match the book authors", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const authorA = await createAuthor(userId, "Author A");
     const authorB = await createAuthor(userId, "Author B");
 
     const res = await createBook(accessToken, {
-      authors: [{ name: "Sarah J. Maas" }],
+      authors: [{ id: authorB.id }, { id: authorA.id }],
       bookType: "series_part",
       newSeries: {
         authors: [{ id: authorA.id }, { id: authorB.id }],
@@ -83,7 +89,10 @@ describe("POST /api/books series author linking", () => {
 
     const search = await searchSeries(accessToken);
     const item = search.body.items.find((entry: { id: string }) => entry.id === seriesId);
-    expect(item.authors.map((author: { name: string }) => author.name)).toEqual(["Sarah J. Maas"]);
+    expect(item.authors.map((author: { name: string }) => author.name)).toEqual([
+      "Author B",
+      "Author A",
+    ]);
   });
 
   it("inherits the book's resolved authors when newSeries omits an authors field", async () => {
@@ -111,7 +120,7 @@ describe("POST /api/books series author linking", () => {
     ]);
   });
 
-  it("seeds the explicit newSeries authors, not the book's, into the link table", async () => {
+  it("rejects newSeries authors that conflict with the book authors and creates nothing", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const seriesAuthor = await createAuthor(userId, "Series Author");
 
@@ -123,16 +132,13 @@ describe("POST /api/books series author linking", () => {
       title: "Book One",
     });
 
-    expect(res.status).toBe(201);
-    const seriesId = res.body.series.id;
-    const bookAuthorId = res.body.authors[0].id;
-
-    const linked = await linkedAuthorIds(seriesId);
-    expect(linked).toEqual([seriesAuthor.id]);
-    expect(linked).not.toContain(bookAuthorId);
+    expect(res.status).toBe(400);
+    expect(res.body.errorsMessages).toEqual([AUTHORS_CONFLICT_ERROR]);
+    expect(await prisma.series.count({ where: { userId } })).toBe(0);
+    expect(await prisma.book.count({ where: { userId } })).toBe(0);
   });
 
-  it("does not change an existing series' authors when a book links to it by id", async () => {
+  it("rejects linking a book whose authors conflict with the existing series", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const originalAuthor = await createAuthor(userId, "Original Author");
     const existing = await prisma.series.create({
@@ -153,7 +159,9 @@ describe("POST /api/books series author linking", () => {
       title: "Linked Book",
     });
 
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(400);
+    expect(res.body.errorsMessages).toEqual([AUTHORS_CONFLICT_ERROR]);
     expect(await linkedAuthorIds(existing.id)).toEqual([originalAuthor.id]);
+    expect(await prisma.book.count({ where: { userId } })).toBe(0);
   });
 });

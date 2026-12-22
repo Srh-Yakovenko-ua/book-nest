@@ -1,4 +1,3 @@
-import type { AuthorView } from "@app/shared";
 import type { z } from "zod";
 
 import { CatalogLocaleSchema, PaginatedAuthorsSchema } from "@app/shared";
@@ -11,17 +10,9 @@ import { authorKeys } from "./author-keys";
 
 const AUTHOR_OPTIONS_PAGE_SIZE = 20;
 
-type AuthorOptions = {
-  fetchNextPage: () => void;
-  hasNextPage: boolean;
-  isFetching: boolean;
-  isFetchingNextPage: boolean;
-  items: AuthorView[];
-};
-
 type AuthorSearchPage = z.infer<typeof PaginatedAuthorsSchema>;
 
-export function useAuthorOptions(search: string): AuthorOptions {
+export function useAuthorOptions(search: string) {
   const trimmed = search.trim();
   const locale = CatalogLocaleSchema.catch("uk").parse(useLocale());
 
@@ -46,12 +37,7 @@ export function useAuthorOptions(search: string): AuthorOptions {
   });
 
   return {
-    fetchNextPage: () => {
-      void query.fetchNextPage();
-    },
-    hasNextPage: query.hasNextPage,
-    isFetching: query.isFetching,
-    isFetchingNextPage: query.isFetchingNextPage,
     items: query.data?.pages.flatMap((page) => page.items) ?? [],
+    query,
   };
 }

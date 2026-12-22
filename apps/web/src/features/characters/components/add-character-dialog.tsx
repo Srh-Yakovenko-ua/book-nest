@@ -8,6 +8,7 @@ import type {
 } from "@app/shared";
 import type { ReactNode } from "react";
 
+import { CHARACTER_ERROR_CODES, normalizeName } from "@app/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { milliseconds } from "date-fns";
 import { useTranslations } from "next-intl";
@@ -28,6 +29,8 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSpeciesLabel } from "@/features/species";
+import { useMountedRef } from "@/hooks/use-mounted-ref";
+import { isApiErrorCode } from "@/lib/api-errors";
 import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
 import { useBookCharacterLookup } from "../api/use-book-characters";
@@ -47,14 +50,25 @@ const PICKER = {
   viewport: "h-64 overflow-y-auto pr-1 sm:h-72",
 } as const;
 
-type AddCharacterDialogProps = {
+type AddCharacterCompletion =
+  | { inlineSelection: InlineCharacterSelection; onOpenDetails?: never; onOpenEdit?: never }
+  | {
+      inlineSelection?: undefined;
+      onOpenDetails: (characterId: string) => void;
+      onOpenEdit: (characterId: string) => void;
+    };
+
+type AddCharacterDialogProps = AddCharacterCompletion & {
   book: BookView;
   bookContext: BookCharacterSummaryQuery;
   onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
-  onOpenDetails: (characterId: string) => void;
-  onOpenEdit: (characterId: string) => void;
   open: boolean;
+};
+
+type ConfirmedCharacter = {
+  characterId: string;
+  origin: "created" | "existing" | "linked";
 };
 
 type CreateIntent = "details" | "quick";
@@ -65,20 +79,37 @@ type DuplicateWarning = {
   unmatched: CharacterGlobalSummaryView[];
 };
 
+type InlineCharacterSelection = {
+  initialName: string;
+  notice: string;
+  onConfirmed: (character: ConfirmedCharacter) => void;
+};
+
 export function AddCharacterDialog({
   book,
   bookContext,
   onCloseAutoFocus,
   onOpenChange,
-  onOpenDetails,
-  onOpenEdit,
   open,
+  ...completion
 }: AddCharacterDialogProps) {
   const t = useTranslations("characters.add");
+  const tCommon = useTranslations("common");
+  const [isSaving, setSaving] = useState(false);
+  const isLocked = completion.inlineSelection !== undefined && isSaving;
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-lg" onCloseAutoFocus={onCloseAutoFocus}>
+    <Dialog
+      onOpenChange={(next) => {
+        if (next || !isLocked) onOpenChange(next);
+      }}
+      open={open}
+    >
+      <DialogContent
+        className="sm:max-w-lg"
+        closeLabel={tCommon("close")}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>
@@ -88,9 +119,9 @@ export function AddCharacterDialog({
           <AddCharacterPicker
             book={book}
             bookContext={bookContext}
+            completion={completion}
             onClose={() => onOpenChange(false)}
-            onOpenDetails={onOpenDetails}
-            onOpenEdit={onOpenEdit}
+            onSavingChange={setSaving}
           />
         ) : null}
       </DialogContent>
@@ -101,15 +132,15 @@ export function AddCharacterDialog({
 function AddCharacterPicker({
   book,
   bookContext,
+  completion,
   onClose,
-  onOpenDetails,
-  onOpenEdit,
+  onSavingChange,
 }: {
   book: BookView;
   bookContext: BookCharacterSummaryQuery;
+  completion: AddCharacterCompletion;
   onClose: () => void;
-  onOpenDetails: (characterId: string) => void;
-  onOpenEdit: (characterId: string) => void;
+  onSavingChange: (isSaving: boolean) => void;
 }) {
   const t = useTranslations("characters.add");
   const tDuplicate = useTranslations("characters.duplicate");
@@ -119,8 +150,10 @@ function AddCharacterPicker({
 
   const queryClient = useQueryClient();
   const createInBook = useCreateCharacterInBook();
+  const mountedRef = useMountedRef();
+  const { inlineSelection } = completion;
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(inlineSelection?.initialName ?? "");
   const [warning, setWarning] = useState<Nullable<DuplicateWarning>>(null);
   const [pendingIntent, setPendingIntent] = useState<Nullable<CreateIntent>>(null);
 
@@ -144,18 +177,42 @@ function AddCharacterPicker({
   const hasNoMatch = !isLoading && !hasLookupError && shownCandidateIds.size === 0;
   const activeWarning = warning !== null && warning.query === query ? warning : null;
   const isBusy = pendingIntent !== null || createInBook.isPending;
+  const hasExactInBook =
+    inlineSelection !== undefined &&
+    inBookMatches.some((character) =>
+      [character.name, character.displayName].some(
+        (name) => name !== null && normalizeName(name) === normalizeName(query),
+      ),
+    );
+  const canCreate =
+    activeWarning === null &&
+    !hasExactInBook &&
+    (inlineSelection === undefined || (!isLoading && !hasLookupError));
 
   function changeQuery(next: string) {
     setWarning(null);
     setQuery(next);
   }
 
-  function openDetails(characterId: string) {
+  function openInBook(characterId: string) {
     onClose();
-    onOpenDetails(characterId);
+    if (completion.inlineSelection === undefined) {
+      completion.onOpenDetails(characterId);
+      return;
+    }
+    completion.inlineSelection.onConfirmed({ characterId, origin: "existing" });
+  }
+
+  function reviewCandidate(characterId: string) {
+    if (completion.inlineSelection === undefined) {
+      openInBook(characterId);
+      return;
+    }
+    linkCharacter(characterId);
   }
 
   function createCharacter(intent: CreateIntent) {
+    onSavingChange(true);
     createInBook.mutate(
       { bookId: book.id, input: toCreateNewCharacterInBook(query) },
       {
@@ -163,8 +220,17 @@ function AddCharacterPicker({
           setPendingIntent(null);
           toast.error(tToast("createError"));
         },
+        onSettled: () => onSavingChange(false),
         onSuccess: (character) => {
           onClose();
+          if (completion.inlineSelection !== undefined) {
+            completion.inlineSelection.onConfirmed({
+              characterId: character.id,
+              origin: "created",
+            });
+            return;
+          }
+          const { onOpenEdit } = completion;
           if (intent === "details") {
             onOpenEdit(character.id);
             return;
@@ -179,13 +245,29 @@ function AddCharacterPicker({
   }
 
   function linkCharacter(characterId: string) {
+    onSavingChange(true);
     createInBook.mutate(
       { bookId: book.id, input: toLinkExistingCharacterInBook(characterId) },
       {
-        onError: () => toast.error(t("linkError")),
+        onError: (error) => {
+          if (
+            inlineSelection !== undefined &&
+            isApiErrorCode(error, CHARACTER_ERROR_CODES.alreadyLinkedToBook)
+          ) {
+            openInBook(characterId);
+            return;
+          }
+          toast.error(t("linkError"));
+        },
+        onSettled: () => onSavingChange(false),
         onSuccess: () => {
-          toast.success(tToast("created"));
+          if (inlineSelection === undefined) {
+            toast.success(tToast("created"));
+            onClose();
+            return;
+          }
           onClose();
+          inlineSelection.onConfirmed({ characterId, origin: "linked" });
         },
       },
     );
@@ -202,6 +284,7 @@ function AddCharacterPicker({
         }),
         staleTime: 0,
       });
+      if (!mountedRef.current || !isCurrentSession(scope)) return;
 
       if (candidates.length === 0) {
         createCharacter(intent);
@@ -222,6 +305,9 @@ function AddCharacterPicker({
 
   return (
     <div className="flex flex-col gap-4">
+      {inlineSelection === undefined ? null : (
+        <p className="text-sm text-muted-foreground">{inlineSelection.notice}</p>
+      )}
       <DebouncedSearchInput
         clearLabel={t("searchClear")}
         label={t("searchLabel")}
@@ -254,7 +340,8 @@ function AddCharacterPicker({
                 candidates={activeWarning.unmatched}
                 isCreating={createInBook.isPending}
                 onCreateAnyway={() => createCharacter(activeWarning.intent)}
-                onReview={openDetails}
+                onReview={reviewCandidate}
+                reviewLabel={inlineSelection === undefined ? undefined : t("select")}
               />
             )}
 
@@ -262,11 +349,12 @@ function AddCharacterPicker({
               <CandidateSection title={t("inBookTitle")}>
                 {inBookMatches.map((character) => (
                   <CandidateRow
-                    actionLabel={t("open")}
+                    actionLabel={inlineSelection === undefined ? t("open") : t("select")}
                     avatarUrl={(character.portrait ?? character.avatar)?.urls.thumb ?? null}
+                    disabled={inlineSelection !== undefined && isBusy}
                     key={character.id}
                     name={rosterDisplayName(character)}
-                    onAction={() => openDetails(character.characterId)}
+                    onAction={() => openInBook(character.characterId)}
                     variant="secondary"
                   />
                 ))}
@@ -291,7 +379,13 @@ function AddCharacterPicker({
 
             {hasNoMatch ? <p className="text-sm text-muted-foreground">{t("noMatch")}</p> : null}
 
-            {activeWarning === null ? (
+            {hasExactInBook ? (
+              <p className="text-sm text-muted-foreground" role="status">
+                {t("exactInBook")}
+              </p>
+            ) : null}
+
+            {canCreate ? (
               <div className="flex flex-col gap-2">
                 <Button
                   className="w-full justify-start"
@@ -304,18 +398,20 @@ function AddCharacterPicker({
                   <UiIcon name="plus" size={16} />
                   {t("createNew", { name: query })}
                 </Button>
-                <Button
-                  className="w-full justify-start"
-                  disabled={isBusy}
-                  loading={pendingIntent === "details"}
-                  onClick={() => void requestCreate("details")}
-                  type="button"
-                  variant="ghost"
-                >
-                  <UiIcon name="edit" size={16} />
-                  {t("createWithProfile")}
-                  <UiIcon className="ml-auto" name="arrow-right" size={16} />
-                </Button>
+                {inlineSelection === undefined ? (
+                  <Button
+                    className="w-full justify-start"
+                    disabled={isBusy}
+                    loading={pendingIntent === "details"}
+                    onClick={() => void requestCreate("details")}
+                    type="button"
+                    variant="ghost"
+                  >
+                    <UiIcon name="edit" size={16} />
+                    {t("createWithProfile")}
+                    <UiIcon className="ml-auto" name="arrow-right" size={16} />
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -323,7 +419,12 @@ function AddCharacterPicker({
       </div>
 
       <DialogFooter>
-        <Button onClick={onClose} type="button" variant="secondary">
+        <Button
+          disabled={inlineSelection !== undefined && createInBook.isPending}
+          onClick={onClose}
+          type="button"
+          variant="secondary"
+        >
           {t("cancel")}
         </Button>
       </DialogFooter>

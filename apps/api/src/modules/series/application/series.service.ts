@@ -45,6 +45,7 @@ import { MediaService } from "../../media/index.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { assembleContinuations } from "../domain/favorite-continuations.js";
 import { countSeriesAttention, selectAlmostReadSeries } from "../domain/series-attention.js";
+import { resolveSeriesCanonicalAuthors } from "../domain/series-canonical-authors.js";
 import {
   computeSeriesLastActivityAt,
   countFinishedBooks,
@@ -73,6 +74,7 @@ type DecoratedSeries = {
 };
 
 type ResolvedSeries = {
+  authorIds: string[];
   id: string;
   totalBooks: Nullable<number>;
 };
@@ -84,6 +86,7 @@ type ResolveSeriesAuthorIdsInput = {
 };
 
 type ResolveSeriesInput = {
+  excludeBookId?: string;
   fallbackAuthorIds?: string[];
   newSeries?: NewSeriesInput;
   seriesId?: string;
@@ -240,14 +243,21 @@ export class SeriesService {
     input: ResolveSeriesInput,
     client: Prisma.TransactionClient,
   ): Promise<ResolvedSeries> {
-    const { fallbackAuthorIds, newSeries, seriesId, userId } = input;
+    const { excludeBookId, fallbackAuthorIds, newSeries, seriesId, userId } = input;
 
     if (seriesId !== undefined) {
       const series = await this.seriesRepository.findOwnedById(userId, seriesId, client);
       if (series === null) {
         throw new NotFoundError("Series not found");
       }
-      return { id: series.id, totalBooks: series.totalBooks };
+      return {
+        authorIds: await this.findCanonicalAuthorIds(
+          { excludeBookId, seriesId: series.id, userId },
+          client,
+        ),
+        id: series.id,
+        totalBooks: series.totalBooks,
+      };
     }
 
     if (newSeries === undefined) {
@@ -258,7 +268,14 @@ export class SeriesService {
     await this.seriesRepository.acquireCreateLock(userId, client);
     const existing = await this.seriesRepository.findByNormalized(userId, normalizedName, client);
     if (existing !== null) {
-      return { id: existing.id, totalBooks: existing.totalBooks };
+      return {
+        authorIds: await this.findCanonicalAuthorIds(
+          { excludeBookId, seriesId: existing.id, userId },
+          client,
+        ),
+        id: existing.id,
+        totalBooks: existing.totalBooks,
+      };
     }
 
     await this.genresService.assertGenresSelectable(newSeries.genres);
@@ -287,7 +304,7 @@ export class SeriesService {
       },
       client,
     );
-    return { id: created.id, totalBooks: created.totalBooks };
+    return { authorIds, id: created.id, totalBooks: created.totalBooks };
   }
 
   async search(userId: string, query: SeriesSearchQuery): Promise<Paginator<SeriesView>> {
@@ -411,6 +428,27 @@ export class SeriesService {
     return new Map(
       books.map((book) => [book.id, this.mediaService.buildViewOrNull(book.coverMedia)]),
     );
+  }
+
+  private async findCanonicalAuthorIds(
+    {
+      excludeBookId,
+      seriesId,
+      userId,
+    }: { excludeBookId: string | undefined; seriesId: string; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const source = await this.seriesRepository.findCanonicalAuthorsSource(
+      { seriesId, userId },
+      client,
+    );
+    if (source === null) {
+      return [];
+    }
+    return resolveSeriesCanonicalAuthors({
+      authors: source.authors,
+      books: source.books.filter((book) => book.id !== excludeBookId),
+    }).map((author) => author.id);
   }
 
   private async resolveSeriesAuthorIds(

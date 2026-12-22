@@ -134,7 +134,13 @@ function page(items: unknown[]): Response {
 
 async function pickSeries(name: string) {
   await userEvent.click(screen.getByLabelText("Серія"));
-  await userEvent.click(await screen.findByText(name));
+  await waitFor(() =>
+    expect(screen.getByRole("option", { name: new RegExp(name) })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    ),
+  );
+  await userEvent.click(screen.getByRole("option", { name: new RegExp(name) }));
   await waitFor(() => expect(screen.getByLabelText("Серія")).toHaveValue(name));
 }
 

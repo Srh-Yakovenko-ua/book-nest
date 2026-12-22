@@ -50,12 +50,14 @@ import type {
 import { useCheckCreatedNote } from "../api/use-check-created-note";
 import { useCreateNote } from "../api/use-create-note";
 import { useUpdateNote } from "../api/use-update-note";
+import { useNoteBookContext } from "../hooks/use-note-book-context";
 import {
   buildNoteFormSchema,
   noteCreateRequest,
   noteFormDefaults,
   noteUpdateInput,
 } from "../model/note-form-schema";
+import { NoteBookChangeDialog } from "./note-book-change-dialog";
 import { NoteCharacterField } from "./note-character-field";
 import { NOTE_FORM_FIELD_IDS } from "./note-form-field-ids";
 import {
@@ -100,6 +102,7 @@ export function NoteFormDialog({
   target,
 }: NoteFormDialogProps) {
   const t = useTranslations("notes.form");
+  const tCommon = useTranslations("common");
   const createNote = useCreateNote();
   const updateNote = useUpdateNote({ refresh: "background" });
   const [isDraftDirty, setDraftDirty] = useState(false);
@@ -147,6 +150,7 @@ export function NoteFormDialog({
       >
         <DialogContent
           className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-2xl"
+          closeLabel={tCommon("close")}
           onCloseAutoFocus={returnFocusAfterClose}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -258,6 +262,12 @@ function NoteForm({
   const fixedCharacter = fixedCharacterOf(target);
   const initialEntity = initialEntityOf(target);
 
+  const form = useForm<NoteFormInput, unknown, NoteFormValues>({
+    defaultValues: noteFormDefaults({ character: fixedCharacter, entity: initialEntity, note }),
+    mode: "onChange",
+    resolver: (values, context, options) =>
+      zodResolver(buildNoteFormSchema(messages, pageCeiling))(values, context, options),
+  });
   const {
     control,
     formState: { errors, isDirty, isSubmitting },
@@ -265,14 +275,9 @@ function NoteForm({
     getValues,
     handleSubmit,
     register,
-    setValue,
     trigger,
-  } = useForm<NoteFormInput, unknown, NoteFormValues>({
-    defaultValues: noteFormDefaults({ character: fixedCharacter, entity: initialEntity, note }),
-    mode: "onChange",
-    resolver: (values, context, options) =>
-      zodResolver(buildNoteFormSchema(messages, pageCeiling))(values, context, options),
-  });
+  } = form;
+  const bookContext = useNoteBookContext({ fixedCharacterId: fixedCharacter?.id ?? null, form });
 
   const selectedEntity = useWatch({ control, name: "entity" });
   const selectedBookId = selectedEntity?.type === "book" ? selectedEntity.book.id : null;
@@ -301,14 +306,6 @@ function NoteForm({
     onDirtyChange(isDirty);
   }, [isDirty, onDirtyChange]);
 
-  function resetBookScopedFields() {
-    setValue("characters", fixedCharacter === undefined ? [] : [fixedCharacter], {
-      shouldDirty: true,
-    });
-    setValue("chapter", "", { shouldDirty: true });
-    setValue("page", null, { shouldDirty: true });
-  }
-
   function unconfirmedNotice(): Nullable<UnknownOutcomeState> {
     if (unconfirmed === null) return null;
     if (createdCheck.isPending) return { kind: "checking" };
@@ -334,6 +331,10 @@ function NoteForm({
   }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
+    if (bookContext.isUnsettled) {
+      event.preventDefault();
+      return;
+    }
     void handleSubmit(saveNote)(event);
   }
 
@@ -393,14 +394,17 @@ function NoteForm({
           entityType={entityType}
           errors={errors}
           linkedEntity={isEntitySelectable(target) ? null : initialEntity}
-          onBookChanged={resetBookScopedFields}
+          onBookRequest={bookContext.requestBookChange}
         />
         {entityType === "book" ? (
           <NoteCharacterField
             bookId={selectedBookId}
+            check={bookContext.characterCheck}
             control={control}
             fixedCharacterId={fixedCharacter?.id ?? null}
             key={selectedBookId ?? "none"}
+            onCharacterConfirmed={(character) => void bookContext.attachCharacter(character)}
+            onRetryCheck={bookContext.retryCharacterCheck}
           />
         ) : null}
         <NoteTitleField errors={errors} register={register} />
@@ -428,10 +432,16 @@ function NoteForm({
         <Button disabled={isSubmitting} onClick={onCancel} type="button" variant="secondary">
           {t("cancel")}
         </Button>
-        <Button disabled={isSubmitting || isRepeatUnsafe} loading={isSubmitting} type="submit">
+        <Button
+          disabled={isSubmitting || isRepeatUnsafe || bookContext.isUnsettled}
+          loading={isSubmitting}
+          type="submit"
+        >
           {note === undefined ? t("submitCreate") : t("submitEdit")}
         </Button>
       </DialogFooter>
+
+      <NoteBookChangeDialog {...bookContext.bookChangeGuard} />
     </form>
   );
 }

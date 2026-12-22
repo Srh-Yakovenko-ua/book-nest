@@ -1077,6 +1077,50 @@ describe("POST /api/books/bulk/tags", () => {
     expect(links).toBe(10);
   });
 
+  it("rejects 14+2 as a whole and still applies 12+2", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const full = await seedBook({ authorId: author.id, title: "Full", userId });
+    const roomy = await seedBook({ authorId: author.id, title: "Roomy", userId });
+    const tagIds: string[] = [];
+    for (let index = 1; index <= 14; index += 1) {
+      tagIds.push((await seedTag({ name: `tag ${index}`, userId })).id);
+    }
+    await linkTags({ bookIds: [full.id], tagIds });
+    await linkTags({ bookIds: [roomy.id], tagIds: tagIds.slice(0, 12) });
+
+    const res = await post(accessToken, "tags", {
+      bookIds: [full.id, roomy.id],
+      tags: ["dragons", "epic"],
+    });
+
+    expect(res.body).toEqual({
+      affected: 1,
+      items: [
+        { bookId: full.id, outcome: "skipped", reasonCode: "not_eligible" },
+        { bookId: roomy.id, outcome: "succeeded" },
+      ],
+    });
+    expect(await prisma.bookTag.count({ where: { bookId: full.id } })).toBe(14);
+    expect(await prisma.bookTag.count({ where: { bookId: roomy.id } })).toBe(14);
+  });
+
+  it("creates no tag definition when every book is over the limit", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await seedAuthor({ name: "Frank Herbert", userId });
+    const book = await seedBook({ authorId: author.id, title: "Full", userId });
+    const tagIds: string[] = [];
+    for (let index = 1; index <= 15; index += 1) {
+      tagIds.push((await seedTag({ name: `tag ${index}`, userId })).id);
+    }
+    await linkTags({ bookIds: [book.id], tagIds });
+
+    const res = await post(accessToken, "tags", { bookIds: [book.id], tags: ["dragons"] });
+
+    expect(res.body).toMatchObject({ affected: 0 });
+    expect(await prisma.tag.count({ where: { userId } })).toBe(15);
+  });
+
   it("counts a book once when it gains two new tags", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const author = await seedAuthor({ name: "Frank Herbert", userId });

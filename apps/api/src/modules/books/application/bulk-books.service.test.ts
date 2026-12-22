@@ -41,7 +41,6 @@ const BOOK_B = "22222222-2222-4222-8222-222222222202";
 const BOOK_C = "22222222-2222-4222-8222-222222222203";
 const BOOK_D = "22222222-2222-4222-8222-222222222204";
 const BOOK_E = "22222222-2222-4222-8222-222222222205";
-const TAG_ID = "33333333-3333-4333-8333-333333333301";
 const LIST_ID = "44444444-4444-4444-8444-444444444401";
 const NO_CHANGE: BulkBookChange = { activeBookIds: [], changedBookIds: [] };
 
@@ -51,14 +50,16 @@ type BooksRepositoryMock = {
   applyOwnershipChange: Mock<BooksRepository["applyOwnershipChange"]>;
   applyReadingChange: Mock<BooksRepository["applyReadingChange"]>;
   findOwnedById: Mock<BooksRepository["findOwnedById"]>;
+  lockActiveOwnedBooks: Mock<BooksRepository["lockActiveOwnedBooks"]>;
 };
 
 type BulkRepository = {
-  addTags: ReturnType<typeof vi.fn>;
+  addTagLinks: ReturnType<typeof vi.fn>;
   addToLists: ReturnType<typeof vi.fn>;
   appendToReadingQueue: ReturnType<typeof vi.fn>;
   findOwnedIds: ReturnType<typeof vi.fn>;
   findQueueCandidates: ReturnType<typeof vi.fn>;
+  findTagNamesByBookId: ReturnType<typeof vi.fn>;
   lockOwnershipSnapshots: ReturnType<typeof vi.fn>;
   setFavorite: ReturnType<typeof vi.fn>;
 };
@@ -87,7 +88,6 @@ function bookWithProgress(
 
 function buildService(
   overrides: {
-    addTags?: BulkBookChange;
     addToLists?: BulkBookChange;
     appendToReadingQueue?: string[];
     listIds?: string[];
@@ -96,7 +96,7 @@ function buildService(
     ownershipSnapshots?: LockedOwnershipSnapshot[];
     queueCandidates?: QueueCandidate[];
     setFavorite?: BulkBookChange;
-    tagIds?: string[];
+    tagNamesByBookId?: Record<string, string[]>;
   } = {},
 ): {
   booksRepository: BooksRepositoryMock;
@@ -108,11 +108,25 @@ function buildService(
   tagsService: { resolveOrCreateMany: ReturnType<typeof vi.fn> };
 } {
   const bulkBooksRepository: BulkRepository = {
-    addTags: vi.fn().mockResolvedValue(overrides.addTags ?? NO_CHANGE),
+    addTagLinks: vi
+      .fn()
+      .mockImplementation((links: { bookId: string }[]) =>
+        Promise.resolve([...new Set(links.map((link) => link.bookId))]),
+      ),
     addToLists: vi.fn().mockResolvedValue(overrides.addToLists ?? NO_CHANGE),
     appendToReadingQueue: vi.fn().mockResolvedValue(overrides.appendToReadingQueue ?? []),
     findOwnedIds: vi.fn().mockResolvedValue(overrides.ownedBookIds ?? [BOOK_A]),
     findQueueCandidates: vi.fn().mockResolvedValue(overrides.queueCandidates ?? []),
+    findTagNamesByBookId: vi
+      .fn()
+      .mockResolvedValue(
+        new Map(
+          Object.entries(overrides.tagNamesByBookId ?? {}).map(([bookId, names]) => [
+            bookId,
+            new Set(names),
+          ]),
+        ),
+      ),
     lockOwnershipSnapshots: vi.fn().mockResolvedValue(overrides.ownershipSnapshots ?? []),
     setFavorite: vi.fn().mockResolvedValue(overrides.setFavorite ?? NO_CHANGE),
   };
@@ -128,9 +142,16 @@ function buildService(
     findOwnedById: vi
       .fn<BooksRepository["findOwnedById"]>()
       .mockResolvedValue(overrides.ownedBook ?? null),
+    lockActiveOwnedBooks: vi.fn<BooksRepository["lockActiveOwnedBooks"]>(({ bookIds }) =>
+      Promise.resolve([...bookIds].sort()),
+    ),
   };
   const tagsService = {
-    resolveOrCreateMany: vi.fn().mockResolvedValue(overrides.tagIds ?? []),
+    resolveOrCreateMany: vi
+      .fn()
+      .mockImplementation((_userId: string, names: string[]) =>
+        Promise.resolve(names.map(tagIdOf)),
+      ),
   };
   const listsService = {
     resolveListsForBook: vi.fn().mockResolvedValue(overrides.listIds ?? []),
@@ -206,54 +227,148 @@ function ownershipSnapshot(
   };
 }
 
+function tagIdOf(name: string): string {
+  return `id of ${name}`;
+}
+
+function tagNames(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `tag ${index + 1}`);
+}
+
 describe("BulkBooksService.addTags", () => {
-  it("returns zero affected and skips the repository when no tags resolve", async () => {
-    const { bulkBooksRepository, service } = buildService({ ownedBookIds: [BOOK_A], tagIds: [] });
+  it("creates nothing when no tags are requested", async () => {
+    const { bulkBooksRepository, service, tagsService } = buildService({ ownedBookIds: [BOOK_A] });
     const input: BulkTagsInput = { bookIds: [BOOK_A], tags: [] };
 
     const result = await service.addTags({ input, userId: USER_ID });
 
     expect(result).toMatchObject({ affected: 0 });
-    expect(bulkBooksRepository.addTags).not.toHaveBeenCalled();
+    expect(tagsService.resolveOrCreateMany).not.toHaveBeenCalled();
+    expect(bulkBooksRepository.addTagLinks).not.toHaveBeenCalled();
   });
 
-  it("creates no tags and skips the repository when no books are owned", async () => {
-    const { bulkBooksRepository, service, tagsService } = buildService({
-      ownedBookIds: [],
-      tagIds: [TAG_ID],
-    });
+  it("creates no tags when no books are owned", async () => {
+    const { bulkBooksRepository, service, tagsService } = buildService({ ownedBookIds: [] });
     const input: BulkTagsInput = { bookIds: [BOOK_A], tags: ["dark academia"] };
 
     const result = await service.addTags({ input, userId: USER_ID });
 
-    expect(result).toMatchObject({ affected: 0 });
+    expect(result).toEqual({
+      affected: 0,
+      items: [{ bookId: BOOK_A, outcome: "skipped", reasonCode: "unavailable" }],
+    });
     expect(tagsService.resolveOrCreateMany).not.toHaveBeenCalled();
-    expect(bulkBooksRepository.addTags).not.toHaveBeenCalled();
+    expect(bulkBooksRepository.addTagLinks).not.toHaveBeenCalled();
   });
 
-  it("passes the owned book ids and resolved tag ids to the repository", async () => {
+  it("links only the missing tags and reports each book on its own", async () => {
     const { bulkBooksRepository, service, tagsService } = buildService({
-      addTags: { activeBookIds: [BOOK_A, BOOK_B], changedBookIds: [BOOK_A] },
-      ownedBookIds: [BOOK_A, BOOK_B],
-      tagIds: [TAG_ID],
+      ownedBookIds: [BOOK_A, BOOK_B, BOOK_D],
+      tagNamesByBookId: { [BOOK_A]: ["epic"], [BOOK_B]: ["dark academia", "epic"], [BOOK_D]: [] },
     });
-    const input: BulkTagsInput = { bookIds: [BOOK_A, BOOK_B, BOOK_C], tags: ["dark academia"] };
+    const input: BulkTagsInput = {
+      bookIds: [BOOK_A, BOOK_B, BOOK_C, BOOK_D],
+      tags: ["Dark Academia", "epic"],
+    };
 
     const result = await service.addTags({ input, userId: USER_ID });
 
-    expect(tagsService.resolveOrCreateMany).toHaveBeenCalledWith(USER_ID, ["dark academia"], TX);
-    expect(bulkBooksRepository.addTags).toHaveBeenCalledWith(
-      { bookIds: [BOOK_A, BOOK_B], tagIds: [TAG_ID], userId: USER_ID },
+    expect(tagsService.resolveOrCreateMany).toHaveBeenCalledWith(
+      USER_ID,
+      ["Dark Academia", "epic"],
+      TX,
+    );
+    expect(bulkBooksRepository.addTagLinks).toHaveBeenCalledWith(
+      [
+        { bookId: BOOK_A, tagId: tagIdOf("Dark Academia") },
+        { bookId: BOOK_D, tagId: tagIdOf("Dark Academia") },
+        { bookId: BOOK_D, tagId: tagIdOf("epic") },
+      ],
+      TX,
+    );
+    expect(result).toEqual({
+      affected: 2,
+      items: [
+        { bookId: BOOK_A, outcome: "succeeded" },
+        { bookId: BOOK_B, outcome: "skipped", reasonCode: "already_set" },
+        { bookId: BOOK_C, outcome: "skipped", reasonCode: "unavailable" },
+        { bookId: BOOK_D, outcome: "succeeded" },
+      ],
+    });
+  });
+
+  it("leaves a 14-tag book unchanged while a 12-tag book takes both new tags", async () => {
+    const { bulkBooksRepository, service } = buildService({
+      ownedBookIds: [BOOK_A, BOOK_B],
+      tagNamesByBookId: { [BOOK_A]: tagNames(14), [BOOK_B]: tagNames(12) },
+    });
+    const input: BulkTagsInput = { bookIds: [BOOK_A, BOOK_B], tags: ["new one", "new two"] };
+
+    const result = await service.addTags({ input, userId: USER_ID });
+
+    expect(bulkBooksRepository.addTagLinks).toHaveBeenCalledWith(
+      [
+        { bookId: BOOK_B, tagId: tagIdOf("new one") },
+        { bookId: BOOK_B, tagId: tagIdOf("new two") },
+      ],
       TX,
     );
     expect(result).toEqual({
       affected: 1,
       items: [
-        { bookId: BOOK_A, outcome: "succeeded" },
-        { bookId: BOOK_B, outcome: "skipped", reasonCode: "already_set" },
-        { bookId: BOOK_C, outcome: "skipped", reasonCode: "unavailable" },
+        { bookId: BOOK_A, outcome: "skipped", reasonCode: "not_eligible" },
+        { bookId: BOOK_B, outcome: "succeeded" },
       ],
     });
+  });
+
+  it("creates only the tags an eligible book needs", async () => {
+    const { service, tagsService } = buildService({
+      ownedBookIds: [BOOK_A, BOOK_B],
+      tagNamesByBookId: { [BOOK_A]: tagNames(15), [BOOK_B]: ["epic"] },
+    });
+    const input: BulkTagsInput = { bookIds: [BOOK_A, BOOK_B], tags: ["epic", "slow burn"] };
+
+    await service.addTags({ input, userId: USER_ID });
+
+    expect(tagsService.resolveOrCreateMany).toHaveBeenCalledWith(USER_ID, ["slow burn"], TX);
+  });
+
+  it("creates no tags when every book is over the limit or already tagged", async () => {
+    const { bulkBooksRepository, service, tagsService } = buildService({
+      ownedBookIds: [BOOK_A, BOOK_B],
+      tagNamesByBookId: { [BOOK_A]: tagNames(20), [BOOK_B]: ["slow burn"] },
+    });
+    const input: BulkTagsInput = { bookIds: [BOOK_A, BOOK_B], tags: ["slow burn"] };
+
+    const result = await service.addTags({ input, userId: USER_ID });
+
+    expect(result.items).toEqual([
+      { bookId: BOOK_A, outcome: "skipped", reasonCode: "not_eligible" },
+      { bookId: BOOK_B, outcome: "skipped", reasonCode: "already_set" },
+    ]);
+    expect(tagsService.resolveOrCreateMany).not.toHaveBeenCalled();
+    expect(bulkBooksRepository.addTagLinks).not.toHaveBeenCalled();
+  });
+
+  it("locks the owned books in id order before reading their tags", async () => {
+    const { booksRepository, bulkBooksRepository, service } = buildService({
+      ownedBookIds: [BOOK_B, BOOK_A],
+    });
+    const input: BulkTagsInput = { bookIds: [BOOK_B, BOOK_A], tags: ["epic"] };
+
+    await service.addTags({ input, userId: USER_ID });
+
+    expect(booksRepository.acquireBookLock.mock.calls).toEqual([
+      [BOOK_A, TX],
+      [BOOK_B, TX],
+    ]);
+    expect(callOrder(booksRepository.acquireBookLock, "last")).toBeLessThan(
+      callOrder(booksRepository.lockActiveOwnedBooks, "first"),
+    );
+    expect(callOrder(booksRepository.lockActiveOwnedBooks, "last")).toBeLessThan(
+      callOrder(bulkBooksRepository.findTagNamesByBookId, "first"),
+    );
   });
 });
 

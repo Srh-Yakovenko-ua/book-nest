@@ -1,5 +1,14 @@
 {
   "common": {
+    "indistinguishable": "Not enough available information to distinguish these options",
+    "selectionCheck": {
+      "checking": "Checking selected items…",
+      "dropped": {
+        "all": "The previously selected items are unavailable for this book.",
+        "some": "Some selected items are unavailable for this book. Compatible items have been kept."
+      },
+      "failed": "Could not check the selected items."
+    },
     "loading": "Loading…",
     "loadingMore": "Loading more...",
     "updating": "Updating…",
@@ -168,6 +177,14 @@
         "unavailable": "Story content for this book is unavailable in protected view",
         "chooseBook": "Choose a book"
       }
+    },
+    "picker": {
+      "limitReached": "Limit reached: {limit}. Remove an item to add another.",
+      "loadMore": "Show more",
+      "placeholder": "Select or add",
+      "search": "Search…",
+      "showLess": "Show less",
+      "showMore": "Show {count} more"
     }
   },
   "nav": {
@@ -300,16 +317,10 @@
     "add": {
       "title": "Add a book to the queue",
       "description": "Choose a book from your library and where to place it in the queue.",
-      "searchLabel": "Search your library",
-      "searchPlaceholder": "Search your library…",
-      "empty": "No books found",
       "noBooks": "You don’t have any books yet. Add your first one to put it in the queue.",
       "allQueued": "All your books are already in the queue. Add a new book to plan it too.",
       "addNewBook": "Add a new book",
-      "loadError": "Couldn’t load your library",
-      "loadMore": "Load more",
       "alreadyInQueue": "Already in queue",
-      "selectBookAria": "Select “{title}”",
       "submit": "Add to queue",
       "submitting": "Adding…",
       "cancel": "Cancel",
@@ -1108,6 +1119,20 @@
     "firstBook": {
       "cta": "Add your first book"
     },
+    "singlePicker": {
+      "label": "Book",
+      "change": "Change",
+      "collapse": "Collapse",
+      "empty": "No books available",
+      "loadError": "Could not load the books",
+      "loadMoreError": "Could not load more books",
+      "loading": "Searching books...",
+      "noMatch": "Nothing found for this search",
+      "results": "Your books",
+      "resultsCount": "Showing {count, plural, one {# book} other {# books}}",
+      "retry": "Try again",
+      "search": "Search by title or author"
+    },
     "library": {
       "all": {
         "title": "All books",
@@ -1500,7 +1525,8 @@
         "description": "Tags will be added to {count, plural, one {# book} other {# books}}.",
         "removeTag": "Remove tag “{name}”",
         "confirm": "Add",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "limitNote": "Books that would end up with more than {max} tags are skipped."
       },
       "sidebar": {
         "title": "Library overview",
@@ -1707,8 +1733,6 @@
       "clear": "Clear",
       "selected": "Books selected: {count}",
       "empty": "Every book has an ownership status",
-      "emptySelected": "No books selected yet",
-      "removeSelected": "Remove from selection",
       "loadMore": "Show more",
       "statusLabel": "Which status should they get?",
       "submit": "Apply status",
@@ -1810,10 +1834,10 @@
       "tagsSearching": "Searching tags…",
       "tagsEmpty": "No tags found.",
       "tagsCreateHeading": "Create new",
-      "tagsCreate": "Create “{name}”",
+      "tagsCreate": "Add new tag “{name}”",
       "tagsNoSaved": "You don't have any saved tags yet. Type a new tag and press Enter.",
       "tagsTooShort": "A tag must be at least 2 characters long.",
-      "tagsTooLong": "A tag can be at most 30 characters long.",
+      "tagsTooLong": "A tag cannot be longer than {max} characters.",
       "tagsInvalidChars": "Only letters, digits, spaces, hyphens and apostrophes are allowed.",
       "ageCategory": "Age rating",
       "ageCategoryLabels": {
@@ -1834,7 +1858,14 @@
         "french": "French",
         "spanish": "Spanish",
         "other": "Other"
-      }
+      },
+      "tagsAllPicked": "All matching tags are already selected.",
+      "tagsCount": "{count}/{max}",
+      "tagsCreateHint": "The new tag will be created when you save the book",
+      "tagsLimitReached": "Limit reached: {max}. Remove a tag to add another.",
+      "tagsOverLimit": "The tag limit has been exceeded. You can remove tags, but cannot add new ones until the selection is within the limit.",
+      "tagsRemove": "Remove tag “{name}”",
+      "tagsUncommitted": "Add the tag to your selection or clear the search field."
     },
     "bookType": {
       "title": "Book type",
@@ -1851,11 +1882,19 @@
       "errors": {
         "exceedsTotal": "Part number can't be greater than the total books in the series.",
         "partNumberTaken": "Part number {number} is already used by “{title}”. <link>Open book</link>",
-        "seriesClearedAfterAuthorChange": "After changing the authors, choose the series again.",
         "seriesRequired": "Choose an existing series or create a new one."
       }
     },
     "series": {
+      "authorsConflict": {
+        "title": "The selected series has different authors from those entered.",
+        "description": "Use the series authors?",
+        "bookAuthors": "Entered authors",
+        "seriesAuthors": "Series authors",
+        "useSeries": "Use series authors",
+        "keepMine": "Keep my authors",
+        "field": "The book’s authors must match the series authors."
+      },
       "searching": "Searching series…",
       "empty": "No series found.",
       "loadMore": "Show more",
@@ -1963,7 +2002,8 @@
       "listsSearch": "Search a list…",
       "listsEmpty": "No lists found.",
       "listsHint": "Pick existing lists or create a new one.",
-      "createList": "New list"
+      "createList": "New list",
+      "listsNone": "You have no lists yet."
     },
     "list": {
       "create": {
@@ -1983,6 +2023,7 @@
       "author": "Author",
       "authorPlaceholder": "Start typing an author name…",
       "authorHint": "Add one or more authors from the catalog or enter custom names.",
+      "authorsFromSeries": "Authors are determined by the series. To change them, change or remove the series.",
       "authorsRequired": "Pick or create the book's author.",
       "authorsAtMax": "Maximum number of authors reached.",
       "authorsRemove": "Remove author “{name}”",
@@ -2513,7 +2554,6 @@
           "book": "Book"
         },
         "bookStep": {
-          "notFound": "Nothing found",
           "next": "Next",
           "createBook": "Add a book",
           "lent": {
@@ -2549,15 +2589,6 @@
           "reminderNeedsDate": "Pick a return date for the reminder.",
           "returnBeforeLoan": "Return can’t be before the loan date.",
           "returnRequiresLoan": "This book was never lent, so there is nothing to return."
-        },
-        "booksPicker": {
-          "library": "Your library",
-          "search": "Search by title or author…",
-          "selected": "Selected books: {count}",
-          "clear": "Clear",
-          "emptySelected": "No books selected yet",
-          "removeSelected": "Remove from selection",
-          "loadMore": "Show more"
         },
         "batch": {
           "appliesTo": "These terms will apply to {count, plural, one {# selected book} other {# selected books}}.",
@@ -2690,6 +2721,25 @@
       "timeline": {
         "tab": "Timeline"
       }
+    },
+    "multiPicker": {
+      "allLoadedSelected": "All loaded eligible books are selected",
+      "available": "Available books",
+      "backToResults": "Back to results",
+      "capacityLeft": "You can select {count, plural, one {# more book} other {# more books}}. Choose individual books.",
+      "clear": "Clear selection",
+      "emptySelected": "No books selected yet",
+      "limitReached": "Limit reached: {limit}. Remove a book to add another.",
+      "loadMore": "Show more",
+      "removeSelected": "Remove from selection: {name}",
+      "selectLoaded": "Select all shown ({count})",
+      "selected": "Selected books: {count}",
+      "showSelected": "Selected: {count}"
+    },
+    "lookup": {
+      "error": "Could not load options.",
+      "loadMoreError": "Could not load more.",
+      "refreshError": "Could not refresh results."
     }
   },
   "booksToBuy": {
@@ -3121,15 +3171,9 @@
     "picker": {
       "title": "Choose a book",
       "description": "Pick a book without a dedication to add one.",
-      "searchLabel": "Search books",
-      "searchPlaceholder": "Title or author",
-      "empty": "No books found",
       "noBooks": "You don’t have any books yet. Add your first one to keep its dedication.",
       "allDedicated": "All your books already have dedications. Add a new book to keep another one.",
       "addNewBook": "Add a new book",
-      "loadError": "Failed to load books",
-      "loadMore": "Show more",
-      "selectBookAria": "Choose “{title}”",
       "cancel": "Cancel",
       "submit": "Add dedication"
     },
@@ -3230,17 +3274,8 @@
           "cta": "Add a book"
         },
         "description": "Select one or more books from your library for this order.",
-        "library": "Your library",
-        "selected": "Selected books: {count}",
-        "clear": "Clear",
-        "emptySelected": "Nothing selected yet",
-        "removeSelected": "Remove selected book",
-        "selectLoaded": "Select all shown ({count})",
-        "search": "Search books",
-        "empty": "No books found",
         "back": "Back to order",
         "applySelection": "Apply selection",
-        "loadMore": "Show more",
         "add": "Add to order"
       },
       "shipments": {
@@ -5179,16 +5214,13 @@
       "optionCreateTitle": "Create a new book",
       "optionCreateSubtitle": "Add details for a new book",
       "back": "Back",
-      "searchLabel": "Search books",
-      "searchPlaceholder": "Search by title…",
-      "searching": "Searching…",
       "empty": "No books to add",
       "emptyHint": "All books already belong to series or none are available.",
       "createNew": "Create a new book",
       "partNumber": "Part number",
-      "selectBook": "Select a book",
       "submit": "Add book",
       "cancel": "Cancel",
+      "authorsConflict": "This book’s authors differ from the series authors. Choose another book.",
       "partNumberTaken": "This series already has a book with this part number",
       "partNumberExceedsTotal": "Part number is greater than the total books in the series",
       "genericError": "Could not add the book. Please try again."
@@ -5720,17 +5752,15 @@
     "addBooks": {
       "title": "Add books to the list",
       "subtitle": "Choose books from your library to add to this list.",
-      "library": "Your library",
-      "search": "Search by title or author…",
-      "selected": "Selected books: {count}",
-      "clear": "Clear",
-      "submit": "Add to list",
-      "empty": "No books found",
-      "loadMore": "Show more",
-      "emptySelected": "No books selected yet",
-      "removeSelected": "Remove from selection",
       "toast": "{count, plural, one {# book added to the list} other {# books added to the list}}",
-      "selectLoaded": "Select all shown ({count})"
+      "add": "{count, plural, =0 {Add books} one {Add # book} other {Add # books}}",
+      "adding": "Adding…",
+      "allLinked": "All available books are already in the list",
+      "cancel": "Cancel",
+      "noBooks": "You do not have any books yet",
+      "partial": "Added: {added}. Not added: {notAdded}.",
+      "unchanged": "No changes made.",
+      "allListed": "The selected books are in the list"
     }
   },
   "legal": {
@@ -6883,6 +6913,16 @@
         "book": "Book",
         "series": "Series"
       },
+      "bookChange": {
+        "title": "Change the book?",
+        "description": {
+          "both": "The chapter and page for the current book will need to be entered again.",
+          "chapter": "The chapter for the current book will need to be entered again.",
+          "page": "The page for the current book will need to be entered again."
+        },
+        "confirm": "Change book",
+        "cancel": "Keep current book"
+      },
       "bookPicker": {
         "change": "Change",
         "collapse": "Collapse",
@@ -6943,7 +6983,15 @@
       "characters": {
         "label": "Linked characters",
         "selected": "Selected characters",
-        "remove": "Remove {name}",
+        "remove": "Remove from selection: {name}",
+        "showMore": "Show {count} more",
+        "showLess": "Show less",
+        "create": "Create character “{name}”",
+        "createBlank": "Create character",
+        "createNotice": "The character and its link to the book will be saved separately from the note.",
+        "created": "Character created and selected for the note",
+        "linked": "Character added to the book and selected for the note",
+        "notAttached": "The character is in the book but was not selected for the note. If you need it, choose it from the book’s characters.",
         "add": "Add character",
         "search": "Search characters",
         "results": "Book characters",
@@ -7124,7 +7172,7 @@
       "hiddenCount": "{count, plural, one {# more character} other {# more characters}}"
     },
     "unlinkDialog": {
-      "description": "The note stays in the book, the archive and other characters' profiles.",
+      "description": "The note will be unlinked from this character only. The character stays, and the note stays in the book, the archive and other characters' profiles.",
       "confirmTitle": "Unlink note?",
       "confirmAction": "Unlink note",
       "unlinking": "Unlinking…"
@@ -7982,6 +8030,9 @@
       "editDescription": "Update the event details.",
       "timelineEditHint": "To move the event to another timeline, use the “Move to another timeline” action.",
       "relationTypeLabel": "Relation type",
+      "relationTargetLabel": "Linked event",
+      "relationAdd": "Add relation",
+      "relationDraftPending": "Add the chosen event to the relations or clear it.",
       "relationTargetPlaceholder": "Search events by title",
       "relationRemove": "Remove relation",
       "relationsEmpty": "No relations yet.",
@@ -8019,7 +8070,7 @@
       "hasDescription": "has a description",
       "hasNote": "has a note",
       "saveChanges": "Save changes",
-      "relationsInstantSaveHint": "Relation changes are saved instantly",
+      "relationsInstantSaveHint": "Adding or removing a relation is saved right away, separately from the form",
       "markerWarning": "This position can't be reliably compared with your current reading progress.",
       "markerConsequence": "Until the position is known, the related story content may remain unavailable in protected view.",
       "revealLinked": "Show linked event"
@@ -8242,7 +8293,10 @@
       "help": "Marked content stays hidden until you choose to reveal it."
     },
     "picker": {
-      "empty": "Nothing found",
+      "change": "Change",
+      "collapse": "Collapse",
+      "resultsCount": "Showing {count, plural, one {# event} other {# events}}",
+      "empty": "No events available",
       "error": "Couldn’t load the events",
       "loading": "Loading…",
       "results": "Book events"
@@ -8618,7 +8672,9 @@
       "createNew": "Create “{name}”",
       "createWithProfile": "Create and fill in profile",
       "description": "Find an existing character or create a new one.",
+      "exactInBook": "This character is already in this book. Choose it from the list.",
       "inBookTitle": "Already in this book",
+      "select": "Choose",
       "link": "Add",
       "linkError": "Could not link the character",
       "noMatch": "Nothing found",
@@ -8772,7 +8828,8 @@
         "tags": "Tags",
         "tagSearching": "Searching tags…",
         "tagSuggestions": "Your tags",
-        "title": "Filters"
+        "title": "Filters",
+        "groupSearch": "Search groups…"
       },
       "loadMoreError": "Couldn't load more characters",
       "metaTitle": "Characters",
@@ -9579,7 +9636,7 @@
     "unlink": {
       "unlinking": "Unlinking…",
       "confirmTitle": "Unlink character from book?",
-      "confirmAction": "Unlink",
+      "confirmAction": "Unlink from this book",
       "scope": "“{character}” will be unlinked from “{book}”. The character stays in other books and in the catalog.",
       "lostIntro": "Permanently deleted for this book:",
       "nothingLost": "There are no facts, roles or names for this book.",
@@ -11099,9 +11156,9 @@
     },
     "deleteDialog": {
       "deleting": "Deleting…",
-      "descriptionUnknown": "The relationship will be deleted from every book and series, together with all its details.",
+      "descriptionUnknown": "The relationship will be deleted from every book and series. The characters themselves will remain.",
       "confirmTitle": "Delete relationship?",
-      "confirmAction": "Delete relationship",
+      "confirmAction": "Delete relationship in all books",
       "irreversible": "The relationship and all its details in books will be deleted permanently. This can’t be undone."
     },
     "details": {
@@ -11345,7 +11402,7 @@
         "kinQuestion": "How are they related?",
         "kinSummary": "{source} — <strong>{role}</strong> of {target}",
         "pairSummary": "{first} and {second} — {title}",
-        "required": "Choose one of the characters",
+        "required": "Specify each character’s role in this relationship",
         "types": {
           "ancestor_of": {
             "question": "Who is the ancestor?",
@@ -11893,6 +11950,7 @@
       "open": "Open relationship",
       "removeBookStateError": "Could not remove the book details",
       "saved": "Record saved",
+      "saveUnconfirmed": "Could not confirm the save result. Check the current state before trying again.",
       "updateError": "Could not save the changes",
       "updated": "Relationship updated"
     },

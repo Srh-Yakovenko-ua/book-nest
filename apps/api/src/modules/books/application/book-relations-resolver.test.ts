@@ -1,7 +1,12 @@
 import type { CreateBookInput, Nullable, UpdateBookInput } from "@app/shared";
 import type { Mock } from "vitest";
 
-import { BOOK_SERIES_PART_NUMBER_TAKEN_CODE } from "@app/shared";
+import {
+  BOOK_SERIES_ERROR_CODES,
+  BOOK_SERIES_PART_NUMBER_TAKEN_CODE,
+  BOOK_TAGS_MAX,
+  TAG_ERROR_CODES,
+} from "@app/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AuthorsService } from "../../authors/application/authors.service.js";
@@ -28,6 +33,7 @@ const AUTHOR_ID_C = "33333333-3333-4333-8333-333333333335";
 const PUBLISHER_ID = "44444444-4444-4444-8444-444444444444";
 const TAG_ID = "55555555-5555-4555-8555-555555555555";
 const SERIES_ID = "66666666-6666-4666-8666-666666666666";
+const OTHER_BOOK_ID = "22222222-2222-4222-8222-222222222223";
 const LIST_ID = "77777777-7777-4777-8777-777777777777";
 const MEDIA_ID = "88888888-8888-4888-8888-888888888801";
 
@@ -53,6 +59,7 @@ function bookRow(overrides: Partial<BookWithRelations> = {}): BookWithRelations 
       },
     ] as BookWithRelations["authors"],
     coverMediaId: null,
+    id: BOOK_ID,
     partNumber: null,
     queueGeneration: 0,
     queuePosition: null,
@@ -64,8 +71,17 @@ function bookRow(overrides: Partial<BookWithRelations> = {}): BookWithRelations 
     series: null,
     seriesId: null,
     storeLinksGeneration: 0,
+    tags: [],
     ...overrides,
   } as BookWithRelations;
+}
+
+function bookTags(names: string[]): BookWithRelations["tags"] {
+  return names.map((name) =>
+    fakeOf<BookWithRelations["tags"][number]>({
+      tag: fakeOf<BookWithRelations["tags"][number]["tag"]>({ normalizedName: name }),
+    }),
+  );
 }
 
 function buildResolver(
@@ -75,6 +91,7 @@ function buildResolver(
     listIds?: string[];
     maxQueuePosition?: number;
     publisherId?: Nullable<string>;
+    seriesAuthorIds?: string[];
     seriesId?: string;
     seriesTotalBooks?: Nullable<number>;
     tagIds?: string[];
@@ -113,6 +130,7 @@ function buildResolver(
   };
   const seriesService = {
     resolveForBook: vi.fn().mockResolvedValue({
+      authorIds: overrides.seriesAuthorIds ?? [],
       id: overrides.seriesId ?? SERIES_ID,
       totalBooks: overrides.seriesTotalBooks ?? null,
     }),
@@ -167,6 +185,42 @@ function createInput(overrides: Partial<CreateBookInput> = {}): CreateBookInput 
     title: "Dune",
     ...overrides,
   };
+}
+
+function seriesRow({
+  bookAuthorIds,
+  declaredAuthorIds = [],
+}: {
+  bookAuthorIds: Record<string, string[]>;
+  declaredAuthorIds?: string[];
+}): NonNullable<BookWithRelations["series"]> {
+  type SeriesRow = NonNullable<BookWithRelations["series"]>;
+  return fakeOf<SeriesRow>({
+    authors: declaredAuthorIds.map((id) =>
+      fakeOf<SeriesRow["authors"][number]>({
+        author: fakeOf<SeriesRow["authors"][number]["author"]>({ id, name: id }),
+      }),
+    ),
+    books: Object.entries(bookAuthorIds).map(([bookId, authorIds], index) =>
+      fakeOf<SeriesRow["books"][number]>({
+        authors: authorIds.map((id, position) =>
+          fakeOf<SeriesRow["books"][number]["authors"][number]>({
+            author: fakeOf<BookWithRelations["authors"][number]["author"]>({ id, name: id }),
+            position,
+          }),
+        ),
+        createdAt: new Date("2026-02-01T10:00:00.000Z"),
+        id: bookId,
+        partNumber: index + 1,
+      }),
+    ),
+    deletedAt: null,
+    purgeAt: null,
+  });
+}
+
+function tagNames(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `tag ${index + 1}`);
 }
 
 function uniqueConstraintError(target: string): Prisma.PrismaClientKnownRequestError {
@@ -1100,5 +1154,305 @@ describe("BookRelationsResolver.mapSeriesPartNumberWriteError", () => {
     });
 
     expect(mapped).toBe(original);
+  });
+});
+
+describe("BookRelationsResolver.resolveForUpdate tag limit", () => {
+  function replaceTags({
+    current,
+    desired,
+    resolver,
+  }: {
+    current: string[];
+    desired: string[] | undefined;
+    resolver: BookRelationsResolver;
+  }) {
+    return resolver.resolveForUpdate(
+      {
+        bookId: BOOK_ID,
+        current: bookRow({ tags: bookTags(current) }),
+        input: { tags: desired, title: "Renamed" },
+        resolvedAuthors: undefined,
+        userId: USER_ID,
+      },
+      TX,
+    );
+  }
+
+  it("replaces the set when it fits the limit", async () => {
+    const { resolver, tagsService } = buildResolver({ tagIds: [TAG_ID] });
+    const desired = tagNames(BOOK_TAGS_MAX);
+
+    const resolved = await replaceTags({ current: ["old"], desired, resolver });
+
+    expect(resolved.tagIds).toEqual([TAG_ID]);
+    expect(tagsService.resolveOrCreateMany).toHaveBeenCalledWith(USER_ID, desired, TX);
+  });
+
+  it("allows an over-limit book to shrink while it stays over the limit", async () => {
+    const { resolver, tagsService } = buildResolver({ tagIds: [TAG_ID] });
+    const desired = tagNames(18);
+
+    await replaceTags({ current: tagNames(20), desired, resolver });
+
+    expect(tagsService.resolveOrCreateMany).toHaveBeenCalledWith(USER_ID, desired, TX);
+  });
+
+  it("treats an unchanged over-limit set as a no-op whatever its case and order", async () => {
+    const { resolver, tagsService } = buildResolver();
+
+    const resolved = await replaceTags({
+      current: tagNames(20),
+      desired: tagNames(20)
+        .reverse()
+        .map((name) => name.toUpperCase()),
+      resolver,
+    });
+
+    expect(resolved.tagIds).toBeUndefined();
+    expect(tagsService.resolveOrCreateMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps an over-limit book editable when tags are absent", async () => {
+    const { resolver } = buildResolver();
+
+    const resolved = await replaceTags({ current: tagNames(20), desired: undefined, resolver });
+
+    expect(resolved.tagIds).toBeUndefined();
+  });
+
+  it.each([
+    {
+      current: tagNames(BOOK_TAGS_MAX),
+      desired: tagNames(BOOK_TAGS_MAX + 1),
+      label: "an addition",
+    },
+    {
+      current: tagNames(20),
+      desired: [...tagNames(17), "brand new"],
+      label: "a swap that stays over the limit",
+    },
+  ])("rejects $label before any tag is created", async ({ current, desired }) => {
+    const { resolver, tagsService } = buildResolver();
+
+    await expect(replaceTags({ current, desired, resolver })).rejects.toMatchObject({
+      fields: [{ code: TAG_ERROR_CODES.bookTagLimitExceeded, field: "tags" }],
+    });
+    expect(tagsService.resolveOrCreateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("BookRelationsResolver series author compatibility", () => {
+  const AUTHORS_CONFLICT = {
+    fields: [{ code: BOOK_SERIES_ERROR_CODES.authorsConflict, field: "authors" }],
+  };
+
+  function createInSeries({
+    authorIds,
+    resolver,
+  }: {
+    authorIds: string[];
+    resolver: BookRelationsResolver;
+  }) {
+    return resolver.resolveForCreate(
+      {
+        input: createInput({ bookType: "series_part", partNumber: 1, seriesId: SERIES_ID }),
+        resolvedAuthors: { authorIds, firstAuthorName: "Frank Herbert" },
+        userId: USER_ID,
+      },
+      TX,
+    );
+  }
+
+  it("rejects creating a book whose authors differ from the series authors", async () => {
+    const { resolver } = buildResolver({ seriesAuthorIds: [AUTHOR_ID_B] });
+
+    await expect(createInSeries({ authorIds: [AUTHOR_ID], resolver })).rejects.toMatchObject(
+      AUTHORS_CONFLICT,
+    );
+  });
+
+  it("accepts the same authors in another order and keeps the given order", async () => {
+    const { resolver } = buildResolver({ seriesAuthorIds: [AUTHOR_ID, AUTHOR_ID_B] });
+
+    const resolved = await createInSeries({ authorIds: [AUTHOR_ID_B, AUTHOR_ID], resolver });
+
+    expect(resolved.authorIds).toEqual([AUTHOR_ID_B, AUTHOR_ID]);
+  });
+
+  it("accepts any authors for a series without authors", async () => {
+    const { resolver } = buildResolver({ seriesAuthorIds: [] });
+
+    const resolved = await createInSeries({ authorIds: [AUTHOR_ID_C], resolver });
+
+    expect(resolved.seriesId).toBe(SERIES_ID);
+  });
+
+  it("rejects attaching an existing book with other authors", async () => {
+    const { resolver } = buildResolver({ seriesAuthorIds: [AUTHOR_ID_B] });
+
+    await expect(
+      resolver.resolveForUpdate(
+        {
+          bookId: BOOK_ID,
+          current: bookRow(),
+          input: { bookType: "series_part", partNumber: 1, seriesId: SERIES_ID },
+          resolvedAuthors: undefined,
+          userId: USER_ID,
+        },
+        TX,
+      ),
+    ).rejects.toMatchObject(AUTHORS_CONFLICT);
+  });
+
+  it("rejects changing the authors of a book that stays in its series", async () => {
+    const { resolver } = buildResolver();
+
+    await expect(
+      resolver.resolveForUpdate(
+        {
+          bookId: BOOK_ID,
+          current: bookRow({
+            series: seriesRow({
+              bookAuthorIds: { [BOOK_ID]: [AUTHOR_ID], [OTHER_BOOK_ID]: [AUTHOR_ID] },
+            }),
+            seriesId: SERIES_ID,
+          }),
+          input: { authors: [{ id: AUTHOR_ID_B }] },
+          resolvedAuthors: { authorIds: [AUTHOR_ID_B], firstAuthorName: "Brian Herbert" },
+          userId: USER_ID,
+        },
+        TX,
+      ),
+    ).rejects.toMatchObject(AUTHORS_CONFLICT);
+  });
+
+  it.each([
+    {
+      label: "the declared author when it is the only book",
+      series: seriesRow({
+        bookAuthorIds: { [BOOK_ID]: [AUTHOR_ID] },
+        declaredAuthorIds: [AUTHOR_ID_B],
+      }),
+    },
+    {
+      label: "the author of the other book",
+      series: seriesRow({
+        bookAuthorIds: { [BOOK_ID]: [AUTHOR_ID], [OTHER_BOOK_ID]: [AUTHOR_ID_B] },
+      }),
+    },
+    {
+      label: "any author when nothing else constrains the series",
+      series: seriesRow({ bookAuthorIds: { [BOOK_ID]: [AUTHOR_ID] } }),
+    },
+  ])("lets a wrong author be corrected to $label", async ({ series }) => {
+    const { resolver } = buildResolver();
+
+    const resolved = await resolver.resolveForUpdate(
+      {
+        bookId: BOOK_ID,
+        current: bookRow({ series, seriesId: SERIES_ID }),
+        input: { authors: [{ id: AUTHOR_ID_B }] },
+        resolvedAuthors: { authorIds: [AUTHOR_ID_B], firstAuthorName: "Brian Herbert" },
+        userId: USER_ID,
+      },
+      TX,
+    );
+
+    expect(resolved.authorIds).toEqual([AUTHOR_ID_B]);
+  });
+
+  it("rejects another author when the only book sits in a series that declares its author", async () => {
+    const { resolver } = buildResolver();
+
+    await expect(
+      resolver.resolveForUpdate(
+        {
+          bookId: BOOK_ID,
+          current: bookRow({
+            series: seriesRow({
+              bookAuthorIds: { [BOOK_ID]: [AUTHOR_ID] },
+              declaredAuthorIds: [AUTHOR_ID],
+            }),
+            seriesId: SERIES_ID,
+          }),
+          input: { authors: [{ id: AUTHOR_ID_B }] },
+          resolvedAuthors: { authorIds: [AUTHOR_ID_B], firstAuthorName: "Brian Herbert" },
+          userId: USER_ID,
+        },
+        TX,
+      ),
+    ).rejects.toMatchObject(AUTHORS_CONFLICT);
+  });
+
+  it("excludes the edited book when the series placement is sent along", async () => {
+    const { resolver, seriesService } = buildResolver({ seriesAuthorIds: [AUTHOR_ID_B] });
+
+    await resolver.resolveForUpdate(
+      {
+        bookId: BOOK_ID,
+        current: bookRow({ partNumber: 1, seriesId: SERIES_ID }),
+        input: {
+          authors: [{ id: AUTHOR_ID_B }],
+          bookType: "series_part",
+          partNumber: 1,
+          seriesId: SERIES_ID,
+        },
+        resolvedAuthors: { authorIds: [AUTHOR_ID_B], firstAuthorName: "Brian Herbert" },
+        userId: USER_ID,
+      },
+      TX,
+    );
+
+    expect(seriesService.resolveForBook).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeBookId: BOOK_ID, seriesId: SERIES_ID }),
+      TX,
+    );
+  });
+
+  it("keeps a legacy mismatched book editable when neither authors nor series change", async () => {
+    const { resolver } = buildResolver({ seriesAuthorIds: [AUTHOR_ID, AUTHOR_ID_B] });
+
+    const resolved = await resolver.resolveForUpdate(
+      {
+        bookId: BOOK_ID,
+        current: bookRow({
+          partNumber: 1,
+          series: seriesRow({
+            bookAuthorIds: { [BOOK_ID]: [AUTHOR_ID], [OTHER_BOOK_ID]: [AUTHOR_ID_B] },
+          }),
+          seriesId: SERIES_ID,
+        }),
+        input: { bookType: "series_part", partNumber: 2, seriesId: SERIES_ID },
+        resolvedAuthors: DEFAULT_RESOLVED_AUTHORS,
+        userId: USER_ID,
+      },
+      TX,
+    );
+
+    expect(resolved.seriesPlacement).toEqual({ partNumber: 2, seriesId: SERIES_ID });
+  });
+
+  it("allows other authors when the book leaves the series", async () => {
+    const { resolver } = buildResolver();
+
+    const resolved = await resolver.resolveForUpdate(
+      {
+        bookId: BOOK_ID,
+        current: bookRow({
+          series: seriesRow({
+            bookAuthorIds: { [BOOK_ID]: [AUTHOR_ID], [OTHER_BOOK_ID]: [AUTHOR_ID] },
+          }),
+          seriesId: SERIES_ID,
+        }),
+        input: { authors: [{ id: AUTHOR_ID_B }], bookType: "solo" },
+        resolvedAuthors: { authorIds: [AUTHOR_ID_B], firstAuthorName: "Brian Herbert" },
+        userId: USER_ID,
+      },
+      TX,
+    );
+
+    expect(resolved.authorIds).toEqual([AUTHOR_ID_B]);
+    expect(resolved.fields.seriesId).toBeNull();
   });
 });

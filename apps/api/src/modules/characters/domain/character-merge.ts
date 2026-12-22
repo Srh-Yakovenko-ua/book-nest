@@ -1,21 +1,17 @@
 import type { CharacterMergeCounts, Nullable } from "@app/shared";
 
-import {
-  normalizeName,
-  RelationshipDirectionalitySchema,
-  RelationshipTypeSchema,
-} from "@app/shared";
-
-import {
-  buildRelationshipLockKey,
-  canonicalizeRelationshipEndpoints,
-} from "./character-relationship-graph.js";
+import type {
+  RelationshipMergePlan,
+  RelationshipRepoint,
+  RelationshipStateTransfer,
+} from "./character-relationship-merge.js";
 
 export type AppearanceMergePlan = KeyedRepointPlan & {
   factReparents: FactReparent[];
 };
 
 export type CharacterMergePlan = {
+  coalescedRelationshipStateIds: string[];
   counts: CharacterMergeCounts;
   dropAliasIds: string[];
   dropBookCharacterIds: string[];
@@ -25,7 +21,9 @@ export type CharacterMergePlan = {
   dropRelationshipIds: string[];
   dropTagIds: string[];
   factReparents: FactReparent[];
+  relationshipLabelFills: RelationshipRepoint[];
   relationshipRepoints: RelationshipRepoint[];
+  relationshipStateTransfers: RelationshipStateTransfer[];
   repointAliasIds: string[];
   repointBookCharacterIds: string[];
   repointFormIds: string[];
@@ -41,12 +39,14 @@ export type CharacterMergePlanInput = {
   loserMemberships: { bookId: Nullable<string>; groupId: string; id: string }[];
   loserTagIds: string[];
   loserTheoryCount: number;
-  relationshipCandidates: RelationshipCandidate[];
+  relationshipPlan: Pick<
+    RelationshipMergePlan,
+    "coalescedStateIds" | "dropIds" | "labelFills" | "repoints" | "stateTransfers"
+  >;
   survivorAliasKeys: { bookId: Nullable<string>; normalizedName: string; type: string }[];
   survivorAppearances: SurvivorAppearance[];
   survivorFormKeys: string[];
   survivorMembershipKeys: { bookId: Nullable<string>; groupId: string }[];
-  survivorRelationshipKeys: Set<string>;
   survivorTagIds: string[];
 };
 
@@ -73,53 +73,9 @@ export type LoserAppearance = {
   roleCount: number;
 };
 
-export type LoserRelationshipRow = {
-  customType: Nullable<string>;
-  directionality: string;
-  id: string;
-  sourceCharacterId: string;
-  sourceLabel: Nullable<string>;
-  targetCharacterId: string;
-  targetLabel: Nullable<string>;
-  type: string;
-};
-
-export type RelationshipCandidate = {
-  dedupKey: Nullable<string>;
-  id: string;
-  isSelfLoop: boolean;
-  repoint: Nullable<RelationshipRepoint>;
-};
-
-export type RelationshipCandidatePlan = {
-  candidates: RelationshipCandidate[];
-  lockKeys: string[];
-};
-
-export type RelationshipMergePlan = {
-  dropIds: string[];
-  repoints: RelationshipRepoint[];
-};
-
-export type RelationshipRepoint = {
-  id: string;
-  sourceCharacterId: string;
-  sourceLabel: Nullable<string>;
-  targetCharacterId: string;
-  targetLabel: Nullable<string>;
-};
-
 export type SurvivorAppearance = {
   bookId: string;
   id: string;
-};
-
-export type SurvivorRelationshipRow = {
-  customType: Nullable<string>;
-  directionality: string;
-  sourceCharacterId: string;
-  targetCharacterId: string;
-  type: string;
 };
 
 export function aliasMergeKey({
@@ -158,10 +114,7 @@ export function buildCharacterMergePlan(input: CharacterMergePlanInput): Charact
     loserEntries: input.loserForms.map((row) => ({ id: row.id, key: row.normalizedName })),
     survivorKeys: new Set(input.survivorFormKeys),
   });
-  const relationshipPlan = resolveRelationshipPlan({
-    candidates: input.relationshipCandidates,
-    survivorKeys: input.survivorRelationshipKeys,
-  });
+  const { relationshipPlan } = input;
 
   const roleCountById = new Map(
     input.loserBookCharacters.map((row) => [row.id, row.roleCount] as const),
@@ -210,6 +163,7 @@ export function buildCharacterMergePlan(input: CharacterMergePlanInput): Charact
   };
 
   return {
+    coalescedRelationshipStateIds: relationshipPlan.coalescedStateIds,
     counts,
     dropAliasIds: aliases.dropIds,
     dropBookCharacterIds: bookCharacters.dropIds,
@@ -219,101 +173,15 @@ export function buildCharacterMergePlan(input: CharacterMergePlanInput): Charact
     dropRelationshipIds: relationshipPlan.dropIds,
     dropTagIds: tags.dropIds,
     factReparents: bookCharacters.factReparents,
+    relationshipLabelFills: relationshipPlan.labelFills,
     relationshipRepoints: relationshipPlan.repoints,
+    relationshipStateTransfers: relationshipPlan.stateTransfers,
     repointAliasIds: aliases.repointIds,
     repointBookCharacterIds: bookCharacters.repointIds,
     repointFormIds: forms.repointIds,
     repointMembershipIds: memberships.repointIds,
     repointTagIds: tags.repointIds,
   };
-}
-
-export function buildSurvivorRelationshipKeys({
-  rows,
-  userId,
-}: {
-  rows: SurvivorRelationshipRow[];
-  userId: string;
-}): Set<string> {
-  const keys = new Set<string>();
-  for (const row of rows) {
-    const directionality = RelationshipDirectionalitySchema.parse(row.directionality);
-    const type = RelationshipTypeSchema.parse(row.type);
-    const canonical = canonicalizeRelationshipEndpoints({
-      directionality,
-      sourceCharacterId: row.sourceCharacterId,
-      sourceLabel: null,
-      targetCharacterId: row.targetCharacterId,
-      targetLabel: null,
-    });
-    keys.add(
-      buildRelationshipLockKey({
-        directionality,
-        normalizedCustomType: row.customType === null ? null : normalizeName(row.customType),
-        sourceCharacterId: canonical.sourceCharacterId,
-        targetCharacterId: canonical.targetCharacterId,
-        type,
-        userId,
-      }),
-    );
-  }
-  return keys;
-}
-
-export function computeRelationshipCandidates({
-  loserId,
-  loserRows,
-  survivorId,
-  userId,
-}: {
-  loserId: string;
-  loserRows: LoserRelationshipRow[];
-  survivorId: string;
-  userId: string;
-}): RelationshipCandidatePlan {
-  const candidates: RelationshipCandidate[] = [];
-  const lockKeys = new Set<string>();
-  for (const row of loserRows) {
-    const directionality = RelationshipDirectionalitySchema.parse(row.directionality);
-    const type = RelationshipTypeSchema.parse(row.type);
-    const sourceCharacterId =
-      row.sourceCharacterId === loserId ? survivorId : row.sourceCharacterId;
-    const targetCharacterId =
-      row.targetCharacterId === loserId ? survivorId : row.targetCharacterId;
-    if (sourceCharacterId === targetCharacterId) {
-      candidates.push({ dedupKey: null, id: row.id, isSelfLoop: true, repoint: null });
-      continue;
-    }
-    const canonical = canonicalizeRelationshipEndpoints({
-      directionality,
-      sourceCharacterId,
-      sourceLabel: row.sourceLabel,
-      targetCharacterId,
-      targetLabel: row.targetLabel,
-    });
-    const dedupKey = buildRelationshipLockKey({
-      directionality,
-      normalizedCustomType: row.customType === null ? null : normalizeName(row.customType),
-      sourceCharacterId: canonical.sourceCharacterId,
-      targetCharacterId: canonical.targetCharacterId,
-      type,
-      userId,
-    });
-    lockKeys.add(dedupKey);
-    candidates.push({
-      dedupKey,
-      id: row.id,
-      isSelfLoop: false,
-      repoint: {
-        id: row.id,
-        sourceCharacterId: canonical.sourceCharacterId,
-        sourceLabel: canonical.sourceLabel,
-        targetCharacterId: canonical.targetCharacterId,
-        targetLabel: canonical.targetLabel,
-      },
-    });
-  }
-  return { candidates, lockKeys: [...lockKeys] };
 }
 
 export function membershipMergeKey({
@@ -371,29 +239,4 @@ export function resolveKeyedRepoint({
     repointIds.push(entry.id);
   }
   return { dropIds, repointIds };
-}
-
-export function resolveRelationshipPlan({
-  candidates,
-  survivorKeys,
-}: {
-  candidates: RelationshipCandidate[];
-  survivorKeys: Set<string>;
-}): RelationshipMergePlan {
-  const seen = new Set(survivorKeys);
-  const repoints: RelationshipRepoint[] = [];
-  const dropIds: string[] = [];
-  for (const candidate of candidates) {
-    if (candidate.isSelfLoop || candidate.dedupKey === null || candidate.repoint === null) {
-      dropIds.push(candidate.id);
-      continue;
-    }
-    if (seen.has(candidate.dedupKey)) {
-      dropIds.push(candidate.id);
-      continue;
-    }
-    seen.add(candidate.dedupKey);
-    repoints.push(candidate.repoint);
-  }
-  return { dropIds, repoints };
 }

@@ -17,6 +17,7 @@ import type { BookListModel } from "../../../generated/prisma/models.js";
 import type { ListsSummaryCounts } from "../domain/lists-summary.js";
 
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
+import { ilikeContains } from "../../../core/database/like-pattern.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { isTrashed, SOFT_DELETE_SCOPE, type Trashed } from "../../../core/database/soft-delete.js";
 import { NotFoundError } from "../../../core/exceptions/errors.js";
@@ -514,8 +515,12 @@ function buildListWhere(
     Prisma.sql`list.deleted_at IS NULL`,
   ];
   if (query !== undefined && query.length > 0) {
-    const pattern = `%${query}%`;
-    conditions.push(Prisma.sql`(list.name ILIKE ${pattern} OR list.description ILIKE ${pattern})`);
+    const nameMatches = ilikeContains({ column: Prisma.sql`list.name`, search: query });
+    const descriptionMatches = ilikeContains({
+      column: Prisma.sql`list.description`,
+      search: query,
+    });
+    conditions.push(Prisma.sql`(${nameMatches} OR ${descriptionMatches})`);
   }
   const descriptionCondition = buildDescriptionCondition(description);
   if (descriptionCondition !== null) conditions.push(descriptionCondition);

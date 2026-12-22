@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { BOOK_SERIES_ERROR_CODES } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/i18n/navigation", () => ({
@@ -21,6 +22,7 @@ import { makeSeriesView } from "../model/series.fixtures";
 import { AddBookToSeriesDialog } from "./add-book-to-series-dialog";
 
 const addBookDialog = messages.series.addBookDialog;
+const picker = messages.books.singlePicker;
 
 const BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const SERIES_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -38,6 +40,16 @@ const EXCEEDS_TOTAL_BODY = {
     {
       code: "BOOK_PART_NUMBER_EXCEEDS_TOTAL",
       field: "partNumber",
+      message: "Some other wording",
+    },
+  ],
+};
+
+const AUTHORS_CONFLICT_BODY = {
+  errorsMessages: [
+    {
+      code: BOOK_SERIES_ERROR_CODES.authorsConflict,
+      field: "authors",
       message: "Some other wording",
     },
   ],
@@ -76,6 +88,44 @@ describe("AddBookToSeriesDialog", () => {
     expect(await screen.findByText(addBookDialog.partNumberExceedsTotal)).toBeInTheDocument();
     const partNumber = screen.getByRole("spinbutton", { name: addBookDialog.partNumber });
     expect(partNumber).toHaveAccessibleDescription(addBookDialog.partNumberExceedsTotal);
+  });
+
+  it("explains an authors conflict and keeps the chosen book and part", async () => {
+    answerLinkWith(() => Promise.resolve(jsonResponse(AUTHORS_CONFLICT_BODY, 400)));
+    renderWithProviders(
+      <AddBookToSeriesDialog
+        defaultPartNumber={3}
+        onOpenChange={vi.fn()}
+        open
+        seriesId={SERIES_ID}
+      />,
+    );
+
+    await chooseBookAndSubmit();
+
+    expect(await screen.findByText(addBookDialog.authorsConflict)).toBeInTheDocument();
+    expect(screen.queryByText(addBookDialog.genericError)).not.toBeInTheDocument();
+    expect(screen.getByText("The Shadow of the Wind")).toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: addBookDialog.partNumber })).toHaveValue("4");
+    expect(screen.getByRole("button", { name: picker.change })).toBeEnabled();
+  });
+
+  it("asks the library only for books outside any series", async () => {
+    answerLinkWith(() => new Promise<Response>(() => undefined));
+    renderWithProviders(
+      <AddBookToSeriesDialog
+        defaultPartNumber={3}
+        onOpenChange={vi.fn()}
+        open
+        seriesId={SERIES_ID}
+      />,
+    );
+
+    await userEvent.click(searchOptionButton());
+    await screen.findByRole("radiogroup", { name: picker.results });
+
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls.some((url) => url.includes("bookType=solo"))).toBe(true);
   });
 
   it("shows the generic error instead of the raw server wording for an unknown field error", async () => {
@@ -199,9 +249,9 @@ describe("AddBookToSeriesDialog", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: addBookDialog.submit })).toBeDisabled(),
     );
-    await userEvent.click(screen.getByRole("textbox", { name: addBookDialog.searchLabel }));
     await userEvent.keyboard("{Escape}");
 
+    expect(screen.getByRole("button", { name: picker.change })).toBeDisabled();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
@@ -218,8 +268,8 @@ describe("AddBookToSeriesDialog", () => {
     );
 
     await userEvent.click(searchOptionButton());
-    await screen.findByRole("radiogroup", { name: addBookDialog.selectBook });
-    await userEvent.click(screen.getByRole("textbox", { name: addBookDialog.searchLabel }));
+    await screen.findByRole("radiogroup", { name: picker.results });
+    await userEvent.click(screen.getByRole("textbox", { name: picker.search }));
     await userEvent.keyboard("{Escape}");
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -260,7 +310,7 @@ function answerLinkWith(respondToLink: () => Promise<Response>) {
 
 async function chooseBookAndSubmit() {
   await userEvent.click(searchOptionButton());
-  const books = await screen.findByRole("radiogroup", { name: addBookDialog.selectBook });
+  const books = await screen.findByRole("radiogroup", { name: picker.results });
   await userEvent.click(within(books).getByRole("radio"));
   await userEvent.type(
     screen.getByRole("spinbutton", { name: addBookDialog.partNumber }),

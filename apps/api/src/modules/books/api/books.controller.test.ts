@@ -1001,7 +1001,7 @@ describe("POST /api/books series handling", () => {
   it("links a series_part to an existing series by id", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const author = await prisma.author.create({
-      data: { name: "Sarah J. Maas", normalizedName: "sarah j maas", userId },
+      data: { name: "Sarah J. Maas", normalizedName: "sarah j. maas", userId },
     });
     const existing = await prisma.series.create({
       data: { name: "Throne of Glass", normalizedName: "throne of glass", userId },
@@ -1067,7 +1067,7 @@ describe("POST /api/books series handling", () => {
   it("rejects a second book reusing a part number already taken in the series", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const author = await prisma.author.create({
-      data: { name: "Sarah J. Maas", normalizedName: "sarah j maas", userId },
+      data: { name: "Sarah J. Maas", normalizedName: "sarah j. maas", userId },
     });
     const existing = await prisma.series.create({
       data: { name: "Throne of Glass", normalizedName: "throne of glass", userId },

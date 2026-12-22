@@ -13,24 +13,21 @@ import {
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Multiselect } from "@/components/ui/multiselect";
 import { Switch } from "@/components/ui/switch";
 
 import type { CreateBookFormValues } from "../model/create-book-form";
 
-import { useListsSearch } from "../api/use-lists-search";
 import {
   BOOK_LIST_IDS_MAX,
   BOOK_NEW_LISTS_MAX,
-  draftListValue,
   type ListDraft,
   QUEUE_PRIORITY_DEFAULT,
-  splitListSelection,
 } from "../model/book-organization-fields";
 import { canAddToQueue } from "../model/book-reading-action";
 import { LIBRARY_ORGANIZATION_FIELDS } from "../model/section-completeness";
 import { CreateListDialog } from "./create-list-dialog";
 import { FormSection } from "./form-section";
+import { ListMultiselect } from "./list-multiselect";
 import { QueuePrioritySection } from "./queue-priority";
 import { useSectionCompletion } from "./use-section-completion";
 
@@ -56,8 +53,6 @@ export function LibraryOrganizationSection({
   const readingStatus = useWatch({ control, name: "readingStatus" });
   const listIds = useWatch({ control, name: "listIds" }) ?? [];
   const newLists = useWatch({ control, name: "newLists" }) ?? [];
-
-  const { data: lists = [] } = useListsSearch("");
 
   const selectedIds = listIds.filter((value): value is string => typeof value === "string");
   const drafts = newLists.filter((draft): draft is ListDraft => typeof draft?.name === "string");
@@ -158,34 +153,17 @@ export function LibraryOrganizationSection({
         <Controller
           control={control}
           name="listIds"
-          render={({ field }) => {
-            const selected = (field.value ?? []).filter(
-              (value): value is string => typeof value === "string",
-            );
-            return (
-              <Multiselect
-                emptyText={t("organization.listsEmpty")}
-                id="book-lists"
-                onValueChange={(next) => {
-                  const result = splitListSelection({ drafts, selection: next });
-                  field.onChange(result.listIds.slice(0, BOOK_LIST_IDS_MAX));
-                  setValue("newLists", result.newLists, { shouldValidate: true });
-                }}
-                options={[
-                  ...lists
-                    .filter((list) => !atListsMax || selected.includes(list.id))
-                    .map((list) => ({ label: list.name, value: list.id })),
-                  ...drafts.map((draft) => ({
-                    label: draft.name,
-                    value: draftListValue(draft.name),
-                  })),
-                ]}
-                placeholder={t("organization.listsPlaceholder")}
-                searchPlaceholder={t("organization.listsSearch")}
-                value={[...selected, ...drafts.map((draft) => draftListValue(draft.name))]}
-              />
-            );
-          }}
+          render={({ field }) => (
+            <ListMultiselect
+              drafts={drafts}
+              id="book-lists"
+              listIds={selectedIds}
+              onChange={(next) => {
+                field.onChange(next.listIds);
+                setValue("newLists", next.newLists, { shouldValidate: true });
+              }}
+            />
+          )}
         />
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">{t("organization.listsHint")}</p>

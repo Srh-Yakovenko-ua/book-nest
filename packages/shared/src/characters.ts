@@ -6,7 +6,7 @@ import {
   ImpactHiddenScopeSchema,
   paginationQueryFields,
 } from "./common.js";
-import { CountSchema, queryStringArray } from "./internal.js";
+import { CountSchema, querySelection, queryStringArray } from "./internal.js";
 import { MediaViewSchema } from "./media.js";
 import { SpeciesRefViewSchema } from "./species.js";
 import { TagViewSchema } from "./tags.js";
@@ -377,6 +377,7 @@ export type ReadingContextQuery = z.infer<typeof ReadingContextQuerySchema>;
 
 export const BookCharactersQuerySchema = ReadingContextQuerySchema.extend({
   ...paginationQueryFields({ pageSizeDefault: CHARACTERS_DEFAULT_PAGE_SIZE }),
+  characterIds: querySelection(z.uuid()),
   favoritesOnly: z.stringbool().optional(),
   importance: queryStringArray(BookCharacterImportanceSchema),
   povOnly: z.stringbool().optional(),

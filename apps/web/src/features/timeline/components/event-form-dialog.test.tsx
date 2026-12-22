@@ -78,6 +78,12 @@ function relationCall() {
   return callFor((url, method) => url.includes("/relations") && method === "POST");
 }
 
+function relationCalls() {
+  return fetchMock.mock.calls.filter(
+    ([url, init]) => String(url).includes("/relations") && init?.method === "POST",
+  );
+}
+
 function renderForm(props: Partial<Parameters<typeof EventFormDialog>[0]> = {}) {
   renderWithProviders(
     <EventFormDialog
@@ -420,15 +426,15 @@ describe("EventFormDialog edit", () => {
     title: "Зникнення Йеннефер",
   });
 
-  function renderEdit() {
+  function renderEdit(shownEvent = editedEvent) {
     routeFetch({
       detail: makeTimelineEventDetailView({
-        ...editedEvent,
+        ...shownEvent,
         resolvedBy: makeTimelineEventPreview({ id: "event-9", title: "Викриття зрадника" }),
       }),
       listItems: [makeTimelineEventView({ id: "event-7", title: "Пророцтво відьми" })],
     });
-    renderForm({ event: editedEvent });
+    renderForm({ event: shownEvent });
   }
 
   it("shows the saved values and the edit-only footer", async () => {
@@ -524,11 +530,155 @@ describe("EventFormDialog edit", () => {
     expect(bodyOf(updateCall())).toMatchObject({ pageNumber: null });
   });
 
-  it("saves a relation immediately without submitting the form", async () => {
+  async function chooseRelationTarget() {
+    await toggleSection(/Зв’язки з іншими подіями/);
+    await userEvent.click(await screen.findByRole("radio", { name: /Пророцтво відьми/ }));
+  }
+
+  function addRelationButton() {
+    return screen.getByRole("button", { name: messages.timeline.form.relationAdd });
+  }
+
+  it("keeps a chosen relation target as a draft until it is added", async () => {
     renderEdit();
+    await toggleSection(/Зв’язки з іншими подіями/);
+    expect(addRelationButton()).toBeDisabled();
+
+    await userEvent.click(await screen.findByRole("radio", { name: /Пророцтво відьми/ }));
+
+    expect(screen.getByText("Пророцтво відьми")).toBeInTheDocument();
+    expect(addRelationButton()).toBeEnabled();
+    expect(relationCalls()).toHaveLength(0);
+  });
+
+  it("keeps the relation type with the chosen target while the section is collapsed", async () => {
+    renderEdit();
+    await chooseRelationTarget();
+    const typeName = messages.timeline.relationType.foreshadows;
+    await userEvent.click(screen.getByRole("radio", { name: typeName }));
 
     await toggleSection(/Зв’язки з іншими подіями/);
-    await userEvent.click(await screen.findByRole("radio", { name: "Пророцтво відьми" }));
+    await toggleSection(/Зв’язки з іншими подіями/);
+
+    expect(screen.getByRole("radio", { name: typeName })).toBeChecked();
+    expect(addRelationButton()).toBeEnabled();
+  });
+
+  it("blocks saving the event until the chosen relation target is added or cleared", async () => {
+    renderEdit({ ...editedEvent, resolvedByEventId: null, threadStatus: null });
+    await chooseRelationTarget();
+
+    await userEvent.click(screen.getByRole("button", { name: messages.timeline.form.saveChanges }));
+
+    expect(screen.getByText(messages.timeline.form.relationDraftPending)).toBeInTheDocument();
+    expect(addRelationButton()).toHaveFocus();
+    expect(addRelationButton()).toHaveAccessibleDescription(
+      messages.timeline.form.relationDraftPending,
+    );
+    expect(updateCall()).toBeUndefined();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.timeline.form.resolvedByClear }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: messages.timeline.form.saveChanges }));
+
+    await waitFor(() => expect(updateCall()).toBeDefined());
+    expect(relationCalls()).toHaveLength(0);
+  });
+
+  it("asks before closing with a relation target that was not added", async () => {
+    renderEdit();
+    await chooseRelationTarget();
+
+    await userEvent.click(screen.getByRole("button", { name: messages.timeline.form.cancel }));
+
+    expect(await screen.findByText(messages.timeline.form.dirtyCloseTitle)).toBeInTheDocument();
+  });
+
+  it("adds one relation on a double click and returns to the empty picker", async () => {
+    renderEdit();
+    await chooseRelationTarget();
+
+    await userEvent.dblClick(addRelationButton());
+
+    await screen.findByRole("textbox", {
+      name: messages.timeline.form.relationTargetPlaceholder,
+    });
+    expect(relationCalls()).toHaveLength(1);
+    expect(addRelationButton()).toBeDisabled();
+  });
+
+  it("clears the added target even when the section is collapsed before the answer", async () => {
+    renderEdit();
+    const respond = fetchMock.getMockImplementation();
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).includes("/relations")) await released;
+      if (respond === undefined) throw new Error("no route");
+      return respond(input, init);
+    });
+    await chooseRelationTarget();
+    await userEvent.click(addRelationButton());
+
+    await toggleSection(/Зв’язки з іншими подіями/);
+    release();
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith(messages.timeline.toast.relationAdded),
+    );
+    await toggleSection(/Зв’язки з іншими подіями/);
+
+    expect(
+      await screen.findByRole("textbox", {
+        name: messages.timeline.form.relationTargetPlaceholder,
+      }),
+    ).toBeInTheDocument();
+    expect(addRelationButton()).toBeDisabled();
+  });
+
+  it("moves focus to the empty target search after adding a relation", async () => {
+    renderEdit();
+    await chooseRelationTarget();
+
+    await userEvent.click(addRelationButton());
+
+    const search = await screen.findByRole("textbox", {
+      name: messages.timeline.form.relationTargetPlaceholder,
+    });
+    await waitFor(() => expect(search).toHaveFocus());
+  });
+
+  it("keeps the target and the type when adding the relation is rejected", async () => {
+    renderEdit();
+    const respond = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input, init) => {
+      if (String(input).includes("/relations")) {
+        return Promise.resolve(jsonResponse({ message: "conflict" }, 409));
+      }
+      if (respond === undefined) return Promise.reject(new Error("no route"));
+      return respond(input, init);
+    });
+    await chooseRelationTarget();
+    const foreshadows = messages.timeline.relationType.foreshadows;
+    await userEvent.click(screen.getByRole("radio", { name: foreshadows }));
+
+    await userEvent.click(addRelationButton());
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(messages.timeline.toast.relationError),
+    );
+    expect(screen.getByText("Пророцтво відьми")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: foreshadows })).toBeChecked();
+    expect(addRelationButton()).toBeEnabled();
+  });
+
+  it("saves the added relation without submitting the form", async () => {
+    renderEdit();
+
+    await chooseRelationTarget();
+    await userEvent.click(addRelationButton());
 
     await waitFor(() => expect(relationCall()).toBeDefined());
     expect(bodyOf(relationCall())).toEqual({

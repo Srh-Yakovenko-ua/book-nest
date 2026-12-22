@@ -9,6 +9,7 @@ import type {
 } from "../../../generated/prisma/models.js";
 
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
+import { escapeLikePattern } from "../../../core/database/like-pattern.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { readerPresenceWhere } from "./characters.repository.js";
@@ -251,7 +252,7 @@ function buildGroupWhere(filter: GroupListFilter): Prisma.CharacterGroupWhereInp
     where.type = type;
   }
   if (search !== undefined) {
-    where.name = { contains: search, mode: "insensitive" };
+    where.name = { contains: escapeLikePattern(search), mode: "insensitive" };
   }
   return where;
 }

@@ -7,7 +7,11 @@ import { TagInput } from "./tag-input";
 
 const meta = {
   args: {
+    draft: "",
+    onCommitDraft: () => {},
+    onDraftChange: () => {},
     onValueChange: () => {},
+    removeLabel,
     value: [],
   },
   component: TagInput,
@@ -20,12 +24,32 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 function Example({ initial }: { initial: string[] }) {
+  const [draft, setDraft] = useState("");
   const [value, setValue] = useState(initial);
+
+  function commitDraft() {
+    const name = draft.trim();
+    if (name === "") return;
+    setValue([...value, name]);
+    setDraft("");
+  }
+
   return (
     <div className="max-w-md">
-      <TagInput onValueChange={setValue} value={value} />
+      <TagInput
+        draft={draft}
+        onCommitDraft={commitDraft}
+        onDraftChange={setDraft}
+        onValueChange={setValue}
+        removeLabel={removeLabel}
+        value={value}
+      />
     </div>
   );
+}
+
+function removeLabel(name: string): string {
+  return `Видалити тег «${name}»`;
 }
 
 export const Empty: Story = {
@@ -39,7 +63,15 @@ export const WithTags: Story = {
 export const Disabled: Story = {
   render: () => (
     <div className="max-w-md">
-      <TagInput disabled onValueChange={() => {}} value={["Fantasy", "Young Adult"]} />
+      <TagInput
+        disabled
+        draft=""
+        onCommitDraft={() => {}}
+        onDraftChange={() => {}}
+        onValueChange={() => {}}
+        removeLabel={removeLabel}
+        value={["Fantasy", "Young Adult"]}
+      />
     </div>
   ),
 };

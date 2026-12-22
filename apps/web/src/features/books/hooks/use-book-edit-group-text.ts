@@ -8,7 +8,7 @@ import { formatDate } from "@/lib/format";
 import type { BookEditValues } from "../model/book-edit-patch";
 import type { BookFormInitialState } from "../model/book-view-to-form";
 
-import { useListsSearch } from "../api/use-lists-search";
+import { useListNames, useListsSearch } from "../api/use-lists-search";
 import {
   ownershipUsesDelivery,
   ownershipUsesLoan,
@@ -27,17 +27,22 @@ type LabelledValue = { label: string; value: Nullable<number | string> | undefin
 
 export function useBookEditGroupText({
   bookLists,
+  selectedListIds,
 }: {
   bookLists: readonly Pick<BookListView, "id" | "name">[];
+  selectedListIds: readonly string[];
 }) {
   const t = useTranslations("books");
   const locale = useLocale();
   const genres = useGenres();
-  const { data: searchedLists = [] } = useListsSearch("");
+  const { data: searchedLists = [], isPending: areListsPending } = useListsSearch("");
 
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
-  const listNameById = new Map(
+  const knownListNames = new Map(
     [...searchedLists, ...bookLists].map((list) => [list.id, list.name] as const),
+  );
+  const listNames = useListNames(
+    areListsPending ? [] : selectedListIds.filter((id) => !knownListNames.has(id)),
   );
 
   const groupLabels = {
@@ -106,7 +111,9 @@ export function useBookEditGroupText({
         );
       case "lists":
         return joinedNames([
-          ...(values.listIds ?? []).map((id) => listNameById.get(id)),
+          ...(values.listIds ?? []).map(
+            (id) => knownListNames.get(id) ?? listNames.get(id) ?? undefined,
+          ),
           ...(values.newLists ?? []).map((list) => list.name),
         ]);
       case "ownership":

@@ -11,6 +11,7 @@ import { useSeriesDetails } from "@/features/series";
 import type { BookCreateOwnershipStatus } from "../model/book-create-href";
 import type { BookFormInitialSeries, PublisherSelection } from "../model/create-book-form";
 
+import { toExistingSeriesSelection } from "../model/series-selection";
 import { BookForm } from "./book-form";
 
 type CreateBookFormProps = {
@@ -93,20 +94,7 @@ function CreateBookInSeries({
 
   const initialSeries: BookFormInitialSeries = {
     partNumber,
-    selection: {
-      authors: series.authors.map((author) => ({
-        id: author.id,
-        kind: "catalog",
-        name: author.name,
-      })),
-      commonGenres: series.commonGenres,
-      dominantPublisher: series.dominantPublisher,
-      genres: series.genres,
-      id: series.id,
-      kind: "existing",
-      name: series.name,
-      totalBooks: series.totalBooks ?? undefined,
-    },
+    selection: toExistingSeriesSelection(series),
   };
 
   return (

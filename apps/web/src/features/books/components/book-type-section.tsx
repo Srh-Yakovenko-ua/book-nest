@@ -38,7 +38,6 @@ type BookTypeSectionProps = {
   errors: FieldErrors<CreateBookFormValues>;
   onRequestSoloChange?: (apply: () => void) => void;
   onSeriesSelectionChange: (selection: null | SeriesSelection) => void;
-  seriesCleared: boolean;
   seriesConflict: null | SeriesPartNumberConflict;
   seriesSelection: null | SeriesSelection;
   setValue: UseFormSetValue<CreateBookFormValues>;
@@ -50,7 +49,6 @@ export function BookTypeSection({
   errors,
   onRequestSoloChange,
   onSeriesSelectionChange,
-  seriesCleared,
   seriesConflict,
   seriesSelection,
   setValue,
@@ -66,28 +64,10 @@ export function BookTypeSection({
 
   const selectedTotalBooks = seriesTotalBooks(seriesSelection);
 
-  function applySelection(selection: null | SeriesSelection) {
-    onSeriesSelectionChange(selection);
-    if (selection === null) {
-      setValue("seriesId", undefined);
-      setValue("newSeries", undefined, { shouldValidate: true });
-      return;
-    }
-    if (selection.kind === "existing") {
-      setValue("newSeries", undefined);
-      setValue("seriesId", selection.id, { shouldValidate: true });
-      return;
-    }
-    setValue("seriesId", undefined);
-    setValue("newSeries", selection.draft, { shouldValidate: true });
-  }
-
   function applySolo() {
     setValue("bookType", "solo");
-    onSeriesSelectionChange(null);
-    setValue("seriesId", undefined);
-    setValue("newSeries", undefined);
     setValue("partNumber", undefined);
+    onSeriesSelectionChange(null);
   }
 
   function handleBookTypeChange(next: string) {
@@ -108,7 +88,7 @@ export function BookTypeSection({
   const seriesRequired = rawSeriesError === BOOK_SERIES_REQUIRED_MESSAGE;
   const seriesOtherError =
     rawSeriesError !== undefined && !seriesRequired ? rawSeriesError : undefined;
-  const showSeriesError = !seriesCleared && (seriesRequired || seriesOtherError !== undefined);
+  const showSeriesError = seriesRequired || seriesOtherError !== undefined;
 
   const partNumberExceedsNewSeriesTotal =
     typeof partNumberValue === "number" &&
@@ -184,7 +164,7 @@ export function BookTypeSection({
               id="book-series"
               invalid={showSeriesError}
               label={t("bookType.series")}
-              onChange={applySelection}
+              onChange={onSeriesSelectionChange}
               onCreateRequest={(name) => {
                 setPendingName(name);
                 setDialogOpen(true);
@@ -192,11 +172,7 @@ export function BookTypeSection({
               placeholder={t("bookType.seriesPlaceholder")}
               value={seriesSelection}
             />
-            {seriesCleared ? (
-              <p className="text-xs text-warning" role="status">
-                {t("bookType.errors.seriesClearedAfterAuthorChange")}
-              </p>
-            ) : seriesSelection?.kind === "new" ? (
+            {seriesSelection?.kind === "new" ? (
               <p className="flex items-center gap-1.5 text-xs text-primary">
                 {t("bookType.seriesDraft", { name: seriesSelection.name })}
               </p>
@@ -242,7 +218,7 @@ export function BookTypeSection({
       <CreateSeriesDialog
         authorSelections={authorSelections}
         initialName={pendingName}
-        onConfirm={applySelection}
+        onConfirm={onSeriesSelectionChange}
         onOpenChange={setDialogOpen}
         open={dialogOpen}
       />

@@ -4,15 +4,17 @@ import type {
   Nullable,
   TimelineEventView,
   TimelineReadingPosition,
+  TimelineRelationType,
   TimelineView,
 } from "@app/shared";
-import type { ReactNode, RefObject } from "react";
+import type { FormEvent, ReactNode, RefObject } from "react";
 import type { FieldError as RhfFieldError } from "react-hook-form";
 
 import { TIMELINE_EVENT_TYPES, TIMELINE_IMPORTANCE_LEVELS } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -59,6 +61,7 @@ import {
 import type { TimelineEditorGuard } from "../model/editor-target-guard";
 import type { EventFormMessages, EventFormValues } from "../model/event-form-schema";
 
+import { useCreateEventRelation } from "../api/use-create-event-relation";
 import { useCreateTimelineEvent } from "../api/use-create-timeline-event";
 import { useTimelineEvent } from "../api/use-timeline-event";
 import { useTimelineLocations } from "../api/use-timeline-locations";
@@ -80,12 +83,14 @@ import {
 import { eventTypeMeta } from "../model/event-type-meta";
 import { importanceMeta } from "../model/importance-meta";
 import { useTimelineLineLabel } from "../model/timeline-line-label";
-import { EventRelationEditor } from "./event-relation-editor";
+import { DEFAULT_RELATION_TYPE, EventRelationEditor } from "./event-relation-editor";
 import { ResolvedByField } from "./resolved-by-field";
 
 const THREAD_CHIP_VALUES = ["none", "open", "resolved"] as const;
 
 const EVENT_MARKER_WARNING_ID = "event-marker-warning";
+
+const RESOLVED_BY_LABEL_ID = "event-resolved-by-label";
 
 type EventFormDialogProps = {
   bookId: string;
@@ -114,6 +119,12 @@ type EventFormProps = {
   updateEvent: ReturnType<typeof useUpdateTimelineEvent>;
 };
 
+type RelationTargetDraft = {
+  isRejected: boolean;
+  sourceEventId: string;
+  target: TimelineEventView;
+};
+
 type SectionKey = "details" | "place" | "relations" | "thread";
 
 export function EventFormDialog({
@@ -128,6 +139,7 @@ export function EventFormDialog({
   timelines,
 }: EventFormDialogProps) {
   const t = useTranslations("timeline.form");
+  const tCommon = useTranslations("common");
   const tRoot = useTranslations("timeline");
   const isEdit = event !== undefined;
   const dirtyRef = useRef(false);
@@ -153,7 +165,10 @@ export function EventFormDialog({
         }}
         open={open}
       >
-        <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[86vh] sm:max-w-2xl">
+        <DialogContent
+          className="flex h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[86vh] sm:max-w-2xl"
+          closeLabel={tCommon("close")}
+        >
           <DialogHeader className="shrink-0 border-b border-border px-5 py-4 pr-14 sm:px-6">
             <DialogTitle>{isEdit ? tRoot("editEvent") : tRoot("newEvent")}</DialogTitle>
             <DialogDescription>
@@ -273,9 +288,25 @@ function EventForm({
   const chaptersQuery = useBookChapters(bookId, { enabled: openSections.place });
   const locationsQuery = useTimelineLocations(bookId, { enabled: openSections.details });
 
+  const relationAddRef = useRef<HTMLButtonElement>(null);
+  const [relationDraft, setRelationDraft] = useState<Nullable<RelationTargetDraft>>(null);
+  const [relationType, setRelationType] = useState<TimelineRelationType>(DEFAULT_RELATION_TYPE);
+  const createRelation = useCreateEventRelation();
+  const isRelationAdded = detailQuery.data?.relations.outgoing.some(
+    (entry) => entry.event.id === relationDraft?.target.id,
+  );
+  const pendingRelation =
+    relationDraft !== null &&
+    relationDraft.sourceEventId === event?.id &&
+    relationDraft.target.bookId === bookId &&
+    isRelationAdded !== true
+      ? relationDraft
+      : null;
+  const hasUnsavedInput = isDirty || pendingRelation !== null;
+
   useEffect(() => {
-    dirtyRef.current = isDirty;
-  }, [dirtyRef, isDirty]);
+    dirtyRef.current = hasUnsavedInput;
+  }, [dirtyRef, hasUnsavedInput]);
 
   useEffect(() => {
     setFocus("title");
@@ -358,8 +389,21 @@ function EventForm({
     );
   });
 
+  function submitForm(submitEvent: FormEvent<HTMLFormElement>) {
+    if (pendingRelation === null) {
+      void onSubmit(submitEvent);
+      return;
+    }
+    submitEvent.preventDefault();
+    flushSync(() => {
+      setRelationDraft({ ...pendingRelation, isRejected: true });
+      setOpenSections((current) => ({ ...current, relations: true }));
+    });
+    relationAddRef.current?.focus();
+  }
+
   return (
-    <form className="flex min-h-0 flex-1 flex-col" noValidate onSubmit={onSubmit}>
+    <form className="flex min-h-0 flex-1 flex-col" noValidate onSubmit={submitForm}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 sm:px-6">
         <FormSectionCard
           headingLevel={3}
@@ -740,7 +784,7 @@ function EventForm({
 
           {threadStatus === "resolved" ? (
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-foreground">
+              <span className="text-sm font-medium text-foreground" id={RESOLVED_BY_LABEL_ID}>
                 {tRoot("thread.resolvedBy")}
               </span>
               <Controller
@@ -751,6 +795,7 @@ function EventForm({
                     bookId={bookId}
                     guard={editorGuard}
                     initialPreview={detailQuery.data?.resolvedBy ?? null}
+                    labelledBy={RESOLVED_BY_LABEL_ID}
                     onChange={field.onChange}
                     selfEventId={event?.id ?? null}
                     value={field.value}
@@ -772,7 +817,22 @@ function EventForm({
             subtitle={t("sections.relations.subtitle")}
             title={t("sections.relations.title")}
           >
-            <EventRelationEditor bookId={bookId} eventId={event.id} guard={editorGuard} />
+            <EventRelationEditor
+              addButtonRef={relationAddRef}
+              bookId={bookId}
+              createRelation={createRelation}
+              eventId={event.id}
+              guard={editorGuard}
+              isDraftRejected={pendingRelation?.isRejected ?? false}
+              onRelationTypeChange={setRelationType}
+              onTargetChange={(target) =>
+                setRelationDraft(
+                  target === null ? null : { isRejected: false, sourceEventId: event.id, target },
+                )
+              }
+              relationType={relationType}
+              target={pendingRelation?.target ?? null}
+            />
           </FormSectionCard>
         ) : null}
       </div>

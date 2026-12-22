@@ -67,9 +67,29 @@ const seriesWithBookCountArgs = {
   },
 } satisfies Prisma.SeriesDefaultArgs;
 
+const seriesCanonicalAuthorsSelect = {
+  authors: {
+    orderBy: { author: { name: "asc" } },
+    select: { author: { select: { id: true, name: true } } },
+  },
+  books: {
+    select: {
+      authors: { select: { author: { select: { id: true, name: true } }, position: true } },
+      createdAt: true,
+      id: true,
+      partNumber: true,
+    },
+    where: SOFT_DELETE_SCOPE.active,
+  },
+} satisfies Prisma.SeriesSelect;
+
 export type SeriesWithBookCount = Prisma.SeriesGetPayload<typeof seriesWithBookCountArgs>;
 
 export type SeriesWithDetails = Prisma.SeriesGetPayload<ReturnType<typeof seriesDetailsArgs>>;
+
+type SeriesCanonicalAuthorsRow = Prisma.SeriesGetPayload<{
+  select: typeof seriesCanonicalAuthorsSelect;
+}>;
 
 function seriesDetailsArgs(userId: string) {
   return {
@@ -236,6 +256,16 @@ export class SeriesRepository {
   ): Promise<Nullable<SeriesModel>> {
     return client.series.findFirst({
       where: { ...SOFT_DELETE_SCOPE.active, normalizedName, userId },
+    });
+  }
+
+  findCanonicalAuthorsSource(
+    { seriesId, userId }: { seriesId: string; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Nullable<SeriesCanonicalAuthorsRow>> {
+    return client.series.findFirst({
+      select: seriesCanonicalAuthorsSelect,
+      where: { ...SOFT_DELETE_SCOPE.active, id: seriesId, userId },
     });
   }
 

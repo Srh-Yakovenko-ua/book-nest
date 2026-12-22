@@ -4,7 +4,7 @@ import type { BookSelectOption } from "@/features/books/model/book-select-option
 
 import { toSeriesSelectOption } from "@/features/series";
 
-import type { NoteEntityRef } from "./note-entity";
+import type { NoteBookRef, NoteEntityRef } from "./note-entity";
 
 export function bookSelectOptionFromPreview(book: NoteBookPreview): BookSelectOption {
   return {
@@ -15,7 +15,7 @@ export function bookSelectOptionFromPreview(book: NoteBookPreview): BookSelectOp
   };
 }
 
-export function noteEntityRefFromBook(book: BookView): NoteEntityRef {
+export function noteEntityRefFromBook(book: BookView): NoteBookRef {
   return {
     book: {
       author: book.authors[0]?.name ?? null,

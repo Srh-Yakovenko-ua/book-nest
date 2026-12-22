@@ -180,6 +180,7 @@ const SIBLINGS_PAIR_TITLE = translatePairTitle("sibling_of", { first: "other", s
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
+let duplicatePatches: number;
 let failingPatches: number;
 let failingSuggestions: number;
 let failingUpserts: number;
@@ -195,13 +196,27 @@ function applyUpdate({
   current: CharacterRelationshipDetailsView;
   update: UpdateCharacterRelationship;
 }): CharacterRelationshipDetailsView {
+  const isSwapped =
+    update.sourceCharacterId !== undefined &&
+    update.sourceCharacterId !== current.sourceCharacterId;
+  const ordered = isSwapped
+    ? {
+        ...current,
+        sourceCharacterId: current.targetCharacterId,
+        sourceCharacterName: current.targetCharacterName,
+        sourceLabel: current.targetLabel,
+        targetCharacterId: current.sourceCharacterId,
+        targetCharacterName: current.sourceCharacterName,
+        targetLabel: current.sourceLabel,
+      }
+    : current;
   return {
-    ...current,
+    ...ordered,
     category: update.category ?? current.category,
     customType: update.customType === undefined ? current.customType : update.customType,
     isCanonical: update.isCanonical ?? current.isCanonical,
-    sourceLabel: update.sourceLabel === undefined ? current.sourceLabel : update.sourceLabel,
-    targetLabel: update.targetLabel === undefined ? current.targetLabel : update.targetLabel,
+    sourceLabel: update.sourceLabel === undefined ? ordered.sourceLabel : update.sourceLabel,
+    targetLabel: update.targetLabel === undefined ? ordered.targetLabel : update.targetLabel,
     type: update.type ?? current.type,
   };
 }
@@ -390,6 +405,7 @@ function writeRequests(): WriteRequest[] {
 }
 
 beforeEach(() => {
+  duplicatePatches = 0;
   failingPatches = 0;
   failingSuggestions = 0;
   failingUpserts = 0;
@@ -428,6 +444,12 @@ beforeEach(() => {
           ),
         );
       }
+      if (duplicatePatches > 0) {
+        duplicatePatches -= 1;
+        return Promise.resolve(
+          jsonResponse({ code: "relationship_duplicate", message: "Already exists" }, 409),
+        );
+      }
       if (failingPatches > 0) {
         failingPatches -= 1;
         return Promise.resolve(jsonResponse({ message: "Internal server error" }, 500));
@@ -463,7 +485,7 @@ afterEach(() => {
 });
 
 describe("RelationshipEditorDialog edit: fields", () => {
-  it("shows who is connected with no control to change them or the direction", async () => {
+  it("shows who is connected with no control to replace them or the directionality", async () => {
     stored = makeEditableRelationship({
       category: "custom",
       customType: "побратими",
@@ -475,8 +497,8 @@ describe("RelationshipEditorDialog edit: fields", () => {
     expect(await screen.findByRole("combobox", { name: editor.type.customLabel })).toHaveValue(
       "побратими",
     );
-    expect(screen.getByText(RELATIONSHIP_FIXTURE.geralt.name)).toBeInTheDocument();
-    expect(screen.getByText(RELATIONSHIP_FIXTURE.ciri.name)).toBeInTheDocument();
+    expect(screen.getAllByText(RELATIONSHIP_FIXTURE.geralt.name)).not.toHaveLength(0);
+    expect(screen.getAllByText(RELATIONSHIP_FIXTURE.ciri.name)).not.toHaveLength(0);
     expect(screen.getByText(editor.participants.locked)).toBeInTheDocument();
     expect(
       screen.queryByRole("combobox", { name: editor.participants.source }),
@@ -670,7 +692,7 @@ describe("RelationshipEditorDialog edit: saving", () => {
     );
   });
 
-  it("T13 E09 sends no book PUT and reports the failure when the PATCH fails", async () => {
+  it("T13 E09 sends no book PUT and claims neither success nor failure when the PATCH outcome is unknown", async () => {
     failingPatches = 1;
     renderEditor();
     await rewriteDescription();
@@ -678,10 +700,12 @@ describe("RelationshipEditorDialog edit: saving", () => {
     await userEvent.click(canonicalSwitch());
 
     await userEvent.click(saveButton());
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(copy.toast.updateError));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(copy.toast.saveUnconfirmed));
     await waitFor(() => expect(saveButton()).toBeEnabled());
 
     expect(writeMethods()).toEqual(["PATCH"]);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(screen.queryByText(editor.partialSave.title)).not.toBeInTheDocument();
   });
 
@@ -1029,6 +1053,7 @@ describe("RelationshipEditorDialog edit: type", () => {
           path: PATHS.relationship,
         },
       ]);
+      expect(writeRequests().at(0)?.body).not.toHaveProperty("sourceCharacterId");
     },
   );
 
@@ -1040,6 +1065,12 @@ describe("RelationshipEditorDialog edit: type", () => {
     await userEvent.type(
       screen.getByRole("combobox", { name: editor.type.customLabel }),
       "названі брати",
+    );
+    await userEvent.click(
+      roleOption({
+        name: RELATIONSHIP_FIXTURE.geralt.name,
+        question: editor.role.customQuestion.replace("{type}", "названі брати"),
+      }),
     );
     await userEvent.click(saveButton());
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
@@ -1056,6 +1087,170 @@ describe("RelationshipEditorDialog edit: type", () => {
       },
     ]);
     expect(writeRequests().at(0)?.body).not.toHaveProperty("directionality");
+  });
+});
+
+describe("RelationshipEditorDialog edit: role direction", () => {
+  const { ciri, geralt } = RELATIONSHIP_FIXTURE;
+  const unrequited = editor.role.types.unrequited_love_for.question;
+
+  function storeUnrequitedLove(overrides: Partial<CharacterRelationshipDetailsView> = {}) {
+    stored = makeEditableRelationship({
+      bookStates: [STORED_STATE],
+      category: "romantic",
+      type: "unrequited_love_for",
+      ...overrides,
+    });
+    pairItems = [];
+  }
+
+  async function chooseRole(choice: RoleChoice) {
+    await screen.findByRole("radiogroup", { name: choice.question });
+    await userEvent.click(roleOption(choice));
+  }
+
+  it.each([
+    { from: geralt, to: ciri },
+    { from: ciri, to: geralt },
+  ])("turns a one-way relationship held by $from.name over to $to.name", async ({ from, to }) => {
+    storeUnrequitedLove({
+      sourceCharacterId: from.id,
+      sourceCharacterName: from.name,
+      targetCharacterId: to.id,
+      targetCharacterName: to.name,
+    });
+    const { onClose } = renderEditor();
+
+    await chooseRole({ name: to.name, question: unrequited });
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests()).toEqual([
+      {
+        body: { confirmWarnings: false, sourceCharacterId: to.id },
+        method: "PATCH",
+        path: PATHS.relationship,
+      },
+    ]);
+  });
+
+  it("turns a directed custom relationship over by its source alone", async () => {
+    storeUnrequitedLove({ category: "custom", customType: "боржник", type: "custom" });
+    const { onClose } = renderEditor();
+
+    await chooseRole({
+      name: ciri.name,
+      question: editor.role.customQuestion.replace("{type}", "боржник"),
+    });
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests().map(({ body }) => body)).toEqual([
+      { confirmWarnings: false, sourceCharacterId: ciri.id },
+    ]);
+  });
+
+  it("has nothing to save once the role is turned back", async () => {
+    storeUnrequitedLove();
+    renderEditor();
+
+    await chooseRole({ name: ciri.name, question: unrequited });
+    expect(saveButton()).toBeEnabled();
+    await chooseRole({ name: geralt.name, question: unrequited });
+
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("swaps an inverse pair by its type alone", async () => {
+    const { onClose } = renderEditor();
+
+    await chooseRole({ name: ciri.name, question: ROLE_QUESTIONS.guardianship });
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests().map(({ body }) => body)).toEqual([
+      { category: "family", confirmWarnings: false, customType: null, type: "ward_of" },
+    ]);
+  });
+
+  it("asks nobody for a role in a symmetric relationship", async () => {
+    storeUnrequitedLove({ category: "family", directionality: "symmetric", type: "sibling_of" });
+    renderEditor();
+
+    await screen.findByRole("combobox", { name: editor.type.label });
+
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
+
+  it("keeps each label with its character when the role is turned over", async () => {
+    storeUnrequitedLove({ sourceLabel: "закоханий", targetLabel: "кохана" });
+    const { onClose } = renderEditor();
+
+    await chooseRole({ name: ciri.name, question: unrequited });
+    await openSection(editor.advanced.section);
+    expect(roleField("source")).toHaveValue("закоханий");
+    await userEvent.clear(roleField("source"));
+    await userEvent.type(roleField("source"), "друг");
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
+    expect(writeRequests().map(({ body }) => body)).toEqual([
+      { confirmWarnings: false, sourceCharacterId: ciri.id, targetLabel: "друг" },
+    ]);
+  });
+
+  it("names the other character by the gender the pair list knows", async () => {
+    stored = makeEditableRelationship({
+      bookStates: [STORED_STATE],
+      type: "biological_parent_of",
+    });
+    pairItems = [
+      makeRelationshipListItem({
+        relationship: makeRelationshipEdge({
+          source: { ...geralt, avatar: null, gender: "male" },
+          target: { ...ciri, avatar: null, gender: "female" },
+          type: "biological_parent_of",
+        }),
+      }),
+    ];
+    renderCharacterEditor();
+
+    const question = await screen.findByRole("radiogroup", { name: editor.role.kinQuestion });
+
+    await waitFor(() => expect(question).toHaveTextContent(/мати/i));
+    expect(question).not.toHaveTextContent(/чи мати/i);
+  });
+
+  it("keeps the turned role and shows the refusal when the server finds a rule conflict", async () => {
+    storeUnrequitedLove();
+    ruleRefusals = [
+      {
+        code: "relationship_rule_conflict",
+        findings: [{ relationshipId: null, rule: null, severity: "block" }],
+      },
+    ];
+    const { onClose } = renderEditor();
+
+    await chooseRole({ name: ciri.name, question: unrequited });
+    await userEvent.click(saveButton());
+
+    expect(await screen.findByRole("region", { name: rules.block.saveTitle })).toBeInTheDocument();
+    expect(roleOption({ name: ciri.name, question: unrequited })).toBeChecked();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("keeps the turned role next to the duplicate message", async () => {
+    storeUnrequitedLove();
+    duplicatePatches = 1;
+    const { onClose } = renderEditor();
+
+    await chooseRole({ name: ciri.name, question: unrequited });
+    await userEvent.click(saveButton());
+
+    expect(await screen.findByText(editor.errors.duplicate)).toBeInTheDocument();
+    expect(roleOption({ name: ciri.name, question: unrequited })).toBeChecked();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
@@ -1280,7 +1475,12 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
     expect(writeRequests()).toEqual([
       {
-        body: { confirmWarnings: false, sourceLabel: "охоронець", targetLabel: "підопічна" },
+        body: {
+          confirmWarnings: false,
+          sourceCharacterId: RELATIONSHIP_FIXTURE.geralt.id,
+          sourceLabel: "охоронець",
+          targetLabel: "підопічна",
+        },
         method: "PATCH",
         path: PATHS.relationship,
       },
@@ -1427,7 +1627,11 @@ describe("RelationshipEditorDialog edit: roles", () => {
 
     expect(writeRequests()).toEqual([
       {
-        body: { confirmWarnings: false, sourceLabel: "охоронець" },
+        body: {
+          confirmWarnings: false,
+          sourceCharacterId: RELATIONSHIP_FIXTURE.geralt.id,
+          sourceLabel: "охоронець",
+        },
         method: "PATCH",
         path: PATHS.relationship,
       },
