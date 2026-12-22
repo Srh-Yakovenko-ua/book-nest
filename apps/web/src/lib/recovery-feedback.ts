@@ -109,7 +109,7 @@ export function dismissSavedToast(write: unknown) {
   const toastId = savedToastIds.get(write);
   if (toastId === undefined) return;
   savedToastIds.delete(write);
-  toast.dismiss(toastId);
+  setTimeout(() => toast.dismiss(toastId));
 }
 
 export function isFeedbackSessionCurrent(session: FeedbackSession): boolean {
