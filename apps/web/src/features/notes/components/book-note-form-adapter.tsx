@@ -218,6 +218,7 @@ export function BookNotePickerField({
             search: t("search"),
           }}
           onChange={(book) => onBookRequest(noteEntityRefFromBook(book))}
+          onReselect={(book) => onBookRequest(noteEntityRefFromBook(book))}
           ref={field.ref}
           required
           value={

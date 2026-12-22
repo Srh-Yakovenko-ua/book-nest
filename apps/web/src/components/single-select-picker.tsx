@@ -72,6 +72,7 @@ type SingleSelectPickerProps<TOption extends Identified, TValue extends Identifi
   labels: SingleSelectPickerLabels;
   onChange: (option: TOption) => void;
   onClear?: () => void;
+  onReselect?: (option: TOption) => void;
   onSearchChange: (search: string) => void;
   ref?: Ref<HTMLInputElement>;
   renderBrowseNotice?: (options: BrowsedOptions) => ReactNode;
@@ -104,6 +105,7 @@ export function SingleSelectPicker<TOption extends Identified, TValue extends Id
   labels,
   onChange,
   onClear,
+  onReselect,
   onSearchChange,
   ref,
   renderBrowseNotice,
@@ -221,7 +223,8 @@ export function SingleSelectPicker<TOption extends Identified, TValue extends Id
 
   function pick(option: TOption) {
     if (disabled || isStale || blockedReason(option) !== null) return;
-    if (option.id !== value?.id) onChange(option);
+    if (option.id === value?.id) onReselect?.(option);
+    else onChange(option);
     showSelected("change");
   }
 

@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 
 import type { NoteCharacterOption } from "../model/note-characters";
 
+import { noteCharacterIdentity } from "../model/note-characters";
 import { NoteCharacterAvatar } from "./note-character-chips";
 import { NOTE_FORM_FIELD_IDS } from "./note-form-field-ids";
 
@@ -32,7 +33,7 @@ export function NoteSelectedCharacters({
   const t = useTranslations("notes.form.characters");
   const [isExpanded, setExpanded] = useState(false);
   const { listRef, overflow } = useWrappedRows<HTMLUListElement>({
-    itemsKey: selected.map((option) => `${option.id}:${identityOf(option)}`).join("|"),
+    itemsKey: selected.map((option) => `${option.id}:${noteCharacterIdentity(option)}`).join("|"),
     maxRows: SELECTED_CHARACTERS.collapsedRows,
   });
   const visibleCount =
@@ -51,18 +52,19 @@ export function NoteSelectedCharacters({
           <li
             className={cn(
               "inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-border bg-secondary/40 py-0.5 pl-0.5 text-sm",
+              option.isUnavailable && "border-destructive text-destructive",
               index >= visibleCount && "invisible",
             )}
             data-overflowing={index >= visibleCount ? "" : undefined}
             key={option.id}
           >
             <NoteCharacterAvatar option={option} />
-            <span className="min-w-0 wrap-anywhere">{identityOf(option)}</span>
+            <span className="min-w-0 wrap-anywhere">{noteCharacterIdentity(option)}</span>
             {option.id === fixedCharacterId ? (
               <FixedCharacterMark />
             ) : (
               <Button
-                aria-label={t("remove", { name: identityOf(option) })}
+                aria-label={t("remove", { name: noteCharacterIdentity(option) })}
                 className="rounded-full max-sm:size-11"
                 onClick={(event) => {
                   const focusTarget = focusTargetAfterChipRemoval(event.currentTarget);
@@ -123,8 +125,4 @@ function focusTargetAfterChipRemoval(removeButton: HTMLButtonElement): Nullable<
     removeButtons[removedIndex - 1] ??
     document.getElementById(NOTE_FORM_FIELD_IDS.characters)
   );
-}
-
-function identityOf({ distinction, name }: NoteCharacterOption): string {
-  return distinction === undefined ? name : `${name} (${distinction})`;
 }

@@ -42,6 +42,7 @@ type BookSingleSelectPickerProps = {
   labels: BookSingleSelectPickerLabels;
   onChange: (book: BookView) => void;
   onClear?: () => void;
+  onReselect?: (book: BookView) => void;
   ref?: Ref<HTMLInputElement>;
   renderBrowseNotice?: (options: BrowsedOptions) => ReactNode;
   required?: boolean;
@@ -66,6 +67,7 @@ export function BookSingleSelectPicker({
   labels,
   onChange,
   onClear,
+  onReselect,
   ref,
   renderBrowseNotice,
   required,
@@ -103,6 +105,7 @@ export function BookSingleSelectPicker({
       labels={labels}
       onChange={pickBook}
       onClear={onClear}
+      onReselect={onReselect}
       onSearchChange={setSearch}
       ref={ref}
       renderBrowseNotice={renderBrowseNotice}

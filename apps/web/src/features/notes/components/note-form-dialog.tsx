@@ -3,8 +3,9 @@
 import type { NoteBookPreview, NoteEntityType, NoteView, Nullable } from "@app/shared";
 import type { FormEvent, RefObject } from "react";
 
-import { NOTE_INPUT_LIMITS } from "@app/shared";
+import { NOTE_ERROR_CODES, NOTE_INPUT_LIMITS } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -24,13 +25,16 @@ import {
   UnknownOutcomeNotice,
   type UnknownOutcomeState,
 } from "@/components/unknown-outcome-notice";
+import { bookKeys } from "@/features/books/api/book-keys";
 import { useBookPagesCount } from "@/features/books/api/use-book";
+import { seriesKeys } from "@/features/series/api/series-keys";
 import { useCloseGuard } from "@/hooks/use-close-guard";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
+import { ApiError } from "@/lib/http-client";
 import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
@@ -51,6 +55,8 @@ import { useCheckCreatedNote } from "../api/use-check-created-note";
 import { useCreateNote } from "../api/use-create-note";
 import { useUpdateNote } from "../api/use-update-note";
 import { useNoteBookContext } from "../hooks/use-note-book-context";
+import { useUnavailableCharactersMessage } from "../hooks/use-unavailable-characters-message";
+import { noteEntityId } from "../model/note-entity";
 import {
   buildNoteFormSchema,
   noteCreateRequest,
@@ -252,6 +258,8 @@ function NoteForm({
   const tOutcome = useTranslations("common.outcome");
   const tFilters = useTranslations("common.filters");
   const mountedRef = useMountedRef();
+  const queryClient = useQueryClient();
+  const unavailableMessage = useUnavailableCharactersMessage();
   const createdCheck = useCheckCreatedNote();
   const [unconfirmed, setUnconfirmed] = useState<Nullable<UnconfirmedSave>>(null);
   const isRepeatUnsafe =
@@ -275,6 +283,7 @@ function NoteForm({
     getValues,
     handleSubmit,
     register,
+    setError,
     trigger,
   } = form;
   const bookContext = useNoteBookContext({ fixedCharacterId: fixedCharacter?.id ?? null, form });
@@ -330,6 +339,38 @@ function NoteForm({
     createdCheck.mutate(request);
   }
 
+  async function explainRejection(
+    error: unknown,
+    { characters, entity }: NoteFormValues,
+  ): Promise<Nullable<string>> {
+    if (!(error instanceof ApiError) || entity === null) return null;
+    switch (error.code) {
+      case NOTE_ERROR_CODES.bookNotFound:
+      case NOTE_ERROR_CODES.seriesNotFound:
+        return reportGoneEntity(entity);
+      case NOTE_ERROR_CODES.characterUnavailable:
+        return unavailableMessage(
+          await bookContext.recheckCharacters({
+            bookId: noteEntityId(entity),
+            characterIds: characters.map(({ id }) => id),
+          }),
+        );
+      default:
+        return null;
+    }
+  }
+
+  function reportGoneEntity(entity: NoteEntityRef): Nullable<string> {
+    void queryClient.invalidateQueries({
+      queryKey: entity.type === "book" ? bookKeys.lists : seriesKeys.pickerScope(),
+    });
+    const current = getValues("entity");
+    if (current === null || noteEntityId(current) !== noteEntityId(entity)) return null;
+    const message = tErrors(`entityGone.${entity.type}`);
+    setError("entity", { message });
+    return message;
+  }
+
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     if (bookContext.isUnsettled) {
       event.preventDefault();
@@ -381,7 +422,9 @@ function NoteForm({
         });
         return;
       }
-      toast.error(tToast(note === undefined ? "createError" : "updateError"));
+      const explanation = await explainRejection(error, values);
+      if (!isFeedbackSessionCurrent(session)) return;
+      toast.error(explanation ?? tToast(note === undefined ? "createError" : "updateError"));
     }
   }
 

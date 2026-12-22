@@ -4,17 +4,19 @@ import type { Nullable } from "@app/shared";
 
 import { NOTE_INPUT_LIMITS } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { Controller } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 
 import type { SelectionCheck } from "@/lib/selection-check";
 
 import { SelectionCheckStatus } from "@/components/selection-check-status";
+import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 
 import type { ConfirmedNoteCharacter } from "../hooks/use-note-book-context";
 import type { NoteCharacterOption } from "../model/note-characters";
 import type { NoteFormControl } from "../model/note-form-schema";
 
+import { useUnavailableCharactersMessage } from "../hooks/use-unavailable-characters-message";
 import { NoteCharacterPicker } from "./note-character-picker";
 import { NOTE_FORM_FIELD_IDS } from "./note-form-field-ids";
 import { NoteSelectedCharacters } from "./note-selected-characters";
@@ -36,11 +38,17 @@ export function NoteCharacterField({
 }) {
   const t = useTranslations("notes.form.characters");
   const tForm = useTranslations("notes.form");
+  const unavailableMessage = useUnavailableCharactersMessage();
   const isSettled = check.kind === "settled";
+  const goneMessage = unavailableMessage(useWatch({ control, name: "characters" }));
 
   return (
     <div
-      aria-describedby={NOTE_FORM_FIELD_IDS.charactersHelp}
+      aria-describedby={
+        goneMessage === null
+          ? NOTE_FORM_FIELD_IDS.charactersHelp
+          : `${NOTE_FORM_FIELD_IDS.charactersError} ${NOTE_FORM_FIELD_IDS.charactersHelp}`
+      }
       aria-labelledby={NOTE_FORM_FIELD_IDS.charactersLabel}
       className="flex flex-col gap-2"
       role="group"
@@ -98,6 +106,10 @@ export function NoteCharacterField({
             </>
           );
         }}
+      />
+      <FieldError
+        error={{ message: goneMessage ?? undefined }}
+        id={NOTE_FORM_FIELD_IDS.charactersError}
       />
       <SelectionCheckStatus check={check} onRetry={onRetryCheck} />
       <p className="text-xs text-muted-foreground" id={NOTE_FORM_FIELD_IDS.charactersHelp}>

@@ -3,6 +3,7 @@ export const NOTE_FORM_FIELD_IDS = {
   chapter: "note-chapter",
   chapterError: "note-chapter-error",
   characters: "note-characters",
+  charactersError: "note-characters-error",
   charactersHelp: "note-characters-help",
   charactersLabel: "note-characters-label",
   customCategory: "note-custom-category",

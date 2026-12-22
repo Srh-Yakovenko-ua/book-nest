@@ -293,4 +293,33 @@ describe("BookForm series authors", () => {
     expect(removeAuthorButton(SAPKOWSKI.name)).toBeInTheDocument();
     expect(seriesInput()).toHaveValue(WITCHER.name);
   });
+
+  it("says at the series field that the chosen series is gone until another one is chosen", async () => {
+    renderEdit({ bookType: "series_part", partNumber: 3, publisher: null, series: WITCHER });
+    const respondFromApi = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input, init) => {
+      const isWrite = (init?.method ?? "GET") !== "GET";
+      if (isWrite || String(input).includes(`/api/series/${WITCHER.id}`)) {
+        return Promise.resolve(jsonResponse({ message: "Series not found" }, 404));
+      }
+      return respondFromApi?.(input, init) ?? Promise.reject(new Error("no api"));
+    });
+    const title = screen.getByLabelText(copy.fields.title);
+    await userEvent.clear(title);
+    await userEvent.type(title, "Кров ельфів");
+
+    await userEvent.click(screen.getByRole("button", { name: copy.actions.save }));
+
+    expect(await screen.findByText(copy.bookType.errors.seriesGone)).toBeInTheDocument();
+    expect(seriesInput()).toHaveAccessibleDescription(copy.bookType.errors.seriesGone);
+    expect(seriesInput()).toHaveValue(WITCHER.name);
+    expect(title).toHaveValue("Кров ельфів");
+
+    await pickSeries(EMPYREAN.name);
+    await userEvent.click(await screen.findByRole("button", { name: conflictCopy.useSeries }));
+
+    await waitFor(() =>
+      expect(screen.queryByText(copy.bookType.errors.seriesGone)).not.toBeInTheDocument(),
+    );
+  });
 });

@@ -31,10 +31,12 @@ export const seriesKeys = {
   orderCheckPreference: (seriesId: string) =>
     [`${SERIES_ROOT}/${seriesId}/order-check-preference`] as const,
   overview: [SERIES_ROOT, "overview"] as const,
-  picker: (params: SeriesListParams) => [SERIES_ROOT, "picker", params] as const,
+  picker: (params: SeriesListParams) => [...seriesKeys.pickerScope(), params] as const,
+  pickerScope: () => [SERIES_ROOT, "picker"] as const,
   root: [SERIES_ROOT] as const,
   search: ({ authorIds, search }: { authorIds: readonly string[]; search: string }) =>
-    [SERIES_ROOT, "search", search, authorIds] as const,
+    [...seriesKeys.searchScope(), search, authorIds] as const,
+  searchScope: () => [SERIES_ROOT, "search"] as const,
 };
 
 export const matchesSeriesKey = matchesApiRoot(SERIES_ROOT);
