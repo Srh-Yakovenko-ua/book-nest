@@ -88,6 +88,19 @@ describe("TagsField picker", () => {
 });
 
 describe("TagsField limit", () => {
+  it("keeps the tags when the empty space of the field is clicked", async () => {
+    renderWithProviders(<TagsFieldHost />);
+    const input = screen.getByRole("combobox");
+    await userEvent.click(input);
+    await userEvent.click(await screen.findByRole("option", { name: "slow burn" }));
+    const field = input.closest<HTMLElement>("[data-slot=tag-input]");
+    if (field === null) throw new Error("no field");
+
+    await userEvent.click(field);
+
+    expect(screen.getByRole("button", { name: "Видалити тег «slow burn»" })).toBeInTheDocument();
+  });
+
   it("removes a tag with Enter on its remove button instead of adding another", async () => {
     renderWithProviders(<TagsFieldHost />);
     await userEvent.click(screen.getByRole("combobox"));
