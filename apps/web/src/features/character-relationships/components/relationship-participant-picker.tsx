@@ -59,6 +59,7 @@ type RelationshipParticipantPickerProps = {
   bookId: Nullable<string>;
   clear?: ParticipantClear;
   describedBy?: string;
+  disabled?: boolean;
   excludedIds: readonly string[];
   id: string;
   indicator?: LucideIcon;
@@ -79,6 +80,7 @@ export function RelationshipParticipantPicker({
   bookId,
   clear,
   describedBy,
+  disabled = false,
   excludedIds,
   id,
   indicator: Indicator = ChevronsUpDown,
@@ -137,7 +139,7 @@ export function RelationshipParticipantPicker({
                   visibleClear !== undefined && "pr-12 sm:pr-10",
                 )}
                 data-relationship-autofocus=""
-                disabled={bookId === null}
+                disabled={disabled || bookId === null}
                 id={id}
                 ref={ref}
                 role="combobox"
@@ -162,7 +164,7 @@ export function RelationshipParticipantPicker({
           )}
         </Tooltip>
         {visibleClear === undefined ? null : (
-          <ParticipantClearButton clear={visibleClear} disabled={bookId === null} />
+          <ParticipantClearButton clear={visibleClear} disabled={disabled || bookId === null} />
         )}
       </div>
       <PopoverContent

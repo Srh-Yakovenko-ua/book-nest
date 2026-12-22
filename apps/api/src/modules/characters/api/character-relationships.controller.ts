@@ -435,7 +435,10 @@ export class CharacterRelationshipsController {
     return this.contextService.getEditableDetails({ relationshipId, userId: user.id });
   }
 
-  @ApiBadRequestResponse({ description: "Validation failed" })
+  @ApiBadRequestResponse({
+    description:
+      "Validation failed, a sourceCharacterId outside the pair, or a direction change of a symmetric relationship",
+  })
   @ApiBody({ type: UpdateCharacterRelationshipInputDto })
   @ApiConflictResponse({
     description:

@@ -61,7 +61,10 @@ export class CharacterMergeController {
 
   @ApiBadRequestResponse({ description: "The two characters are the same" })
   @ApiBody({ type: MergeCharacterInputDto })
-  @ApiConflictResponse({ description: "The merge conflicted with a concurrent change" })
+  @ApiConflictResponse({
+    description:
+      "The merge conflicted with a concurrent change, or would lose or contradict relationship data",
+  })
   @ApiNotFoundResponse({ description: "Survivor or other character not found" })
   @ApiOkResponse({
     description: "The merge result summary with the surviving character",

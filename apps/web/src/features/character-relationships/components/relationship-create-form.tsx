@@ -173,10 +173,12 @@ export function RelationshipCreateForm({
     focusCharacterId: subject.focusCharacter?.id ?? null,
     form,
     onBookChanged: () => {
-      resetRole();
       ruleFindings.clear();
       flow.resetSections();
+      submitGate.clearRoleError();
+      clearStaleDuplicateError();
     },
+    onPairBroken: resetRole,
   });
   const typeActions = createRelationshipTypeActions({
     committedCustomName,
@@ -222,6 +224,7 @@ export function RelationshipCreateForm({
   }
 
   function changeParticipant() {
+    bookChange.forgetReplacedCounterparts();
     flow.clearPairError();
     resetRole();
     clearStaleDuplicateError();
@@ -330,7 +333,7 @@ export function RelationshipCreateForm({
       className="flex min-h-0 flex-1 flex-col"
       noValidate
       onSubmit={(event) => {
-        if (isSubmitting || isBookBlocked) {
+        if (isSubmitting || isBookBlocked || bookChange.counterpartCheck.kind === "checking") {
           event.preventDefault();
           return;
         }
@@ -356,9 +359,11 @@ export function RelationshipCreateForm({
             onRetryFocusLost: () => form.setFocus("type"),
           }}
           participants={{
+            check: bookChange.counterpartCheck,
             errorRef: pairErrorRef,
             focusCharacter: subject.focusCharacter,
             onChange: changeParticipant,
+            onRetryCheck: bookChange.retryCounterpartCheck,
             onSwap: swapParticipants,
           }}
           role={{

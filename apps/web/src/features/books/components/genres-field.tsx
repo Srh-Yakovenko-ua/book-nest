@@ -17,6 +17,7 @@ type GenresFieldProps = {
 
 export function GenresField({ disabled, id, onChange, value }: GenresFieldProps) {
   const t = useTranslations("books");
+  const tCommon = useTranslations("common.picker");
   const genres = useGenres();
   const recentGenres = useRecentGenres();
 
@@ -27,11 +28,13 @@ export function GenresField({ disabled, id, onChange, value }: GenresFieldProps)
   const recentHeading = t("classification.genresRecentHeading");
   const recentKeys = (recentGenres.data ?? [])
     .map((genre) => genre.key)
-    .filter((key) => genreNameByKey.has(key))
-    .filter((key) => !atMax || value.includes(key));
+    .filter((key) => genreNameByKey.has(key));
   const recentKeySet = new Set(recentKeys);
 
+  const isLocked = (key: string) => atMax && !value.includes(key);
+
   const recentOptions: MultiselectOption[] = recentKeys.map((key) => ({
+    disabled: isLocked(key),
     group: recentHeading,
     label: genreNameByKey.get(key) ?? key,
     value: key,
@@ -39,8 +42,12 @@ export function GenresField({ disabled, id, onChange, value }: GenresFieldProps)
 
   const catalogOptions: MultiselectOption[] = genreList
     .filter((genre) => !recentKeySet.has(genre.key))
-    .filter((genre) => !atMax || value.includes(genre.key))
-    .map((genre) => ({ group: genre.groupName, label: genre.name, value: genre.key }));
+    .map((genre) => ({
+      disabled: isLocked(genre.key),
+      group: genre.groupName,
+      label: genre.name,
+      value: genre.key,
+    }));
 
   const options: MultiselectOption[] = [...recentOptions, ...catalogOptions];
   for (const key of value) {
@@ -55,6 +62,7 @@ export function GenresField({ disabled, id, onChange, value }: GenresFieldProps)
         genres.isPending ? t("classification.genresLoading") : t("classification.genresEmpty")
       }
       id={id}
+      limitHint={atMax ? tCommon("limitReached", { limit: BOOK_GENRES_MAX }) : undefined}
       onValueChange={(next) => onChange(next.slice(0, BOOK_GENRES_MAX))}
       options={options}
       placeholder={t("classification.genresPlaceholder")}

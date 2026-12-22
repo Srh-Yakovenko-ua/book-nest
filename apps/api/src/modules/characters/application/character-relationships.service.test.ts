@@ -93,6 +93,7 @@ function createService(config: Config = {}): {
   createRelationship: ReturnType<typeof vi.fn>;
   findDuplicateCandidates: ReturnType<typeof vi.fn>;
   findLineageEdges: ReturnType<typeof vi.fn>;
+  findOwnedRelationshipBare: ReturnType<typeof vi.fn>;
   findPairRelationships: ReturnType<typeof vi.fn>;
   service: CharacterRelationshipsService;
   updateRelationship: ReturnType<typeof vi.fn>;
@@ -190,6 +191,7 @@ function createService(config: Config = {}): {
     createRelationship,
     findDuplicateCandidates,
     findLineageEdges,
+    findOwnedRelationshipBare,
     findPairRelationships,
     service,
     updateRelationship,
@@ -1396,5 +1398,202 @@ describe("CharacterRelationshipsService duplicate rule on update", () => {
     expect(acquireRelationshipLock).not.toHaveBeenCalled();
     expect(findDuplicateCandidates).not.toHaveBeenCalled();
     expect(updateRelationship).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CharacterRelationshipsService direction change", () => {
+  const unrequitedLove = customEdge({
+    category: "romantic",
+    customType: null,
+    sourceLabel: "Admirer",
+    targetLabel: "Idol",
+    type: "unrequited_love_for",
+  });
+  const flipped = {
+    sourceCharacterId: BOB,
+    sourceLabel: "Idol",
+    targetCharacterId: ALICE,
+    targetLabel: "Admirer",
+  };
+
+  function update(
+    service: CharacterRelationshipsService,
+    patch: Partial<UpdateCharacterRelationship>,
+  ): Promise<unknown> {
+    return service.update({ input: patchInput(patch), relationshipId: REL_ID, userId: USER_ID });
+  }
+
+  it("flips a one-way edge on the same row and leaves its book states alone", async () => {
+    const { createBookStates, createRelationship, service, updateRelationship } = createService({
+      existing: unrequitedLove,
+    });
+
+    await update(service, { sourceCharacterId: BOB });
+
+    expect(updateRelationship).toHaveBeenCalledWith(
+      { data: expect.objectContaining(flipped), relationshipId: REL_ID, userId: USER_ID },
+      TX,
+    );
+    expect(createRelationship).not.toHaveBeenCalled();
+    expect(createBookStates).not.toHaveBeenCalled();
+  });
+
+  it("does not flip back when the same source is sent again", async () => {
+    const { service, updateRelationship } = createService({
+      existing: { ...unrequitedLove, ...flipped },
+    });
+
+    await update(service, { sourceCharacterId: BOB });
+
+    const [call] = updateRelationship.mock.calls;
+    expect(call?.[0].data).not.toHaveProperty("sourceCharacterId");
+    expect(call?.[0].data).toMatchObject({ sourceLabel: "Idol", targetLabel: "Admirer" });
+  });
+
+  it("flips a directed custom edge", async () => {
+    const { service, updateRelationship } = createService({ existing: customEdge() });
+
+    await update(service, { sourceCharacterId: BOB });
+
+    expect(updateRelationship).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ sourceCharacterId: BOB, targetCharacterId: ALICE }),
+      }),
+      TX,
+    );
+  });
+
+  it("rejects a source that is not a participant and writes nothing", async () => {
+    const { service, updateRelationship } = createService({ existing: unrequitedLove });
+
+    await expect(update(service, { sourceCharacterId: CAROL })).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.validationFailed,
+    });
+    expect(updateRelationship).not.toHaveBeenCalled();
+  });
+
+  it("rejects a direction-only change of a symmetric edge", async () => {
+    const { service, updateRelationship } = createService();
+
+    await expect(update(service, { sourceCharacterId: BOB })).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.validationFailed,
+    });
+    expect(updateRelationship).not.toHaveBeenCalled();
+  });
+
+  it("stores labels of a symmetric edge by character when they arrive in the other order", async () => {
+    const { service, updateRelationship } = createService();
+
+    await update(service, { sourceCharacterId: BOB, sourceLabel: "Bob role", targetLabel: null });
+
+    const [call] = updateRelationship.mock.calls;
+    expect(call?.[0].data).toMatchObject({ sourceLabel: null, targetLabel: "Bob role" });
+    expect(call?.[0].data).not.toHaveProperty("sourceCharacterId");
+  });
+
+  it("changes a paired type to its inverse without touching the endpoints", async () => {
+    const { service, updateRelationship } = createService({
+      existing: customEdge({ category: "mentorship", customType: null, type: "mentor_of" }),
+    });
+
+    await update(service, { category: "mentorship", sourceCharacterId: ALICE, type: "pupil_of" });
+
+    const [call] = updateRelationship.mock.calls;
+    expect(call?.[0].data).toMatchObject({ type: "pupil_of" });
+    expect(call?.[0].data).not.toHaveProperty("sourceCharacterId");
+  });
+
+  it("keeps the type of a paired edge when only the source changes", async () => {
+    const { service, updateRelationship } = createService({
+      existing: customEdge({ category: "mentorship", customType: null, type: "mentor_of" }),
+    });
+
+    await update(service, { sourceCharacterId: BOB });
+
+    const [call] = updateRelationship.mock.calls;
+    expect(call?.[0].data).toMatchObject({ sourceCharacterId: BOB, targetCharacterId: ALICE });
+    expect(call?.[0].data).not.toHaveProperty("type");
+  });
+
+  it("asks to confirm a flip that contradicts another edge of the pair", async () => {
+    const { findPairRelationships, service, updateRelationship } = createService({
+      existing: unrequitedLove,
+      pairRelationships: [pairRelationship({ id: "returned", type: "unrequited_love_for" })],
+    });
+
+    await expect(update(service, { sourceCharacterId: BOB })).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.ruleWarning,
+    });
+    expect(findPairRelationships).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeRelationshipId: REL_ID }),
+      TX,
+    );
+    expect(updateRelationship).not.toHaveBeenCalled();
+  });
+
+  it("rejects a flip into a relationship that exists under another id", async () => {
+    const { service, updateRelationship } = createService({
+      duplicates: [
+        {
+          customType: null,
+          directionality: "directed",
+          id: "other-edge",
+          sourceCharacterId: BOB,
+          targetCharacterId: ALICE,
+          type: "unrequited_love_for",
+        },
+      ],
+      existing: unrequitedLove,
+    });
+
+    await expect(update(service, { sourceCharacterId: BOB })).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.duplicate,
+    });
+    expect(updateRelationship).not.toHaveBeenCalled();
+  });
+
+  it("decides from the row it reads after the pair lock", async () => {
+    const { acquireRelationshipLock, findOwnedRelationshipBare, service, updateRelationship } =
+      createService({ existing: { ...unrequitedLove, ...flipped } });
+    findOwnedRelationshipBare.mockResolvedValueOnce(unrequitedLove);
+
+    await update(service, { sourceCharacterId: BOB });
+
+    expect(acquireRelationshipLock.mock.calls.map(([lock]) => lock.key)).toEqual([
+      buildLineageLockKey(USER_ID),
+      buildRelationshipPairLockKey({
+        firstCharacterId: ALICE,
+        secondCharacterId: BOB,
+        userId: USER_ID,
+      }),
+    ]);
+    const [, lockedRead] = findOwnedRelationshipBare.mock.invocationCallOrder;
+    expect(lockedRead).toBeGreaterThan(
+      Math.max(...acquireRelationshipLock.mock.invocationCallOrder),
+    );
+    const [call] = updateRelationship.mock.calls;
+    expect(call?.[0].data).not.toHaveProperty("sourceCharacterId");
+  });
+
+  it("answers not found when the row disappears while the lock is awaited", async () => {
+    const { findOwnedRelationshipBare, service, updateRelationship } = createService();
+    findOwnedRelationshipBare.mockResolvedValueOnce(unrequitedLove).mockResolvedValueOnce(null);
+
+    await expect(update(service, { sourceCharacterId: BOB })).rejects.toMatchObject({
+      code: CHARACTER_RELATIONSHIP_ERROR_CODES.notFound,
+    });
+    expect(updateRelationship).not.toHaveBeenCalled();
+  });
+
+  it("records a role suggestion only for the character whose label changed", async () => {
+    const { service, upsertRoleSuggestionUsage } = createService({ existing: unrequitedLove });
+
+    await update(service, { sourceCharacterId: BOB, sourceLabel: "Idol", targetLabel: "Suitor" });
+
+    expect(upsertRoleSuggestionUsage).toHaveBeenCalledTimes(1);
+    expect(upsertRoleSuggestionUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ label: "Suitor" }),
+      TX,
+    );
   });
 });

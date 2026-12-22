@@ -10,6 +10,7 @@ import { characterRelationshipsControllerUpsertBookState } from "@/shared/api/ge
 import {
   refreshRelationships,
   refreshRelationshipsWhenGone,
+  refreshRelationshipsWhenOutcomeUnknown,
 } from "./relationship-mutation-effects";
 
 type UpsertRelationshipBookStateVariables = {
@@ -30,7 +31,10 @@ export function useUpsertRelationshipBookState() {
       CharacterRelationshipDetailsViewSchema.parse(
         await characterRelationshipsControllerUpsertBookState(relationshipId, bookId, input),
       ),
-    onError: (error) => refreshRelationshipsWhenGone({ error, queryClient }),
+    onError: (error) => {
+      refreshRelationshipsWhenOutcomeUnknown({ error, queryClient });
+      return refreshRelationshipsWhenGone({ error, queryClient });
+    },
     onSuccess: () => refreshRelationships(queryClient),
   });
 }

@@ -1,22 +1,61 @@
 import { describe, expect, it } from "vitest";
 
-import type { CharacterMergePlanInput, LoserRelationshipRow } from "./character-merge.js";
+import type { CharacterMergePlanInput } from "./character-merge.js";
+import type {
+  MergeRelationshipBookState,
+  MergeRelationshipRow,
+} from "./character-relationship-merge.js";
 
 import {
   aliasMergeKey,
   buildCharacterMergePlan,
-  buildSurvivorRelationshipKeys,
-  computeRelationshipCandidates,
   membershipMergeKey,
   resolveKeyedRepoint,
-  resolveRelationshipPlan,
 } from "./character-merge.js";
+import { planRelationshipMerge } from "./character-relationship-merge.js";
 
-const USER = "11111111-1111-1111-1111-111111111111";
 const SURVIVOR = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const LOSER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const THIRD = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const FOURTH = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+function bookState({
+  bookId,
+  id,
+}: Pick<MergeRelationshipBookState, "bookId" | "id">): MergeRelationshipBookState {
+  return {
+    bookId,
+    description: null,
+    endedAudioSeconds: null,
+    endedChapter: null,
+    endedPage: null,
+    hideRelationshipAsSpoiler: false,
+    id,
+    introducedAudioSeconds: null,
+    introducedChapter: null,
+    introducedPage: null,
+    isDescriptionSpoiler: false,
+    isTypeSpoiler: false,
+    status: "active",
+  };
+}
+
+function mentorship(
+  overrides: Partial<MergeRelationshipRow> & Pick<MergeRelationshipRow, "id" | "targetCharacterId">,
+): MergeRelationshipRow {
+  return {
+    bookStates: [],
+    category: "mentorship",
+    customType: null,
+    directionality: "directed",
+    isCanonical: false,
+    sourceCharacterId: LOSER,
+    sourceLabel: null,
+    targetLabel: null,
+    type: "mentor_of",
+    ...overrides,
+  };
+}
 
 describe("resolveKeyedRepoint", () => {
   it("drops loser entries colliding with the survivor and moves the rest", () => {
@@ -61,142 +100,22 @@ describe("merge keys treat a null book as the global sentinel", () => {
   });
 });
 
-describe("computeRelationshipCandidates", () => {
-  const loserRow = (overrides: Partial<LoserRelationshipRow>): LoserRelationshipRow => ({
-    customType: null,
-    directionality: "symmetric",
-    id: "rel",
-    sourceCharacterId: LOSER,
-    sourceLabel: null,
-    targetCharacterId: THIRD,
-    targetLabel: null,
-    type: "friend_of",
-    ...overrides,
-  });
-
-  it("flags an edge between loser and survivor as a self-loop", () => {
-    const { candidates } = computeRelationshipCandidates({
-      loserId: LOSER,
-      loserRows: [loserRow({ sourceCharacterId: LOSER, targetCharacterId: SURVIVOR })],
-      survivorId: SURVIVOR,
-      userId: USER,
-    });
-    expect(candidates).toEqual([{ dedupKey: null, id: "rel", isSelfLoop: true, repoint: null }]);
-  });
-
-  it("repoints a loser endpoint to the survivor and canonicalizes symmetric edges", () => {
-    const { candidates, lockKeys } = computeRelationshipCandidates({
+describe("buildCharacterMergePlan", () => {
+  it("resolves every per-entity conflict deterministically and collects dropped media", () => {
+    const relationshipPlan = planRelationshipMerge({
       loserId: LOSER,
       loserRows: [
-        loserRow({
-          directionality: "symmetric",
-          sourceCharacterId: THIRD,
-          sourceLabel: "the friend",
-          targetCharacterId: LOSER,
-          targetLabel: "the other",
-          type: "friend_of",
+        mentorship({ id: "rel-move", targetCharacterId: FOURTH }),
+        mentorship({
+          bookStates: [bookState({ bookId: "book-solo", id: "state-move" })],
+          id: "rel-dup",
+          targetCharacterId: THIRD,
         }),
       ],
       survivorId: SURVIVOR,
-      userId: USER,
-    });
-    const [candidate] = candidates;
-    if (candidate?.repoint == null) {
-      throw new Error("expected a repointed candidate");
-    }
-    expect(
-      [candidate.repoint.sourceCharacterId, candidate.repoint.targetCharacterId].sort(),
-    ).toEqual([SURVIVOR, THIRD].sort());
-    expect(lockKeys).toHaveLength(1);
-  });
-});
-
-describe("resolveRelationshipPlan", () => {
-  it("drops self-loops, drops duplicates of a survivor edge, and moves the rest", () => {
-    const { candidates } = computeRelationshipCandidates({
-      loserId: LOSER,
-      loserRows: [
-        {
-          customType: null,
-          directionality: "symmetric",
-          id: "self",
-          sourceCharacterId: LOSER,
-          sourceLabel: null,
-          targetCharacterId: SURVIVOR,
-          targetLabel: null,
-          type: "friend_of",
-        },
-        {
-          customType: null,
-          directionality: "symmetric",
-          id: "dup",
-          sourceCharacterId: LOSER,
-          sourceLabel: null,
-          targetCharacterId: THIRD,
-          targetLabel: null,
-          type: "spouse_of",
-        },
-        {
-          customType: null,
-          directionality: "directed",
-          id: "moved",
-          sourceCharacterId: LOSER,
-          sourceLabel: null,
-          targetCharacterId: FOURTH,
-          targetLabel: null,
-          type: "mentor_of",
-        },
+      survivorRows: [
+        mentorship({ id: "rel-kept", sourceCharacterId: SURVIVOR, targetCharacterId: THIRD }),
       ],
-      survivorId: SURVIVOR,
-      userId: USER,
-    });
-    const survivorKeys = buildSurvivorRelationshipKeys({
-      rows: [
-        {
-          customType: null,
-          directionality: "symmetric",
-          sourceCharacterId: SURVIVOR,
-          targetCharacterId: THIRD,
-          type: "spouse_of",
-        },
-      ],
-      userId: USER,
-    });
-
-    const plan = resolveRelationshipPlan({ candidates, survivorKeys });
-    expect(plan.dropIds.sort()).toEqual(["dup", "self"]);
-    expect(plan.repoints.map((repoint) => repoint.id)).toEqual(["moved"]);
-  });
-});
-
-describe("buildCharacterMergePlan", () => {
-  it("resolves every per-entity conflict deterministically and collects dropped media", () => {
-    const { candidates } = computeRelationshipCandidates({
-      loserId: LOSER,
-      loserRows: [
-        {
-          customType: null,
-          directionality: "symmetric",
-          id: "rel-self",
-          sourceCharacterId: LOSER,
-          sourceLabel: null,
-          targetCharacterId: SURVIVOR,
-          targetLabel: null,
-          type: "friend_of",
-        },
-        {
-          customType: null,
-          directionality: "directed",
-          id: "rel-move",
-          sourceCharacterId: LOSER,
-          sourceLabel: null,
-          targetCharacterId: FOURTH,
-          targetLabel: null,
-          type: "mentor_of",
-        },
-      ],
-      survivorId: SURVIVOR,
-      userId: USER,
     });
 
     const input: CharacterMergePlanInput = {
@@ -225,12 +144,11 @@ describe("buildCharacterMergePlan", () => {
       ],
       loserTagIds: ["tag-dup", "tag-move"],
       loserTheoryCount: 3,
-      relationshipCandidates: candidates,
+      relationshipPlan,
       survivorAliasKeys: [{ bookId: null, normalizedName: "usul", type: "nickname" }],
       survivorAppearances: [{ bookId: "book-shared", id: "bc-survivor" }],
       survivorFormKeys: ["true form"],
       survivorMembershipKeys: [{ bookId: null, groupId: "group-shared" }],
-      survivorRelationshipKeys: new Set(),
       survivorTagIds: ["tag-dup"],
     };
 
@@ -258,7 +176,11 @@ describe("buildCharacterMergePlan", () => {
     expect(plan.dropMembershipIds).toEqual(["m-drop"]);
     expect(plan.repointMembershipIds).toEqual(["m-move"]);
     expect(plan.relationshipRepoints.map((repoint) => repoint.id)).toEqual(["rel-move"]);
-    expect(plan.dropRelationshipIds).toEqual(["rel-self"]);
+    expect(plan.dropRelationshipIds).toEqual(["rel-dup"]);
+    expect(plan.relationshipStateTransfers).toEqual([
+      { stateIds: ["state-move"], toRelationshipId: "rel-kept" },
+    ]);
+    expect(plan.coalescedRelationshipStateIds).toEqual([]);
     expect(plan.droppedMediaIds.sort()).toEqual(["media-avatar", "media-form", "media-portrait"]);
   });
 });
@@ -289,12 +211,17 @@ describe("buildCharacterMergePlan fact handling", () => {
       loserMemberships: [],
       loserTagIds: [],
       loserTheoryCount: 0,
-      relationshipCandidates: [],
+      relationshipPlan: {
+        coalescedStateIds: [],
+        dropIds: [],
+        labelFills: [],
+        repoints: [],
+        stateTransfers: [],
+      },
       survivorAliasKeys: [],
       survivorAppearances,
       survivorFormKeys: [],
       survivorMembershipKeys: [],
-      survivorRelationshipKeys: new Set(),
       survivorTagIds: [],
     };
   }

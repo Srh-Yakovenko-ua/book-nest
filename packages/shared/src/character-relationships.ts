@@ -442,6 +442,7 @@ const requireAtLeastOneEdgeField = (
     category?: RelationshipCategory;
     customType?: null | string;
     isCanonical?: boolean;
+    sourceCharacterId?: string;
     sourceLabel?: null | string;
     targetLabel?: null | string;
     type?: RelationshipType;
@@ -452,6 +453,7 @@ const requireAtLeastOneEdgeField = (
     value.category === undefined &&
     value.type === undefined &&
     value.customType === undefined &&
+    value.sourceCharacterId === undefined &&
     value.sourceLabel === undefined &&
     value.targetLabel === undefined &&
     value.isCanonical === undefined;
@@ -470,6 +472,7 @@ export const UpdateCharacterRelationshipSchema = z
     confirmWarnings: z.boolean().default(false),
     customType: z.string().trim().max(RELATIONSHIP_CUSTOM_TYPE_MAX).nullish(),
     isCanonical: z.boolean().optional(),
+    sourceCharacterId: z.uuid().optional(),
     sourceLabel: optionalLabel,
     targetLabel: optionalLabel,
     type: RelationshipTypeSchema.optional(),

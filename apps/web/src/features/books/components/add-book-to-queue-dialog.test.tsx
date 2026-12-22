@@ -24,6 +24,7 @@ vi.mock("sonner", () => ({
 }));
 
 const add = messages.readingQueue.add;
+const picker = messages.books.singlePicker;
 const position = messages.readingQueue.position;
 const fetchMock = vi.fn();
 const onOpenChange = vi.fn();
@@ -32,6 +33,9 @@ let releaseAdd: (response: Response) => void;
 let respondToAdd: () => Promise<Response> | Response;
 let respondToBooks: (url: URL) => unknown;
 let queuedCount: number;
+let libraryTotal: number;
+
+const VISIBLE_COPY = "p:not([role=status])";
 
 function addRequestBody() {
   const call = addRequests()[0] as [string, RequestInit] | undefined;
@@ -44,6 +48,14 @@ function addRequests() {
       String(url).includes("/api/reading-queue") &&
       (init?.method ?? "GET").toUpperCase() === "POST",
   );
+}
+
+function bookSearches(): string[] {
+  return fetchMock.mock.calls
+    .map(([url]) => new URL(String(url), "http://localhost"))
+    .filter((url) => url.pathname === "/api/books")
+    .map((url) => url.searchParams.get("q"))
+    .filter((term) => term !== null);
 }
 
 function booksPage() {
@@ -79,6 +91,36 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function libraryOverview(total: number) {
+  return {
+    recentlyAdded: [],
+    summary: {
+      borrowed: 0,
+      favorites: 0,
+      finished: 0,
+      inTransit: 0,
+      reading: 0,
+      series: 0,
+      solo: 0,
+      total,
+      wantToBuy: 0,
+      wantToRead: 0,
+    },
+    topGenres: [],
+    topTags: [],
+  };
+}
+
+function queuedBooksPage() {
+  return {
+    ...booksPage(),
+    items: [
+      makeBookView({ id: "book-queued", isInReadingQueue: true, title: "Уже додана книга" }),
+      makeBookView({ id: "book-queued-2", isInReadingQueue: true, title: "Друга в черзі" }),
+    ],
+  };
+}
+
 function queueSummary(totalCount: number): ReadingQueueSummaryView {
   return {
     availableNowCount: totalCount,
@@ -108,6 +150,7 @@ beforeEach(() => {
   respondToAdd = () => jsonResponse(emptyQueue());
   respondToBooks = () => booksPage();
   queuedCount = 1;
+  libraryTotal = 2;
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -117,6 +160,9 @@ beforeEach(() => {
     }
     if (url.includes("/api/reading-queue/summary")) {
       return Promise.resolve(jsonResponse(queueSummary(queuedCount)));
+    }
+    if (url.includes("/api/books/overview")) {
+      return Promise.resolve(jsonResponse(libraryOverview(libraryTotal)));
     }
     if (url.includes("/api/books")) {
       return Promise.resolve(jsonResponse(respondToBooks(new URL(url, "http://localhost"))));
@@ -226,20 +272,44 @@ describe("AddBookToQueueDialog", () => {
 
     expect(
       await screen.findByRole("radio", {
-        name: `${add.selectBookAria.replace("{title}", "Прочитана книга")}, ${add.unavailableForStatus}`,
+        name: new RegExp(`Прочитана книга.*${add.unavailableForStatus}`),
       }),
     ).toBeDisabled();
     expect(
-      screen.getByRole("radio", {
-        name: `${add.selectBookAria.replace("{title}", "Читана книга")}, ${add.alreadyReading}`,
-      }),
+      screen.getByRole("radio", { name: new RegExp(`Читана книга.*${add.alreadyReading}`) }),
     ).toBeDisabled();
+  });
+});
+
+describe("AddBookToQueueDialog search", () => {
+  it("sends one request for a settled search term", async () => {
+    renderDialog();
+    await screen.findByRole("radio", { name: /Доступна книга/ });
+
+    await userEvent.type(screen.getByRole("textbox", { name: picker.search }), "дюна");
+
+    await waitFor(() => expect(bookSearches()).toEqual(["дюна"]));
+  });
+
+  it("keeps the chosen book through a search that does not contain it", async () => {
+    respondToBooks = (url) => (url.searchParams.has("q") ? emptyBooksPage() : booksPage());
+    renderDialog();
+    await userEvent.click(await screen.findByRole("radio", { name: /Доступна книга/ }));
+    await userEvent.click(screen.getByRole("button", { name: picker.change }));
+
+    await userEvent.type(screen.getByRole("textbox", { name: picker.search }), "zzz");
+    await screen.findByText(picker.noMatch, { selector: VISIBLE_COPY });
+    await userEvent.click(screen.getByRole("button", { name: picker.collapse }));
+
+    expect(screen.getByText("Доступна книга")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: add.submit })).toBeEnabled();
   });
 });
 
 describe("AddBookToQueueDialog notices", () => {
   it("explains that every book is already in the queue", async () => {
     queuedCount = 2;
+    respondToBooks = () => queuedBooksPage();
     renderDialog();
 
     expect(await screen.findByText(add.allQueued)).toBeInTheDocument();
@@ -247,6 +317,7 @@ describe("AddBookToQueueDialog notices", () => {
 
   it("links to a new book when every book is already in the queue", async () => {
     queuedCount = 2;
+    respondToBooks = () => queuedBooksPage();
     renderDialog();
 
     expect(await screen.findByRole("link", { name: add.addNewBook })).toHaveAttribute(
@@ -264,6 +335,7 @@ describe("AddBookToQueueDialog notices", () => {
 
   it("offers the first book when the library has no books", async () => {
     queuedCount = 0;
+    libraryTotal = 0;
     respondToBooks = () => emptyBooksPage();
     renderDialog();
 
@@ -276,13 +348,13 @@ describe("AddBookToQueueDialog notices", () => {
 
   it("keeps the not-found message when a search matches no book", async () => {
     queuedCount = 2;
-    respondToBooks = (url) => (url.searchParams.has("q") ? emptyBooksPage() : booksPage());
+    respondToBooks = (url) => (url.searchParams.has("q") ? emptyBooksPage() : queuedBooksPage());
     renderDialog();
     await screen.findByText(add.allQueued);
 
-    await userEvent.type(screen.getByRole("textbox", { name: add.searchLabel }), "zzz");
+    await userEvent.type(screen.getByRole("textbox", { name: picker.search }), "zzz");
 
-    expect(await screen.findByText(add.empty)).toBeInTheDocument();
+    expect(await screen.findByText(picker.noMatch, { selector: VISIBLE_COPY })).toBeInTheDocument();
     expect(screen.queryByText(add.allQueued)).not.toBeInTheDocument();
   });
 });
@@ -315,9 +387,9 @@ describe("AddBookToQueueDialog while the add is pending", () => {
     await userEvent.keyboard("{Escape}");
 
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
-    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: add.searchLabel })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: /Доступна книга/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: messages.common.close })).not.toBeInTheDocument();
+    expect(screen.getByText("Доступна книга")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: picker.change })).toBeDisabled();
     const placements = within(
       screen.getByRole("radiogroup", { name: position.legend }),
     ).getAllByRole("radio");
@@ -337,11 +409,11 @@ describe("AddBookToQueueDialog while the add is pending", () => {
     });
 
     expect(await screen.findByRole("button", { name: add.submit })).toBeEnabled();
-    expect(screen.getByRole("radio", { name: /Доступна книга/ })).toBeChecked();
+    expect(screen.getByText("Доступна книга")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: position.specific })).toBeChecked();
     expect(screen.getByRole("textbox", { name: position.positionLabel })).toHaveValue("2");
-    expect(screen.getByRole("textbox", { name: add.searchLabel })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: picker.change })).toBeEnabled();
+    expect(screen.getByRole("button", { name: messages.common.close })).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });

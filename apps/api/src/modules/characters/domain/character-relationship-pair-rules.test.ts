@@ -212,9 +212,9 @@ const WARNING_CASES: RuleCase[] = [
   },
   {
     first: fromAliceToBob("unrequited_love_for"),
-    label: "an unrequited love returned as a romantic interest",
+    label: "an unrequited love whose lover is the other's romantic interest",
     rule: "unrequited_but_returned",
-    second: fromBobToAlice("romantic_interest_of"),
+    second: fromAliceToBob("romantic_interest_of"),
   },
   {
     first: fromAliceToBob("unrequited_love_for"),
@@ -687,6 +687,28 @@ describe.each<{ cases: RuleCase[]; severity: RelationshipRuleSeverity }>([
 });
 
 describe("evaluateRelationshipPairRules boundaries", () => {
+  it("keeps an unrequited love compatible with its object being the lover's romantic interest in either input order", () => {
+    const love = fromAliceToBob("unrequited_love_for");
+    const objectOfLove = fromBobToAlice("romantic_interest_of");
+
+    expect(evaluateAgainst({ candidate: love, existing: objectOfLove })).toEqual([]);
+    expect(evaluateAgainst({ candidate: objectOfLove, existing: love })).toEqual([]);
+  });
+
+  it("warns about an unrequited love and a mutual interest stored in either order", () => {
+    const expected = [
+      { relationshipId: EXISTING_ID, rule: "unrequited_but_returned", severity: "warning" },
+    ];
+    const candidate = fromAliceToBob("unrequited_love_for");
+
+    expect(
+      evaluateAgainst({ candidate, existing: fromAliceToBob("mutual_romantic_interest") }),
+    ).toEqual(expected);
+    expect(
+      evaluateAgainst({ candidate, existing: fromBobToAlice("mutual_romantic_interest") }),
+    ).toEqual(expected);
+  });
+
   it.each<PairCase & { expected: Omit<RelationshipPairRuleFinding, "relationshipId">[] }>([
     {
       expected: [{ rule: "mutual_biological_parent", severity: "block" }],
@@ -739,8 +761,8 @@ describe("evaluateRelationshipPairRules boundaries", () => {
     {
       expected: [],
       first: fromAliceToBob("unrequited_love_for"),
-      label: "an unrequited love and a romantic interest in the same direction",
-      second: fromAliceToBob("romantic_interest_of"),
+      label: "an unrequited love repeated in the same direction",
+      second: fromAliceToBob("unrequited_love_for"),
     },
     {
       expected: [],

@@ -15,10 +15,12 @@ import { findRelationshipPairRuleFindings } from "./relationship-rule-findings";
 
 export function useRelationshipEditRuleCheck({
   original,
+  sourceCharacterId,
   stored,
   type,
 }: {
   original: CharacterRelationshipDetailsView;
+  sourceCharacterId: string;
   stored: CharacterRelationshipDetailsView;
   type: Nullable<RelationshipType>;
 }) {
@@ -28,7 +30,7 @@ export function useRelationshipEditRuleCheck({
 
   return {
     findings: findRelationshipPairRuleFindings({
-      candidate: toEditRuleCandidate({ stored, type }),
+      candidate: toEditRuleCandidate({ sourceCharacterId, stored, type }),
       excludedRelationshipId: stored.id,
       items,
     }),
@@ -42,16 +44,20 @@ export function useRelationshipEditRuleCheck({
 }
 
 function toEditRuleCandidate({
+  sourceCharacterId,
   stored,
   type,
 }: {
+  sourceCharacterId: string;
   stored: CharacterRelationshipDetailsView;
   type: Nullable<RelationshipType>;
 }): Nullable<RelationshipPairRuleEdge> {
-  if (type === null || type === stored.type || !isCatalogRelationshipType(type)) return null;
+  if (type === null || !isCatalogRelationshipType(type)) return null;
+  const isSourceKept = sourceCharacterId === stored.sourceCharacterId;
+  if (isSourceKept && type === stored.type) return null;
   return {
-    sourceCharacterId: stored.sourceCharacterId,
-    targetCharacterId: stored.targetCharacterId,
+    sourceCharacterId,
+    targetCharacterId: isSourceKept ? stored.targetCharacterId : stored.sourceCharacterId,
     type,
   };
 }

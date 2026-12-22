@@ -33,6 +33,7 @@ import { toRelationshipEditSaveHold } from "../model/relationship-edit-save-hold
 import { focusFirstRelationshipControl } from "../model/relationship-editor-focus";
 import {
   relationshipEditDefaults,
+  resolveRelationshipDirectionality,
   toRelationshipEdgeSignature,
 } from "../model/relationship-form-input";
 import { buildRelationshipFormSchema } from "../model/relationship-form-schema";
@@ -81,10 +82,8 @@ export function RelationshipEditForm({
   const messages = useRelationshipFormMessages();
   const toTypeLabel = useRelationshipCreateTypeLabel();
   const bookStep = toRelationshipEditBookStep({ ...subject, relationship });
-  const participants = toRelationshipEditParticipants({
-    focusCharacter: subject.focusCharacter,
-    relationship,
-  });
+  const [original] = useState(relationship);
+  const [desiredSourceId, setDesiredSourceId] = useState(original.sourceCharacterId);
   const [isAdvancedOpen, setAdvancedOpen] = useState(false);
 
   const form = useForm<RelationshipFormInput, unknown, RelationshipFormValues>({
@@ -119,8 +118,7 @@ export function RelationshipEditForm({
   const edgeSignature = toRelationshipEdgeSignature({
     category,
     customType,
-    source: null,
-    target: null,
+    sourceCharacterId: desiredSourceId,
     type,
   });
   const editBookStep = useRelationshipEditBookStep({ bookId, step: bookStep });
@@ -130,7 +128,12 @@ export function RelationshipEditForm({
     onBaselineChange: bookSections.resetSections,
     relationship,
   });
-  const hasDraftChanges = editBook.hasChanges || hasRelationshipEditGeneralChanges(dirtyFields);
+  const isRoleChanged =
+    desiredSourceId !== original.sourceCharacterId &&
+    resolveRelationshipDirectionality({ directionality: original.directionality, type }) ===
+      "directed";
+  const hasDraftChanges =
+    editBook.hasChanges || isRoleChanged || hasRelationshipEditGeneralChanges(dirtyFields);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -164,12 +167,20 @@ export function RelationshipEditForm({
   });
   const { roleGroupRef, ...editType } = useRelationshipEditType({
     form,
-    storedType: editSave.storedRelationship.type,
+    participants: original,
+    source: { onChange: setDesiredSourceId, value: desiredSourceId },
+    stored: editSave.storedRelationship,
   });
   const ruleCheck = useRelationshipEditRuleCheck({
-    original: relationship,
+    original,
+    sourceCharacterId: editType.sourceCharacterId,
     stored: editSave.storedRelationship,
     type: editType.isRolePending ? null : type,
+  });
+  const participants = toRelationshipEditParticipants({
+    focusCharacter: subject.focusCharacter,
+    pairItems: ruleCheck.items,
+    relationship: original,
   });
   const ruleVerdict = toRelationshipRuleVerdict({
     check: ruleCheck.findings,
@@ -188,7 +199,14 @@ export function RelationshipEditForm({
   });
 
   const submit = handleSubmit(
-    (values) => editSave.save(values, { confirmWarnings: ruleConfirmation?.isConfirmed === true }),
+    (values) =>
+      editSave.save(values, {
+        confirmWarnings: ruleConfirmation?.isConfirmed === true,
+        roles: {
+          firstLabelCharacterId: original.sourceCharacterId,
+          sourceCharacterId: editType.sourceCharacterId,
+        },
+      }),
     bookSections.openErrorSections,
   );
 
@@ -266,7 +284,7 @@ export function RelationshipEditForm({
               confirmation={ruleConfirmation}
               headingRef={ruleFindings.headingRef}
               reasonId={ruleReasonId}
-              related={{ firstId: relationship.sourceCharacterId, items: ruleCheck.items }}
+              related={{ firstId: original.sourceCharacterId, items: ruleCheck.items }}
               verdict={ruleVerdict}
             />
           </div>

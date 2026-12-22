@@ -2611,6 +2611,9 @@ export const CharacterRelationshipsControllerUpdateParams = zod.object({
 export const characterRelationshipsControllerUpdateBodyConfirmWarningsDefault = false;
 export const characterRelationshipsControllerUpdateBodyCustomTypeMax = 60;
 
+export const characterRelationshipsControllerUpdateBodySourceCharacterIdRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
 export const characterRelationshipsControllerUpdateBodySourceLabelMax = 120;
 
 export const characterRelationshipsControllerUpdateBodyTargetLabelMax = 120;
@@ -2633,6 +2636,10 @@ export const CharacterRelationshipsControllerUpdateBody = zod.object({
     .default(characterRelationshipsControllerUpdateBodyConfirmWarningsDefault),
   customType: zod.string().max(characterRelationshipsControllerUpdateBodyCustomTypeMax).nullish(),
   isCanonical: zod.boolean().optional(),
+  sourceCharacterId: zod
+    .uuid()
+    .regex(characterRelationshipsControllerUpdateBodySourceCharacterIdRegExp)
+    .optional(),
   sourceLabel: zod.string().max(characterRelationshipsControllerUpdateBodySourceLabelMax).nullish(),
   targetLabel: zod.string().max(characterRelationshipsControllerUpdateBodyTargetLabelMax).nullish(),
   type: zod

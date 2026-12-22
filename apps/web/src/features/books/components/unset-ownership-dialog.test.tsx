@@ -128,7 +128,7 @@ describe("UnsetOwnershipDialog", () => {
     renderWithProviders(<UnsetOwnershipDialog onOpenChange={onOpenChange} open />);
     await screen.findByText("Дюна");
 
-    await userEvent.click(screen.getByRole("checkbox", { name: "Дюна" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /^Дюна/ }));
     await screen.findByText("Вибрано книг: 1");
     await userEvent.click(screen.getByRole("button", { name: "Призначити статус" }));
 
@@ -160,9 +160,9 @@ describe("UnsetOwnershipDialog", () => {
     );
 
     expect(screen.queryByText(unsetOwnership.empty)).not.toBeInTheDocument();
-    expect(screen.getByText(messages.common.loading)).toBeInTheDocument();
+    expect(screen.getByText(messages.books.singlePicker.loading)).toBeInTheDocument();
 
     answerSearch(jsonResponse(pageBody(1)));
-    expect(await screen.findByText(unsetOwnership.empty)).toBeInTheDocument();
+    expect(await screen.findByText(messages.books.singlePicker.noMatch)).toBeInTheDocument();
   });
 });

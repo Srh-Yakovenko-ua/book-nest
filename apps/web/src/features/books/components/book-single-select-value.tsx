@@ -13,6 +13,7 @@ type BookSingleSelectValueProps = {
   book: BookSelectOption;
   className?: string;
   detailsId?: string;
+  edition?: string;
 };
 
 export function BookSingleSelectValue({
@@ -20,22 +21,26 @@ export function BookSingleSelectValue({
   book,
   className,
   detailsId,
+  edition = "",
 }: BookSingleSelectValueProps) {
   return (
     <div
       className={cn(
-        "flex items-center gap-3 rounded-lg border border-border bg-card p-3",
+        "flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-3",
         className,
       )}
     >
       <BookThumb book={book} />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5" id={detailsId}>
-        <span className="truncate text-sm font-medium text-ink">{book.title}</span>
+      <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5" id={detailsId}>
+        <span className="text-sm font-medium break-words text-ink">{book.title}</span>
         {book.authorName.length === 0 ? null : (
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <UiIcon className="shrink-0" name="user" size={12} />
-            <span className="truncate">{book.authorName}</span>
+            <span className="min-w-0 break-words">{book.authorName}</span>
           </span>
+        )}
+        {edition === "" ? null : (
+          <span className="text-xs break-words text-muted-foreground">{edition}</span>
         )}
       </div>
       {action}

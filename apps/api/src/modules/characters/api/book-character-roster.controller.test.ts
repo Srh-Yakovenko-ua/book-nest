@@ -442,6 +442,37 @@ describe("book roster filters", () => {
     expect(disabled.totalCount).toBe(CAST.length);
   });
 
+  it("narrows the roster to the requested ids that belong to the book", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const bookId = await createBook(owner.accessToken, "Dune");
+    const otherBookId = await createBook(owner.accessToken, "Emma");
+    const add = (book: string, character: Record<string, unknown>) =>
+      addCharacter({ bookId: book, character, token: owner.accessToken });
+    const paul = await add(bookId, { isFavorite: true, name: "Paul" });
+    const jessica = await add(bookId, { name: "Jessica" });
+    await add(bookId, { name: "Leto" });
+    const emma = await add(otherBookId, { name: "Emma" });
+    const selection = `?sort=name&characterIds=${paul},${jessica},${paul},${emma}`;
+
+    const selected = await roster(owner.accessToken, bookId, selection);
+    const favorites = await roster(owner.accessToken, bookId, `${selection}&favoritesOnly=true`);
+    const empty = await roster(owner.accessToken, bookId, "?characterIds=");
+
+    expect(names(selected)).toEqual(["Jessica", "Paul"]);
+    expect(selected.totalCount).toBe(2);
+    expect(names(favorites)).toEqual(["Paul"]);
+    expect(empty.totalCount).toBe(0);
+  });
+
+  it("treats a percent sign in the search as plain text", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await seedCast(accessToken);
+
+    const found = await roster(accessToken, bookId, `?search=${encodeURIComponent("%")}`);
+
+    expect(found.totalCount).toBe(0);
+  });
+
   it("rejects an unknown importance or a malformed boolean", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const bookId = await createBook(accessToken, "Dune");

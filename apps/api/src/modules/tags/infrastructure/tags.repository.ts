@@ -7,6 +7,7 @@ import type { Prisma } from "../../../generated/prisma/client.js";
 import type { TagModel } from "../../../generated/prisma/models.js";
 
 import { acquireAdvisoryLock, ADVISORY_LOCK_CLASS } from "../../../core/database/advisory-lock.js";
+import { escapeLikePattern } from "../../../core/database/like-pattern.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 
@@ -201,12 +202,10 @@ function buildOwnedWhere({
     return { ...idFilter, userId };
   }
 
+  const contains = { contains: escapeLikePattern(query), mode: "insensitive" } as const;
   return {
     ...idFilter,
-    OR: [
-      { name: { contains: query, mode: "insensitive" } },
-      { description: { contains: query, mode: "insensitive" } },
-    ],
+    OR: [{ name: contains }, { description: contains }],
     userId,
   };
 }

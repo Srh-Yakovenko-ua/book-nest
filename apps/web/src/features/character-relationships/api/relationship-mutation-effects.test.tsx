@@ -1,3 +1,5 @@
+import type { CreateCharacterRelationship } from "@app/shared";
+
 import { QueryClient } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { act } from "react";
@@ -141,6 +143,56 @@ describe("relationship saves refresh the suggestion dictionaries", () => {
     );
 
     expect(cacheStates(client)).toEqual(AFTER_SAVE);
+  });
+});
+
+describe("relationship saves with an unknown outcome", () => {
+  const input = {
+    category: "family",
+    confirmWarnings: false,
+    directionality: "directed",
+    initialBookStates: [],
+    isCanonical: false,
+    sourceCharacterId: RELATIONSHIP_FIXTURE.geralt.id,
+    targetCharacterId: RELATIONSHIP_FIXTURE.ciri.id,
+    type: "guardian_of",
+  } satisfies CreateCharacterRelationship;
+
+  it.each([
+    { list: "invalidated", status: 500 },
+    { list: "untouched", status: 409 },
+  ])("leaves the list $list after a $status create, with one request", async ({ list, status }) => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ message: "failed" }), { status })),
+    );
+    const client = seededClient();
+    const { result } = renderHook(() => useCreateRelationship(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() => expect(result.current.mutateAsync(input)).rejects.toThrow());
+
+    expect(cacheStates(client).list).toBe(list);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("marks the list stale after an update that got no answer", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const client = seededClient();
+    const { result } = renderHook(() => useUpdateRelationship(), {
+      wrapper: queryClientWrapper(client),
+    });
+
+    await act(() =>
+      expect(
+        result.current.mutateAsync({
+          input: { confirmWarnings: false, isCanonical: true },
+          relationshipId: RELATIONSHIP_FIXTURE.relationshipId,
+        }),
+      ).rejects.toThrow(),
+    );
+
+    expect(cacheStates(client).list).toBe("invalidated");
   });
 });
 

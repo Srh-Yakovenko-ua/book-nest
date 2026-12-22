@@ -1,6 +1,6 @@
 "use client";
 
-import type { CatalogRelationshipType, Nullable, RelationshipType } from "@app/shared";
+import type { CatalogRelationshipType, CharacterRelationshipDetailsView } from "@app/shared";
 import type { UseFormReturn } from "react-hook-form";
 
 import { getRelationshipTypeCategory } from "@app/shared";
@@ -9,22 +9,30 @@ import { flushSync } from "react-dom";
 import { useWatch } from "react-hook-form";
 
 import type { CreateOrientation } from "./relationship-create-semantics";
-import type { RelationshipEditRole } from "./relationship-edit-type";
+import type { RelationshipEditEndpointIds, RelationshipEditRole } from "./relationship-edit-type";
 import type { RelationshipFormInput, RelationshipFormValues } from "./relationship-form-schema";
 
 import {
+  toRelationshipEditCustomRole,
   toRelationshipEditOrientation,
-  toRelationshipEditOrientations,
-  toRelationshipEditPairType,
+  toRelationshipEditRoleChange,
   toRelationshipEditTypePick,
 } from "./relationship-edit-type";
+import { resolveRelationshipDirectionality } from "./relationship-form-input";
 
 type UseRelationshipEditTypeArgs = {
   form: UseFormReturn<RelationshipFormInput, unknown, RelationshipFormValues>;
-  storedType: Nullable<RelationshipType>;
+  participants: RelationshipEditEndpointIds;
+  source: { onChange: (sourceCharacterId: string) => void; value: string };
+  stored: Pick<CharacterRelationshipDetailsView, "directionality" | "sourceCharacterId" | "type">;
 };
 
-export function useRelationshipEditType({ form, storedType }: UseRelationshipEditTypeArgs) {
+export function useRelationshipEditType({
+  form,
+  participants,
+  source,
+  stored,
+}: UseRelationshipEditTypeArgs) {
   const { clearErrors, control, getValues, setFocus, setValue } = form;
   const [role, setRole] = useState<RelationshipEditRole>("answered");
   const [hasRoleAttempt, setHasRoleAttempt] = useState(false);
@@ -33,6 +41,11 @@ export function useRelationshipEditType({ form, storedType }: UseRelationshipEdi
   const roleGroupRef = useRef<HTMLDivElement>(null);
   const type = useWatch({ control, name: "type" });
   const isRolePending = role === "pending";
+  const directionality = resolveRelationshipDirectionality({
+    directionality: stored.directionality,
+    type,
+  });
+  const sourceCharacterId = directionality === "directed" ? source.value : stored.sourceCharacterId;
 
   function settleRole(next: RelationshipEditRole) {
     setRole(next);
@@ -40,6 +53,7 @@ export function useRelationshipEditType({ form, storedType }: UseRelationshipEdi
   }
 
   function writeCatalogType(next: CatalogRelationshipType) {
+    source.onChange(stored.sourceCharacterId);
     setValue("type", next, { shouldDirty: true });
     setValue("category", getRelationshipTypeCategory(next), { shouldDirty: true });
     clearErrors(["type", "category", "customType"]);
@@ -48,26 +62,40 @@ export function useRelationshipEditType({ form, storedType }: UseRelationshipEdi
   return {
     actions: {
       changeRole(orientation: CreateOrientation) {
-        const current = getValues("type");
-        const next = toRelationshipEditPairType({ orientation, type: current });
-        if (next === null) return;
+        const change = toRelationshipEditRoleChange({
+          orientation,
+          participants,
+          storedSourceId: stored.sourceCharacterId,
+          type: getValues("type"),
+        });
         settleRole("answered");
-        if (next !== current) writeCatalogType(next);
+        if (change.kind === "type") {
+          writeCatalogType(change.type);
+          return;
+        }
+        source.onChange(change.sourceCharacterId);
+        clearErrors("type");
       },
       selectStandardType(picked: CatalogRelationshipType) {
         const pick = toRelationshipEditTypePick({
           current: getValues("type"),
           picked,
-          stored: storedType,
+          stored: stored.type,
         });
         if (pick.kind === "unchanged") return;
         settleRole(pick.role);
         writeCatalogType(pick.type);
       },
       startCustomType() {
-        settleRole("answered");
         if (getValues("type") !== "custom") {
           flushSync(() => {
+            settleRole(
+              toRelationshipEditCustomRole({
+                directionality: stored.directionality,
+                storedType: stored.type,
+              }),
+            );
+            source.onChange(stored.sourceCharacterId);
             setValue("type", "custom", { shouldDirty: true });
             setValue("category", "custom", { shouldDirty: true });
           });
@@ -83,10 +111,12 @@ export function useRelationshipEditType({ form, storedType }: UseRelationshipEdi
     },
     role: {
       errorId: hasRoleAttempt && isRolePending ? roleErrorId : null,
-      orientations: toRelationshipEditOrientations(type),
       questionId: roleQuestionId,
-      value: isRolePending ? null : toRelationshipEditOrientation(type),
+      value: isRolePending
+        ? null
+        : toRelationshipEditOrientation({ participants, sourceCharacterId, type }),
     },
     roleGroupRef,
+    sourceCharacterId,
   };
 }

@@ -6428,6 +6428,11 @@ export const bookCharactersControllerListQueryPageNumberMax = 21474836;
 export const bookCharactersControllerListQueryPageSizeDefault = 20;
 export const bookCharactersControllerListQueryPageSizeMax = 100;
 
+export const bookCharactersControllerListQueryCharacterIdsItemRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const bookCharactersControllerListQueryCharacterIdsMax = 100;
+
 export const bookCharactersControllerListQuerySearchMax = 100;
 
 export const BookCharactersControllerListQueryParams = zod.object({
@@ -6442,6 +6447,10 @@ export const BookCharactersControllerListQueryParams = zod.object({
     .min(1)
     .max(bookCharactersControllerListQueryPageSizeMax)
     .default(bookCharactersControllerListQueryPageSizeDefault),
+  characterIds: zod
+    .array(zod.uuid().regex(bookCharactersControllerListQueryCharacterIdsItemRegExp))
+    .max(bookCharactersControllerListQueryCharacterIdsMax)
+    .optional(),
   favoritesOnly: zod.enum(["true", "false"]).optional(),
   importance: zod
     .array(zod.enum(["central", "major", "supporting", "episodic", "mentioned", "not_specified"]))

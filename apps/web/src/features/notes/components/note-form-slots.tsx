@@ -8,7 +8,7 @@ import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { assertNever } from "@/lib/assert-never";
 
-import type { NoteEntityRef } from "../model/note-entity";
+import type { NoteBookRef, NoteEntityRef } from "../model/note-entity";
 import type { NoteFormControl, NoteFormErrors } from "../model/note-form-schema";
 
 import {
@@ -30,7 +30,7 @@ type NoteEntitySlotProps = {
   entityType: NoteEntityType;
   errors: NoteFormErrors;
   linkedEntity: Nullable<NoteEntityRef>;
-  onBookChanged: () => void;
+  onBookRequest: (book: NoteBookRef) => void;
 };
 
 type NoteLocationSlotProps = {
@@ -48,7 +48,7 @@ export function NoteEntitySlot({
   entityType,
   errors,
   linkedEntity,
-  onBookChanged,
+  onBookRequest,
 }: NoteEntitySlotProps) {
   const t = useTranslations("notes.form");
   const error = errors.entity;
@@ -79,14 +79,14 @@ export function NoteEntitySlot({
           control={control}
           entityType={entityType}
           error={error}
-          onBookChanged={onBookChanged}
+          onBookRequest={onBookRequest}
         />
       ) : (
         <BookNoteChoiceField
           books={bookChoices}
           control={control}
           error={error}
-          onBookChanged={onBookChanged}
+          onBookRequest={onBookRequest}
         />
       )}
       <FieldError error={error} id={NOTE_FORM_FIELD_IDS.entityError} />
@@ -136,16 +136,16 @@ function NotePickerField({
   control,
   entityType,
   error,
-  onBookChanged,
+  onBookRequest,
 }: {
   control: NoteFormControl;
   entityType: NoteEntityType;
   error: NoteFormErrors["entity"];
-  onBookChanged: () => void;
+  onBookRequest: (book: NoteBookRef) => void;
 }) {
   switch (entityType) {
     case "book":
-      return <BookNotePickerField control={control} error={error} onBookChanged={onBookChanged} />;
+      return <BookNotePickerField control={control} error={error} onBookRequest={onBookRequest} />;
     case "series":
       return <SeriesNotePickerField control={control} error={error} />;
     default:

@@ -1,4 +1,3 @@
-import type { PublisherView } from "@app/shared";
 import type { z } from "zod";
 
 import { CatalogLocaleSchema, PaginatedPublishersSchema } from "@app/shared";
@@ -10,17 +9,9 @@ import { publishersControllerSearch } from "@/shared/api/generated/endpoints/pub
 
 const PUBLISHER_SEARCH_PAGE_SIZE = 20;
 
-type PublisherSearchOptions = {
-  fetchNextPage: () => void;
-  hasNextPage: boolean;
-  isFetching: boolean;
-  isFetchingNextPage: boolean;
-  items: PublisherView[];
-};
-
 type PublisherSearchPage = z.infer<typeof PaginatedPublishersSchema>;
 
-export function usePublishersSearch(search: string): PublisherSearchOptions {
+export function usePublishersSearch(search: string) {
   const trimmed = search.trim();
   const locale = CatalogLocaleSchema.catch("uk").parse(useLocale());
 
@@ -52,5 +43,6 @@ export function usePublishersSearch(search: string): PublisherSearchOptions {
     isFetching: query.isFetching,
     isFetchingNextPage: query.isFetchingNextPage,
     items: query.data?.pages.flatMap((page) => page.items) ?? [],
+    query,
   };
 }

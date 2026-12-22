@@ -151,7 +151,7 @@ describe("DeleteRelationshipDialog", () => {
     renderDialog();
 
     expect(
-      await screen.findByRole("alertdialog", { name: "Видалити стосунок?" }),
+      await screen.findByRole("alertdialog", { name: "Видалити зв’язок?" }),
     ).toBeInTheDocument();
   });
 

@@ -148,6 +148,12 @@ function chapterRequests(): string[] {
     .filter((url) => url.endsWith("/chapters"));
 }
 
+async function confirmBookChange() {
+  await userEvent.click(
+    await screen.findByRole("button", { name: messages.notes.form.bookChange.confirm }),
+  );
+}
+
 function deferredResponse() {
   let resolve: (response: Response) => void = () => undefined;
   const promise = new Promise<Response>((settle) => {
@@ -472,6 +478,7 @@ describe("NoteFormDialog book page limit", () => {
 
     await userEvent.click(screen.getByRole("button", { name: NAMES.change }));
     await pickBook(/Чарівник Земномор/);
+    await confirmBookChange();
     await waitFor(() => expect(bookDetailRequests()).toContain("/api/books/book-2"));
 
     await waitFor(() =>
@@ -574,6 +581,7 @@ describe("NoteFormDialog changing the picked entity", () => {
 
     await userEvent.click(screen.getByRole("button", { name: NAMES.change }));
     await pickBook(/Чарівник/);
+    await confirmBookChange();
     await submit(NAMES.submitCreate);
 
     const call = await onlyWrite();
@@ -851,7 +859,7 @@ describe("NoteFormDialog book edit", () => {
 describe("NoteFormDialog leaving the character context", () => {
   const discardChanges = messages.common.discardChanges;
   const opener = messages.notes.actions.edit;
-  const removeCurrent = `Прибрати ${CURRENT_CHARACTER.name}`;
+  const removeCurrent = `Прибрати з вибраних: ${CURRENT_CHARACTER.name}`;
   const note = makeBookNote({
     characters: [
       { characterId: CURRENT_CHARACTER.id, name: CURRENT_CHARACTER.name },
@@ -919,7 +927,7 @@ describe("NoteFormDialog leaving the character context", () => {
     const onLeave = vi.fn();
     renderContextEdit(onLeave);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Прибрати Чані" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Прибрати з вибраних: Чані" }));
     await submit(NAMES.submitEdit);
 
     await waitFor(() => expect(screen.getByRole("button", { name: opener })).toHaveFocus());
@@ -1480,7 +1488,9 @@ describe("NoteFormDialog focus", () => {
     expect(within(group).getByText(CURRENT_CHARACTER.name)).toBeInTheDocument();
     expect(within(group).getByText(LOCKED_CHARACTER_HINT)).toBeInTheDocument();
     expect(
-      within(group).queryByRole("button", { name: `Прибрати ${CURRENT_CHARACTER.name}` }),
+      within(group).queryByRole("button", {
+        name: `Прибрати з вибраних: ${CURRENT_CHARACTER.name}`,
+      }),
     ).not.toBeInTheDocument();
 
     await userEvent.click(within(group).getByRole("button", { name: "Додати персонажа" }));
@@ -1497,10 +1507,10 @@ describe("NoteFormDialog focus", () => {
     renderDialog({ entity: bookEntity(note), mode: "preselected" });
     await pickCharacters(["Чані", "Стілгар"]);
 
-    await userEvent.click(screen.getByRole("button", { name: "Прибрати Чані" }));
-    expect(screen.getByRole("button", { name: "Прибрати Стілгар" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Прибрати з вибраних: Чані" }));
+    expect(screen.getByRole("button", { name: "Прибрати з вибраних: Стілгар" })).toHaveFocus();
 
-    await userEvent.click(screen.getByRole("button", { name: "Прибрати Стілгар" }));
+    await userEvent.click(screen.getByRole("button", { name: "Прибрати з вибраних: Стілгар" }));
     expect(screen.getByRole("button", { name: "Додати персонажа" })).toHaveFocus();
   });
 
@@ -1509,9 +1519,9 @@ describe("NoteFormDialog focus", () => {
     renderDialog({ entity: bookEntity(note), mode: "preselected" });
     await pickCharacters(["Чані", "Стілгар"]);
 
-    await userEvent.click(screen.getByRole("button", { name: "Прибрати Стілгар" }));
+    await userEvent.click(screen.getByRole("button", { name: "Прибрати з вибраних: Стілгар" }));
 
-    expect(screen.getByRole("button", { name: "Прибрати Чані" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Прибрати з вибраних: Чані" })).toHaveFocus();
   });
 
   it("skips the locked character chip and returns focus to the add button", async () => {
@@ -1519,7 +1529,7 @@ describe("NoteFormDialog focus", () => {
     renderDialog({ character: CURRENT_CHARACTER, entity: bookEntity(note), mode: "preselected" });
     await pickCharacters(["Чані"]);
 
-    await userEvent.click(screen.getByRole("button", { name: "Прибрати Чані" }));
+    await userEvent.click(screen.getByRole("button", { name: "Прибрати з вибраних: Чані" }));
 
     expect(screen.getByRole("button", { name: "Додати персонажа" })).toHaveFocus();
   });

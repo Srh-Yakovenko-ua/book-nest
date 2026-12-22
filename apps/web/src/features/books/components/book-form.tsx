@@ -77,6 +77,7 @@ import {
   PUBLISHER_LOOKUP,
   publisherDuplicateCandidatesQueryOptions,
 } from "../api/use-publisher-duplicate-candidates";
+import { useReadFreshSeries } from "../api/use-read-fresh-series";
 import { useSearchedTagColors } from "../api/use-tags-search";
 import { useUpdateBook } from "../api/use-update-book";
 import { type BookEditConflict, bookEditConflictKeys } from "../model/book-edit-conflict";
@@ -112,7 +113,6 @@ import { bookViewToFormState } from "../model/book-view-to-form";
 import { coverPreviewSrc, type CoverState } from "../model/cover-state";
 import {
   type AuthorSelection,
-  authorSelectionKey,
   authorSelectionToReference,
   type BookFormInitialSeries,
   createBookFormDefaults,
@@ -136,6 +136,12 @@ import {
   resolveSeriesPublisherSuggestion,
   type SeriesPublisherSuggestion,
 } from "../model/series-publisher-suggestion";
+import {
+  areAuthorsDerivedFromSeries,
+  type ExistingSeriesSelection,
+  hasSeriesAuthorsConflict,
+  toExistingSeriesSelection,
+} from "../model/series-selection";
 import { AuthorsField, useAuthorsFieldFocus } from "./authors-field";
 import { type BookEditChoice, BookEditConflictNotice } from "./book-edit-conflict-notice";
 import { BookPreview } from "./book-preview";
@@ -150,6 +156,7 @@ import { LibraryOrganizationSection } from "./library-organization-section";
 import { OwnershipStatusSection } from "./ownership-status-section";
 import { focusPublisherInput, PublisherAutocomplete } from "./publisher-autocomplete";
 import { ReadingStatusSection } from "./reading-status-section";
+import { SeriesAuthorsConflictDialog } from "./series-authors-conflict-dialog";
 import { useSectionCompletion } from "./use-section-completion";
 
 type BookFormProps =
@@ -187,6 +194,11 @@ type UpdateSubmission = {
   payload: GuardedBookEdit;
   submitted: CreateBookFormOutput;
 };
+
+const AUTHORS_FIELD = {
+  errorId: "book-author-error",
+  hintId: "book-author-hint",
+} as const;
 
 const KEPT_FORM_STATE = {
   keepErrors: true,
@@ -301,6 +313,7 @@ export function BookForm(props: BookFormProps) {
   const createdBookCheck = useCheckCreatedBook();
   const [unconfirmedBook, setUnconfirmedBook] = useState<Nullable<UnconfirmedBook>>(null);
   const readFreshBook = useReadFreshBook();
+  const readFreshSeries = useReadFreshSeries();
   const editOutcome = useSubmissionOutcome();
   const inputOutsideFormRef = useRef(0);
   const isRepeatUnsafe =
@@ -356,7 +369,7 @@ export function BookForm(props: BookFormProps) {
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [uploadedCover, setUploadedCover] = useState<null | { file: File; mediaId: string }>(null);
   const [seriesConflict, setSeriesConflict] = useState<null | SeriesPartNumberConflict>(null);
-  const [seriesClearedByAuthors, setSeriesClearedByAuthors] = useState(false);
+  const [pendingSeries, setPendingSeries] = useState<Nullable<SeriesSelection>>(null);
   const [genresAutofilled, setGenresAutofilled] = useState(initialSeriesGenresHint !== null);
   const [seriesGenresHint, setSeriesGenresHint] = useState<null | SeriesGenresHint>(
     initialSeriesGenresHint,
@@ -453,7 +466,7 @@ export function BookForm(props: BookFormProps) {
     if (guardKeys.includes("seriesPlacement")) {
       setSeriesSelection(saved.seriesSelection);
       setSeriesConflict(null);
-      setSeriesClearedByAuthors(false);
+      setPendingSeries(null);
     }
     if (guardKeys.includes("ownership")) setLoanContactSelection(saved.loanContactSelection);
     if (guardKeys.includes("cover")) {
@@ -669,17 +682,60 @@ export function BookForm(props: BookFormProps) {
     setValue("publisherName", undefined, { shouldDirty: false });
   }
 
-  function handleSeriesSelectionChange(selection: null | SeriesSelection) {
+  function requestSeriesSelection(selection: null | SeriesSelection) {
+    if (
+      selection !== null &&
+      hasSeriesAuthorsConflict({
+        bookAuthors: authorSelections,
+        seriesAuthors: selection.authors,
+      })
+    ) {
+      setPendingSeries(selection);
+      return;
+    }
+    applySeriesSelection(selection);
+  }
+
+  function acceptSeriesAuthors() {
+    if (pendingSeries === null) return;
+    const isAlreadyLinked =
+      pendingSeries.kind === "existing" &&
+      seriesSelection?.kind === "existing" &&
+      seriesSelection.id === pendingSeries.id;
+    if (isAlreadyLinked) {
+      setSeriesSelection(pendingSeries);
+      handleAuthorsChange(pendingSeries.authors);
+    } else {
+      applySeriesSelection(pendingSeries);
+    }
+    setPendingSeries(null);
+  }
+
+  function writeSeriesValues(selection: null | SeriesSelection) {
+    setValue("seriesId", selection?.kind === "existing" ? selection.id : undefined, {
+      shouldDirty: true,
+    });
+    setValue("newSeries", selection?.kind === "new" ? selection.draft : undefined, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    if (selection === null) clearErrors(["partNumber", "seriesId"]);
+  }
+
+  function applySeriesSelection(selection: null | SeriesSelection) {
     setSeriesConflict(null);
-    setSeriesClearedByAuthors(false);
     setSeriesSelection(selection);
     syncPublisherSuggestion(selection);
-    if (selection !== null && selection.authors.length > 0) {
-      setAuthorSelections(selection.authors);
-      setValue("authors", selection.authors.map(authorSelectionToReference), {
-        shouldDirty: true,
-        shouldValidate: true,
-      });
+    writeSeriesValues(selection);
+    if (
+      selection !== null &&
+      selection.authors.length > 0 &&
+      !areAuthorsDerivedFromSeries({
+        bookAuthors: authorSelections,
+        seriesAuthors: selection.authors,
+      })
+    ) {
+      handleAuthorsChange(selection.authors);
     }
 
     const genresSuggestion = resolveSeriesGenresSuggestion(selection);
@@ -723,33 +779,11 @@ export function BookForm(props: BookFormProps) {
   }
 
   function handleAuthorsChange(next: AuthorSelection[]) {
-    const series = seriesSelection;
-    let final = next;
-    let clearSeries = false;
-    if (series !== null && series.authors.length > 0) {
-      const seriesKeys = new Set(series.authors.map(authorSelectionKey));
-      const hasForeign = next.some((author) => !seriesKeys.has(authorSelectionKey(author)));
-      if (hasForeign) {
-        clearSeries = true;
-      } else {
-        const nextKeys = new Set(next.map(authorSelectionKey));
-        const complete = series.authors.every((author) => nextKeys.has(authorSelectionKey(author)));
-        if (!complete) final = series.authors;
-      }
-    }
-    setAuthorSelections(final);
-    setValue("authors", final.map(authorSelectionToReference), {
+    setAuthorSelections(next);
+    setValue("authors", next.map(authorSelectionToReference), {
       shouldDirty: true,
       shouldValidate: true,
     });
-    if (clearSeries) {
-      setSeriesSelection(null);
-      syncPublisherSuggestion(null);
-      setValue("seriesId", undefined);
-      setValue("newSeries", undefined, { shouldValidate: true });
-      clearErrors(["partNumber", "seriesId", "newSeries"]);
-      setSeriesClearedByAuthors(true);
-    }
   }
 
   useEffect(() => {
@@ -791,6 +825,13 @@ export function BookForm(props: BookFormProps) {
       : rawAuthorsError === BOOK_AUTHORS_REQUIRED_MESSAGE
         ? t("fields.authorsRequired")
         : rawAuthorsError;
+
+  const isAuthorsLocked =
+    seriesSelection !== null &&
+    areAuthorsDerivedFromSeries({
+      bookAuthors: authorSelections,
+      seriesAuthors: seriesSelection.authors,
+    });
 
   function requestReadingStatusChange(_next: ReadingStatus, apply: () => void) {
     const values = getValues();
@@ -1124,11 +1165,46 @@ export function BookForm(props: BookFormProps) {
           setSeriesConflict(conflict);
           continue;
         }
+        if (fieldError.code === BOOK_SERIES_ERROR_CODES.authorsConflict) {
+          setError("authors", {
+            message: t("series.authorsConflict.field"),
+            type: BOOK_SERIES_ERROR_CODES.authorsConflict,
+          });
+          void offerFreshSeriesAuthors();
+          continue;
+        }
         const path = resolveFieldPath(fieldError.field);
         if (path) setError(path, { message: fieldError.message, type: fieldError.code });
       }
     }
     toast.error(mode === "edit" ? t("submit.editError") : t("submit.error"));
+  }
+
+  async function offerFreshSeriesAuthors() {
+    if (seriesSelection?.kind !== "existing") return;
+    const session = captureFeedbackSession();
+    let fresh: ExistingSeriesSelection;
+    try {
+      fresh = toExistingSeriesSelection(await readFreshSeries(seriesSelection.id));
+    } catch {
+      return;
+    }
+    if (!isFeedbackSessionCurrent(session) || getValues("seriesId") !== fresh.id) return;
+    setSeriesSelection(fresh);
+    const isConflicting = hasSeriesAuthorsConflict({
+      bookAuthors: authorSelections,
+      seriesAuthors: fresh.authors,
+    });
+    if (isConflicting) setPendingSeries(fresh);
+  }
+
+  function focusAfterAuthorsChoice(event: Event) {
+    event.preventDefault();
+    if (isAuthorsLocked) {
+      authorsFocus.fieldProps.inputRef.current?.focus();
+      return;
+    }
+    document.getElementById("book-series")?.focus();
   }
 
   const descriptionRemaining = BOOK_DESCRIPTION_MAX - descriptionValue.length;
@@ -1154,7 +1230,9 @@ export function BookForm(props: BookFormProps) {
     function blockImplicitSubmit(event: KeyboardEvent) {
       if (event.isComposing) return;
       if (event.key !== "Enter" || event.defaultPrevented) return;
-      if (event.target instanceof HTMLInputElement) event.preventDefault();
+      if (!(event.target instanceof HTMLInputElement)) return;
+      const isPickerInput = event.target.closest("[cmdk-root]") !== null;
+      if (!isPickerInput) event.preventDefault();
     }
     form.addEventListener("keydown", blockImplicitSubmit);
     return () => form.removeEventListener("keydown", blockImplicitSubmit);
@@ -1256,17 +1334,24 @@ export function BookForm(props: BookFormProps) {
               name="authors"
               render={() => (
                 <AuthorsField
-                  describedBy={authorsErrorMessage === undefined ? undefined : "book-author-error"}
+                  describedBy={
+                    authorsErrorMessage === undefined
+                      ? AUTHORS_FIELD.hintId
+                      : `${AUTHORS_FIELD.errorId} ${AUTHORS_FIELD.hintId}`
+                  }
                   invalid={errors.authors !== undefined}
+                  isReadOnly={isAuthorsLocked}
                   onChange={handleAuthorsChange}
                   value={authorSelections}
                   {...authorsFocus.fieldProps}
                 />
               )}
             />
-            <p className="text-xs text-muted-foreground">{t("fields.authorHint")}</p>
+            <p className="text-xs text-muted-foreground" id={AUTHORS_FIELD.hintId}>
+              {isAuthorsLocked ? t("fields.authorsFromSeries") : t("fields.authorHint")}
+            </p>
             {authorsErrorMessage === undefined ? null : (
-              <p className="text-xs text-destructive" id="book-author-error" role="alert">
+              <p className="text-xs text-destructive" id={AUTHORS_FIELD.errorId} role="alert">
                 {authorsErrorMessage}
               </p>
             )}
@@ -1367,8 +1452,7 @@ export function BookForm(props: BookFormProps) {
           control={control}
           errors={errors}
           onRequestSoloChange={mode === "edit" ? requestSoloChange : undefined}
-          onSeriesSelectionChange={handleSeriesSelectionChange}
-          seriesCleared={seriesClearedByAuthors}
+          onSeriesSelectionChange={requestSeriesSelection}
           seriesConflict={seriesConflict}
           seriesSelection={seriesSelection}
           setValue={setValue}
@@ -1497,6 +1581,15 @@ export function BookForm(props: BookFormProps) {
           title={titleValue}
         />
       </div>
+
+      <SeriesAuthorsConflictDialog
+        bookAuthors={authorSelections}
+        onCloseAutoFocus={focusAfterAuthorsChoice}
+        onKeepBookAuthors={() => setPendingSeries(null)}
+        onUseSeriesAuthors={acceptSeriesAuthors}
+        open={pendingSeries !== null}
+        seriesAuthors={pendingSeries?.authors ?? []}
+      />
 
       <DiscardChangesDialog
         cancelLabel={t("editConfirm.cancel")}

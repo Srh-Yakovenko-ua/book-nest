@@ -82,14 +82,17 @@ function createInput(overrides: Partial<RelationshipFormValues>): CreateCharacte
 
 function updateInput({
   relationship,
+  sourceCharacterId = relationship.sourceCharacterId,
   values,
 }: {
   relationship: CharacterRelationshipDetailsView;
+  sourceCharacterId?: string;
   values: Partial<RelationshipFormValues> & Pick<RelationshipFormValues, "type">;
 }): Nullable<UpdateCharacterRelationship> {
   return toUpdateRelationshipInput({
     confirmWarnings: false,
     relationship,
+    roles: { firstLabelCharacterId: relationship.sourceCharacterId, sourceCharacterId },
     values: {
       ...relationshipEditDefaults({ bookId: RELATIONSHIP_FIXTURE.book.id, relationship }),
       ...values,
@@ -134,6 +137,40 @@ describe("toRelationshipBookStateInput audio positions", () => {
 
   it("stores an empty audio position as no position", () => {
     expect(bookStateInput({ introducedAudio: "" }).introducedAudioSeconds).toBeNull();
+  });
+});
+
+describe("toUpdateRelationshipInput roles", () => {
+  const relationship = makeEditableRelationship({
+    category: "romantic",
+    sourceLabel: "закоханий",
+    targetLabel: "кохана",
+    type: "unrequited_love_for",
+  });
+
+  it("sends only the new source when the role is turned over", () => {
+    expect(
+      updateInput({
+        relationship,
+        sourceCharacterId: CIRI.id,
+        values: { type: "unrequited_love_for" },
+      }),
+    ).toEqual({ confirmWarnings: false, sourceCharacterId: CIRI.id });
+  });
+
+  it("binds a changed label to its character through the source it is sent with", () => {
+    const values = { sourceLabel: "друг", type: "unrequited_love_for" } as const;
+
+    expect(updateInput({ relationship, values })).toEqual({
+      confirmWarnings: false,
+      sourceCharacterId: GERALT.id,
+      sourceLabel: "друг",
+    });
+    expect(updateInput({ relationship, sourceCharacterId: CIRI.id, values })).toEqual({
+      confirmWarnings: false,
+      sourceCharacterId: CIRI.id,
+      targetLabel: "друг",
+    });
   });
 });
 

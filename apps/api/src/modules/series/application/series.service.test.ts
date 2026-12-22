@@ -48,6 +48,10 @@ type BookRowInput = {
   updatedAt?: Date;
 };
 
+type CanonicalAuthorsSource = NonNullable<
+  Awaited<ReturnType<SeriesRepository["findCanonicalAuthorsSource"]>>
+>;
+
 type DetailBookInput = {
   ageCategory?: string;
   authors?: { id: string; name: string }[];
@@ -253,6 +257,7 @@ const OTHER_ID = "33333333-3333-4333-8333-333333333333";
 function buildService(overrides: {
   createByNormalized?: Error | SeriesModel;
   findByNormalized?: Nullable<SeriesModel>;
+  findCanonicalAuthorsSource?: CanonicalAuthorsSource;
   findOwnedById?: Nullable<SeriesModel>;
   searchOwned?: SeriesWithBookCount[];
 }): {
@@ -267,6 +272,7 @@ function buildService(overrides: {
     countOwned: Mock;
     createByNormalized: Mock;
     findByNormalized: Mock;
+    findCanonicalAuthorsSource: Mock;
     findOwnedById: Mock;
     searchOwned: Mock;
   };
@@ -286,6 +292,9 @@ function buildService(overrides: {
     countOwned: vi.fn().mockResolvedValue(searchOwned.length),
     createByNormalized,
     findByNormalized: vi.fn().mockResolvedValue(overrides.findByNormalized ?? null),
+    findCanonicalAuthorsSource: vi
+      .fn()
+      .mockResolvedValue(overrides.findCanonicalAuthorsSource ?? { authors: [], books: [] }),
     findOwnedById: vi.fn().mockResolvedValue(overrides.findOwnedById ?? null),
     searchOwned: vi.fn().mockResolvedValue(searchOwned),
   };
@@ -593,6 +602,95 @@ describe("SeriesService.resolveForBook author linking", () => {
       expect.objectContaining({ authorIds: [AUTHOR_A] }),
       TX,
     );
+  });
+
+  it("reports the created series authors", async () => {
+    const { service } = buildService({
+      createByNormalized: series({ id: SERIES_ID }),
+      findByNormalized: null,
+    });
+
+    const resolved = await service.resolveForBook(
+      {
+        fallbackAuthorIds: [AUTHOR_A],
+        newSeries: { genres: [], name: "Throne of Glass", status: "unknown" },
+        userId: USER_ID,
+      },
+      TX,
+    );
+
+    expect(resolved.authorIds).toEqual([AUTHOR_A]);
+  });
+
+  it.each([
+    { input: { seriesId: SERIES_ID }, label: "by id" },
+    {
+      input: { newSeries: { genres: [], name: "Throne of Glass", status: "unknown" as const } },
+      label: "by a matching name",
+    },
+  ])("derives the authors of an existing series from its books $label", async ({ input }) => {
+    const { repository, service } = buildService({
+      findByNormalized: series({ id: SERIES_ID }),
+      findCanonicalAuthorsSource: {
+        authors: [{ author: { id: AUTHOR_B, name: "Declared Author" } }],
+        books: [
+          {
+            authors: [{ author: { id: AUTHOR_A, name: "Sarah J. Maas" }, position: 0 }],
+            createdAt: new Date("2026-02-01T10:00:00.000Z"),
+            id: "book-1",
+            partNumber: 1,
+          },
+        ],
+      },
+      findOwnedById: series({ id: SERIES_ID }),
+    });
+
+    const resolved = await service.resolveForBook({ ...input, userId: USER_ID }, TX);
+
+    expect(resolved.authorIds).toEqual([AUTHOR_A]);
+    expect(repository.findCanonicalAuthorsSource).toHaveBeenCalledWith(
+      { seriesId: SERIES_ID, userId: USER_ID },
+      TX,
+    );
+  });
+
+  it.each([
+    { expected: [AUTHOR_B], label: "the declared authors", otherBooks: [] },
+    {
+      expected: [AUTHOR_A],
+      label: "the other books",
+      otherBooks: [
+        {
+          authors: [{ author: { id: AUTHOR_A, name: "Sarah J. Maas" }, position: 0 }],
+          createdAt: new Date("2026-02-01T10:00:00.000Z"),
+          id: "book-2",
+          partNumber: 2,
+        },
+      ],
+    },
+  ])("ignores the excluded book and uses $label", async ({ expected, otherBooks }) => {
+    const { service } = buildService({
+      findCanonicalAuthorsSource: {
+        authors: [{ author: { id: AUTHOR_B, name: "Declared Author" } }],
+        books: [
+          {
+            authors: [{ author: { id: "wrong-author", name: "Wrong Author" }, position: 0 }],
+            createdAt: new Date("2026-02-01T10:00:00.000Z"),
+            id: "book-1",
+            partNumber: 1,
+          },
+          ...otherBooks,
+        ],
+      },
+      findOwnedById: series({ id: SERIES_ID }),
+    });
+
+    const resolved = await service.resolveForBook(
+      { excludeBookId: "book-1", seriesId: SERIES_ID, userId: USER_ID },
+      TX,
+    );
+
+    expect(resolved.authorIds).toEqual(expected);
   });
 
   it("does not link any authors when resolving an existing series by id", async () => {

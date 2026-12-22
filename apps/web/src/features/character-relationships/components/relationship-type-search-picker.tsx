@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { pressButtonOnEnter } from "@/lib/command-keys";
 import { cn } from "@/lib/utils";
 
 import type {
@@ -35,7 +36,6 @@ import {
 } from "../model/relationship-type-options";
 import { useRelationshipLabels } from "../model/use-relationship-labels";
 import { useRelationshipTypeOptionText } from "../model/use-relationship-type-option-text";
-import { pressButtonOnEnter } from "./relationship-command-keys";
 
 type RelationshipTypeSearchPickerProps = {
   describedBy?: string;

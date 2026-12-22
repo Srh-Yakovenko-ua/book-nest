@@ -68,7 +68,7 @@ import { validateOrderInvariant } from "./order-financials.js";
 import { LOAN_REMINDER_LEAD_DAYS } from "./profile.js";
 import { BookPublisherRefSchema } from "./publishers.js";
 import { NewSeriesInputSchema, SeriesViewSchema } from "./series.js";
-import { BookTagsInputSchema, TagViewSchema } from "./tags.js";
+import { BookTagsInputSchema, BookTagsReplacementSchema, TagViewSchema } from "./tags.js";
 import { TaxonomyNameSchema } from "./taxonomy.js";
 import { TRASH_PAGE_SIZE_DEFAULT, TrashDeletionResultSchema } from "./trash.js";
 
@@ -588,8 +588,12 @@ export const LOAN_ERROR_CODES = {
 export type LoanErrorCode = ValueOf<typeof LOAN_ERROR_CODES>;
 
 export const BOOK_SERIES_ERROR_CODES = {
+  authorsConflict: "BOOK_SERIES_AUTHORS_CONFLICT",
   partNumberExceedsTotal: "BOOK_PART_NUMBER_EXCEEDS_TOTAL",
 } as const;
+
+export const BOOK_SERIES_AUTHORS_CONFLICT_MESSAGE =
+  "Book authors must match the authors of the series";
 
 export const BOOK_PART_NUMBER_EXCEEDS_TOTAL_MESSAGE =
   "Part number can't be greater than the total books in the series";
@@ -806,7 +810,7 @@ export const UpdateBookInputSchema = z
     readingProgress: ReadingProgressInputSchema,
     readingStatus: ReadingStatusSchema.optional(),
     seriesId: z.uuid().optional(),
-    tags: BookTagsInputSchema.optional(),
+    tags: BookTagsReplacementSchema.optional(),
     title: BookTitleSchema.optional(),
     translator: TranslatorSchema.nullable().optional(),
   })

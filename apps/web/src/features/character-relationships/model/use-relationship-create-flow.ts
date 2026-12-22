@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 
 import type {
@@ -163,6 +164,10 @@ export function useRelationshipCreateFlow({
         return;
       case "gone":
       case "unknown":
+        if (classifyMutationError(error).kind === "unknown") {
+          toast.warning(tToast("saveUnconfirmed"));
+          return;
+        }
         toast.error(tToast("createError"));
         return;
       case "invalid":

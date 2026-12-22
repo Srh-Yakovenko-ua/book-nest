@@ -5,13 +5,16 @@ import { Command as CommandPrimitive } from "cmdk";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import { PickerRetryItem } from "@/components/picker-status";
 import { TagChip, TagChipRemoveButton } from "@/components/tag-chip";
-import { CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
+import { CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 
 import { useSelectedTagsLookup, useTagsSearch } from "../api/use-tags-search";
+import { resolveLookup } from "../model/resolve-lookup";
+import { LookupStatus } from "./lookup-status";
 
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -53,34 +56,38 @@ export function LibraryTagFilter({
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
   const debouncedQuery = useDebouncedValue(query, SEARCH_DEBOUNCE_MS);
-  const {
-    data: tags = [],
-    fetchNextPage,
-    hasNextPage,
-    isFetching,
-    isFetchingNextPage,
-  } = useTagsSearch(debouncedQuery);
+  const search = useTagsSearch(debouncedQuery);
+  const tags = search.data ?? [];
+  const lookup = resolveLookup({
+    debouncedTerm: debouncedQuery,
+    itemCount: tags.length,
+    query: search,
+    term: query,
+  });
 
   const selectedTags = useSelectedTagsLookup(value);
   const selected = new Set(value);
   const suggestions = tags.filter((tag) => !selected.has(tag.id));
   const { onScroll, scrollRef } = useInfiniteScroll({
-    hasNextPage,
-    isFetchingNextPage,
+    hasNextPage: lookup.hasNextPage,
+    isFetchingNextPage: lookup.isFetchingNextPage,
     itemCount: suggestions.length,
-    onLoadMore: fetchNextPage,
+    onLoadMore: lookup.fetchNextPage,
   });
-  const isEmpty = !isFetching && suggestions.length === 0;
 
   function add(tag: TagSelection) {
     onAdd(tag);
-    setQuery("");
+  }
+
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    if (!next) setQuery("");
   }
 
   return (
     <div className="flex flex-col gap-2">
       <CommandPrimitive label={label} shouldFilter={false}>
-        <Popover onOpenChange={setOpen} open={open}>
+        <Popover onOpenChange={changeOpen} open={open}>
           <PopoverAnchor asChild>
             <div className="relative flex items-center" ref={anchorRef}>
               <CommandPrimitive.Input
@@ -100,7 +107,7 @@ export function LibraryTagFilter({
           </PopoverAnchor>
           <PopoverContent
             align="start"
-            className="w-[--radix-popover-trigger-width] min-w-[var(--radix-popover-anchor-width)] p-1"
+            className="w-(--radix-popover-trigger-width) max-w-(--radix-popover-content-available-width) gap-0 p-1"
             onInteractOutside={(event) => {
               const target = event.detail.originalEvent.target;
               if (target instanceof Node && anchorRef.current?.contains(target)) {
@@ -111,15 +118,12 @@ export function LibraryTagFilter({
             sideOffset={6}
           >
             <CommandList onScroll={onScroll} ref={scrollRef}>
-              {isFetching && suggestions.length === 0 ? (
-                <CommandEmpty>{searchingLabel}</CommandEmpty>
-              ) : null}
-              {isEmpty ? <CommandEmpty>{emptyLabel}</CommandEmpty> : null}
               {suggestions.length > 0 ? (
                 <CommandGroup heading={suggestionsHeading}>
                   {suggestions.map((tag) => (
                     <CommandItem
                       className="cursor-pointer [&>svg:last-child]:hidden"
+                      disabled={lookup.isStale}
                       key={tag.id}
                       onSelect={() => add({ id: tag.id, name: tag.name })}
                       value={tag.id}
@@ -129,12 +133,14 @@ export function LibraryTagFilter({
                   ))}
                 </CommandGroup>
               ) : null}
-              {isFetchingNextPage ? (
-                <div className="px-3 py-2 text-center text-xs text-muted-foreground">
-                  {searchingLabel}
-                </div>
-              ) : null}
+              {lookup.hasFailed ? <PickerRetryItem onRetry={lookup.retry} /> : null}
             </CommandList>
+            <LookupStatus
+              emptyText={emptyLabel}
+              hasOptions={suggestions.length > 0}
+              loadingText={searchingLabel}
+              lookup={lookup}
+            />
           </PopoverContent>
         </Popover>
       </CommandPrimitive>

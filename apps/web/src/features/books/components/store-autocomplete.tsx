@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { UiIcon } from "@/components/icons";
 import { CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { pressButtonOnEnter } from "@/lib/command-keys";
 import { cn } from "@/lib/utils";
 
 import { useRecentStores } from "../api/use-recent-stores";
@@ -57,7 +58,7 @@ export function StoreAutocomplete({
   const showClear = value.length > 0;
 
   return (
-    <CommandPrimitive label={label} shouldFilter={false}>
+    <CommandPrimitive label={label} onKeyDown={pressButtonOnEnter} shouldFilter={false}>
       <Popover onOpenChange={setOpen} open={open}>
         <PopoverAnchor asChild>
           <div className="relative flex items-center" ref={anchorRef}>
@@ -75,8 +76,8 @@ export function StoreAutocomplete({
               aria-invalid={invalid}
               autoComplete="off"
               className={cn(
-                "h-10 w-full rounded-md border border-input bg-field pl-10 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm",
-                showClear ? "pr-10" : "pr-3",
+                "h-10 w-full rounded-md border border-input bg-field pl-10 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11 md:text-sm",
+                showClear ? "pr-10 max-md:pr-12" : "pr-3",
                 invalid &&
                   "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20",
               )}
@@ -92,7 +93,7 @@ export function StoreAutocomplete({
             {showClear ? (
               <button
                 aria-label={t("fields.clear")}
-                className="absolute right-2 grid size-6 cursor-pointer place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="absolute right-2 grid size-6 cursor-pointer place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:right-0.5 max-md:size-11"
                 onClick={handleClear}
                 type="button"
               >
@@ -103,7 +104,7 @@ export function StoreAutocomplete({
         </PopoverAnchor>
         <PopoverContent
           align="start"
-          className="w-[--radix-popover-trigger-width] min-w-[var(--radix-popover-anchor-width)] p-1"
+          className="w-(--radix-popover-trigger-width) max-w-(--radix-popover-content-available-width) gap-0 p-1"
           onInteractOutside={(event) => {
             const target = event.detail.originalEvent.target;
             if (target instanceof Node && anchorRef.current?.contains(target)) {
@@ -121,7 +122,7 @@ export function StoreAutocomplete({
               <CommandGroup heading={t("store.recentHeading")} variant="sectioned">
                 {filteredStores.map((store) => (
                   <CommandItem
-                    className="cursor-pointer"
+                    className="cursor-pointer max-md:min-h-11"
                     key={store}
                     onSelect={() => pickStore(store)}
                     value={store}
@@ -135,7 +136,7 @@ export function StoreAutocomplete({
             {showCreateOption ? (
               <CommandGroup>
                 <CommandItem
-                  className="cursor-pointer"
+                  className="cursor-pointer max-md:min-h-11"
                   onSelect={() => pickStore(trimmed)}
                   value={`create-${trimmed}`}
                 >

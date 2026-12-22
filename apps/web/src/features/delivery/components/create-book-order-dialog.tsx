@@ -34,8 +34,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { BOOK_PICKER_DIALOG_CONTENT } from "@/features/books/components/book-picker-dialog-frame";
 import { StoreAutocomplete } from "@/features/books/components/store-autocomplete";
 import { useDeliveryErrorText } from "@/features/books/hooks/use-delivery-error-text";
+import { useVisibleViewportStyle } from "@/hooks/use-visible-viewport-style";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useCreateBookOrder } from "../api/use-create-book-order";
@@ -84,12 +86,15 @@ export function CreateBookOrderDialog({
   open: boolean;
 }) {
   const createBookOrder = useCreateBookOrder();
+  const visibleViewportStyle = useVisibleViewportStyle();
   const [view, setView] = useState<CreateOrderView>("form");
 
   function changeOpen(nextOpen: boolean) {
     if (!nextOpen) setView("form");
     onOpenChange(nextOpen);
   }
+
+  const tCommon = useTranslations("common");
 
   return (
     <Dialog
@@ -99,7 +104,11 @@ export function CreateBookOrderDialog({
       }}
       open={open}
     >
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent
+        className={BOOK_PICKER_DIALOG_CONTENT}
+        closeLabel={tCommon("close")}
+        style={visibleViewportStyle}
+      >
         <div className="grid w-full gap-4">
           {open ? (
             <CreateBookOrderForm

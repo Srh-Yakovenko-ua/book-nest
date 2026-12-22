@@ -7,10 +7,12 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
+import { PickerRetryItem } from "@/components/picker-status";
 import { CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
+import { pressButtonOnEnter } from "@/lib/command-keys";
 import { cn } from "@/lib/utils";
 
 import {
@@ -36,6 +38,7 @@ type PublisherAutocompleteProps = {
 
 type PublisherOptionProps = {
   children?: ReactNode;
+  disabled?: boolean;
   onSelect: () => void;
   publisher: PublisherRow;
 };
@@ -70,6 +73,7 @@ export function PublisherAutocomplete({
     isFetching,
     isFetchingNextPage,
     items: publishers,
+    query: search,
   } = usePublishersSearch(debouncedQuery);
   const { data: recentPublishers = [] } = useRecentPublishers();
   const {
@@ -117,6 +121,8 @@ export function PublisherAutocomplete({
 
   const hasResults = listedIds.size > 0 || catalogResults.length > 0;
   const isSearching = isFetching || lookupPending;
+  const isCatalogStale = search.isPlaceholderData || !lookupMatchesQuery;
+  const hasCatalogFailed = search.isLoadingError && lookupMatchesQuery;
 
   function pickCatalog(publisher: PublisherRow) {
     onChange({ id: publisher.id, kind: "catalog", name: publisher.name });
@@ -139,7 +145,7 @@ export function PublisherAutocomplete({
   const showClear = value !== null || query.length > 0;
 
   return (
-    <CommandPrimitive label={label} shouldFilter={false}>
+    <CommandPrimitive label={label} onKeyDown={pressButtonOnEnter} shouldFilter={false}>
       <Popover onOpenChange={setOpen} open={open}>
         <PopoverAnchor asChild>
           <div className="relative flex items-center" ref={anchorRef}>
@@ -157,8 +163,8 @@ export function PublisherAutocomplete({
               aria-invalid={invalid}
               autoComplete="off"
               className={cn(
-                "h-10 w-full rounded-md border border-input bg-field pl-10 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm",
-                showClear ? "pr-10" : "pr-3",
+                "h-10 w-full rounded-md border border-input bg-field pl-10 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11 md:text-sm",
+                showClear ? "pr-10 max-md:pr-12" : "pr-3",
                 invalid &&
                   "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20",
               )}
@@ -176,7 +182,7 @@ export function PublisherAutocomplete({
             {showClear ? (
               <button
                 aria-label={t("fields.clear")}
-                className="absolute right-2 grid size-6 cursor-pointer place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="absolute right-2 grid size-6 cursor-pointer place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:right-0.5 max-md:size-11"
                 onClick={handleClear}
                 type="button"
               >
@@ -187,7 +193,7 @@ export function PublisherAutocomplete({
         </PopoverAnchor>
         <PopoverContent
           align="start"
-          className="w-(--radix-popover-trigger-width) max-w-(--radix-popover-trigger-width) p-1"
+          className="w-(--radix-popover-trigger-width) max-w-(--radix-popover-content-available-width) p-1"
           onInteractOutside={(event) => {
             const target = event.detail.originalEvent.target;
             if (target instanceof Node && anchorRef.current?.contains(target)) {
@@ -201,8 +207,16 @@ export function PublisherAutocomplete({
             {isSearching && !hasResults ? (
               <CommandEmpty>{t("publisher.searching")}</CommandEmpty>
             ) : null}
-            {!isSearching && !hasResults && !showCustomOption ? (
+            {!isSearching && !hasResults && !showCustomOption && !hasCatalogFailed ? (
               <CommandEmpty>{t("publisher.empty")}</CommandEmpty>
+            ) : null}
+            {hasCatalogFailed ? (
+              <>
+                <p className="px-3 py-3 text-center text-sm text-error" role="alert">
+                  {t("lookup.error")}
+                </p>
+                <PickerRetryItem onRetry={() => void search.refetch()} />
+              </>
             ) : null}
             {existingMatches.length > 0 ? (
               <CommandGroup heading={t("publisher.existingHeading")} variant="sectioned">
@@ -245,6 +259,7 @@ export function PublisherAutocomplete({
               <CommandGroup heading={t("publisher.allHeading")} variant="sectioned">
                 {catalogResults.map((publisher) => (
                   <PublisherOption
+                    disabled={isCatalogStale}
                     key={publisher.id}
                     onSelect={() => pickCatalog(publisher)}
                     publisher={publisher}
@@ -265,7 +280,7 @@ export function PublisherAutocomplete({
             {showCustomOption ? (
               <CommandGroup heading={t("publisher.createHeading")} variant="sectioned">
                 <CommandItem
-                  className="cursor-pointer"
+                  className="cursor-pointer max-md:min-h-11"
                   onSelect={pickCustom}
                   value={`custom-${trimmedQuery}`}
                 >
@@ -302,10 +317,15 @@ function MatchedNameHint({ candidate }: { candidate: PublisherDuplicateCandidate
   );
 }
 
-function PublisherOption({ children, onSelect, publisher }: PublisherOptionProps) {
+function PublisherOption({ children, disabled, onSelect, publisher }: PublisherOptionProps) {
   const t = useTranslations("books");
   return (
-    <CommandItem className="cursor-pointer items-start" onSelect={onSelect} value={publisher.id}>
+    <CommandItem
+      className="cursor-pointer items-start max-md:min-h-11"
+      disabled={disabled}
+      onSelect={onSelect}
+      value={publisher.id}
+    >
       <UiIcon className="mt-0.5 shrink-0 text-muted-foreground" name="building" size={16} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="break-words whitespace-normal">{publisher.name}</span>

@@ -713,7 +713,24 @@ describe("DedicationsView first step", () => {
       "href",
       "/books/new",
     );
-    expect(within(picker).queryByText(copy.picker.empty)).not.toBeInTheDocument();
+    expect(within(picker).queryByText(messages.books.singlePicker.empty)).not.toBeInTheDocument();
+  });
+
+  it("opens the edit route of the picked book and writes nothing", async () => {
+    const id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    libraryBooks = [makeDedicationBook({ dedication: null, id, title: "Кров ельфів" })];
+    renderView();
+    await screen.findByRole("heading", { name: copy.empty.title });
+    await userEvent.click(screen.getByRole("button", { name: copy.empty.cta }));
+    const picker = await screen.findByRole("dialog", { name: copy.picker.title });
+
+    await userEvent.click(await within(picker).findByRole("radio", { name: /Кров ельфів/ }));
+    expect(routerPush).not.toHaveBeenCalled();
+    await userEvent.click(within(picker).getByRole("button", { name: copy.picker.submit }));
+
+    expect(routerPush).toHaveBeenCalledWith(`/books/${id}/edit?focus=dedication&from=dedications`);
+    const methods = fetchMock.mock.calls.map(([, init]) => init?.method ?? "GET");
+    expect(new Set(methods)).toEqual(new Set(["GET"]));
   });
 
   it("holds the all-dedicated notice back while the picker books are loading", async () => {
@@ -728,7 +745,9 @@ describe("DedicationsView first step", () => {
 
     const picker = await screen.findByRole("dialog", { name: copy.picker.title });
 
-    expect(within(picker).getByRole("status")).toHaveAttribute("aria-busy", "true");
+    expect(within(picker).getByRole("status")).toHaveTextContent(
+      messages.books.singlePicker.loading,
+    );
     expect(within(picker).queryByText(copy.picker.allDedicated)).not.toBeInTheDocument();
   });
 });

@@ -61,6 +61,7 @@ import {
   pickType,
   positionsTrigger,
   queryRolePreview,
+  queueCheckReplies,
   queueCreateReplies,
   queuePairReplies,
   queueRosterReplies,
@@ -535,12 +536,6 @@ function existingRetryButton(): HTMLElement {
   return within(existingBlock()).getByRole("button", { name: messages.common.retry });
 }
 
-function existingStatus(): HTMLElement {
-  const [pairStatus] = screen.getAllByRole("status");
-  if (pairStatus === undefined) throw new Error("the dialog shows no status");
-  return pairStatus;
-}
-
 function existingSummary(count: number): string {
   return translate("editor.existing.summary", { count });
 }
@@ -619,6 +614,12 @@ function ownTypeQuestion(name: string): string {
 
 function pairReplyOf(...items: CharacterRelationshipListItemView[]): Response {
   return jsonResponse(makeRelationshipPage(items));
+}
+
+function pairStatusRegion(): HTMLElement {
+  const [, pairStatus] = screen.getAllByRole("status");
+  if (pairStatus === undefined) throw new Error("the dialog shows no status");
+  return pairStatus;
 }
 
 function pickerOptionLabels(category: StandardCategory): string[] {
@@ -1950,7 +1951,48 @@ describe("RelationshipEditorDialog create: changing the book", () => {
     expect(descriptionField()).toHaveValue(CREATE_DESCRIPTION);
   });
 
-  it("R53 clears the free characters, keeps the type and asks for the role again on confirm", async () => {
+  it("R53 keeps the pair, type and role when both characters are in the new book", async () => {
+    renderCreate(CREATE_CONTEXTS.series);
+
+    await chooseGuardianship();
+    await pickRole({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship });
+    await chooseBook(BOOK.title);
+
+    await waitFor(() => expect(combobox(editor.participants.target)).toHaveTextContent(CIRI.name));
+    expect(combobox(editor.participants.source)).toHaveTextContent(GERALT.name);
+    expect(combobox(editor.type.label)).toHaveTextContent(CREATE_TYPES.guardianship.option);
+    expect(roleOption({ name: CIRI.name, question: CREATE_QUESTIONS.guardianship })).toBeChecked();
+  });
+
+  it("R53 hides the old names during the check and offers a retry when it fails", async () => {
+    const held: { resolve: (response: Response) => void } = { resolve: () => undefined };
+    queueCheckReplies(
+      new Promise<Response>((resolve) => {
+        held.resolve = resolve;
+      }),
+    );
+    renderCreate(CREATE_CONTEXTS.series);
+
+    await chooseGuardianship();
+    await chooseBook(BOOK.title);
+
+    expect(await screen.findByText(messages.common.selectionCheck.checking)).toBeInTheDocument();
+    expect(screen.queryByText(GERALT.name)).not.toBeInTheDocument();
+    expect(screen.queryByText(CIRI.name)).not.toBeInTheDocument();
+    expect(combobox(editor.participants.source)).toBeDisabled();
+
+    held.resolve(jsonResponse({ message: "boom" }, 422));
+    expect(await screen.findByText(messages.common.selectionCheck.failed)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    await waitFor(() =>
+      expect(combobox(editor.participants.source)).toHaveTextContent(GERALT.name),
+    );
+    expect(combobox(editor.participants.target)).toHaveTextContent(CIRI.name);
+  });
+
+  it("R53 drops the characters missing from the new book, keeps the type and asks for the role again", async () => {
+    queueCheckReplies(jsonResponse(makeCharacterPage([])));
     renderCreate(CREATE_CONTEXTS.series);
 
     await chooseGuardianship();
@@ -1962,6 +2004,7 @@ describe("RelationshipEditorDialog create: changing the book", () => {
     );
 
     expect(combobox(editor.book.label)).toHaveTextContent(BOOK.title);
+    expect(await screen.findByText(messages.common.selectionCheck.dropped.all)).toBeInTheDocument();
     expect(combobox(editor.participants.source)).toHaveTextContent(editor.picker.placeholder);
     expect(combobox(editor.participants.target)).toHaveTextContent(editor.picker.placeholder);
     expect(combobox(editor.type.label)).toHaveTextContent(CREATE_TYPES.guardianship.option);
@@ -1990,7 +2033,7 @@ describe("RelationshipEditorDialog create: changing the book", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: editor.book.changeConfirm.confirm }),
     );
-    await chooseBothParticipants();
+    await waitFor(() => expect(combobox(editor.participants.target)).toHaveTextContent(CIRI.name));
 
     expect(stateTrigger()).toHaveAttribute("aria-expanded", "false");
     expect(positionsTrigger()).toHaveAttribute("aria-expanded", "false");
@@ -2017,16 +2060,20 @@ describe("RelationshipEditorDialog create: changing the book", () => {
 
     await waitFor(() => expect(combobox(editor.book.label)).toHaveTextContent(BOOK.title));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(combobox(editor.participants.source)).toHaveTextContent(editor.picker.placeholder);
+    await waitFor(() =>
+      expect(combobox(editor.participants.source)).toHaveTextContent(GERALT.name),
+    );
   });
 
   it("R53 keeps the page character when a global character's book changes", async () => {
+    queueCheckReplies(jsonResponse(makeCharacterPage([])));
     renderCreate(CREATE_CONTEXTS.globalCharacter);
 
     await chooseBook(BOOK.title);
     await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
     await chooseBook(SECOND_BOOK.title);
 
+    expect(await screen.findByText(messages.common.selectionCheck.dropped.all)).toBeInTheDocument();
     expect(screen.getByText(editor.participants.focus)).toBeInTheDocument();
     expect(
       screen.queryByRole("combobox", { name: editor.participants.source }),
@@ -2359,7 +2406,8 @@ describe("RelationshipEditorDialog create: save errors", () => {
 
     expect(descriptionField()).toHaveValue(CREATE_DESCRIPTION);
     expect(combobox(editor.participants.target)).toHaveTextContent(CIRI.name);
-    expect(toast.error).toHaveBeenCalledWith(copy.toast.createError);
+    expect(toast.warning).toHaveBeenCalledWith(copy.toast.saveUnconfirmed);
+    expect(toast.success).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: editor.createTitle })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -3192,7 +3240,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
 
     await chooseBothParticipants();
     await waitFor(() => expect(pairRequests()).toHaveLength(1));
-    const status = existingStatus();
+    const status = pairStatusRegion();
     expect(status).toHaveClass("sr-only");
     expect(status).toBeEmptyDOMElement();
     answerPair(jsonResponse(SERVER_REPLIES.serverError, 500));
@@ -3211,7 +3259,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     );
     renderCreate(CREATE_CONTEXTS.book);
     await chooseBothParticipants();
-    await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.error));
+    await waitFor(() => expect(pairStatusRegion()).toHaveTextContent(editor.existing.error));
     existingRetryButton().focus();
 
     await userEvent.keyboard("{Enter}");
@@ -3223,7 +3271,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     expect(retry).toHaveAttribute("aria-busy", "true");
     expect(retry).not.toBeDisabled();
     expect(retry).toHaveFocus();
-    expect(existingStatus()).toHaveTextContent(messages.common.loading);
+    expect(pairStatusRegion()).toHaveTextContent(messages.common.loading);
     expect(pairRequests()).toHaveLength(2);
   });
 
@@ -3237,7 +3285,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     );
     renderCreate(CREATE_CONTEXTS.book);
     await chooseBothParticipants();
-    await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.error));
+    await waitFor(() => expect(pairStatusRegion()).toHaveTextContent(editor.existing.error));
     const retry = existingRetryButton();
     retry.focus();
 
@@ -3246,7 +3294,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     answerRetry(jsonResponse(SERVER_REPLIES.serverError, 500));
 
     await waitFor(() => expect(retry).not.toHaveAttribute("aria-busy"));
-    expect(existingStatus()).toHaveTextContent(editor.existing.error);
+    expect(pairStatusRegion()).toHaveTextContent(editor.existing.error);
     expect(retry).toHaveFocus();
     expect(retry).not.toHaveAttribute("aria-disabled", "true");
   });
@@ -3255,7 +3303,7 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     queuePairReplies(jsonResponse(SERVER_REPLIES.serverError, 500), friendshipPairReply());
     renderCreate(CREATE_CONTEXTS.book);
     await chooseBothParticipants();
-    await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.error));
+    await waitFor(() => expect(pairStatusRegion()).toHaveTextContent(editor.existing.error));
 
     await userEvent.click(existingRetryButton());
 
@@ -3279,12 +3327,12 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     );
     renderCreate(CREATE_CONTEXTS.book);
     await chooseBothParticipants();
-    await waitFor(() => expect(existingStatus()).toHaveTextContent(editor.existing.error));
+    await waitFor(() => expect(pairStatusRegion()).toHaveTextContent(editor.existing.error));
 
     await userEvent.click(existingRetryButton());
 
     await waitFor(() => expect(combobox(editor.type.label)).toHaveFocus());
-    expect(existingStatus()).toHaveTextContent(editor.existing.none);
+    expect(pairStatusRegion()).toHaveTextContent(editor.existing.none);
     expect(screen.queryByRole("region", { name: existingBlockName })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: messages.common.retry })).not.toBeInTheDocument();
   });
@@ -3336,7 +3384,7 @@ describe("RelationshipEditorDialog create: pair rules", () => {
   it("warns about half siblings of a biological parent in a status with one unticked checkbox", async () => {
     queuePairReplies(pairReplyOf(RULE_PAIR_ITEMS.parenthood));
     renderCreate(CREATE_CONTEXTS.book);
-    const ruleStatus = screen.getByRole("status");
+    const ruleStatus = pairStatusRegion();
     expect(ruleStatus).toBeEmptyDOMElement();
 
     await chooseBothParticipants();
@@ -3394,7 +3442,7 @@ describe("RelationshipEditorDialog create: pair rules", () => {
   it("hints that an ancestor in the parent's direction is redundant and offers no checkbox", async () => {
     queuePairReplies(pairReplyOf(RULE_PAIR_ITEMS.parenthood));
     renderCreate(CREATE_CONTEXTS.book);
-    const ruleStatus = screen.getByRole("status");
+    const ruleStatus = pairStatusRegion();
     expect(ruleStatus).toBeEmptyDOMElement();
 
     await chooseAncestry(GERALT);

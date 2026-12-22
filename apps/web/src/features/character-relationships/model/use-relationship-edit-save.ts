@@ -10,6 +10,7 @@ import type { SessionScope } from "@/lib/auth-bridge";
 
 import { assertCurrentSession, captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
+import type { RelationshipEditRoles } from "./relationship-form-input";
 import type { RelationshipFormValues } from "./relationship-form-schema";
 
 import { useUpdateRelationship } from "../api/use-update-relationship";
@@ -34,6 +35,7 @@ type RelationshipEditSaveOptions = {
 
 type SaveOptions = {
   confirmWarnings: boolean;
+  roles: RelationshipEditRoles;
 };
 
 export function useRelationshipEditSave({
@@ -49,6 +51,7 @@ export function useRelationshipEditSave({
 
   async function saveEdge({
     confirmWarnings,
+    roles,
     scope,
     values,
   }: SaveOptions & {
@@ -59,6 +62,7 @@ export function useRelationshipEditSave({
       const update = toUpdateRelationshipInput({
         confirmWarnings,
         relationship: savedEdge ?? relationship,
+        roles,
         values,
       });
       if (update === null) {
@@ -86,9 +90,9 @@ export function useRelationshipEditSave({
     if (toRelationshipSaveError(error).kind !== "unknown") reportSaveError(error);
   }
 
-  async function save(values: RelationshipFormValues, { confirmWarnings }: SaveOptions) {
+  async function save(values: RelationshipFormValues, { confirmWarnings, roles }: SaveOptions) {
     const scope = captureSession();
-    const edgeSave = await saveEdge({ confirmWarnings, scope, values });
+    const edgeSave = await saveEdge({ confirmWarnings, roles, scope, values });
     if (edgeSave.kind === "failed") return;
     try {
       const bookStateChange = toRelationshipBookStateChange({ relationship, values });

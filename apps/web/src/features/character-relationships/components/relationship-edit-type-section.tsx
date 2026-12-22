@@ -31,7 +31,6 @@ type RelationshipEditTypeSectionProps = {
     errorId: Nullable<string>;
     groupRef: Ref<HTMLDivElement>;
     onChange: (orientation: CreateOrientation) => void;
-    orientations: readonly CreateOrientation[];
     questionId: string;
     value: Nullable<CreateOrientation>;
   };
@@ -74,7 +73,6 @@ export function RelationshipEditTypeSection({
         errorId={role.errorId}
         groupRef={role.groupRef}
         onRoleChange={role.onChange}
-        orientations={role.orientations}
         pair={rolePair}
         questionId={role.questionId}
         role={role.value}

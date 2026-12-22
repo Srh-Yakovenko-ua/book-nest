@@ -53,7 +53,6 @@ export const bookKeys = {
     [...bookKeys.readingHistoryScope(id), params] as const,
   readingHistoryScope: (id: string) => [`${BOOKS_ROOT}/${id}/reading-history`] as const,
   root: [BOOKS_ROOT] as const,
-  soloSearch: (search: string) => [BOOKS_ROOT, "solo-search", search] as const,
   unratedFavorites: [BOOKS_ROOT, "favorites-unrated-preview"] as const,
 };
 

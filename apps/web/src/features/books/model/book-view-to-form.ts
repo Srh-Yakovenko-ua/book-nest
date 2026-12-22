@@ -12,6 +12,7 @@ import type {
 } from "./create-book-form";
 
 import { createBookFormDefaults } from "./create-book-form";
+import { toExistingSeriesSelection } from "./series-selection";
 
 export type BookFormInitialState = {
   authorSelections: AuthorSelection[];
@@ -35,22 +36,7 @@ export function bookViewToFormState(book: BookView): BookFormInitialState {
       : { id: book.publisher.id, kind: "catalog", name: book.publisher.name };
 
   const seriesSelection: null | SeriesSelection =
-    book.series === null
-      ? null
-      : {
-          authors: book.series.authors.map((author) => ({
-            id: author.id,
-            kind: "catalog" as const,
-            name: author.name,
-          })),
-          commonGenres: book.series.commonGenres,
-          dominantPublisher: book.series.dominantPublisher,
-          genres: book.series.genres,
-          id: book.series.id,
-          kind: "existing",
-          name: book.series.name,
-          totalBooks: book.series.totalBooks ?? undefined,
-        };
+    book.series === null ? null : toExistingSeriesSelection(book.series);
 
   const values: CreateBookFormValues = {
     ...createBookFormDefaults,

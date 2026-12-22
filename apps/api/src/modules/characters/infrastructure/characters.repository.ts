@@ -21,6 +21,7 @@ import {
   acquireAdvisoryLock,
   acquireSharedAdvisoryLock,
 } from "../../../core/database/advisory-lock.js";
+import { escapeLikePattern } from "../../../core/database/like-pattern.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { Prisma } from "../../../generated/prisma/client.js";
@@ -223,6 +224,7 @@ const ROSTER_ORDER_BY: Record<BookCharactersSort, Prisma.BookCharacterOrderByWit
   };
 
 const UNFILTERED_ROSTER: RosterCriteria = {
+  characterIds: undefined,
   favoritesOnly: false,
   importance: [],
   povOnly: false,
@@ -475,6 +477,7 @@ type ReaderSourceScope = {
 };
 
 type RosterCriteria = {
+  characterIds: string[] | undefined;
   favoritesOnly: boolean;
   importance: BookCharacterImportance[];
   povOnly: boolean;
@@ -795,7 +798,7 @@ export class CharactersRepository {
     if (seriesIds.length > 0 && similarName !== undefined) {
       or.push({
         AND: [
-          { name: { contains: similarName, mode: "insensitive" } },
+          { name: { contains: escapeLikePattern(similarName), mode: "insensitive" } },
           {
             bookAppearances: {
               some: { book: { ...SOFT_DELETE_SCOPE.active, seriesId: { in: seriesIds } } },
@@ -1165,7 +1168,7 @@ export class CharactersRepository {
       character: { deletedAt: null, userId },
     };
     if (search !== undefined) {
-      const contains = { contains: search, mode: "insensitive" } as const;
+      const contains = { contains: escapeLikePattern(search), mode: "insensitive" } as const;
       where.OR = [
         { character: { name: contains } },
         { displayName: contains, displayNameIsSpoiler: false },
@@ -1233,7 +1236,7 @@ export class CharactersRepository {
     const include = readerSummaryInclude(sourceBookIds);
     const and: Prisma.CharacterWhereInput[] = [readerPresenceWhere(sourceBookIds)];
     if (search !== undefined) {
-      const contains = { contains: search, mode: "insensitive" } as const;
+      const contains = { contains: escapeLikePattern(search), mode: "insensitive" } as const;
       and.push({
         OR: [
           { name: contains },
@@ -1588,7 +1591,7 @@ export function buildGlobalCharacterWhere(
     and.push(hasSpoilers ? spoilerContent : { NOT: spoilerContent });
   }
   if (search !== undefined) {
-    const contains = { contains: search, mode: "insensitive" } as const;
+    const contains = { contains: escapeLikePattern(search), mode: "insensitive" } as const;
     and.push({
       OR: [
         { name: contains },
@@ -1701,6 +1704,7 @@ function buildHasSpoilerContentWhere({
 
 function buildRosterWhere({
   bookId,
+  characterIds,
   favoritesOnly,
   importance,
   povOnly,
@@ -1716,6 +1720,10 @@ function buildRosterWhere({
     ...rosterVisibleCore(visibility),
   };
 
+  if (characterIds !== undefined) {
+    where.characterId = { in: characterIds };
+  }
+
   if (importance.length > 0) {
     where.importance = { in: importance };
   }
@@ -1725,7 +1733,7 @@ function buildRosterWhere({
   }
 
   if (search !== undefined) {
-    const contains = { contains: search, mode: "insensitive" } as const;
+    const contains = { contains: escapeLikePattern(search), mode: "insensitive" } as const;
     where.OR = [
       { character: { name: contains } },
       { displayName: contains, displayNameIsSpoiler: false },

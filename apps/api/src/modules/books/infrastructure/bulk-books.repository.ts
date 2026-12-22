@@ -43,6 +43,11 @@ export type QueueCandidate = {
   readingStatus: ReadingStatus;
 };
 
+type BookTagLink = {
+  bookId: string;
+  tagId: string;
+};
+
 @Injectable()
 export class BulkBooksRepository {
   constructor(
@@ -51,36 +56,16 @@ export class BulkBooksRepository {
     private readonly bookOrderItemsRepository: BookOrderItemsRepository,
   ) {}
 
-  addTags(
-    {
-      bookIds,
-      tagIds,
-      userId,
-    }: {
-      bookIds: string[];
-      tagIds: string[];
-      userId: string;
-    },
-    client?: Prisma.TransactionClient,
-  ): Promise<BulkBookChange> {
-    return runInClient({ client, prisma: this.prisma }, async (tx) => {
-      const ownedBooks = await tx.book.findMany({
-        select: { id: true },
-        where: { ...SOFT_DELETE_SCOPE.active, id: { in: bookIds }, userId },
-      });
-      if (ownedBooks.length === 0) {
-        return { activeBookIds: [], changedBookIds: [] };
-      }
-      const insertedLinks = await tx.bookTag.createManyAndReturn({
-        data: ownedBooks.flatMap((book) => tagIds.map((tagId) => ({ bookId: book.id, tagId }))),
-        select: { bookId: true },
-        skipDuplicates: true,
-      });
-      return {
-        activeBookIds: ownedBooks.map((book) => book.id),
-        changedBookIds: [...new Set(insertedLinks.map((link) => link.bookId))],
-      };
+  async addTagLinks(
+    links: BookTagLink[],
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<string[]> {
+    const insertedLinks = await client.bookTag.createManyAndReturn({
+      data: links,
+      select: { bookId: true },
+      skipDuplicates: true,
     });
+    return [...new Set(insertedLinks.map((link) => link.bookId))];
   }
 
   addToLists(
@@ -247,6 +232,22 @@ export class BulkBooksRepository {
       queuePosition: book.queuePosition,
       readingStatus: ReadingStatusSchema.parse(book.readingStatus),
     }));
+  }
+
+  async findTagNamesByBookId(
+    { bookIds, userId }: { bookIds: string[]; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Map<string, Set<string>>> {
+    const books = await client.book.findMany({
+      select: { id: true, tags: { select: { tag: { select: { normalizedName: true } } } } },
+      where: { ...SOFT_DELETE_SCOPE.active, id: { in: bookIds }, userId },
+    });
+    return new Map(
+      books.map((book) => [
+        book.id,
+        new Set(book.tags.map((bookTag) => bookTag.tag.normalizedName)),
+      ]),
+    );
   }
 
   async lockDeletionSnapshots(

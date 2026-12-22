@@ -9,17 +9,23 @@ import type {
 
 import {
   BOOK_PART_NUMBER_EXCEEDS_TOTAL_MESSAGE,
+  BOOK_SERIES_AUTHORS_CONFLICT_MESSAGE,
   BOOK_SERIES_ERROR_CODES,
   BOOK_SERIES_PART_NUMBER_TAKEN_CODE,
+  BOOK_TAGS_MAX_MESSAGE,
   isClosedReadingStatus,
+  normalizeName,
   QueuePriorityReasonSchema,
   QueuePrioritySchema,
   ReadingStatusSchema,
+  TAG_ERROR_CODES,
 } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
 
+import { assertNever } from "../../../core/assert-never.js";
+import { isTrashed } from "../../../core/database/soft-delete.js";
 import { UNIQUE_CONSTRAINT } from "../../../core/database/unique-constraints.js";
 import { BadRequestError } from "../../../core/exceptions/errors.js";
 import { parseIsoDate, toNullableIsoDate } from "../../../core/iso-date.js";
@@ -29,8 +35,9 @@ import { GenresService } from "../../genres/index.js";
 import { ListsService } from "../../lists/index.js";
 import { MediaService } from "../../media/index.js";
 import { PublishersService } from "../../publishers/index.js";
-import { SeriesService } from "../../series/index.js";
+import { resolveSeriesCanonicalAuthors, SeriesService } from "../../series/index.js";
 import { TagsService } from "../../tags/index.js";
+import { resolveBookTagsReplacement } from "../domain/book-tag-limit.js";
 import { closedBookQueueError } from "../domain/closed-book-queue.js";
 import {
   EMPTY_QUEUE_PRIORITY_DETAILS,
@@ -38,6 +45,10 @@ import {
   type QueuePriorityDetailsInput,
   resolveQueuePriorityDetails,
 } from "../domain/queue-priority.js";
+import {
+  areSeriesAuthorsCompatible,
+  hasSameAuthors,
+} from "../domain/series-author-compatibility.js";
 import { BooksRepository, type BookWithRelations } from "../infrastructure/books.repository.js";
 
 const DEFAULT_QUEUE_PRIORITY: QueuePriority = "normal";
@@ -242,6 +253,10 @@ export class BookRelationsResolver {
     const partNumber = input.bookType === "series_part" ? (input.partNumber ?? null) : null;
 
     if (series !== null) {
+      this.assertSeriesAuthorsCompatible({
+        bookAuthorIds: resolvedAuthors.authorIds,
+        seriesAuthorIds: series.authorIds,
+      });
       this.assertPartNumberWithinSeriesTotal({ partNumber, totalBooks: series.totalBooks });
     }
     await this.assertSeriesPartNumberUnique(
@@ -308,10 +323,7 @@ export class BookRelationsResolver {
       fields.coverMediaId = input.coverMediaId;
     }
 
-    const tagIds =
-      input.tags === undefined
-        ? undefined
-        : await this.tagsService.resolveOrCreateMany(userId, input.tags, client);
+    const tagIds = await this.resolveTagsForUpdate({ current, tags: input.tags, userId }, client);
 
     const listIds =
       input.listIds === undefined && input.newLists === undefined
@@ -326,8 +338,8 @@ export class BookRelationsResolver {
 
     const seriesPlacement = await this.applySeriesFields(
       {
+        authorIds: authorIds ?? currentAuthorIds(current),
         current,
-        fallbackAuthorIds: authorIds ?? current.authors.map((bookAuthor) => bookAuthor.authorId),
         fields,
         input,
         userId,
@@ -436,21 +448,32 @@ export class BookRelationsResolver {
 
   private async applySeriesFields(
     {
+      authorIds,
       current,
-      fallbackAuthorIds,
       fields,
       input,
       userId,
     }: {
+      authorIds: string[];
       current: BookWithRelations;
-      fallbackAuthorIds: string[];
       fields: Prisma.BookUncheckedUpdateManyInput;
       input: UpdateBookInput;
       userId: string;
     },
     client: Prisma.TransactionClient,
   ): Promise<SeriesPlacement> {
+    const authorsChanged = !hasSameAuthors(authorIds, currentAuthorIds(current));
+
     if (input.bookType === undefined) {
+      if (authorsChanged && current.series !== null && !isTrashed(current.series)) {
+        this.assertSeriesAuthorsCompatible({
+          bookAuthorIds: authorIds,
+          seriesAuthorIds: resolveSeriesCanonicalAuthors({
+            authors: current.series.authors,
+            books: current.series.books.filter((book) => book.id !== current.id),
+          }).map((author) => author.id),
+        });
+      }
       if (current.seriesId !== null && input.partNumber !== undefined) {
         this.assertPartNumberWithinSeriesTotal({
           partNumber: input.partNumber,
@@ -470,13 +493,20 @@ export class BookRelationsResolver {
 
     const series = await this.seriesService.resolveForBook(
       {
-        fallbackAuthorIds,
+        excludeBookId: current.id,
+        fallbackAuthorIds: authorIds,
         newSeries: input.newSeries,
         seriesId: input.seriesId,
         userId,
       },
       client,
     );
+    if (authorsChanged || series.id !== current.seriesId) {
+      this.assertSeriesAuthorsCompatible({
+        bookAuthorIds: authorIds,
+        seriesAuthorIds: series.authorIds,
+      });
+    }
     const partNumber = input.partNumber ?? null;
     this.assertPartNumberWithinSeriesTotal({ partNumber, totalBooks: series.totalBooks });
     fields.seriesId = series.id;
@@ -505,6 +535,24 @@ export class BookRelationsResolver {
         ],
       });
     }
+  }
+
+  private assertSeriesAuthorsCompatible(input: {
+    bookAuthorIds: string[];
+    seriesAuthorIds: string[];
+  }): void {
+    if (areSeriesAuthorsCompatible(input)) {
+      return;
+    }
+    throw new BadRequestError(BOOK_SERIES_AUTHORS_CONFLICT_MESSAGE, {
+      fields: [
+        {
+          code: BOOK_SERIES_ERROR_CODES.authorsConflict,
+          field: "authors",
+          message: BOOK_SERIES_AUTHORS_CONFLICT_MESSAGE,
+        },
+      ],
+    });
   }
 
   private async assertSeriesPartNumberUnique(
@@ -601,6 +649,41 @@ export class BookRelationsResolver {
     };
   }
 
+  private async resolveTagsForUpdate(
+    {
+      current,
+      tags,
+      userId,
+    }: { current: BookWithRelations; tags: string[] | undefined; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<string[] | undefined> {
+    if (tags === undefined) {
+      return undefined;
+    }
+    const replacement = resolveBookTagsReplacement({
+      currentNames: new Set(current.tags.map((bookTag) => bookTag.tag.normalizedName)),
+      requestedNames: new Set(tags.map(normalizeName)),
+    });
+    switch (replacement) {
+      case "limit_exceeded":
+        throw new BadRequestError(BOOK_TAGS_MAX_MESSAGE, {
+          fields: [
+            {
+              code: TAG_ERROR_CODES.bookTagLimitExceeded,
+              field: "tags",
+              message: BOOK_TAGS_MAX_MESSAGE,
+            },
+          ],
+        });
+      case "replace":
+        return this.tagsService.resolveOrCreateMany(userId, tags, client);
+      case "unchanged":
+        return undefined;
+      default:
+        return assertNever(replacement);
+    }
+  }
+
   private seriesPartNumberTakenError({
     conflict,
     partNumber,
@@ -626,6 +709,10 @@ export class BookRelationsResolver {
       ],
     });
   }
+}
+
+function currentAuthorIds(current: BookWithRelations): string[] {
+  return current.authors.map((bookAuthor) => bookAuthor.authorId);
 }
 
 function toQueuePlacementDetails(details: QueuePriorityDetails): {

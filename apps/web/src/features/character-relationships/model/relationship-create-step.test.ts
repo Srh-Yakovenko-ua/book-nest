@@ -7,7 +7,12 @@ import type {
 import type { RelationshipFormField } from "./relationship-form-schema";
 import type { RelationshipFieldErrorReason } from "./relationship-save-error";
 
-import { isCreatePairError, planCreateErrorReveal } from "./relationship-create-step";
+import {
+  heldCounterparts,
+  isCreatePairError,
+  planCreateErrorReveal,
+  restoreCounterparts,
+} from "./relationship-create-step";
 
 type ErrorRevealCase = {
   fields: readonly RelationshipFormField[];
@@ -19,6 +24,51 @@ type FieldErrorCase = {
   field: RelationshipFormField;
   reason: RelationshipFieldErrorReason;
 };
+
+const CIRI = { avatarUrl: null, id: "ciri", name: "Цірі" };
+const GERALT = { avatarUrl: null, id: "geralt", name: "Ґеральт" };
+
+describe("counterparts across a book change", () => {
+  it("holds the counterpart but not the focus character", () => {
+    expect(
+      heldCounterparts({
+        focusId: GERALT.id,
+        held: { source: null, target: null },
+        pair: { source: GERALT, target: CIRI },
+      }),
+    ).toEqual({ source: null, target: CIRI.id });
+  });
+
+  it("keeps the ids of an unfinished check when the book changes again", () => {
+    expect(
+      heldCounterparts({
+        focusId: null,
+        held: { source: GERALT.id, target: CIRI.id },
+        pair: { source: null, target: null },
+      }),
+    ).toEqual({ source: GERALT.id, target: CIRI.id });
+  });
+
+  it("restores only the counterpart that the new roster has", () => {
+    expect(
+      restoreCounterparts({
+        held: { source: GERALT.id, target: CIRI.id },
+        pair: { source: null, target: null },
+        roster: [CIRI],
+      }),
+    ).toEqual({ droppedCount: 1, keptCount: 1, pair: { source: null, target: CIRI } });
+  });
+
+  it("leaves out a held character that was meanwhile picked for the other side", () => {
+    expect(
+      restoreCounterparts({
+        held: { source: GERALT.id, target: null },
+        pair: { source: null, target: GERALT },
+        roster: [GERALT],
+      }).pair,
+    ).toEqual({ source: null, target: GERALT });
+  });
+});
 
 describe("isCreatePairError", () => {
   it.each<FieldErrorCase>([

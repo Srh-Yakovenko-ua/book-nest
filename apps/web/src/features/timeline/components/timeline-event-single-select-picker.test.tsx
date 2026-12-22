@@ -59,18 +59,24 @@ function pickerProps(overrides: Partial<PickerProps> = {}): PickerProps {
     bookId: "book-1",
     excludeIds: [],
     guard: FINISHED_GUARD,
+    labelledBy: "event-label",
     onRevealTarget: vi.fn(),
     onSelect: vi.fn(),
     revealedIds: new Set(),
     searchLabel: "Пошук події",
-    selectedId: null,
+    value: null,
     ...overrides,
   };
 }
 
 function renderPicker(overrides: Partial<PickerProps> = {}) {
   const props = pickerProps(overrides);
-  renderWithProviders(<TimelineEventSingleSelectPicker {...props} />);
+  renderWithProviders(
+    <>
+      <span id="event-label">Подія</span>
+      <TimelineEventSingleSelectPicker {...props} />
+    </>,
+  );
   return props;
 }
 
@@ -105,8 +111,8 @@ describe("TimelineEventSingleSelectPicker", () => {
 
     renderPicker();
 
-    expect(await screen.findByRole("radio", { name: "Геральт прибуває" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Йеннефер зникає" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: /Геральт прибуває/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Йеннефер зникає/ })).toBeInTheDocument();
     expect(searchQueries()).toEqual([]);
   });
 
@@ -124,7 +130,7 @@ describe("TimelineEventSingleSelectPicker", () => {
     respondWithEvents();
 
     renderPicker();
-    await screen.findByRole("radio", { name: "Геральт прибуває" });
+    await screen.findByRole("radio", { name: /Геральт прибуває/ });
     const input = screen.getByLabelText("Пошук події");
 
     await userEvent.type(input, "Й");
@@ -143,25 +149,42 @@ describe("TimelineEventSingleSelectPicker", () => {
 
     renderPicker({ excludeIds: ["event-b"] });
 
-    expect(await screen.findByRole("radio", { name: "Геральт прибуває" })).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "Йеннефер зникає" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: /Геральт прибуває/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Йеннефер зникає/ })).not.toBeInTheDocument();
   });
 
   it("reports the chosen event", async () => {
     respondWithEvents();
     const { onSelect } = renderPicker();
 
-    await userEvent.click(await screen.findByRole("radio", { name: "Йеннефер зникає" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Йеннефер зникає/ }));
 
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "event-b" }));
   });
 
-  it("tells the reader when nothing matches", async () => {
+  it("moves through the events with the arrows and reports only the activated one", async () => {
+    respondWithEvents();
+    const { onSelect } = renderPicker();
+    (await screen.findByRole("radio", { name: /Геральт прибуває/ })).focus();
+
+    await userEvent.keyboard("{ArrowDown}");
+    expect(screen.getByRole("radio", { name: /Йеннефер зникає/ })).toHaveFocus();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    await userEvent.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: "event-b" }));
+  });
+
+  it("tells the reader when the book has no events to offer", async () => {
     respondWithEvents([]);
 
     renderPicker();
 
-    expect(await screen.findByText("Нічого не знайдено")).toBeInTheDocument();
+    expect(
+      await screen.findByText(messages.timeline.picker.empty, {
+        selector: "p:not([role=status])",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("recovers from a failed load through retry", async () => {
@@ -172,7 +195,7 @@ describe("TimelineEventSingleSelectPicker", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Повторити" }));
 
-    expect(await screen.findByRole("radio", { name: "Геральт прибуває" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: /Геральт прибуває/ })).toBeInTheDocument();
   });
 
   it("keeps the loaded events instead of an error when a background refresh fails", async () => {
@@ -180,12 +203,12 @@ describe("TimelineEventSingleSelectPicker", () => {
     const { queryClient } = renderWithProviders(
       <TimelineEventSingleSelectPicker {...pickerProps()} />,
     );
-    expect(await screen.findByRole("radio", { name: "Геральт прибуває" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: /Геральт прибуває/ })).toBeInTheDocument();
 
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
     await act(() => queryClient.refetchQueries());
 
-    expect(screen.getByRole("radio", { name: "Геральт прибуває" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Геральт прибуває/ })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
@@ -211,7 +234,7 @@ describe("TimelineEventSingleSelectPicker protected targets", () => {
 
     expect(await screen.findByRole("radio", { name: HIDDEN })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: REVEAL_LINKED })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Йеннефер зникає" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Йеннефер зникає/ })).toBeInTheDocument();
     for (const hidden of ["Смерть наставника", "Розділ 9", "стор. 90"]) {
       expect(document.body).not.toHaveTextContent(hidden);
     }
@@ -231,7 +254,7 @@ describe("TimelineEventSingleSelectPicker protected targets", () => {
 
     renderPicker({ revealedIds: new Set(["event-marked"]) });
 
-    expect(await screen.findByRole("radio", { name: "Смерть наставника" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: /Смерть наставника/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: REVEAL_LINKED })).not.toBeInTheDocument();
   });
 

@@ -27,6 +27,7 @@ import {
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
 
+import type { NoteBookRef } from "../model/note-entity";
 import type { NoteFormControl, NoteFormErrors } from "../model/note-form-schema";
 
 import { bookSelectOptionFromPreview, noteEntityRefFromBook } from "../model/note-entity-options";
@@ -37,12 +38,12 @@ export function BookNoteChoiceField({
   books,
   control,
   error,
-  onBookChanged,
+  onBookRequest,
 }: {
   books: readonly NoteBookPreview[];
   control: NoteFormControl;
   error: NoteFormErrors["entity"];
-  onBookChanged: () => void;
+  onBookRequest: (book: NoteBookRef) => void;
 }) {
   const t = useTranslations("notes.form.bookPicker");
 
@@ -56,9 +57,7 @@ export function BookNoteChoiceField({
           <Select
             onValueChange={(bookId) => {
               const book = books.find(({ id }) => id === bookId);
-              if (book === undefined || book.id === currentId) return;
-              field.onChange({ book, type: "book" });
-              if (currentId !== null) onBookChanged();
+              if (book !== undefined) onBookRequest({ book, type: "book" });
             }}
             value={currentId ?? ""}
           >
@@ -172,11 +171,11 @@ export function BookNoteLocationFields({
 export function BookNotePickerField({
   control,
   error,
-  onBookChanged,
+  onBookRequest,
 }: {
   control: NoteFormControl;
   error: NoteFormErrors["entity"];
-  onBookChanged: () => void;
+  onBookRequest: (book: NoteBookRef) => void;
 }) {
   const t = useTranslations("notes.form.bookPicker");
   const tBooks = useTranslations("books");
@@ -218,11 +217,7 @@ export function BookNotePickerField({
             retry: t("retry"),
             search: t("search"),
           }}
-          onChange={(book) => {
-            const previousId = field.value?.type === "book" ? field.value.book.id : null;
-            field.onChange(noteEntityRefFromBook(book));
-            if (previousId !== null && previousId !== book.id) onBookChanged();
-          }}
+          onChange={(book) => onBookRequest(noteEntityRefFromBook(book))}
           ref={field.ref}
           required
           value={

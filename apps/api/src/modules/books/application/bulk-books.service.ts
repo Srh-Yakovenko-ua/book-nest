@@ -13,7 +13,12 @@ import type {
   ReadingStatus,
 } from "@app/shared";
 
-import { isBulkOwnershipTarget, isClosedReadingStatus, ReadingStatusSchema } from "@app/shared";
+import {
+  isBulkOwnershipTarget,
+  isClosedReadingStatus,
+  normalizeName,
+  ReadingStatusSchema,
+} from "@app/shared";
 import { Injectable } from "@nestjs/common";
 import { parseISO } from "date-fns";
 
@@ -25,6 +30,7 @@ import { ListsService } from "../../lists/index.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
 import { TagsService } from "../../tags/index.js";
+import { resolveBookTagsAddition } from "../domain/book-tag-limit.js";
 import {
   buildBulkActionResult,
   skipReasonForBooks,
@@ -62,28 +68,38 @@ export class BulkBooksService {
     input: BulkTagsInput;
     userId: string;
   }): Promise<BulkActionResult> {
-    const { activeBookIds, changedBookIds } = await this.transactionRunner.run(async (tx) => {
-      const ownedBookIds = await this.bulkBooksRepository.findOwnedIds(
-        { bookIds: input.bookIds, userId },
+    const requestedNames = new Set(input.tags.map(normalizeName));
+
+    return this.transactionRunner.run(async (tx) => {
+      const activeBookIds = await this.lockBooksForTagging({ bookIds: input.bookIds, userId }, tx);
+      const currentNamesByBookId = await this.bulkBooksRepository.findTagNamesByBookId(
+        { bookIds: activeBookIds, userId },
         tx,
       );
-      if (ownedBookIds.length === 0) {
-        return { activeBookIds: [], changedBookIds: [] };
-      }
-      const tagIds = await this.tagsService.resolveOrCreateMany(userId, input.tags, tx);
-      if (tagIds.length === 0) {
-        return { activeBookIds: ownedBookIds, changedBookIds: [] };
-      }
-      return this.bulkBooksRepository.addTags({ bookIds: ownedBookIds, tagIds, userId }, tx);
-    });
 
-    return buildBulkActionResult({
-      changedBookIds,
-      requestedBookIds: input.bookIds,
-      skipReasonByBookId: skipReasonForBooks({
-        bookIds: activeBookIds,
-        reasonCode: "already_set",
-      }),
+      const missingNamesByBookId = new Map<string, string[]>();
+      const skipReasonByBookId = new Map<string, BulkActionReasonCode>();
+      for (const bookId of activeBookIds) {
+        const addition = resolveBookTagsAddition({
+          currentNames: currentNamesByBookId.get(bookId) ?? new Set<string>(),
+          requestedNames,
+        });
+        if (addition.kind === "add") {
+          missingNamesByBookId.set(bookId, addition.missingNames);
+          continue;
+        }
+        skipReasonByBookId.set(bookId, addition.kind);
+      }
+
+      const changedBookIds = await this.linkMissingTags(
+        { missingNamesByBookId, tags: input.tags, userId },
+        tx,
+      );
+      return buildBulkActionResult({
+        changedBookIds,
+        requestedBookIds: input.bookIds,
+        skipReasonByBookId,
+      });
     });
   }
 
@@ -425,5 +441,44 @@ export class BulkBooksService {
     );
 
     return "changed";
+  }
+
+  private async linkMissingTags(
+    {
+      missingNamesByBookId,
+      tags,
+      userId,
+    }: { missingNamesByBookId: ReadonlyMap<string, string[]>; tags: string[]; userId: string },
+    tx: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    if (missingNamesByBookId.size === 0) {
+      return [];
+    }
+    const neededNames = new Set([...missingNamesByBookId.values()].flat());
+    const neededTags = tags.filter((tag) => neededNames.has(normalizeName(tag)));
+    const tagIds = await this.tagsService.resolveOrCreateMany(userId, neededTags, tx);
+    const bookIdsByName = new Map<string, string[]>();
+    for (const [bookId, missingNames] of missingNamesByBookId) {
+      for (const name of missingNames) {
+        bookIdsByName.set(name, [...(bookIdsByName.get(name) ?? []), bookId]);
+      }
+    }
+    const links = tagIds.flatMap((tagId, index) => {
+      const tag = neededTags[index];
+      const bookIds = tag === undefined ? [] : (bookIdsByName.get(normalizeName(tag)) ?? []);
+      return bookIds.map((bookId) => ({ bookId, tagId }));
+    });
+    return this.bulkBooksRepository.addTagLinks(links, tx);
+  }
+
+  private async lockBooksForTagging(
+    { bookIds, userId }: { bookIds: string[]; userId: string },
+    tx: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const ownedBookIds = await this.bulkBooksRepository.findOwnedIds({ bookIds, userId }, tx);
+    for (const bookId of [...ownedBookIds].sort()) {
+      await this.booksRepository.acquireBookLock(bookId, tx);
+    }
+    return this.booksRepository.lockActiveOwnedBooks({ bookIds: ownedBookIds, userId }, tx);
   }
 }

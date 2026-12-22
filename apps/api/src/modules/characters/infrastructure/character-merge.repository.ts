@@ -3,17 +3,47 @@ import type { Nullable } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
+import type { FactReparent, SurvivorAppearance } from "../domain/character-merge.js";
 import type {
-  FactReparent,
-  LoserRelationshipRow,
+  MergeRelationshipRow,
   RelationshipRepoint,
-  SurvivorAppearance,
-  SurvivorRelationshipRow,
-} from "../domain/character-merge.js";
+  RelationshipStateTransfer,
+} from "../domain/character-relationship-merge.js";
 
 import { acquireAdvisoryLock } from "../../../core/database/advisory-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { characterMergeLockFor } from "./character-merge-lock.js";
+
+const mergeRelationshipSelect = {
+  bookStates: {
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: {
+      bookId: true,
+      description: true,
+      endedAudioSeconds: true,
+      endedChapter: true,
+      endedPage: true,
+      hideRelationshipAsSpoiler: true,
+      id: true,
+      introducedAudioSeconds: true,
+      introducedChapter: true,
+      introducedPage: true,
+      isDescriptionSpoiler: true,
+      isTypeSpoiler: true,
+      status: true,
+    },
+  },
+  category: true,
+  customType: true,
+  directionality: true,
+  id: true,
+  isCanonical: true,
+  sourceCharacterId: true,
+  sourceLabel: true,
+  targetCharacterId: true,
+  targetLabel: true,
+  type: true,
+} satisfies Prisma.CharacterRelationshipSelect;
 
 export type LoserAliasRow = {
   bookId: Nullable<string>;
@@ -114,6 +144,18 @@ export class CharacterMergeRepository {
     return client.characterTheory.count({ where: { characterId, userId } });
   }
 
+  async countRelationshipBookStates(
+    { relationshipIds }: { relationshipIds: string[] },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<number> {
+    if (relationshipIds.length === 0) {
+      return 0;
+    }
+    return client.characterRelationshipBookState.count({
+      where: { relationshipId: { in: relationshipIds } },
+    });
+  }
+
   async deleteAliases(
     { ids }: { ids: string[] },
     client: Prisma.TransactionClient = this.prisma,
@@ -152,6 +194,16 @@ export class CharacterMergeRepository {
       return;
     }
     await client.characterGroupMembership.deleteMany({ where: { id: { in: ids } } });
+  }
+
+  async deleteRelationshipBookStates(
+    { ids }: { ids: string[] },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+    await client.characterRelationshipBookState.deleteMany({ where: { id: { in: ids } } });
   }
 
   async deleteRelationships(
@@ -234,19 +286,10 @@ export class CharacterMergeRepository {
   async findLoserRelationships(
     { characterId, userId }: { characterId: string; userId: string },
     client: Prisma.TransactionClient = this.prisma,
-  ): Promise<LoserRelationshipRow[]> {
+  ): Promise<MergeRelationshipRow[]> {
     return client.characterRelationship.findMany({
-      orderBy: { createdAt: "asc" },
-      select: {
-        customType: true,
-        directionality: true,
-        id: true,
-        sourceCharacterId: true,
-        sourceLabel: true,
-        targetCharacterId: true,
-        targetLabel: true,
-        type: true,
-      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: mergeRelationshipSelect,
       where: {
         OR: [{ sourceCharacterId: characterId }, { targetCharacterId: characterId }],
         userId,
@@ -309,15 +352,10 @@ export class CharacterMergeRepository {
   async findSurvivorRelationships(
     { loserId, survivorId, userId }: { loserId: string; survivorId: string; userId: string },
     client: Prisma.TransactionClient = this.prisma,
-  ): Promise<SurvivorRelationshipRow[]> {
+  ): Promise<MergeRelationshipRow[]> {
     return client.characterRelationship.findMany({
-      select: {
-        customType: true,
-        directionality: true,
-        sourceCharacterId: true,
-        targetCharacterId: true,
-        type: true,
-      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: mergeRelationshipSelect,
       where: {
         AND: [
           { OR: [{ sourceCharacterId: survivorId }, { targetCharacterId: survivorId }] },
@@ -461,5 +499,16 @@ export class CharacterMergeRepository {
       where: { characterId: loserId, userId },
     });
     return result.count;
+  }
+
+  async transferRelationshipBookStates(
+    { stateIds, toRelationshipId }: RelationshipStateTransfer,
+    client: Prisma.TransactionClient,
+  ): Promise<number> {
+    return client.$executeRaw`
+      UPDATE character_relationship_book_states
+      SET relationship_id = ${toRelationshipId}::uuid
+      WHERE id = ANY(${stateIds}::uuid[])
+    `;
   }
 }

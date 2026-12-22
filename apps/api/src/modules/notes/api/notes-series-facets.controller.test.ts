@@ -40,7 +40,7 @@ afterAll(async () => {
   await context.close();
 });
 
-function authed(method: "get" | "post", path: string, token: string): request.Test {
+function authed(method: "get" | "patch" | "post", path: string, token: string): request.Test {
   return request(app.getHttpServer())[method](path).set("Authorization", `Bearer ${token}`);
 }
 
@@ -87,6 +87,11 @@ async function createSeriesNote(
   return res.body.id;
 }
 
+async function declareSeriesAuthor(token: string, seriesId: string, name: string): Promise<void> {
+  const res = await authed("patch", `/api/series/${seriesId}`, token).send({ authors: [{ name }] });
+  expect(res.status).toBe(HttpStatus.OK);
+}
+
 async function setSeriesGenres(seriesId: string, genres: string[]): Promise<void> {
   await app.get(PrismaService).series.update({ data: { genres }, where: { id: seriesId } });
 }
@@ -94,15 +99,13 @@ async function setSeriesGenres(seriesId: string, genres: string[]): Promise<void
 describe("GET /api/notes/series/facets", () => {
   it("keeps other canonical authors in the authors facet while one author is selected", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
-    const expanseId = await createSeries(accessToken, {
-      authors: [{ name: "Declared Author" }],
-      name: "The Expanse",
-    });
+    const expanseId = await createSeries(accessToken, { name: "The Expanse" });
     await createSeriesBook(accessToken, {
       author: "James S. A. Corey",
       seriesId: expanseId,
       title: "Leviathan Wakes",
     });
+    await declareSeriesAuthor(accessToken, expanseId, "Declared Author");
     const earthseaId = await createSeries(accessToken, {
       authors: [{ name: "Ursula Le Guin" }],
       name: "Earthsea",

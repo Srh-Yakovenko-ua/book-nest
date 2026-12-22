@@ -1,7 +1,9 @@
 "use client";
 
 import type { BookView } from "@app/shared";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
+
+import { useTranslations } from "next-intl";
 
 import { BookThumb } from "@/components/book-thumb";
 import { UiIcon } from "@/components/icons";
@@ -11,80 +13,106 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { readingStatuses } from "@/lib/book-status";
 import { cn } from "@/lib/utils";
 
-export const BOOK_PICKER_SCROLL_AREA =
-  "rounded-lg border border-border [&>[data-slot=scroll-area-viewport]>div]:block!";
-
 type BookPickerResultsProps = {
-  emptyLabel: ReactNode;
-  isPending: boolean;
-  loadingLabel: string;
-  onToggle: (book: BookView) => void;
-  readingLabel: (status: BookView["readingStatus"]) => string;
+  editionById: ReadonlyMap<string, string>;
+  isAtLimit: boolean;
+  isLocked: boolean;
+  onPick: (book: BookView) => void;
+  onRemove: (book: BookView) => void;
   results: BookView[];
   selectedIds: ReadonlySet<string>;
 };
 
 type BookPickerSelectedProps = {
   books: BookView[];
-  emptyLabel: string;
+  editionById: ReadonlyMap<string, string>;
+  onLastRemoved: () => void;
   onRemove: (book: BookView) => void;
-  removeLabel: string;
 };
+
+type NamedEdition = { book: BookView; edition: string };
 
 export function BookPickerLoadError({
   message,
   onRetry,
-  retryLabel,
 }: {
   message: string;
   onRetry: () => void;
-  retryLabel: string;
 }) {
+  const t = useTranslations("books.singlePicker");
+
   return (
-    <div
-      className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center"
-      role="alert"
-    >
-      <p className="text-sm break-words text-error">{message}</p>
-      <Button onClick={onRetry} size="sm" type="button" variant="secondary">
+    <div className="flex flex-col items-center gap-3 p-4 text-center">
+      <p className="text-sm break-words text-error" role="alert">
+        {message}
+      </p>
+      <Button
+        className="max-md:min-h-11"
+        onClick={onRetry}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
         <UiIcon name="refresh" size={14} />
-        {retryLabel}
+        {t("retry")}
       </Button>
     </div>
   );
 }
 
+export function BookPickerNotice({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className="flex flex-col items-center gap-3 p-4 text-center text-sm text-muted-foreground"
+      role="status"
+    >
+      {children}
+    </div>
+  );
+}
+
 export function BookPickerResults({
-  emptyLabel,
-  isPending,
-  loadingLabel,
-  onToggle,
-  readingLabel,
+  editionById,
+  isAtLimit,
+  isLocked,
+  onPick,
+  onRemove,
   results,
   selectedIds,
 }: BookPickerResultsProps) {
-  if (isPending) return <BookPickerNotice>{loadingLabel}</BookPickerNotice>;
-  if (results.length === 0) return <BookPickerNotice>{emptyLabel}</BookPickerNotice>;
+  const tStatus = useTranslations("books.readingStatus.options");
 
   return (
     <ul className="flex flex-col gap-1 p-2">
       {results.map((book) => {
         const readingBase = readingStatuses.find((entry) => entry.value === book.readingStatus);
+        const isSelected = selectedIds.has(book.id);
+        const isDisabled = isLocked || (isAtLimit && !isSelected);
+        const edition = editionById.get(book.id) ?? "";
+
         return (
           <li key={book.id}>
-            <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-transparent p-2 transition-colors hover:border-accent-border hover:bg-secondary/50">
+            <label
+              className={cn(
+                "flex min-h-11 items-center gap-3 rounded-lg border border-transparent p-2 transition-colors",
+                isDisabled
+                  ? "cursor-not-allowed opacity-60"
+                  : "cursor-pointer hover:border-accent-border hover:bg-secondary/50",
+              )}
+            >
               <Checkbox
-                aria-label={book.title}
-                checked={selectedIds.has(book.id)}
-                onCheckedChange={() => onToggle(book)}
+                aria-label={bookPickerName({ book, edition })}
+                checked={isSelected}
+                disabled={isDisabled}
+                onCheckedChange={() => (isSelected ? onRemove(book) : onPick(book))}
               />
               <BookThumb book={book} />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <BookPickerCaption book={book} />
+                <BookPickerCaption book={book} edition={edition} />
                 {readingBase === undefined ? null : (
                   <StatusBadge
                     className="self-start max-sm:h-5 max-sm:gap-1 max-sm:px-2 max-sm:text-[0.6875rem] max-sm:[&>svg]:size-3"
-                    entry={{ ...readingBase, label: readingLabel(book.readingStatus) }}
+                    entry={{ ...readingBase, label: tStatus(book.readingStatus) }}
                   />
                 )}
               </div>
@@ -98,54 +126,76 @@ export function BookPickerResults({
 
 export function BookPickerSelected({
   books,
-  emptyLabel,
+  editionById,
+  onLastRemoved,
   onRemove,
-  removeLabel,
 }: BookPickerSelectedProps) {
-  if (books.length === 0) {
-    return <BookPickerNotice className="text-center">{emptyLabel}</BookPickerNotice>;
+  const t = useTranslations("books.multiPicker");
+
+  function removeAndMoveFocus({
+    book,
+    event,
+  }: {
+    book: BookView;
+    event: MouseEvent<HTMLButtonElement>;
+  }) {
+    const item = event.currentTarget.closest("li");
+    const neighbour = item?.nextElementSibling ?? item?.previousElementSibling;
+    const nextRemove = neighbour?.querySelector("button");
+    onRemove(book);
+    if (nextRemove === null || nextRemove === undefined) onLastRemoved();
+    else nextRemove.focus();
   }
+
+  if (books.length === 0) return <BookPickerNotice>{t("emptySelected")}</BookPickerNotice>;
 
   return (
     <ul className="flex flex-col gap-1 p-2">
-      {books.map((book) => (
-        <li
-          className="flex items-center gap-3 rounded-lg border border-transparent p-2"
-          key={book.id}
-        >
-          <BookThumb book={book} />
-          <BookPickerCaption book={book} />
-          <button
-            aria-label={removeLabel}
-            className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-            onClick={() => onRemove(book)}
-            type="button"
+      {books.map((book) => {
+        const edition = editionById.get(book.id) ?? "";
+
+        return (
+          <li
+            className="flex items-center gap-3 rounded-lg border border-transparent p-2"
+            key={book.id}
           >
-            <UiIcon name="x" size={16} />
-          </button>
-        </li>
-      ))}
+            <BookThumb book={book} />
+            <BookPickerCaption book={book} edition={edition} />
+            <button
+              aria-label={t("removeSelected", { name: bookPickerName({ book, edition }) })}
+              className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:size-7"
+              onClick={(event) => removeAndMoveFocus({ book, event })}
+              type="button"
+            >
+              <UiIcon name="x" size={16} />
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-function BookPickerCaption({ book }: { book: BookView }) {
+function authorNames(book: BookView): string {
+  return book.authors.map((author) => author.name).join(", ");
+}
+
+function BookPickerCaption({ book, edition }: NamedEdition) {
+  const authors = authorNames(book);
+
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="text-sm font-medium break-words text-ink sm:truncate">{book.title}</span>
-      <span className="truncate text-xs text-muted-foreground">
-        {book.authors.map((author) => author.name).join(", ")}
-      </span>
+      <span className="text-sm font-medium break-words text-ink">{book.title}</span>
+      {authors === "" ? null : (
+        <span className="text-xs break-words text-muted-foreground">{authors}</span>
+      )}
+      {edition === "" ? null : (
+        <span className="text-xs break-words text-muted-foreground">{edition}</span>
+      )}
     </div>
   );
 }
 
-function BookPickerNotice({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <p
-      className={cn("grid h-full place-items-center p-4 text-sm text-muted-foreground", className)}
-    >
-      {children}
-    </p>
-  );
+function bookPickerName({ book, edition }: NamedEdition): string {
+  return [book.title, authorNames(book), edition].filter((part) => part !== "").join(", ");
 }

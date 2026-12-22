@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { AuthorModel } from "../../../generated/prisma/models.js";
 
+import { escapeLikePattern } from "../../../core/database/like-pattern.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { runInClient } from "../../../core/database/run-in-client.js";
 import { visibleToUser } from "../../../core/database/two-tier-visibility.js";
@@ -215,7 +216,7 @@ function buildVisibleWhere(userId: string, query: string | undefined): Prisma.Au
   const searchFilter: Prisma.AuthorWhereInput =
     query === undefined || query.length === 0
       ? {}
-      : { searchText: { contains: query, mode: "insensitive" } };
+      : { searchText: { contains: escapeLikePattern(query), mode: "insensitive" } };
 
   return { ...searchFilter, ...visibleToUser(userId) };
 }

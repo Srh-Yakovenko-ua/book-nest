@@ -13,6 +13,7 @@ type DuplicateCharacterSuggestionProps = {
   isCreating: boolean;
   onCreateAnyway: () => void;
   onReview: (characterId: string) => void;
+  reviewLabel?: string;
 };
 
 export function DuplicateCharacterSuggestion({
@@ -20,6 +21,7 @@ export function DuplicateCharacterSuggestion({
   isCreating,
   onCreateAnyway,
   onReview,
+  reviewLabel,
 }: DuplicateCharacterSuggestionProps) {
   const t = useTranslations("characters.duplicate");
 
@@ -47,12 +49,13 @@ export function DuplicateCharacterSuggestion({
                 {candidate.name}
               </span>
               <Button
+                disabled={isCreating}
                 onClick={() => onReview(candidate.id)}
                 size="sm"
                 type="button"
                 variant="secondary"
               >
-                {t("review")}
+                {reviewLabel ?? t("review")}
               </Button>
             </li>
           ))}

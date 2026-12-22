@@ -43,6 +43,7 @@ import {
   type CloseGuardDraft,
   useCloseGuard,
 } from "@/hooks/use-close-guard";
+import { useVisibleViewportStyle } from "@/hooks/use-visible-viewport-style";
 import { assertNever } from "@/lib/assert-never";
 import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 import { emptyToNull } from "@/lib/empty-to-null";
@@ -52,6 +53,7 @@ import { linkSavedToast } from "@/lib/recovery-feedback";
 import { useCreateLoansBatch } from "../api/use-create-loans-batch";
 import { useCreateLoan } from "../api/use-loan";
 import { toLoanBatchConflicts } from "../model/loan-batch-error";
+import { BOOK_PICKER_DIALOG_CONTENT } from "./book-picker-dialog-frame";
 import { LoanBooksStep } from "./loan-books-step";
 
 const NOTE_MAX = 300;
@@ -97,6 +99,7 @@ type LoanValues = {
 export function LoanDialog({ context, direction, onOpenChange, onSuccess, open }: LoanDialogProps) {
   const [draft, setDraft] = useState<CloseGuardDraft>(CLEAN_CLOSE_GUARD_DRAFT);
   const contentRef = useRef<HTMLDivElement>(null);
+  const visibleViewportStyle = useVisibleViewportStyle();
   const guard = useCloseGuard({
     focusFallback: () => contentRef.current?.focus(),
     isDirty: draft.isDirty,
@@ -104,6 +107,8 @@ export function LoanDialog({ context, direction, onOpenChange, onSuccess, open }
     isPending: draft.isPending,
     onClose: () => onOpenChange(false),
   });
+
+  const tCommon = useTranslations("common");
 
   return (
     <>
@@ -114,11 +119,11 @@ export function LoanDialog({ context, direction, onOpenChange, onSuccess, open }
         open={open}
       >
         <DialogContent
-          className={
-            context.kind === "book" ? "sm:max-w-md" : "max-h-[92vh] overflow-y-auto sm:max-w-3xl"
-          }
+          className={context.kind === "book" ? "sm:max-w-md" : BOOK_PICKER_DIALOG_CONTENT}
+          closeLabel={tCommon("close")}
           onOpenAutoFocus={focusFirstDialogField}
           ref={contentRef}
+          style={context.kind === "book" ? undefined : visibleViewportStyle}
         >
           {open ? (
             <LoanDialogBody

@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import type { BookView, Nullable } from "@app/shared";
+import type { FormEvent } from "react";
 
 import { act } from "@testing-library/react";
 import { useState } from "react";
@@ -306,15 +307,34 @@ describe("BookSingleSelectPicker selection independence", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
-  it("does not write the picked title into the search field", async () => {
+  it("reopens the list with an empty search after a searched pick", async () => {
     renderWithProviders(<PickerHarness />);
-    await screen.findByRole("radio", { name: bookOptionName(1) });
+    await bookRow(1);
     await userEvent.type(searchInput(), "Кни");
+    await waitFor(async () => expect(await bookRow(1)).toBeEnabled());
 
     await selectBook(1);
     await userEvent.click(screen.getByRole("button", { name: LABELS.change }));
 
-    expect(searchInput()).toHaveValue("Кни");
+    expect(searchInput()).toHaveValue("");
+  });
+
+  it("keeps the original book when the change is cancelled with Escape", async () => {
+    const escapedToParent = vi.fn();
+    document.addEventListener("keydown", escapedToParent, { capture: true });
+    renderWithProviders(<PickerHarness initialValue={toOption(makeBook(1))} />);
+    await userEvent.click(screen.getByRole("button", { name: LABELS.change }));
+    await bookRow(2);
+    escapedToParent.mockClear();
+
+    await userEvent.keyboard("{Escape}");
+    document.removeEventListener("keydown", escapedToParent, { capture: true });
+
+    expect(screen.getByText("Книга 1")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: LABELS.search })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: LABELS.change })).toHaveFocus();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(escapedToParent).not.toHaveBeenCalled();
   });
 
   it("collapses to the selected book and reopens the list on Змінити", async () => {
@@ -327,6 +347,65 @@ describe("BookSingleSelectPicker selection independence", () => {
 
     await userEvent.click(screen.getByRole("button", { name: LABELS.change }));
     expect(searchInput()).toBeInTheDocument();
+  });
+});
+
+describe("BookSingleSelectPicker stale rows", () => {
+  it("does not pick a row of the previous search", async () => {
+    renderWithProviders(<PickerHarness />);
+    await bookRow(1);
+    fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
+
+    await userEvent.type(searchInput(), "Дюна");
+
+    const staleRow = await bookRow(1);
+    expect(staleRow).toBeDisabled();
+    await userEvent.click(staleRow);
+    await userEvent.click(screen.getByText("Книга 1"));
+    expect(onChange).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(listParams().map((params) => params.get("q"))).toContain("Дюна"));
+    expect(await bookRow(1)).toBeDisabled();
+    await userEvent.click(screen.getByText("Книга 1"));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows the load error and no empty copy when a search fails", async () => {
+    renderWithProviders(<PickerHarness />);
+    await bookRow(1);
+    respondToBooks = () => new Response("boom", { status: 500 });
+
+    await userEvent.type(searchInput(), "Дюна");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(LABELS.loadError);
+    expect(screen.queryByText(LABELS.empty)).not.toBeInTheDocument();
+  });
+});
+
+describe("BookSingleSelectPicker same-title books", () => {
+  it("tells two editions apart in the list and on the selected card", async () => {
+    const edition = (id: string, publicationYear: number) => ({
+      ...makeBook(1),
+      id,
+      publicationYear,
+      publisher: null,
+      series: null,
+    });
+    respondToBooks = () => booksPage([edition("book-old", 1984), edition("book-new", 2021)]);
+    renderWithProviders(<PickerHarness />);
+
+    await userEvent.click(await screen.findByRole("radio", { name: /2021/ }));
+
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ id: "book-new" }));
+    expect(screen.getByText("2021")).toBeInTheDocument();
+  });
+
+  it("adds no edition line to a title that is unique", async () => {
+    respondToBooks = () => booksPage([{ ...makeBook(1), publicationYear: 1984 }, makeBook(2)]);
+    renderWithProviders(<PickerHarness />);
+    await bookRow(1);
+
+    expect(screen.queryByText(/1984/)).not.toBeInTheDocument();
   });
 });
 
@@ -392,7 +471,7 @@ describe("BookSingleSelectPicker paging", () => {
 });
 
 describe("BookSingleSelectPicker keyboard browsing", () => {
-  it("keeps the list open while the arrow keys move through the rows", async () => {
+  it("moves through the rows with the arrow keys without picking", async () => {
     renderWithProviders(<PickerHarness />);
     await bookRow(1);
 
@@ -400,9 +479,33 @@ describe("BookSingleSelectPicker keyboard browsing", () => {
     await userEvent.tab();
     await holdArrowDown();
 
-    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
     expect(searchInput()).toBeInTheDocument();
     expect(await bookRow(2)).toHaveFocus();
+  });
+
+  it.each([
+    { key: "Enter", press: "{Enter}" },
+    { key: "Space", press: " " },
+  ])("picks the focused row on $key and never submits the form around it", async ({ press }) => {
+    const onSubmit = vi.fn((event: FormEvent) => event.preventDefault());
+    renderWithProviders(
+      <form onSubmit={onSubmit}>
+        <PickerHarness />
+        <button type="submit">Зберегти</button>
+      </form>,
+    );
+    await bookRow(1);
+    await userEvent.type(searchInput(), "{Enter}");
+    await userEvent.tab();
+    await holdArrowDown();
+
+    await userEvent.keyboard(press);
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ id: "book-2" }));
+    expect(screen.getByRole("button", { name: LABELS.change })).toHaveFocus();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("moves focus to the change button when a row is picked with the pointer", async () => {
@@ -423,16 +526,15 @@ describe("BookSingleSelectPicker keyboard browsing", () => {
   });
 
   it("collapses to the selected book once focus leaves the picker", async () => {
-    renderWithProviders(<PickerHarness />);
-    await bookRow(1);
+    renderWithProviders(<PickerHarness initialValue={toOption(makeBook(1))} />);
+    await userEvent.click(screen.getByRole("button", { name: LABELS.change }));
+    await bookRow(2);
 
-    await userEvent.tab();
-    await userEvent.tab();
-    await holdArrowDown();
     await userEvent.click(screen.getByRole("button", { name: "Наступне поле" }));
 
     expect(screen.queryByRole("textbox", { name: LABELS.search })).not.toBeInTheDocument();
-    expect(screen.getByText("Книга 2")).toBeInTheDocument();
+    expect(screen.getByText("Книга 1")).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 

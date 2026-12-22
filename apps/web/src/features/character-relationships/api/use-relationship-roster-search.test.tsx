@@ -1,9 +1,12 @@
 import type { BookCharacterRosterItem, Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { renderHook, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { queryClientWrapper } from "@/test-query-cache";
 import { createTestQueryClient } from "@/test-utils";
 
@@ -60,7 +63,7 @@ function participantOf(item: BookCharacterRosterItem): RelationshipParticipant {
 function renderRosterSearch(props: Partial<RosterProps> = {}) {
   return renderHook((current: RosterProps) => useRelationshipRosterSearch(current), {
     initialProps: { ...BROWSE, ...props },
-    wrapper: queryClientWrapper(createTestQueryClient()),
+    wrapper: rosterWrapper(),
   });
 }
 
@@ -73,6 +76,17 @@ function rosterPage(
 
 function rosterRequests(): URL[] {
   return fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://localhost"));
+}
+
+function rosterWrapper() {
+  const QueryWrapper = queryClientWrapper(createTestQueryClient());
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return (
+      <NextIntlClientProvider locale="uk" messages={messages} timeZone="UTC">
+        <QueryWrapper>{children}</QueryWrapper>
+      </NextIntlClientProvider>
+    );
+  };
 }
 
 function searchTerms(): string[] {
@@ -380,7 +394,7 @@ describe("useRelationshipRosterSearch book switch", () => {
     expect(lastRequest().searchParams.get("pageNumber")).toBe("1");
   });
 
-  it("R53 keeps the old book's rows only as unselectable until the new roster arrives", async () => {
+  it("R53 never shows the old book's rows while the new roster loads", async () => {
     serveRoster((request) =>
       request.pathname.includes(SECOND_BOOK_ID)
         ? new Promise<Response>(() => undefined)
@@ -391,11 +405,8 @@ describe("useRelationshipRosterSearch book switch", () => {
 
     rerender({ ...BROWSE, bookId: SECOND_BOOK_ID });
 
+    expect(result.current.state).toEqual({ kind: "loading" });
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(result.current.state).toEqual({
-      isStale: true,
-      kind: "results",
-      participants: [participantOf(GERALT)],
-    });
+    expect(result.current.state).toEqual({ kind: "loading" });
   });
 });

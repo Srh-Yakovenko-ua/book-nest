@@ -37,7 +37,7 @@ const KYIV_PAST_MIDNIGHT = {
 const bookStep = messages.books.details.loan.bookStep;
 const contactCreate = messages.loans.contactCreate;
 const loanCopy = messages.books.details.loan;
-const booksPicker = messages.books.details.loan.booksPicker;
+const booksPicker = messages.books.singlePicker;
 const loanErrors = messages.books.details.loan.errors;
 
 const fetchMock = vi.fn();
@@ -131,7 +131,9 @@ function loanCall() {
 async function reachLoanForm(books: BookView[] = [candidateBook()]) {
   const { onOpenChange } = renderContactFirst(books);
   for (const book of books) {
-    await userEvent.click(await screen.findByRole("checkbox", { name: book.title }));
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: new RegExp(`^${book.title}`) }),
+    );
   }
   await userEvent.click(screen.getByRole("button", { name: bookStep.next }));
   return { onOpenChange };
@@ -444,17 +446,17 @@ describe("LoanDialog", () => {
   it("never offers to select every shown book at once for a loan", async () => {
     renderContactFirst([candidateBook(), secondBook()]);
 
-    await screen.findByRole("checkbox", { name: "Тигролови" });
+    await screen.findByRole("checkbox", { name: /^Тигролови/ });
     expect(screen.queryByRole("button", { name: /Вибрати всі/ })).not.toBeInTheDocument();
   });
 
   it("holds the reader on the list until at least one book is chosen", async () => {
     renderContactFirst();
 
-    await screen.findByRole("checkbox", { name: "Тигролови" });
+    await screen.findByRole("checkbox", { name: /^Тигролови/ });
     expect(screen.getByRole("button", { name: bookStep.next })).toBeDisabled();
 
-    await userEvent.click(screen.getByRole("checkbox", { name: "Тигролови" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /^Тигролови/ }));
     expect(screen.getByRole("button", { name: bookStep.next })).toBeEnabled();
   });
 
@@ -500,8 +502,8 @@ describe("LoanDialog", () => {
 
     await userEvent.click(screen.getByRole("button", { name: messages.books.details.loan.back }));
 
-    expect(await screen.findByRole("checkbox", { name: "Тигролови" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Місто" })).toBeChecked();
+    expect(await screen.findByRole("checkbox", { name: /^Тигролови/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^Місто/ })).toBeChecked();
     expect(screen.getByRole("button", { name: bookStep.next })).toBeEnabled();
   });
 
@@ -559,7 +561,7 @@ describe("LoanDialog", () => {
 
     await userEvent.type(screen.getByLabelText(booksPicker.search), "zzz");
 
-    expect(await screen.findByText(bookStep.notFound)).toBeInTheDocument();
+    expect(await screen.findByText(booksPicker.noMatch)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: bookStep.createBook })).not.toBeInTheDocument();
   });
 
@@ -581,11 +583,11 @@ describe("LoanDialog", () => {
       expect(fetchMock.mock.calls.some(([url]) => String(url).includes("q=zzz"))).toBe(true),
     );
 
-    expect(screen.queryByText(bookStep.notFound)).not.toBeInTheDocument();
-    expect(screen.getByText(messages.common.loading)).toBeInTheDocument();
+    expect(screen.queryByText(booksPicker.noMatch)).not.toBeInTheDocument();
+    expect(screen.getByText(booksPicker.loading)).toBeInTheDocument();
 
     answerSearch(jsonResponse(booksPage([])));
-    expect(await screen.findByText(bookStep.notFound)).toBeInTheDocument();
+    expect(await screen.findByText(booksPicker.noMatch)).toBeInTheDocument();
   });
 });
 

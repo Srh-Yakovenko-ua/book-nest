@@ -88,7 +88,7 @@ function SeriesSingleSelectOption({ series }: { series: SeriesSelectOption }) {
     <>
       <SeriesSelectThumb series={series} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm font-medium text-ink">{series.name}</span>
+        <span className="text-sm font-medium break-words text-ink">{series.name}</span>
         <SeriesSelectMeta series={series} />
       </span>
     </>

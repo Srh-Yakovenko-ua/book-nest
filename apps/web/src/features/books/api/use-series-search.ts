@@ -47,6 +47,7 @@ export function useSeriesSearch({ authorIds, search }: UseSeriesSearchOptions) {
     isFetching: query.isFetching,
     isFetchingNextPage: query.isFetchingNextPage,
     items,
+    query,
     totalCount,
   };
 }

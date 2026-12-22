@@ -1361,3 +1361,61 @@ describe("GET /api/character-relationships/owned", () => {
     expect(duplicate.body).not.toHaveProperty("details");
   });
 });
+
+describe("character relationship direction change", () => {
+  it("flips a one-way relationship in place, keeps its book states, and stays put on a replay", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const bookId = await createBook(accessToken);
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    await linkToBook(accessToken, bookId, [alice, bob]);
+    const created = await createRelationship(accessToken, {
+      category: "romantic",
+      directionality: "directed",
+      initialBookStates: [{ bookId, description: "from afar", introducedPage: 12 }],
+      sourceCharacterId: alice,
+      sourceLabel: "admirer",
+      targetCharacterId: bob,
+      targetLabel: "idol",
+      type: "unrequited_love_for",
+    });
+    expect(created.status).toBe(HttpStatus.CREATED);
+    const path = `/api/character-relationships/${created.body.id}`;
+
+    for (const sourceCharacterId of [bob, bob]) {
+      const patched = await authed("patch", path, accessToken).send({ sourceCharacterId });
+      expect(patched.status).toBe(HttpStatus.OK);
+      expect(patched.body).toMatchObject({
+        bookStates: created.body.bookStates,
+        id: created.body.id,
+        sourceCharacterId: bob,
+        sourceLabel: "idol",
+        targetCharacterId: alice,
+        targetLabel: "admirer",
+        type: "unrequited_love_for",
+      });
+    }
+  });
+
+  it("rejects a source outside the pair and keeps the relationship as it was", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const alice = await createCharacter(accessToken, "Alice");
+    const bob = await createCharacter(accessToken, "Bob");
+    const carol = await createCharacter(accessToken, "Carol");
+    const created = await createRelationship(accessToken, {
+      category: "social",
+      directionality: "directed",
+      sourceCharacterId: alice,
+      targetCharacterId: bob,
+      type: "distrusts",
+    });
+    const path = `/api/character-relationships/${created.body.id}`;
+
+    const patched = await authed("patch", path, accessToken).send({ sourceCharacterId: carol });
+    expect(patched.status).toBe(HttpStatus.BAD_REQUEST);
+    expect(patched.body).toMatchObject({ code: "validation_failed" });
+
+    const stored = await authed("get", `${path}/edit`, accessToken);
+    expect(stored.body).toMatchObject({ sourceCharacterId: alice, targetCharacterId: bob });
+  });
+});

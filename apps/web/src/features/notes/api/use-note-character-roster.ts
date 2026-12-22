@@ -5,6 +5,10 @@ import { PaginatedBookCharacterRosterSchema } from "@app/shared";
 import { skipToken, useInfiniteQuery } from "@tanstack/react-query";
 
 import { characterKeys } from "@/features/characters/api/character-keys";
+import {
+  useCharacterDistinctions,
+  withDistinctions,
+} from "@/features/characters/model/use-character-distinctions";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { resolveInfiniteSuggestions } from "@/lib/infinite-suggestions";
 import { matchesAnyKeyPrefix } from "@/lib/query-keys";
@@ -12,6 +16,8 @@ import { bookCharactersControllerList } from "@/shared/api/generated/endpoints/c
 import { BookCharactersControllerListSort } from "@/shared/api/generated/model";
 
 import type { NoteCharacterOption } from "../model/note-characters";
+
+import { noteCharacterOptionFromRoster } from "../model/note-characters";
 
 const NOTE_CHARACTER_ROSTER = {
   debounceMs: 300,
@@ -23,6 +29,7 @@ const NOTE_CHARACTER_ROSTER = {
 export type NoteCharacterRoster = {
   fetchNextPage: () => void;
   hasNextPage: boolean;
+  isAbsenceConfirmed: boolean;
   isFetchingNextPage: boolean;
   isLoadMoreError: boolean;
   retry: () => void;
@@ -52,6 +59,7 @@ export function useNoteCharacterRoster({
   const debouncedTerm = useDebouncedValue(term, NOTE_CHARACTER_ROSTER.debounceMs);
   const isHint = isHintTerm(term) || isHintTerm(debouncedTerm);
   const rosterBookId = bookId ?? "";
+  const distinctionsOf = useCharacterDistinctions();
 
   const query = useInfiniteQuery({
     getNextPageParam: (lastPage: RosterPage) =>
@@ -76,7 +84,8 @@ export function useNoteCharacterRoster({
     queryKey: characterKeys.bookRosterInfinite(rosterBookId, rosterParams(debouncedTerm)),
   });
 
-  const options = toOptions(query.data?.pages.flatMap((page) => page.items) ?? []);
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const options = withDistinctions(toOptions(items), distinctionsOf(items));
   const { isStale, status, ...pagination } = resolveInfiniteSuggestions({
     debouncedTerm,
     idle: toIdle({ bookId, enabled, isHint }),
@@ -87,6 +96,7 @@ export function useNoteCharacterRoster({
 
   return {
     ...pagination,
+    isAbsenceConfirmed: status === "empty" && query.isSuccess && !query.isFetching,
     state: status === "results" ? { isStale, kind: "results", options } : { kind: status },
   };
 }
@@ -118,9 +128,5 @@ function toIdle({
 
 function toOptions(items: readonly BookCharacterRosterItem[]): NoteCharacterOption[] {
   const unique = new Map(items.map((item) => [item.characterId, item]));
-  return [...unique.values()].map((item) => ({
-    avatarUrl: (item.portrait ?? item.avatar)?.urls.thumb ?? null,
-    id: item.characterId,
-    name: item.displayName ?? item.name,
-  }));
+  return [...unique.values()].map(noteCharacterOptionFromRoster);
 }

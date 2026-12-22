@@ -80,6 +80,7 @@ export const characterKeys = {
     [...characterKeys.factsTotalCharacterScope(characterId), bookId] as const,
   factsTotalCharacterScope: (characterId: string) =>
     [CHARACTERS_ROOT, FACTS.total, characterId] as const,
+  groupName: (groupId: string) => [...characterKeys.groupOptionsScope(), "name", groupId] as const,
   groupOptions: (params: CharacterGroupsControllerListParams) =>
     [...characterKeys.groupOptionsScope(), params] as const,
   groupOptionsScope: () => [CHARACTER_GROUPS_ROOT, "options"] as const,

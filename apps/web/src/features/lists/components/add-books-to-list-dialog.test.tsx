@@ -5,25 +5,38 @@ import type { BookView } from "@app/shared";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import {
+  makeBookDetailsView,
+  makeBookView,
+} from "@/features/books/components/book-details.fixtures";
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { AddBooksToListDialog } from "./add-books-to-list-dialog";
 
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
+  toast: Object.assign(vi.fn(), { error: vi.fn(), info: vi.fn(), success: vi.fn() }),
 }));
+
+const copy = messages.lists.addBooks;
+const pickerCopy = messages.books.singlePicker;
+const discard = messages.common.discardChanges;
 
 const fetchMock = vi.fn();
 
+let listedBookIds: string[];
 let respondToAdd: () => Response;
 let booksResult: BookView[];
 
 function addCall() {
-  return fetchMock.mock.calls.find(
+  return addCalls()[0] as [string, RequestInit] | undefined;
+}
+
+function addCalls() {
+  return fetchMock.mock.calls.filter(
     ([url, init]) =>
       String(url).includes("/api/lists") && (init?.method ?? "GET").toUpperCase() === "POST",
-  ) as [string, RequestInit] | undefined;
+  );
 }
 
 function booksCall() {
@@ -55,6 +68,7 @@ function renderDialog(onOpenChange = vi.fn()) {
 }
 
 beforeEach(() => {
+  listedBookIds = [];
   respondToAdd = () => jsonResponse({ added: 1, bookCount: 1 });
   booksResult = [
     makeBookView({ id: "book-one", title: "Перша книга" }),
@@ -65,6 +79,13 @@ beforeEach(() => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
     if (url.includes("/api/lists") && method === "POST") return Promise.resolve(respondToAdd());
+    const read = booksResult.find(({ id }) => url.endsWith(`/api/books/${id}`));
+    if (read !== undefined) {
+      const lists = listedBookIds.includes(read.id)
+        ? [{ description: null, id: "list-1", name: "Осіннє читання" }]
+        : [];
+      return Promise.resolve(jsonResponse(makeBookDetailsView({ ...read, lists })));
+    }
     if (url.includes("/api/books")) return Promise.resolve(jsonResponse(booksPage(booksResult)));
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
@@ -88,11 +109,11 @@ describe("AddBooksToListDialog", () => {
     renderDialog();
     await screen.findByText("Вільна книга");
 
-    expect(screen.getByRole("button", { name: "Додати до списку" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Додати книги" })).toBeDisabled();
 
     await userEvent.click(checkboxAt(1));
 
-    expect(screen.getByRole("button", { name: "Додати до списку" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Додати 1 книгу" })).toBeEnabled();
     expect(screen.getByText("Вибрано книг: 1")).toBeInTheDocument();
   });
 
@@ -111,7 +132,7 @@ describe("AddBooksToListDialog", () => {
     await screen.findByText("Вільна книга");
 
     await userEvent.click(checkboxAt(1));
-    await userEvent.click(screen.getByRole("button", { name: "Додати до списку" }));
+    await userEvent.click(screen.getByRole("button", { name: "Додати 1 книгу" }));
 
     await waitFor(() => expect(addCall()).toBeDefined());
     expect(String(addCall()?.[0])).toContain("/api/lists/list-1/books");
@@ -122,21 +143,138 @@ describe("AddBooksToListDialog", () => {
 
   it("keeps the dialog open when the add fails", async () => {
     const onOpenChange = vi.fn();
-    respondToAdd = () => jsonResponse({ message: "boom" }, 500);
+    respondToAdd = () => jsonResponse({ message: "boom" }, 400);
     renderDialog(onOpenChange);
     await screen.findByText("Вільна книга");
 
     await userEvent.click(checkboxAt(1));
-    await userEvent.click(screen.getByRole("button", { name: "Додати до списку" }));
+    await userEvent.click(screen.getByRole("button", { name: "Додати 1 книгу" }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  it("shows an empty state when the library search returns nothing", async () => {
+  it("says nothing changed when every chosen book was already listed", async () => {
+    const onOpenChange = vi.fn();
+    listedBookIds = ["book-free"];
+    respondToAdd = () => jsonResponse({ added: 0, bookCount: 1 });
+    renderDialog(onOpenChange);
+    await screen.findByText("Вільна книга");
+
+    await userEvent.click(checkboxAt(1));
+    await userEvent.click(screen.getByRole("button", { name: "Додати 1 книгу" }));
+
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(copy.unchanged));
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(await screen.findByText("Вибрано книг: 0")).toBeInTheDocument();
+  });
+
+  it("keeps only the books a partial result left out", async () => {
+    const onOpenChange = vi.fn();
+    listedBookIds = ["book-one"];
+    renderDialog(onOpenChange);
+    await screen.findByText("Вільна книга");
+
+    await userEvent.click(screen.getByRole("button", { name: "Вибрати всі показані (2)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Додати 2 книги" }));
+
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith("Додано: 1. Не додано: 1."));
+    expect(await screen.findByText("Вибрано книг: 1")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Прибрати з вибраних: Вільна книга/ }),
+    ).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(addCalls()).toHaveLength(1);
+  });
+
+  it("checks an unread result instead of sending the books again", async () => {
+    const onOpenChange = vi.fn();
+    respondToAdd = () => jsonResponse({ message: "boom" }, 500);
+    renderDialog(onOpenChange);
+    await screen.findByText("Вільна книга");
+
+    await userEvent.click(checkboxAt(1));
+    await userEvent.click(screen.getByRole("button", { name: "Додати 1 книгу" }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(addCalls()).toHaveLength(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps a book chosen after an unread result when the check finds the rest saved", async () => {
+    const onOpenChange = vi.fn();
+    respondToAdd = () => jsonResponse({ message: "boom" }, 500);
+    renderDialog(onOpenChange);
+    await screen.findByText("Вільна книга");
+    await userEvent.click(checkboxAt(1));
+    await userEvent.click(screen.getByRole("button", { name: "Додати 1 книгу" }));
+    await screen.findByText(messages.common.outcome.unresolved);
+
+    await userEvent.click(checkboxAt(0));
+    listedBookIds = ["book-free"];
+    await userEvent.click(screen.getByRole("button", { name: messages.common.outcome.check }));
+
+    expect(await screen.findByText("Вибрано книг: 1")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Прибрати з вибраних: Перша книга/ }),
+    ).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(addCalls()).toHaveLength(1);
+  });
+
+  it("closes after a check that finds everything saved even if a book was deselected", async () => {
+    const onOpenChange = vi.fn();
+    respondToAdd = () => jsonResponse({ message: "boom" }, 500);
+    renderDialog(onOpenChange);
+    await screen.findByText("Вільна книга");
+    await userEvent.click(checkboxAt(0));
+    await userEvent.click(checkboxAt(1));
+    await userEvent.click(screen.getByRole("button", { name: "Додати 2 книги" }));
+    await screen.findByText(messages.common.outcome.unresolved);
+
+    await userEvent.click(checkboxAt(0));
+    listedBookIds = ["book-one", "book-free"];
+    await userEvent.click(screen.getByRole("button", { name: messages.common.outcome.check }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("closes at once while nothing is selected", async () => {
+    const onOpenChange = vi.fn();
+    renderDialog(onOpenChange);
+    await screen.findByText("Вільна книга");
+
+    await userEvent.click(screen.getByRole("button", { name: copy.cancel }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByText(discard.title)).not.toBeInTheDocument();
+  });
+
+  it("asks before dropping a selection", async () => {
+    const onOpenChange = vi.fn();
+    renderDialog(onOpenChange);
+    await screen.findByText("Вільна книга");
+    await userEvent.click(checkboxAt(1));
+
+    await userEvent.click(screen.getByRole("button", { name: copy.cancel }));
+
+    expect(await screen.findByText(discard.title)).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: discard.confirm }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("tells a search without matches from a library without books to add", async () => {
     booksResult = [];
     renderDialog();
+    expect(await screen.findByText(pickerCopy.empty)).toBeInTheDocument();
 
-    expect(await screen.findByText("Книг не знайдено")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(pickerCopy.search), "zzz");
+
+    expect(await screen.findByText(pickerCopy.noMatch)).toBeInTheDocument();
+    expect(screen.queryByText(pickerCopy.empty)).not.toBeInTheDocument();
   });
 });

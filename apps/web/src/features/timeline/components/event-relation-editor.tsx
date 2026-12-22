@@ -1,22 +1,25 @@
 "use client";
 
 import type {
+  Nullable,
   TimelineEventRelationEntry,
   TimelineEventView,
   TimelineRelationType,
 } from "@app/shared";
+import type { Ref } from "react";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
+import { FieldError } from "@/components/ui/field-error";
 
+import type { useCreateEventRelation } from "../api/use-create-event-relation";
 import type { TimelineEditorGuard } from "../model/editor-target-guard";
 
-import { useCreateEventRelation } from "../api/use-create-event-relation";
 import { useDeleteEventRelation } from "../api/use-delete-event-relation";
 import { useTimelineEvent } from "../api/use-timeline-event";
 import { isEditorTargetShown } from "../model/editor-target-guard";
@@ -29,23 +32,48 @@ const RELATION_CHIP_ORDER = [
   "foreshadows",
 ] as const satisfies readonly TimelineRelationType[];
 
+export const DEFAULT_RELATION_TYPE = "related" satisfies TimelineRelationType;
+
+const RELATION_DRAFT_ERROR_ID = "event-relation-draft-error";
+
 type EventRelationEditorProps = {
+  addButtonRef: Ref<HTMLButtonElement>;
   bookId: string;
+  createRelation: ReturnType<typeof useCreateEventRelation>;
   eventId: string;
   guard: TimelineEditorGuard;
+  isDraftRejected: boolean;
+  onRelationTypeChange: (relationType: TimelineRelationType) => void;
+  onTargetChange: (target: Nullable<TimelineEventView>) => void;
+  relationType: TimelineRelationType;
+  target: Nullable<TimelineEventView>;
 };
 
-export function EventRelationEditor({ bookId, eventId, guard }: EventRelationEditorProps) {
+export function EventRelationEditor({
+  addButtonRef,
+  bookId,
+  createRelation,
+  eventId,
+  guard,
+  isDraftRejected,
+  onRelationTypeChange,
+  onTargetChange,
+  relationType,
+  target,
+}: EventRelationEditorProps) {
   const t = useTranslations("timeline.form");
   const tRelation = useTranslations("timeline.relationType");
   const tInverse = useTranslations("timeline.relationTypeInverse");
   const tToast = useTranslations("timeline.toast");
 
   const detailQuery = useTimelineEvent(eventId, null);
-  const createRelation = useCreateEventRelation();
   const deleteRelation = useDeleteEventRelation();
 
-  const [relationType, setRelationType] = useState<TimelineRelationType>("related");
+  const targetLabelId = useId();
+  const targetSearchRef = useRef<HTMLInputElement>(null);
+  const isAddInFlightRef = useRef(false);
+  const shouldReturnFocusRef = useRef(false);
+
   const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(() => new Set());
 
   function revealTarget(targetEventId: string) {
@@ -59,13 +87,33 @@ export function EventRelationEditor({ bookId, eventId, guard }: EventRelationEdi
   const outgoing = detailQuery.data?.relations.outgoing ?? [];
   const incoming = detailQuery.data?.relations.incoming ?? [];
   const excludeIds = [eventId, ...outgoing.map((entry) => entry.event.id)];
+  const canAdd = target !== null && !createRelation.isPending;
 
-  function addRelation(target: TimelineEventView) {
+  useEffect(() => {
+    if (!shouldReturnFocusRef.current || createRelation.isPending) return;
+    shouldReturnFocusRef.current = false;
+    const active = document.activeElement;
+    const isFocusElsewhere =
+      active !== null && active !== document.body && !active.matches("[role=dialog], :disabled");
+    if (!isFocusElsewhere) targetSearchRef.current?.focus();
+  });
+
+  function addRelation() {
+    if (target === null || !canAdd || isAddInFlightRef.current) return;
+    isAddInFlightRef.current = true;
     createRelation.mutate(
       { bookId, eventId, input: { relationType, targetEventId: target.id } },
       {
         onError: () => toast.error(tToast("relationError")),
-        onSuccess: () => toast.success(tToast("relationAdded")),
+        onSettled: () => {
+          isAddInFlightRef.current = false;
+        },
+        onSuccess: () => {
+          shouldReturnFocusRef.current = true;
+          onTargetChange(null);
+          onRelationTypeChange(DEFAULT_RELATION_TYPE);
+          toast.success(tToast("relationAdded"));
+        },
       },
     );
   }
@@ -93,25 +141,54 @@ export function EventRelationEditor({ bookId, eventId, guard }: EventRelationEdi
           onValueChange={(value) => {
             const next = RELATION_CHIP_ORDER.find((option) => option === value);
             if (next === undefined) return;
-            setRelationType(next);
+            onRelationTypeChange(next);
           }}
           options={RELATION_CHIP_ORDER.map((option) => ({
+            disabled: createRelation.isPending,
             label: tRelation(option),
             value: option,
           }))}
           size="sm"
           value={relationType}
         />
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-xs font-medium text-muted-foreground" id={targetLabelId}>
+          {t("relationTargetLabel")}
+        </span>
         <TimelineEventSingleSelectPicker
           bookId={bookId}
+          disabled={createRelation.isPending}
           excludeIds={excludeIds}
           guard={guard}
+          key={`${bookId}:${eventId}`}
+          labelledBy={targetLabelId}
+          onClear={() => onTargetChange(null)}
           onRevealTarget={revealTarget}
-          onSelect={addRelation}
+          onSelect={onTargetChange}
+          ref={targetSearchRef}
           revealedIds={revealedIds}
           searchLabel={t("relationTargetPlaceholder")}
-          selectedId={null}
+          value={target === null ? null : { event: target, id: target.id }}
         />
+        <FieldError
+          error={isDraftRejected ? { message: t("relationDraftPending") } : undefined}
+          id={RELATION_DRAFT_ERROR_ID}
+        />
+        <Button
+          aria-describedby={isDraftRejected ? RELATION_DRAFT_ERROR_ID : undefined}
+          className="min-h-11 self-start sm:min-h-0"
+          disabled={!canAdd}
+          loading={createRelation.isPending}
+          onClick={addRelation}
+          ref={addButtonRef}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          {t("relationAdd")}
+        </Button>
       </div>
 
       {outgoing.length === 0 ? (

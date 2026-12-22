@@ -6,6 +6,7 @@ import type { UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 
 import type {
@@ -71,6 +72,10 @@ export function useRelationshipSaveErrorReporter({
         onRuleFindings(saveError.findings);
         return;
       case "unknown":
+        if (classifyMutationError(error).kind === "unknown") {
+          toast.warning(tToast("saveUnconfirmed"));
+          return;
+        }
         toast.error(saveFailedMessage);
         return;
       default:

@@ -23,6 +23,7 @@ import type {
 } from "../domain/publisher-library.mapper.js";
 
 import { completedBookSql } from "../../../core/database/completed-book.js";
+import { escapeLikePattern, ilikeContains } from "../../../core/database/like-pattern.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
 import { runInClient } from "../../../core/database/run-in-client.js";
 import { SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
@@ -777,7 +778,7 @@ function buildLibraryWhere(filters: LibraryFilters): Prisma.Sql {
     Prisma.sql`(p.user_id IS NULL OR p.user_id = ${filters.userId}::uuid)`,
   ];
   if (filters.search !== undefined && filters.search.length > 0) {
-    conditions.push(Prisma.sql`p.search_text ILIKE ${`%${filters.search}%`}`);
+    conditions.push(ilikeContains({ column: Prisma.sql`p.search_text`, search: filters.search }));
   }
   const geography = geographyCondition(filters.geography);
   if (geography !== null) {
@@ -794,7 +795,7 @@ function buildVisibleWhere(userId: string, query: string | undefined): Prisma.Pu
   const searchFilter: Prisma.PublisherWhereInput =
     query === undefined || query.length === 0
       ? {}
-      : { searchText: { contains: query, mode: "insensitive" } };
+      : { searchText: { contains: escapeLikePattern(query), mode: "insensitive" } };
 
   return { ...searchFilter, ...visibleToUser(userId) };
 }

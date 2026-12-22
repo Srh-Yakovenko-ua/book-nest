@@ -9,9 +9,9 @@ import type {
 
 import { assertNever } from "@/lib/assert-never";
 
-export type NoteEntityRef =
-  | NoteEntityRefOf<"book", { book: NoteBookPreview }>
-  | NoteEntityRefOf<"series", { series: NoteSeriesPreview }>;
+export type NoteBookRef = NoteEntityRefOf<"book", { book: NoteBookPreview }>;
+
+export type NoteEntityRef = NoteBookRef | NoteEntityRefOf<"series", { series: NoteSeriesPreview }>;
 
 type NoteEntityRefOf<TType extends NoteEntityType, TPayload> = TPayload & { type: TType };
 

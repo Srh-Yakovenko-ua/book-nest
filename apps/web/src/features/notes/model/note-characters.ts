@@ -1,4 +1,10 @@
-import type { NoteBookPreview, NoteCharacterView, NoteView, Nullable } from "@app/shared";
+import type {
+  BookCharacterRosterItem,
+  NoteBookPreview,
+  NoteCharacterView,
+  NoteView,
+  Nullable,
+} from "@app/shared";
 
 export type NoteCharacterContext = {
   character: NoteCharacterOption;
@@ -12,6 +18,7 @@ export type NoteCharacterCounter = {
 
 export type NoteCharacterOption = {
   avatarUrl: Nullable<string>;
+  distinction?: string;
   id: string;
   name: string;
 };
@@ -46,6 +53,21 @@ export function hiddenCharacterCounters({
           { hiddenCount: total - limit, viewport: "wide" },
         ];
   return counters.filter(({ hiddenCount }) => hiddenCount > 0);
+}
+
+export function keepRosterCharacters({
+  fixedCharacterId,
+  roster,
+  selected,
+}: {
+  fixedCharacterId: Nullable<string>;
+  roster: readonly NoteCharacterOption[];
+  selected: readonly NoteCharacterOption[];
+}): NoteCharacterOption[] {
+  const rosterById = new Map(roster.map((option) => [option.id, option]));
+  return selected.flatMap((option) =>
+    option.id === fixedCharacterId ? option : (rosterById.get(option.id) ?? []),
+  );
 }
 
 export function linkedCharacterIds(note: NoteView): string[] {
@@ -83,6 +105,14 @@ export function noteCharacterOption(view: NoteCharacterView): NoteCharacterOptio
     avatarUrl: (view.portrait ?? view.avatar)?.urls.thumb ?? null,
     id: view.characterId,
     name: view.displayName ?? view.name,
+  };
+}
+
+export function noteCharacterOptionFromRoster(item: BookCharacterRosterItem): NoteCharacterOption {
+  return {
+    avatarUrl: (item.portrait ?? item.avatar)?.urls.thumb ?? null,
+    id: item.characterId,
+    name: item.displayName ?? item.name,
   };
 }
 

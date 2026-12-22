@@ -26,6 +26,8 @@ vi.mock("sonner", () => ({
 
 const DEBOUNCE_SETTLE_MS = 500;
 
+const INLINE_NOTICE = "Збережеться окремо";
+
 const copy = {
   add: messages.characters.add,
   duplicate: messages.characters.duplicate,
@@ -113,6 +115,21 @@ function renderDialog(bookContext: BookCharacterSummaryQuery = {}) {
     />,
   );
   return { ...view, onOpenChange, onOpenDetails, onOpenEdit };
+}
+
+function renderInlineDialog(initialName: string) {
+  const onConfirmed = vi.fn();
+  const onOpenChange = vi.fn();
+  renderWithProviders(
+    <AddCharacterDialog
+      book={book}
+      bookContext={{}}
+      inlineSelection={{ initialName, notice: INLINE_NOTICE, onConfirmed }}
+      onOpenChange={onOpenChange}
+      open
+    />,
+  );
+  return { onConfirmed, onOpenChange };
 }
 
 function requestUrls(): string[] {
@@ -521,6 +538,38 @@ describe("AddCharacterDialog duplicate guard", () => {
         "Не вдалося перевірити, чи такий персонаж уже існує. Спробуйте ще раз.",
       ),
     );
+    expect(createBody()).toBeUndefined();
+  });
+});
+
+describe("AddCharacterDialog inline selection", () => {
+  it("creates from the prefilled name and reports the id without its own toast", async () => {
+    const { onConfirmed, onOpenChange } = renderInlineDialog("Geralt");
+
+    expect(screen.getByText(INLINE_NOTICE)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: copy.add.createWithProfile })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Створити «Geralt»" }));
+
+    await waitFor(() =>
+      expect(onConfirmed).toHaveBeenCalledWith({ characterId: "char-created", origin: "created" }),
+    );
+    expect(onConfirmed).toHaveBeenCalledOnce();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("offers an exact match of this book for choosing instead of a second one", async () => {
+    respondToLookup = () =>
+      jsonResponse(
+        makeCharacterSummaryPage([makeCharacterSummary({ characterId: "char-9", name: "Geralt" })]),
+      );
+    const { onConfirmed } = renderInlineDialog("geralt");
+
+    expect(await screen.findByText(copy.add.exactInBook)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Створити/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: copy.add.select }));
+
+    expect(onConfirmed).toHaveBeenCalledWith({ characterId: "char-9", origin: "existing" });
     expect(createBody()).toBeUndefined();
   });
 });

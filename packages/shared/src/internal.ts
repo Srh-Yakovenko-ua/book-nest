@@ -80,6 +80,12 @@ const coerceQueryStringArray = (value: unknown): unknown => {
 export const queryStringArray = <Schema extends z.ZodType>(schema: Schema) =>
   z.preprocess(coerceQueryStringArray, z.array(schema).max(LIST_PAGE_SIZE_MAX).optional());
 
+const coerceQuerySelection = (value: unknown): unknown =>
+  value === undefined || value === null ? undefined : (coerceQueryStringArray(value) ?? []);
+
+export const querySelection = <Schema extends z.ZodType>(schema: Schema) =>
+  z.preprocess(coerceQuerySelection, z.array(schema).max(LIST_PAGE_SIZE_MAX).optional());
+
 export const QueryBooleanWithDefaultSchema = z
   .enum(["true", "false"])
   .default("false")
