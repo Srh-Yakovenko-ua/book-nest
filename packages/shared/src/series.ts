@@ -140,6 +140,7 @@ export const SeriesSearchQuerySchema = TaxonomySearchPaginationQuerySchema.exten
   booksMin: z.coerce.number().int().nonnegative().optional(),
   completeness: queryStringArray(SeriesCompletenessSchema),
   genres: queryStringArray(z.string()),
+  includeAuthorless: z.stringbool().optional(),
   progressMax: seriesProgressBound().optional(),
   progressMin: seriesProgressBound().optional(),
   reading: SeriesReadingStateSchema.optional(),

@@ -26,7 +26,7 @@ export function useSeriesSearch({ authorIds, search }: UseSeriesSearchOptions) {
     queryFn: async ({ pageParam, signal }): Promise<SeriesSearchPage> => {
       const response = await seriesControllerSearch(
         {
-          ...(scopedAuthorIds ? { authorIds: scopedAuthorIds } : {}),
+          ...(scopedAuthorIds ? { authorIds: scopedAuthorIds, includeAuthorless: "true" } : {}),
           pageNumber: pageParam,
           pageSize: SERIES_SEARCH_PAGE_SIZE,
           search: trimmed.length > 0 ? trimmed : undefined,

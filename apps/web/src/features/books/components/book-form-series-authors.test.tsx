@@ -274,6 +274,31 @@ describe("BookForm series authors", () => {
     expect(removeAuthorButton(SAPKOWSKI.name)).toBeInTheDocument();
   });
 
+  it("offers a series without authors while the book already has one", async () => {
+    const authorless = {
+      ...WITCHER,
+      authors: [],
+      id: "55555555-5555-4555-8555-555555555555",
+      name: "Сага",
+    };
+    const respondFromApi = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input, init) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/series" && url.searchParams.has("authorIds")) {
+        const isIncluded = url.searchParams.get("includeAuthorless") === "true";
+        return Promise.resolve(page(isIncluded ? [WITCHER, authorless] : [WITCHER]));
+      }
+      return respondFromApi?.(input, init) ?? Promise.reject(new Error("no api"));
+    });
+    renderEdit();
+    await choosePartOfSeries();
+
+    await pickSeries(authorless.name);
+
+    await waitFor(() => expect(seriesInput()).toHaveValue(authorless.name));
+    expect(removeAuthorButton(SAPKOWSKI.name)).toBeInTheDocument();
+  });
+
   it("offers the current series authors after the server rejects the saved pair", async () => {
     renderEdit({ bookType: "series_part", partNumber: 3, publisher: null, series: WITCHER });
     const title = screen.getByLabelText(copy.fields.title);

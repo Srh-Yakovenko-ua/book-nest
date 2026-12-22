@@ -151,7 +151,7 @@ export function buildSeriesPageQuery({
     SELECT facts.id
     FROM facts
     WHERE ${buildSeriesFilters(query)}
-    ORDER BY ${SERIES_ORDER_SQL[query.sort]}, facts.name ASC, facts.id ASC
+    ORDER BY ${buildSeriesOrder(query)}, facts.name ASC, facts.id ASC
     OFFSET ${skip}
     LIMIT ${take}
   `;
@@ -164,11 +164,21 @@ function buildAttentionFilter(attention: SeriesAttentionFilter): Prisma.Sql {
   return joinWithOr(Object.values(ATTENTION_SQL));
 }
 
-function buildAuthorFilter(authorIds: string[]): Prisma.Sql {
-  return buildSeriesCanonicalAuthorMatch({
-    matchesAuthor: (author) => Prisma.sql`${author}.id = ANY(${authorIds}::uuid[])`,
+function buildAuthorFilter({
+  authorIds,
+  includeAuthorless,
+}: {
+  authorIds: string[];
+  includeAuthorless: boolean;
+}): Prisma.Sql {
+  const isByAuthor = matchesAnyAuthorOf(authorIds);
+  if (!includeAuthorless) return isByAuthor;
+
+  const hasAnyAuthor = buildSeriesCanonicalAuthorMatch({
+    matchesAuthor: () => Prisma.sql`TRUE`,
     seriesId: Prisma.sql`facts.id`,
   });
+  return joinWithOr([isByAuthor, Prisma.sql`NOT ${hasAnyAuthor}`]);
 }
 
 function buildSearchFilter(search: string): Prisma.Sql {
@@ -232,7 +242,9 @@ function buildSeriesFilters(query: SeriesSearchQuery): Prisma.Sql {
 
   const authorIds = query.authorIds ?? [];
   if (authorIds.length > 0) {
-    conditions.push(buildAuthorFilter(authorIds));
+    conditions.push(
+      buildAuthorFilter({ authorIds, includeAuthorless: query.includeAuthorless === true }),
+    );
   }
 
   if (query.progressMin !== undefined) {
@@ -257,8 +269,25 @@ function buildSeriesFilters(query: SeriesSearchQuery): Prisma.Sql {
   return Prisma.join(conditions, " AND ");
 }
 
+function buildSeriesOrder({
+  authorIds = [],
+  includeAuthorless,
+  sort,
+}: SeriesSearchQuery): Prisma.Sql {
+  const order = SERIES_ORDER_SQL[sort];
+  if (authorIds.length === 0 || includeAuthorless !== true) return order;
+  return Prisma.sql`${matchesAnyAuthorOf(authorIds)} DESC, ${order}`;
+}
+
 function joinWithOr(conditions: Prisma.Sql[]): Prisma.Sql {
   return Prisma.sql`(${Prisma.join(conditions, " OR ")})`;
+}
+
+function matchesAnyAuthorOf(authorIds: string[]): Prisma.Sql {
+  return buildSeriesCanonicalAuthorMatch({
+    matchesAuthor: (author) => Prisma.sql`${author}.id = ANY(${authorIds}::uuid[])`,
+    seriesId: Prisma.sql`facts.id`,
+  });
 }
 
 function seriesFactsCte({ userId }: { userId: string }): Prisma.Sql {

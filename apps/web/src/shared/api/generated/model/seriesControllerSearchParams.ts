@@ -52,6 +52,10 @@ export type SeriesControllerSearchParams = {
    */
   genres?: string[];
   /**
+   * With authorIds, also returns the series that have no author
+   */
+  includeAuthorless?: string;
+  /**
    * @minimum 0
    * @maximum 100
    */
