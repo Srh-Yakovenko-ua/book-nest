@@ -1882,7 +1882,8 @@
       "errors": {
         "exceedsTotal": "Part number can't be greater than the total books in the series.",
         "partNumberTaken": "Part number {number} is already used by “{title}”. <link>Open book</link>",
-        "seriesRequired": "Choose an existing series or create a new one."
+        "seriesRequired": "Choose an existing series or create a new one.",
+        "seriesGone": "This series no longer exists. Choose another one or create a new one."
       }
     },
     "series": {
@@ -7019,7 +7020,12 @@
         "book": "Choose a book.",
         "series": "Choose a series."
       },
-      "charactersTooMany": "You can link up to {max} characters."
+      "charactersTooMany": "You can link up to {max} characters.",
+      "charactersGone": "{count, plural, =1 {This character is no longer in the book: {names}.} other {These characters are no longer in the book: {names}.}} The note was not saved.",
+      "entityGone": {
+        "book": "This book is no longer in your library. The note was not saved.",
+        "series": "This series is no longer in your library. The note was not saved."
+      }
     },
     "deleteDialog": {
       "title": "Delete note?",

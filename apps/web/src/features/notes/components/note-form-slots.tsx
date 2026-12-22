@@ -56,12 +56,14 @@ export function NoteEntitySlot({
   if (linkedEntity !== null) {
     return (
       <div
+        aria-describedby={error === undefined ? undefined : NOTE_FORM_FIELD_IDS.entityError}
         aria-labelledby={NOTE_FORM_FIELD_IDS.entityLabel}
         className="flex flex-col gap-2"
         role="group"
       >
         <Label id={NOTE_FORM_FIELD_IDS.entityLabel}>{t(`entityLabel.${linkedEntity.type}`)}</Label>
         <NoteLinkedEntity entity={linkedEntity} />
+        <FieldError error={error} id={NOTE_FORM_FIELD_IDS.entityError} />
       </div>
     );
   }

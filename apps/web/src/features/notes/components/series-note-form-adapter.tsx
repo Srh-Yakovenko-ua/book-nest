@@ -68,6 +68,7 @@ export function SeriesNotePickerField({
             search: t("search"),
           }}
           onChange={(series) => field.onChange(noteEntityRefFromSeries(series))}
+          onReselect={(series) => field.onChange(noteEntityRefFromSeries(series))}
           ref={field.ref}
           required
           value={field.value?.type === "series" ? field.value.series : null}

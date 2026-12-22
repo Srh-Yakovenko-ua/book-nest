@@ -4,6 +4,7 @@ import type { Nullable } from "@app/shared";
 import type { UseFormReturn } from "react-hook-form";
 
 import { NOTE_INPUT_LIMITS } from "@app/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { toast } from "sonner";
 import type { FeedbackSession } from "@/lib/recovery-feedback";
 import type { SelectionCheck } from "@/lib/selection-check";
 
+import { characterKeys } from "@/features/characters/api/character-keys";
 import { useReadSelectedBookCharacters } from "@/features/characters/api/use-selected-book-characters";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { captureFeedbackSession, isFeedbackSessionCurrent } from "@/lib/recovery-feedback";
@@ -21,7 +23,11 @@ import type { NoteBookRef } from "../model/note-entity";
 import type { NoteFormInput, NoteFormValues } from "../model/note-form-schema";
 import type { FilledNoteLocation } from "../model/note-location-draft";
 
-import { keepRosterCharacters, noteCharacterOptionFromRoster } from "../model/note-characters";
+import {
+  keepRosterCharacters,
+  markUnavailableCharacters,
+  noteCharacterOptionFromRoster,
+} from "../model/note-characters";
 import { filledNoteLocation } from "../model/note-location-draft";
 
 export type ConfirmedNoteCharacter = {
@@ -41,6 +47,7 @@ type UseNoteBookContextArgs = {
 export function useNoteBookContext({ fixedCharacterId, form }: UseNoteBookContextArgs) {
   const t = useTranslations("notes.form.characters");
   const { clearErrors, getValues, setValue } = form;
+  const queryClient = useQueryClient();
   const readSelectedCharacters = useReadSelectedBookCharacters();
   const mountedRef = useMountedRef();
   const contextVersionRef = useRef(0);
@@ -60,6 +67,10 @@ export function useNoteBookContext({ fixedCharacterId, form }: UseNoteBookContex
 
   function applyBookChange(entity: NoteBookRef) {
     writeBook(entity);
+    setValue(
+      "characters",
+      getValues("characters").map((option) => ({ ...option, isUnavailable: false })),
+    );
     setValue("chapter", "", { shouldDirty: true });
     setValue("page", null, { shouldDirty: true });
     clearErrors(["chapter", "page"]);
@@ -68,8 +79,7 @@ export function useNoteBookContext({ fixedCharacterId, form }: UseNoteBookContex
 
   function requestBookChange(entity: NoteBookRef) {
     const bookId = currentBookId();
-    if (bookId === entity.book.id) return;
-    if (bookId === null) {
+    if (bookId === null || bookId === entity.book.id) {
       writeBook(entity);
       return;
     }
@@ -110,6 +120,32 @@ export function useNoteBookContext({ fixedCharacterId, form }: UseNoteBookContex
       );
     } catch {
       if (isCurrent()) setCharacterCheck({ kind: "failed" });
+    }
+  }
+
+  async function recheckCharacters({
+    bookId,
+    characterIds: checkedIds,
+  }: {
+    bookId: string;
+    characterIds: readonly string[];
+  }): Promise<readonly NoteCharacterOption[]> {
+    if (bookId !== currentBookId()) return [];
+    const version = contextVersionRef.current;
+    const session = captureFeedbackSession();
+    try {
+      const roster = await readSelectedCharacters({ bookId, characterIds: checkedIds });
+      if (version !== contextVersionRef.current || !isFeedbackSessionCurrent(session)) return [];
+      void queryClient.invalidateQueries({ queryKey: characterKeys.bookRosterScope(bookId) });
+      const marked = markUnavailableCharacters({
+        checkedIds,
+        roster: roster.map(noteCharacterOptionFromRoster),
+        selected: getValues("characters"),
+      });
+      setValue("characters", marked);
+      return marked;
+    } catch {
+      return [];
     }
   }
 
@@ -159,6 +195,7 @@ export function useNoteBookContext({ fixedCharacterId, form }: UseNoteBookContex
     },
     characterCheck,
     isUnsettled: isAttaching || characterCheck.kind !== "settled",
+    recheckCharacters,
     requestBookChange,
     retryCharacterCheck: () => void revalidateCharacters(),
   };

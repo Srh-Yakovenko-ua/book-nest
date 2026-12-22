@@ -25,6 +25,7 @@ import type {
 } from "../model/create-book-form";
 
 import { BOOK_TYPE_FIELDS } from "../model/section-completeness";
+import { SERIES_GONE_ERROR } from "../model/series-selection";
 import { CreateSeriesDialog } from "./create-series-dialog";
 import { FormSection } from "./form-section";
 import { SeriesAutocomplete } from "./series-autocomplete";
@@ -88,7 +89,10 @@ export function BookTypeSection({
   const seriesRequired = rawSeriesError === BOOK_SERIES_REQUIRED_MESSAGE;
   const seriesOtherError =
     rawSeriesError !== undefined && !seriesRequired ? rawSeriesError : undefined;
-  const showSeriesError = seriesRequired || seriesOtherError !== undefined;
+  const seriesGoneError =
+    errors.seriesId?.type === SERIES_GONE_ERROR ? errors.seriesId.message : undefined;
+  const seriesMessage = seriesGoneError ?? seriesOtherError;
+  const showSeriesError = seriesRequired || seriesMessage !== undefined;
 
   const partNumberExceedsNewSeriesTotal =
     typeof partNumberValue === "number" &&
@@ -180,9 +184,9 @@ export function BookTypeSection({
               <p className="text-xs text-destructive" id="book-series-error" role="alert">
                 {t("bookType.errors.seriesRequired")}
               </p>
-            ) : seriesOtherError ? (
+            ) : seriesMessage ? (
               <p className="text-xs text-destructive" id="book-series-error" role="alert">
-                {seriesOtherError}
+                {seriesMessage}
               </p>
             ) : null}
           </div>

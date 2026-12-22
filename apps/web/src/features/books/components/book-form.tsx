@@ -52,10 +52,11 @@ import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useAuthStore } from "@/features/auth";
 import { useGenres } from "@/features/genres";
 import { useUploadMedia } from "@/features/media";
+import { seriesKeys } from "@/features/series/api/series-keys";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { useRouter } from "@/i18n/navigation";
-import { classifyMutationError } from "@/lib/api-errors";
+import { classifyMutationError, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { emptyToNull } from "@/lib/empty-to-null";
 import { ApiError, type FieldError as ApiFieldError } from "@/lib/http-client";
 import {
@@ -140,6 +141,7 @@ import {
   areAuthorsDerivedFromSeries,
   type ExistingSeriesSelection,
   hasSeriesAuthorsConflict,
+  SERIES_GONE_ERROR,
   toExistingSeriesSelection,
 } from "../model/series-selection";
 import { AuthorsField, useAuthorsFieldFocus } from "./authors-field";
@@ -719,7 +721,7 @@ export function BookForm(props: BookFormProps) {
       shouldDirty: true,
       shouldValidate: true,
     });
-    if (selection === null) clearErrors(["partNumber", "seriesId"]);
+    clearErrors(selection === null ? ["partNumber", "seriesId"] : "seriesId");
   }
 
   function applySeriesSelection(selection: null | SeriesSelection) {
@@ -1153,6 +1155,14 @@ export function BookForm(props: BookFormProps) {
   }
 
   function handleMutationError(error: unknown) {
+    if (
+      isApiErrorStatus(error, HTTP_STATUS.notFound) &&
+      seriesSelection !== null &&
+      seriesSelection.kind === "existing"
+    ) {
+      void reportMissingRecord(seriesSelection.id);
+      return;
+    }
     if (error instanceof ApiError && error.code === PUBLISHER_NAME_ERROR_CODES.ambiguousName) {
       setError("publisherName", { message: t("publisher.ambiguous") });
       toast.error(t("publisher.ambiguous"));
@@ -1178,6 +1188,23 @@ export function BookForm(props: BookFormProps) {
       }
     }
     toast.error(mode === "edit" ? t("submit.editError") : t("submit.error"));
+  }
+
+  async function reportMissingRecord(seriesId: string) {
+    const session = captureFeedbackSession();
+    const isSeriesGone = await readFreshSeries(seriesId).then(
+      () => false,
+      (error: unknown) => isApiErrorStatus(error, HTTP_STATUS.notFound),
+    );
+    if (!isFeedbackSessionCurrent(session)) return;
+    if (isSeriesGone) void queryClient.invalidateQueries({ queryKey: seriesKeys.searchScope() });
+    if (!isSeriesGone || getValues("seriesId") !== seriesId) {
+      toast.error(mode === "edit" ? t("submit.editError") : t("submit.error"));
+      return;
+    }
+    const message = t("bookType.errors.seriesGone");
+    setError("seriesId", { message, type: SERIES_GONE_ERROR });
+    toast.error(message);
   }
 
   async function offerFreshSeriesAuthors() {

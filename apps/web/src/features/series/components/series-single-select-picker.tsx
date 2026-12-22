@@ -32,6 +32,7 @@ type SeriesSingleSelectPickerProps = {
   labelledBy: string;
   labels: SeriesSingleSelectPickerLabels;
   onChange: (series: SeriesView) => void;
+  onReselect?: (series: SeriesView) => void;
   ref?: Ref<HTMLInputElement>;
   required?: boolean;
   value: Nullable<SeriesSelectOption>;
@@ -44,6 +45,7 @@ export function SeriesSingleSelectPicker({
   labelledBy,
   labels,
   onChange,
+  onReselect,
   ref,
   required,
   value,
@@ -62,6 +64,7 @@ export function SeriesSingleSelectPicker({
       labelledBy={labelledBy}
       labels={labels}
       onChange={onChange}
+      onReselect={onReselect}
       onSearchChange={setSearch}
       ref={ref}
       renderOption={(series) => <SeriesSingleSelectOption series={toSeriesSelectOption(series)} />}

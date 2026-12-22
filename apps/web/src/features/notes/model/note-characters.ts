@@ -20,6 +20,7 @@ export type NoteCharacterOption = {
   avatarUrl: Nullable<string>;
   distinction?: string;
   id: string;
+  isUnavailable?: boolean;
   name: string;
 };
 
@@ -74,6 +75,23 @@ export function linkedCharacterIds(note: NoteView): string[] {
   return note.characters.map(({ characterId }) => characterId);
 }
 
+export function markUnavailableCharacters({
+  checkedIds,
+  roster,
+  selected,
+}: {
+  checkedIds: readonly string[];
+  roster: readonly NoteCharacterOption[];
+  selected: readonly NoteCharacterOption[];
+}): NoteCharacterOption[] {
+  const rosterById = new Map(roster.map((option) => [option.id, option]));
+  return selected.map((option) => {
+    if (!checkedIds.includes(option.id)) return option;
+    const fresh = rosterById.get(option.id);
+    return { ...option, ...fresh, isUnavailable: fresh === undefined };
+  });
+}
+
 export function noteCharacterContextForBook({
   bookId,
   context,
@@ -98,6 +116,10 @@ export function noteCharacterHref({
     [NOTE_CHARACTER_PROFILE.bookParam, bookId],
   ]);
   return `${NOTE_CHARACTER_PROFILE.section}/${characterId}?${search.toString()}`;
+}
+
+export function noteCharacterIdentity({ distinction, name }: NoteCharacterOption): string {
+  return distinction === undefined ? name : `${name} (${distinction})`;
 }
 
 export function noteCharacterOption(view: NoteCharacterView): NoteCharacterOption {

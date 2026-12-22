@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { NOTE_ERROR_CODES } from "@app/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,6 +46,8 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 let rosters: Record<string, { id: string; name: string }[]>;
 let respondToCheck: (bookId: string) => Reply | undefined;
 let respondToCreate: () => Reply;
+let respondToSave: () => Reply;
+let shelf: typeof BOOKS;
 
 function bookGroup(): HTMLElement {
   return screen.getByRole("group", { name: form.entityLabel.book });
@@ -151,7 +154,7 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response
   const method = (init?.method ?? "GET").toUpperCase();
   const [, bookId, resource] = /^\/api\/books\/([^/]+)(?:\/(.+))?$/.exec(url.pathname) ?? [];
   if (method === "POST" && resource === "notes") {
-    return Promise.resolve(jsonResponse(makeBookNote()));
+    return Promise.resolve(respondToSave());
   }
   if (method === "POST" && resource === "characters") return Promise.resolve(respondToCreate());
   if (url.pathname === "/api/books/overview") {
@@ -171,7 +174,7 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response
       jsonResponse({ recentlyAdded: [], summary, topGenres: [], topTags: [] }),
     );
   }
-  if (url.pathname === "/api/books") return Promise.resolve(page(BOOKS));
+  if (url.pathname === "/api/books") return Promise.resolve(page(shelf));
   if (url.pathname === "/api/characters/duplicate-candidates") {
     return Promise.resolve(jsonResponse({ candidates: [] }));
   }
@@ -218,6 +221,8 @@ beforeEach(() => {
     rosters["book-a"] = [...(rosters["book-a"] ?? []), PEOPLE.leto];
     return jsonResponse(makeCharacterDetails(PEOPLE.leto), 201);
   };
+  respondToSave = () => jsonResponse(makeBookNote());
+  shelf = BOOKS;
   fetchMock.mockReset();
   fetchMock.mockImplementation(respond);
   vi.stubGlobal("fetch", fetchMock);
@@ -324,6 +329,114 @@ describe("NoteFormDialog characters after a book change", () => {
     await waitFor(() =>
       expect(chipNames()).toEqual([expect.stringContaining(PEOPLE.jessica.name)]),
     );
+  });
+});
+
+describe("NoteFormDialog with a selection deleted elsewhere", () => {
+  const errors = messages.notes.errors;
+
+  function rejection(status: number, code: string): Response {
+    return jsonResponse({ code, message: "rejected" }, status);
+  }
+
+  it("says at the field that the book is gone and saves the same draft once it is back", async () => {
+    await renderWithBook();
+    respondToSave = () => rejection(404, NOTE_ERROR_CODES.bookNotFound);
+
+    await userEvent.click(saveButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(errors.entityGone.book);
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(errors.entityGone.book);
+    expect(within(bookGroup()).getByText(TITLES.a)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: form.text })).toHaveValue(DRAFT);
+
+    respondToSave = () => jsonResponse(makeBookNote());
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(noteBodies()).toHaveLength(2);
+  });
+
+  it("does not blame the book chosen while the save of the previous one was failing", async () => {
+    const held = deferredResponse();
+    await renderWithBook();
+    respondToSave = () => held.promise;
+
+    await userEvent.click(saveButton());
+    await changeBook(TITLES.b);
+    held.resolve(rejection(404, NOTE_ERROR_CODES.bookNotFound));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(messages.notes.toast.createError),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says that a book the note is fixed to is gone", async () => {
+    const book = { author: null, cover: null, id: "book-a", title: TITLES.a };
+    renderWithProviders(
+      <NoteFormDialog
+        onOpenChange={vi.fn()}
+        open
+        target={{ entity: { book, type: "book" }, mode: "preselected" }}
+      />,
+    );
+    await userEvent.type(await screen.findByRole("textbox", { name: form.text }), DRAFT);
+    respondToSave = () => rejection(404, NOTE_ERROR_CODES.bookNotFound);
+
+    await userEvent.click(saveButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(errors.entityGone.book);
+    expect(bookGroup()).toHaveAccessibleDescription(errors.entityGone.book);
+  });
+
+  it("names only the character that is gone, renames the other and removes neither", async () => {
+    await renderWithBook();
+    await pickCharacters([PEOPLE.chani.name, PEOPLE.stilgar.name]);
+    rosters["book-a"] = [{ id: PEOPLE.chani.id, name: "Чані Кайнс" }];
+    respondToSave = () => rejection(400, NOTE_ERROR_CODES.characterUnavailable);
+
+    await userEvent.click(saveButton());
+
+    const message = `У цій книзі більше немає персонажа: ${PEOPLE.stilgar.name}. Нотатку не збережено.`;
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(message);
+    expect(chipNames()).toEqual([
+      expect.stringContaining("Чані Кайнс"),
+      expect.stringContaining(PEOPLE.stilgar.name),
+    ]);
+
+    await userEvent.click(screen.getByRole("button", { name: removeName(PEOPLE.stilgar.name) }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the general message when the characters cannot be checked", async () => {
+    await renderWithBook();
+    await pickCharacters([PEOPLE.chani.name]);
+    respondToSave = () => rejection(400, NOTE_ERROR_CODES.characterUnavailable);
+    respondToCheck = () => rejection(500, "internal_error");
+
+    await userEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(messages.notes.toast.createError),
+    );
+    expect(chipNames()).toEqual([expect.stringContaining(PEOPLE.chani.name)]);
+  });
+
+  it("shows the new title after the renamed book is chosen again and keeps the page", async () => {
+    await renderWithBook();
+    await userEvent.type(screen.getByRole("spinbutton", { name: new RegExp(form.page) }), "12");
+    shelf = [makeBookView({ id: "book-a", pagesCount: 300, title: "Арракіс" })];
+
+    await userEvent.click(screen.getByRole("button", { name: form.bookPicker.change }));
+    await userEvent.type(screen.getByRole("textbox", { name: form.bookPicker.search }), "Арр");
+    await pickBook("Арракіс");
+
+    expect(within(bookGroup()).getByText("Арракіс")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: new RegExp(form.page) })).toHaveValue(12);
   });
 });
 
