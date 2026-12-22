@@ -3,6 +3,7 @@ import type { MediaCrop, MediaView } from "@app/shared";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { registerAuthBridge } from "@/lib/auth-bridge";
 import messages from "@/messages/uk.json";
 import { fireEvent, renderWithProviders, screen, waitFor } from "@/test-utils";
 
@@ -67,8 +68,14 @@ function makeMedia(id: string): MediaView {
   };
 }
 
-async function replaceCover({ onClose }: { onClose: () => void }) {
-  renderWithProviders(
+async function replaceCover({
+  onClose,
+  onWriteSettled = () => undefined,
+}: {
+  onClose: () => void;
+  onWriteSettled?: (settledWrites: number) => void;
+}) {
+  const { queryClient } = renderWithProviders(
     <LibraryCoverViewer
       bookId={BOOK_ID}
       media={makeMedia("media-old")}
@@ -76,10 +83,26 @@ async function replaceCover({ onClose }: { onClose: () => void }) {
       title="Останнє бажання"
     />,
   );
+  let settledWrites = 0;
+  queryClient.getMutationCache().subscribe((event) => {
+    if (event.type !== "updated") return;
+    if (event.action.type !== "success" && event.action.type !== "error") return;
+    settledWrites += 1;
+    onWriteSettled(settledWrites);
+  });
   fireEvent.change(screen.getByLabelText(cover.replace, { selector: "input" }), {
     target: { files: [new File(["cover"], "cover.png", { type: "image/png" })] },
   });
   fireEvent.click(await screen.findByText("complete crop"));
+}
+
+function signIn(userId: null | string) {
+  registerAuthBridge({
+    getAccessToken: () => null,
+    getGeneration: () => 0,
+    getUserId: () => userId,
+    refresh: () => Promise.reject(new Error("no refresh")),
+  });
 }
 
 beforeEach(() => {
@@ -102,6 +125,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  signIn(null);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -117,6 +141,36 @@ describe("LibraryCoverViewer", () => {
     ]);
     expect(toast.success).toHaveBeenCalledWith(cover.replaceSuccess);
   });
+
+  it.each([
+    { endsAfterWrites: 1, sentCovers: 0, status: 200, write: "the upload is confirmed" },
+    { endsAfterWrites: 2, sentCovers: 1, status: 200, write: "the cover is saved" },
+    { endsAfterWrites: 2, sentCovers: 1, status: 409, write: "the cover is refused" },
+    { endsAfterWrites: 2, sentCovers: 1, status: 500, write: "the save gets no clear answer" },
+  ])(
+    "stops silently when another account signs in as $write",
+    async ({ endsAfterWrites, sentCovers, status }) => {
+      signIn(BOOK_ID);
+      updateReply = { ...updateReply, status };
+      const onClose = vi.fn();
+      await replaceCover({
+        onClose,
+        onWriteSettled: (settledWrites) => {
+          if (settledWrites === endsAfterWrites) signIn("another-account");
+        },
+      });
+
+      await waitFor(() => expect(screen.queryByText("complete crop")).not.toBeInTheDocument());
+      expect(
+        fetchMock.mock.calls.filter(([input]) => String(input).includes("/api/media")),
+      ).toHaveLength(1);
+      expect(coverBodies()).toHaveLength(sentCovers);
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(toast.warning).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not replace a cover that is no longer the shown one", async () => {
     savedCoverId = "media-from-another-tab";

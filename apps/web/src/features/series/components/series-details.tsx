@@ -8,6 +8,7 @@ import { PageLoadErrorState } from "@/components/page-load-error-state";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUnreadBookSave } from "@/features/books/api/use-unread-book-save";
+import { useUnreadSave } from "@/hooks/use-unread-save";
 import { entityAvailabilityOf } from "@/lib/content-state";
 import { focusWhenNothingFocused } from "@/lib/focus-on-mount";
 
@@ -32,10 +33,13 @@ export function SeriesDetails({ id }: SeriesDetailsProps) {
     isRefetching,
     refetch,
   } = useSeriesDetails(id);
-  const hasUnreadSave = useUnreadBookSave({
-    mutationKeys: [seriesWriteKeys.one(id)],
-    read: { dataUpdatedAt, isRefetchError },
+  const read = { dataUpdatedAt, isRefetchError };
+  const hasUnreadSeriesSave = useUnreadSave({ mutationKeys: [seriesWriteKeys.one(id)], read });
+  const hasUnreadBookSave = useUnreadBookSave({
+    read,
+    series: { bookIds: details?.books.map((book) => book.id) ?? [], id },
   });
+  const hasUnreadSave = hasUnreadSeriesSave || hasUnreadBookSave;
 
   if (isPending) {
     return (

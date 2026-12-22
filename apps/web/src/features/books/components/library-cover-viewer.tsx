@@ -19,7 +19,7 @@ import {
   useUploadMedia,
 } from "@/features/media";
 import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
-import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+import { assertCurrentSession, captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useFreshBookEdit } from "../api/use-update-book";
@@ -96,15 +96,19 @@ export function LibraryCoverViewer({ bookId, media, onClose, title }: LibraryCov
       return;
     }
     try {
+      assertCurrentSession(scope);
       const updated = await updateBook.mutateAsync({ coverMediaId });
+      assertCurrentSession(scope);
       linkSavedToast({ toastId: toast.success(t("replaceSuccess")), write: updated });
       setPendingFile(null);
       onClose();
     } catch (error) {
-      showWriteFailure({
-        error,
-        rejected: isBookEditConflict(error) ? tEditConflict("title") : t("errors.upload"),
-      });
+      if (isCurrentSession(scope)) {
+        showWriteFailure({
+          error,
+          rejected: isBookEditConflict(error) ? tEditConflict("title") : t("errors.upload"),
+        });
+      }
       setPendingFile(null);
     }
   }
