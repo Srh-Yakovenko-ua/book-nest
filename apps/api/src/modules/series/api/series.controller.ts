@@ -91,6 +91,11 @@ export class SeriesController {
   @ApiOperation({ summary: "Search the current user series" })
   @ApiQuery({ name: "search", required: false })
   @ApiQuery({ name: "authorIds", required: false })
+  @ApiQuery({
+    description: "With authorIds, also returns the series that have no author",
+    name: "includeAuthorless",
+    required: false,
+  })
   @ApiQuery({ name: "tab", required: false })
   @ApiQuery({ name: "sort", required: false })
   @ApiQuery({ name: "status", required: false })

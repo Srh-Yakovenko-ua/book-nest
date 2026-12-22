@@ -297,6 +297,10 @@ export const SeriesControllerSearchQueryParams = zod.object({
     .max(seriesControllerSearchQueryCompletenessMax)
     .optional(),
   genres: zod.array(zod.string()).max(seriesControllerSearchQueryGenresMax).optional(),
+  includeAuthorless: zod
+    .string()
+    .optional()
+    .describe("With authorIds, also returns the series that have no author"),
   progressMax: zod
     .int()
     .min(seriesControllerSearchQueryProgressMaxMin)

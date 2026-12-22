@@ -148,6 +148,62 @@ describe("GET /api/series?authorIds", () => {
     expect(itemIds(res.body)).toEqual(expect.arrayContaining([linked.id, authorless.id]));
   });
 
+  it("adds the author-less series, but not other authors' ones, when includeAuthorless is set", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const authorA = await createAuthor(userId, "Author A");
+    const authorB = await createAuthor(userId, "Author B");
+    const linkedToA = await createSeries(userId, "Linked To A", [authorA.id]);
+    await createSeries(userId, "Linked To B", [authorB.id]);
+    const derivedFromB = await createSeries(userId, "Derived From B", []);
+    await createSeriesBook(userId, derivedFromB.id, 1, [authorB.id]);
+    const authorless = await createSeries(userId, "No Author", []);
+    const authorlessWithBook = await createSeries(userId, "No Author With Book", []);
+    await createSeriesBook(userId, authorlessWithBook.id, 1, []);
+
+    const res = await searchSeries(accessToken, `?authorIds=${authorA.id}&includeAuthorless=true`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.totalCount).toBe(3);
+    expect(itemIds(res.body)).toEqual(
+      expect.arrayContaining([linkedToA.id, authorless.id, authorlessWithBook.id]),
+    );
+  });
+
+  it("puts the author's series before the author-less ones across pages", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const author = await createAuthor(userId, "Author A");
+    const first = await createSeries(userId, "A No Author", []);
+    const second = await createSeries(userId, "B No Author", []);
+    const byAuthor = await createSeries(userId, "Z By Author", [author.id]);
+    const query = `?authorIds=${author.id}&includeAuthorless=true&sort=name_asc&pageSize=1`;
+
+    const pages = [];
+    for (const pageNumber of [1, 2, 3]) {
+      const res = await searchSeries(accessToken, `${query}&pageNumber=${pageNumber}`);
+      pages.push(itemIds(res.body));
+    }
+
+    expect(pages).toEqual([[byAuthor.id], [first.id], [second.id]]);
+  });
+
+  it("does not return another user's author-less series with includeAuthorless", async () => {
+    const owner = await context.registerVerifyAndLogin();
+    const stranger = await context.registerVerifyAndLogin({
+      email: "stranger@example.com",
+      nickname: "stranger",
+    });
+    const author = await createAuthor(owner.userId, "Author A");
+    const own = await createSeries(owner.userId, "Own", []);
+    await createSeries(stranger.userId, "Foreign", []);
+
+    const res = await searchSeries(
+      owner.accessToken,
+      `?authorIds=${author.id}&includeAuthorless=true`,
+    );
+
+    expect(itemIds(res.body)).toEqual([own.id]);
+  });
+
   it("scopes the authorIds filter to the caller and excludes another user's matching series", async () => {
     const owner = await context.registerVerifyAndLogin();
     const stranger = await context.registerVerifyAndLogin({
