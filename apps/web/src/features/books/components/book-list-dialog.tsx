@@ -106,7 +106,7 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
 
           <Button
             className="self-start"
-            disabled={atMax || atDraftsMax}
+            disabled={atMax || atDraftsMax || isSubmitting}
             onClick={() => setCreateOpen(true)}
             size="sm"
             type="button"

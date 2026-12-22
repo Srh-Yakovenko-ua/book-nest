@@ -93,6 +93,7 @@ describe("TagsField limit", () => {
     await userEvent.click(screen.getByRole("combobox"));
     await userEvent.click(await screen.findByRole("option", { name: "slow burn" }));
 
+    await userEvent.click(screen.getByRole("combobox"));
     await userEvent.tab({ shift: true });
     expect(screen.getByRole("button", { name: "Видалити тег «slow burn»" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");
