@@ -38,6 +38,7 @@ import {
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
 import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useUpdateSeries } from "../api/use-update-series";
 
@@ -142,8 +143,8 @@ function EditSeriesForm({
         }
         setServerError(t("genericError"));
       },
-      onSuccess: () => {
-        toast.success(tToast("updated"));
+      onSuccess: (updated) => {
+        linkSavedToast({ toastId: toast.success(tToast("updated")), write: updated });
         onDone();
       },
     });

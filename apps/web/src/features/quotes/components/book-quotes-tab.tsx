@@ -19,6 +19,7 @@ import { contentResultsStatus } from "@/lib/collection-results";
 
 import { useBookQuotesList } from "../api/use-book-quotes-list";
 import { useQuotesFacets } from "../api/use-quotes-facets";
+import { useUnreadQuoteSave } from "../api/use-unread-quote-save";
 import { bookQuotesContentState } from "../model/book-quotes-list-state";
 import { resolveQuoteFilterOptions } from "../model/quote-options";
 import { QUOTES_FILTER_DEFAULT } from "../model/quotes-query";
@@ -36,6 +37,7 @@ export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
   const t = useTranslations("quotes");
   const query = useBookQuotesTabQuery(book.id);
   const quotes = useBookQuotesList(query.listParams);
+  const hasUnreadSave = useUnreadQuoteSave({ bookId: book.id, read: quotes });
   const facets = useQuotesFacets(query.facetsParams);
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [searchResetKey, setSearchResetKey] = useState(0);
@@ -137,6 +139,7 @@ export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
         state={
           activity.refetchFailed
             ? {
+                hasUnreadSave,
                 isRetrying: activity.update === "refreshing",
                 onRetry: () => void quotes.refetch(),
               }

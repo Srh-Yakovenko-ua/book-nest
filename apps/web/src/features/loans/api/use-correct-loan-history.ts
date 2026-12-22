@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { loanHistoryControllerCorrect } from "@/shared/api/generated/endpoints/loans/loans";
 
-import { loanKeys } from "./loan-keys";
+import { LOAN_WRITES, loanKeys } from "./loan-keys";
 
 export function useCorrectLoanHistory() {
   const queryClient = useQueryClient();
@@ -18,6 +18,7 @@ export function useCorrectLoanHistory() {
       LoanHistoryDetailViewSchema.parse(
         await loanHistoryControllerCorrect(input.loanId, input.payload),
       ),
+    mutationKey: LOAN_WRITES,
     onSuccess: (_detail, input) => {
       void queryClient.invalidateQueries({ queryKey: loanKeys.history.lists });
       void queryClient.invalidateQueries({ queryKey: loanKeys.history.overviews });

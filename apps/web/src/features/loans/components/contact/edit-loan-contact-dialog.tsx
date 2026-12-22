@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { applyFieldErrors } from "@/lib/api-errors";
 import { ApiError } from "@/lib/http-client";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useUpdateLoanContact } from "../../api/use-update-loan-contact";
 
@@ -131,8 +132,8 @@ function EditLoanContactForm({
       },
       {
         onError: handleError,
-        onSuccess: () => {
-          toast.success(t("success"));
+        onSuccess: (updated) => {
+          linkSavedToast({ toastId: toast.success(t("success")), write: updated });
           onDone();
         },
       },

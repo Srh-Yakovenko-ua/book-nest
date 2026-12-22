@@ -7,9 +7,11 @@ import { EntityUnavailableState } from "@/components/entity-unavailable-state";
 import { PageLoadErrorState } from "@/components/page-load-error-state";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUnreadBookSave } from "@/features/books/api/use-unread-book-save";
 import { entityAvailabilityOf } from "@/lib/content-state";
 import { focusWhenNothingFocused } from "@/lib/focus-on-mount";
 
+import { seriesWriteKeys } from "../api/series-keys";
 import { useSeriesDetails } from "../api/use-series-details";
 import { SeriesDetailsView } from "./series-details-view";
 
@@ -22,6 +24,7 @@ export function SeriesDetails({ id }: SeriesDetailsProps) {
   const [retriedFirstLoad, setRetriedFirstLoad] = useState(false);
   const {
     data: details,
+    dataUpdatedAt,
     error,
     isLoadingError,
     isPending,
@@ -29,6 +32,10 @@ export function SeriesDetails({ id }: SeriesDetailsProps) {
     isRefetching,
     refetch,
   } = useSeriesDetails(id);
+  const hasUnreadSave = useUnreadBookSave({
+    mutationKeys: [seriesWriteKeys.one(id)],
+    read: { dataUpdatedAt, isRefetchError },
+  });
 
   if (isPending) {
     return (
@@ -84,7 +91,11 @@ export function SeriesDetails({ id }: SeriesDetailsProps) {
   return (
     <div className="flex flex-col gap-6">
       <RefetchErrorBanner
-        state={isRefetchError ? { isRetrying: isRefetching, onRetry: () => void refetch() } : null}
+        state={
+          isRefetchError
+            ? { hasUnreadSave, isRetrying: isRefetching, onRetry: () => void refetch() }
+            : null
+        }
       />
       <SeriesDetailsView
         details={details}

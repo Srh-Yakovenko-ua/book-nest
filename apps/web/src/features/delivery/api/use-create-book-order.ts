@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { bookOrdersControllerCreate } from "@/shared/api/generated/endpoints/book-orders/book-orders";
 
 import { useDeliverySync } from "./delivery-cache";
+import { DELIVERY_WRITES } from "./delivery-keys";
 
 export function useCreateBookOrder() {
   const sync = useDeliverySync();
@@ -13,6 +14,7 @@ export function useCreateBookOrder() {
   return useMutation({
     mutationFn: async (payload: CreateBookOrderInput): Promise<BookOrderView> =>
       BookOrderViewSchema.parse(await bookOrdersControllerCreate(payload)),
+    mutationKey: DELIVERY_WRITES,
     onSuccess: sync,
   });
 }

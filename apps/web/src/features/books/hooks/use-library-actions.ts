@@ -14,6 +14,7 @@ import { assertNever } from "@/lib/assert-never";
 import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
+  linkSavedToast,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
 
@@ -91,10 +92,18 @@ export function useLibraryActions({
     };
   }
 
-  const announceFavoriteToggled =
-    onFavoriteToggled ??
-    (({ isFavorite }: FavoriteToggle) =>
-      toast.success(isFavorite ? t("toast.favoriteAdded") : t("toast.favoriteRemoved")));
+  function announceFavoriteToggled({ toggle, write }: { toggle: FavoriteToggle; write: unknown }) {
+    if (onFavoriteToggled !== undefined) {
+      onFavoriteToggled(toggle);
+      return;
+    }
+    linkSavedToast({
+      toastId: toast.success(
+        toggle.isFavorite ? t("toast.favoriteAdded") : t("toast.favoriteRemoved"),
+      ),
+      write,
+    });
+  }
 
   function announceCount({
     result,
@@ -108,7 +117,7 @@ export function useLibraryActions({
     const outcome = bulkActionOutcome({ requested: total, result });
     switch (outcome) {
       case "all":
-        toast.success(success(result.affected));
+        linkSavedToast({ toastId: toast.success(success(result.affected)), write: result });
         return;
       case "none":
         toast.info(tResult("none"));
@@ -229,7 +238,7 @@ export function useLibraryActions({
       void toggleFavorite
         .mutateAsync({ id, isFavorite })
         .then(
-          () => announceFavoriteToggled({ id, isFavorite }),
+          (updated) => announceFavoriteToggled({ toggle: { id, isFavorite }, write: updated }),
           (error: unknown) => showWriteFailure({ error, rejected: t("toast.error") }),
         )
         .finally(release);

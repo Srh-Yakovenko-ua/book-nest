@@ -47,6 +47,7 @@ import { assertNever } from "@/lib/assert-never";
 import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
 import { emptyToNull } from "@/lib/empty-to-null";
 import { ISO_DAY, todayIsoDay } from "@/lib/iso-day";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useCreateLoansBatch } from "../api/use-create-loans-batch";
 import { useCreateLoan } from "../api/use-loan";
@@ -412,7 +413,12 @@ function LoanForm({
     createLoansBatch.mutate(buildBatchPayload(direction, target.books, values), {
       onError: (error) => handleError(error, target.books),
       onSuccess: (result) => {
-        toast.success(tBatch(`${variant}.success`, { count: result.createdBookIds.length }));
+        linkSavedToast({
+          toastId: toast.success(
+            tBatch(`${variant}.success`, { count: result.createdBookIds.length }),
+          ),
+          write: result,
+        });
         onDone();
       },
     });

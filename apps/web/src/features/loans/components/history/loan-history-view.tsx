@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { TitleLeaf } from "@/components/title-leaf";
+import { useUnreadBookSave } from "@/features/books/api/use-unread-book-save";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { useRouter } from "@/i18n/navigation";
 import { collectionChrome } from "@/lib/collection-chrome";
@@ -24,6 +25,7 @@ import { cn } from "@/lib/utils";
 
 import type { LoanHistoryCorrectionMode } from "./loan-history-correction-dialog";
 
+import { LOAN_WRITES } from "../../api/loan-keys";
 import { useLoanHistory } from "../../api/use-loan-history";
 import { useLoanHistoryOverview } from "../../api/use-loan-history-overview";
 import {
@@ -56,6 +58,7 @@ export function LoanHistoryView() {
   const query = useLoanHistoryQuery();
   const overview = useLoanHistoryOverview(query.overviewParams);
   const list = useLoanHistory(query.listParams);
+  const hasUnreadSave = useUnreadBookSave({ mutationKeys: [LOAN_WRITES], read: list });
 
   const [detailLoanId, setDetailLoanId] = useState<Nullable<string>>(null);
   const [correction, setCorrection] = useState<Nullable<LoanHistoryCorrection>>(null);
@@ -139,6 +142,7 @@ export function LoanHistoryView() {
         state={
           listState.activity.refetchFailed
             ? {
+                hasUnreadSave,
                 isRetrying: listState.activity.update === "refreshing",
                 onRetry: () => void list.refetch(),
               }

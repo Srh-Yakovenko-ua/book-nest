@@ -65,6 +65,7 @@ import {
 } from "@/lib/block-negative-number-keys";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import type { QuoteDraft, QuoteSubmissionOutcome } from "../model/quote-submission";
 
@@ -420,8 +421,8 @@ function QuoteForm({
         { bookId: quote.bookId, input: buildPayload(values), quoteId: quote.id },
         {
           onError: (error) => setUpdateFailure(classifyMutationError(error).kind),
-          onSuccess: () => {
-            toast.success(t("editSuccess"));
+          onSuccess: (updated) => {
+            linkSavedToast({ toastId: toast.success(t("editSuccess")), write: updated });
             onDone();
           },
         },

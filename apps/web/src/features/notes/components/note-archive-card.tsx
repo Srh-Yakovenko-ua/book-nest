@@ -16,6 +16,7 @@ import { classifyMutationError } from "@/lib/api-errors";
 import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
+  linkSavedToast,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
@@ -175,7 +176,7 @@ export function NoteArchiveCard({
     setUnlinkRejected(false);
     const session = captureFeedbackSession();
     try {
-      await unlinkNote.mutateAsync({
+      const updated = await unlinkNote.mutateAsync({
         input: {
           characterIds: linkedIds.filter((id) => id !== characterContext.characterId),
         },
@@ -186,7 +187,7 @@ export function NoteArchiveCard({
         setUnlinkOpen(false);
         return;
       }
-      toast.success(t("toast.unlinked"));
+      linkSavedToast({ toastId: toast.success(t("toast.unlinked")), write: updated });
       setUnlinkOpen(false);
     } catch (error) {
       isUnlinkConfirmedRef.current = false;

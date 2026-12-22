@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { bookChangeEffects } from "@/features/books/api/book-change-effects";
 import { loanContactsControllerUpdate } from "@/shared/api/generated/endpoints/loans/loans";
 
-import { loanKeys } from "./loan-keys";
+import { LOAN_WRITES, loanKeys } from "./loan-keys";
 
 export function useUpdateLoanContact() {
   const queryClient = useQueryClient();
@@ -19,6 +19,7 @@ export function useUpdateLoanContact() {
       LoanContactViewSchema.parse(
         await loanContactsControllerUpdate(input.contactId, input.payload),
       ),
+    mutationKey: LOAN_WRITES,
     onSuccess: (contact) => {
       queryClient.setQueryData(loanKeys.contacts.detail(contact.id), contact);
       void bookChangeEffects.booksChanged(queryClient, { changes: ["loanChanged"] });

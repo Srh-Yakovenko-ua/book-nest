@@ -21,6 +21,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { MarkBoughtForm, useMarkOwned, useRemoveFromWishlist } from "@/features/books";
 import { assertNever } from "@/lib/assert-never";
 import { ApiError } from "@/lib/http-client";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { OrderDeliveryForm } from "./order-delivery-form";
 
@@ -141,8 +142,11 @@ function DropFromWishlistForm({
         }
         setServerError(t("removeFromList.error"));
       },
-      onSuccess: () => {
-        toast.success(t("removeFromList.success"));
+      onSuccess: (updated) => {
+        linkSavedToast({
+          toastId: toast.success(t("removeFromList.success")),
+          write: updated,
+        });
         onDone();
       },
     });
@@ -185,8 +189,8 @@ function MarkOwnedForm({
     setServerError(null);
     markOwned.mutate(bookId, {
       onError: () => setServerError(t("markOwnedError")),
-      onSuccess: () => {
-        toast.success(t("markOwnedSuccess"));
+      onSuccess: (updated) => {
+        linkSavedToast({ toastId: toast.success(t("markOwnedSuccess")), write: updated });
         onDone();
       },
     });
@@ -227,7 +231,9 @@ function StatusBranch({
           book={book}
           onDone={onDone}
           onPendingChange={onPendingChange}
-          onSuccess={() => toast.success(t("markBoughtSuccess"))}
+          onSuccess={(updated) =>
+            linkSavedToast({ toastId: toast.success(t("markBoughtSuccess")), write: updated })
+          }
           renderFields={renderFields}
           storeLinks={book.storeLinks}
         />

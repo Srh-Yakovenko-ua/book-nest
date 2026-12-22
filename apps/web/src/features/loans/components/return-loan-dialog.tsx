@@ -17,6 +17,7 @@ import {
   AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useReturnLoan } from "../api/use-loan-actions";
 import { restoreLoanTriggerFocus } from "../model/loan-focus";
@@ -37,10 +38,13 @@ export function ReturnLoanDialog({ loan, onOpenChange, open }: ReturnLoanDialogP
   function onConfirm() {
     returnLoan.mutate(loan.book.id, {
       onError: () => toast.error(t("error")),
-      onSuccess: () => {
-        toast.success(
-          t(isBorrowed ? "successBorrowed" : "successLent", { title: loan.book.title }),
-        );
+      onSuccess: (book) => {
+        linkSavedToast({
+          toastId: toast.success(
+            t(isBorrowed ? "successBorrowed" : "successLent", { title: loan.book.title }),
+          ),
+          write: book,
+        });
         onOpenChange(false);
       },
     });

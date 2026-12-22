@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { useQuotes } from "../api/use-quotes";
 import { useQuotesFacets } from "../api/use-quotes-facets";
 import { useQuotesSummary } from "../api/use-quotes-summary";
+import { useUnreadQuoteSave } from "../api/use-unread-quote-save";
 import { quoteFilterCounts, resolveQuoteFilterOptions } from "../model/quote-options";
 import { QUOTES_FILTER_DEFAULT, quotesListIdentity } from "../model/quotes-query";
 import { useQuotesFilterChips } from "../model/use-quotes-filter-chips";
@@ -60,6 +61,7 @@ export function QuotesView() {
   const query = useQuotesQuery();
 
   const quotes = useQuotes(query.listParams);
+  const hasUnreadSave = useUnreadQuoteSave({ read: quotes });
   const summary = useQuotesSummary();
   const facets = useQuotesFacets(query.facetsParams);
   const presence = useLibraryPresence();
@@ -234,6 +236,7 @@ export function QuotesView() {
             state={
               listState.activity.refetchFailed
                 ? {
+                    hasUnreadSave,
                     isRetrying: listState.activity.update === "refreshing",
                     onRetry: () => void quotes.refetch(),
                   }

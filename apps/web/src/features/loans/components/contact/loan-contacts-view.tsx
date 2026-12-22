@@ -18,18 +18,21 @@ import { RefreshingRegion } from "@/components/refreshing-region";
 import { TitleLeaf } from "@/components/title-leaf";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUnreadBookSave } from "@/features/books/api/use-unread-book-save";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { contentResultsStatus } from "@/lib/collection-results";
 import { countEvidence, resolveContentState, toContentRequest } from "@/lib/content-state";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
 import { cn } from "@/lib/utils";
 import { LoanContactsControllerListStatus } from "@/shared/api/generated/model";
 
 import type { LoanContactResolution } from "./create-loan-contact-form";
 
+import { LOAN_WRITES } from "../../api/loan-keys";
 import { useLoanContactsList } from "../../api/use-loan-contacts-list";
 import { useLoanContactDrawer } from "../../model/use-loan-contact-drawer";
 import { useLoanContactsQuery } from "../../model/use-loan-contacts-query";
@@ -60,6 +63,7 @@ export function LoanContactsView() {
   const t = useTranslations("loans.contactsPage");
   const query = useLoanContactsQuery();
   const list = useLoanContactsList(query.listParams);
+  const hasUnreadSave = useUnreadBookSave({ mutationKeys: [LOAN_WRITES], read: list });
   const contactDrawer = useLoanContactDrawer();
   const [isCreating, setIsCreating] = useState(false);
   const [searchResetKey, setSearchResetKey] = useState(0);
@@ -121,7 +125,10 @@ export function LoanContactsView() {
       contactDrawer.openContact(contact.id);
       return;
     }
-    toast.success(kind === "created" ? t("create.success") : t("create.restored"));
+    linkSavedToast({
+      toastId: toast.success(kind === "created" ? t("create.success") : t("create.restored")),
+      write: contact,
+    });
   }
 
   return (
@@ -174,6 +181,7 @@ export function LoanContactsView() {
         state={
           listState.activity.refetchFailed
             ? {
+                hasUnreadSave,
                 isRetrying: listState.activity.update === "refreshing",
                 onRetry: () => void list.refetch(),
               }

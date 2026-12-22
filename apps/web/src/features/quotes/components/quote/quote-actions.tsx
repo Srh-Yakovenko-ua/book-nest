@@ -24,6 +24,7 @@ import { copyText } from "@/lib/copy-text";
 import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
+  linkSavedToast,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
@@ -87,7 +88,10 @@ export function QuoteActions({ className, quote }: QuoteActionsProps) {
       {
         onError: () => toast.error(tFavorite("error")),
         onSuccess: (updated) =>
-          toast.success(updated.isFavorite ? tFavorite("added") : tFavorite("removed")),
+          linkSavedToast({
+            toastId: toast.success(updated.isFavorite ? tFavorite("added") : tFavorite("removed")),
+            write: updated,
+          }),
       },
     );
   }

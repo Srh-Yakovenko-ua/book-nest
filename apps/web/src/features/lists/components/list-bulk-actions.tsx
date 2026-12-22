@@ -17,6 +17,7 @@ import { bulkActionOutcome } from "@/features/books/model/book-card-actions";
 import { bulkAsRequested } from "@/features/books/model/bulk-result";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { focusWhenNothingFocused, isNothingFocused } from "@/lib/focus-on-mount";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { listKeys } from "../api/list-keys";
 import {
@@ -73,7 +74,11 @@ export function ListBulkActions({ books, listId, onFocusBook }: ListBulkActionsP
     const { bookIds, isAsRequested, run, success } = bulk;
     setIsWriting(true);
     const result = await runBulkWrite({
-      announceCount: ({ affected }) => toast.success(success(affected)),
+      announceCount: (counted) =>
+        linkSavedToast({
+          toastId: toast.success(success(counted.affected)),
+          write: counted,
+        }),
       bookIds,
       deselect,
       findAsRequested: (requestedIds) =>

@@ -14,6 +14,7 @@ import type { EmptyReason, ResolvedContentState } from "@/lib/content-state";
 import { UiIcon } from "@/components/icons";
 import { SummaryError } from "@/components/summary-error";
 import { Button } from "@/components/ui/button";
+import { useUnreadBookSave } from "@/features/books/api/use-unread-book-save";
 import { CancelDeliveryDialog } from "@/features/books/components/cancel-delivery-dialog";
 import { useDeliveryErrorText } from "@/features/books/hooks/use-delivery-error-text";
 import { bookCreateHref } from "@/features/books/model/book-create-href";
@@ -31,12 +32,14 @@ import {
   toContentRequest,
 } from "@/lib/content-state";
 import { todayIsoDay } from "@/lib/iso-day";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import type { DeliverySummaryLabels } from "../model/in-transit-summary-cards";
 import type { DeliveryOrderBookModel, DeliveryOrderCardModel } from "../model/order-card-model";
 import type { InTransitSidebarSummary } from "./delivery-in-transit-sidebar";
 import type { DeliveryContent } from "./delivery-in-transit-view";
 
+import { DELIVERY_WRITES } from "../api/delivery-keys";
 import { bookOrderQueryOptions } from "../api/use-book-order";
 import { useInTransitImpact } from "../api/use-in-transit-impact";
 import { useInTransitList } from "../api/use-in-transit-list";
@@ -88,6 +91,7 @@ export function DeliveryInTransit() {
 
   const params = useInTransitParams();
   const listQuery = useInTransitList(params.listParams);
+  const hasUnreadSave = useUnreadBookSave({ mutationKeys: [DELIVERY_WRITES], read: listQuery });
   const quickCountsQuery = useInTransitQuickCounts(toInTransitQuickCountsParams(params.listParams));
   const summaryQuery = useInTransitSummary();
   const impactQuery = useInTransitImpact();
@@ -209,7 +213,7 @@ export function DeliveryInTransit() {
   function changeShipmentStatus(shipmentId: string, status: ActiveShipmentStatus) {
     const scope = captureSession();
     void setShipmentStatus.mutateAsync({ shipmentId, status }).then(
-      () => toast.success(tToast("statusUpdated")),
+      (order) => linkSavedToast({ toastId: toast.success(tToast("statusUpdated")), write: order }),
       (error: unknown) => {
         if (isCurrentSession(scope)) toast.error(deliveryErrorText(error));
       },
@@ -398,6 +402,7 @@ export function DeliveryInTransit() {
         refetchError={
           listState.activity.refetchFailed
             ? {
+                hasUnreadSave,
                 isRetrying: listState.activity.update === "refreshing",
                 onRetry: () => void listQuery.refetch(),
               }

@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { bookLoanBatchControllerCreateLoans } from "@/shared/api/generated/endpoints/books/books";
 
 import { bookChangeEffects } from "./book-change-effects";
+import { bookWriteKeys } from "./book-write-keys";
 
 export function useCreateLoansBatch() {
   const queryClient = useQueryClient();
@@ -13,6 +14,7 @@ export function useCreateLoansBatch() {
   return useMutation({
     mutationFn: async (input: CreateLoansBatchInput): Promise<CreateLoansBatchResult> =>
       CreateLoansBatchResultSchema.parse(await bookLoanBatchControllerCreateLoans(input)),
+    mutationKey: bookWriteKeys.all,
     onSuccess: () => {
       void bookChangeEffects.booksChanged(queryClient, { changes: ["loanChanged"] });
     },

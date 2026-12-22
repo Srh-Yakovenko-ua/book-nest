@@ -41,6 +41,7 @@ import { Link } from "@/i18n/navigation";
 import { readingStatuses } from "@/lib/book-status";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
 import { ApiError } from "@/lib/http-client";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import { useSoloBooks } from "../api/use-solo-books";
@@ -215,8 +216,8 @@ function AddBookForm({
         if (isMounted) reportLinkError(error);
         else toast.error(t("genericError"));
       },
-      onSaved: ({ isMounted }) => {
-        toast.success(tToast("bookAdded"));
+      onSaved: ({ isMounted, result }) => {
+        linkSavedToast({ toastId: toast.success(tToast("bookAdded")), write: result });
         if (isMounted) onDone();
       },
       verify: async () => (await readFreshBook(values.selectedBookId)).series?.id === seriesId,

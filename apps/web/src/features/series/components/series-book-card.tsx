@@ -28,6 +28,7 @@ import { READING_INTENT_PRESENTATION } from "@/features/books/model/book-reading
 import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { Link } from "@/i18n/navigation";
 import { formatDate, formatDateLong } from "@/lib/format";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 
 import type {
@@ -129,8 +130,8 @@ export function SeriesBookCard({
             error,
             rejected: isBookEditConflict(error) ? tEditConflict("title") : tToast("error"),
           }),
-        onSuccess: () => {
-          toast.success(tToast("bookRemoved"));
+        onSuccess: (updated) => {
+          linkSavedToast({ toastId: toast.success(tToast("bookRemoved")), write: updated });
           setRemoveOpen(false);
         },
       },

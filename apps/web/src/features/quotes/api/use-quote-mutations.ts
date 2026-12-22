@@ -24,6 +24,7 @@ import {
 } from "@/shared/api/generated/endpoints/quotes/quotes";
 
 import { quoteChangeEffects } from "./quote-change-effects";
+import { QUOTE_WRITES } from "./quote-keys";
 
 type CheckQuoteIntentVariables = {
   bookId: string;
@@ -74,6 +75,7 @@ export function useCreateQuote() {
   return useMutation({
     mutationFn: async ({ bookId, input }: CreateQuoteVariables): Promise<QuoteView> =>
       QuoteViewSchema.parse(await bookQuotesControllerCreateQuote(bookId, input)),
+    mutationKey: QUOTE_WRITES,
     onSuccess: (_quote, { bookId }) => {
       void quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "created" });
     },
@@ -86,6 +88,7 @@ export function useDeleteQuote() {
   return useMutation({
     mutationFn: async ({ bookId, quoteId }: DeleteQuoteVariables): Promise<QuoteDeletionResult> =>
       QuoteDeletionResultSchema.parse(await bookQuotesControllerDeleteQuote(bookId, quoteId)),
+    mutationKey: QUOTE_WRITES,
     onError: (error, { bookId }) => {
       if (classifyMutationError(error).kind === "rejected") return;
       void quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "deleted" });
@@ -119,6 +122,7 @@ export function useUpdateQuote() {
   return useMutation({
     mutationFn: async ({ bookId, input, quoteId }: UpdateQuoteVariables): Promise<QuoteView> =>
       QuoteViewSchema.parse(await bookQuotesControllerUpdateQuote(bookId, quoteId, input)),
+    mutationKey: QUOTE_WRITES,
     onError: (error, { bookId }) => {
       if (classifyMutationError(error).kind === "rejected") return;
       void quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "updated" });

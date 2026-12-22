@@ -34,6 +34,7 @@ import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
+  linkSavedToast,
   showUnknownOutcome,
 } from "@/lib/recovery-feedback";
 
@@ -344,9 +345,9 @@ function NoteForm({
     createdCheck.reset();
     try {
       if (note === undefined) {
-        await createNote.mutateAsync(request);
+        const created = await createNote.mutateAsync(request);
         if (!isFeedbackSessionCurrent(session)) return;
-        toast.success(tToast("created"));
+        linkSavedToast({ toastId: toast.success(tToast("created")), write: created });
         onDone();
         return;
       }
@@ -355,8 +356,14 @@ function NoteForm({
         context !== undefined &&
         leavesCharacterContext({ characterId: context.characterId, note, values });
       onLeavesContextChange(leavesContext);
-      await updateNote.mutateAsync({ input: noteUpdateInput(note, values), noteId: note.id });
-      toast.success(tToast(leavesContext ? "updatedDetached" : "updated"));
+      const updated = await updateNote.mutateAsync({
+        input: noteUpdateInput(note, values),
+        noteId: note.id,
+      });
+      linkSavedToast({
+        toastId: toast.success(tToast(leavesContext ? "updatedDetached" : "updated")),
+        write: updated,
+      });
       onDone();
     } catch (error) {
       onLeavesContextChange(false);

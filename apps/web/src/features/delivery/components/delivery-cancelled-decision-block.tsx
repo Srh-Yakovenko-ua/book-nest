@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWantToBuy } from "@/features/books/api/use-ownership";
 import { useProfileTimeZone } from "@/features/settings";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import type { CancelledDecisionRow } from "../model/cancelled-follow-up";
 
@@ -64,7 +65,11 @@ export function DeliveryCancelledDecisionBlock({
       { id: row.id, payload: {} },
       {
         onError: () => toast.error(tToast("error")),
-        onSuccess: () => toast.success(t("toast.returned", { title: row.title })),
+        onSuccess: (updated) =>
+          linkSavedToast({
+            toastId: toast.success(t("toast.returned", { title: row.title })),
+            write: updated,
+          }),
       },
     );
   }
@@ -119,7 +124,10 @@ export function DeliveryCancelledDecisionBlock({
               returnAll.mutate(undefined, {
                 onError: () => toast.error(tToast("error")),
                 onSuccess: (result) =>
-                  toast.success(t("toast.returnedAll", { count: result.updatedCount })),
+                  linkSavedToast({
+                    toastId: toast.success(t("toast.returnedAll", { count: result.updatedCount })),
+                    write: result,
+                  }),
               })
             }
             size="sm"

@@ -1,6 +1,10 @@
 "use client";
 
-import type { SeriesOrderActionCode, SeriesOrderIssueView } from "@app/shared";
+import type {
+  ApplySeriesOrderFixResponse,
+  SeriesOrderActionCode,
+  SeriesOrderIssueView,
+} from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +12,7 @@ import { toast } from "sonner";
 
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import type { SeriesOrderErrorKey, SeriesOrderFixTarget } from "../model/series-order-check";
 
@@ -52,16 +57,16 @@ export function SeriesOrderCheckBlock() {
   const [wishlistBookId, setWishlistBookId] = useState<null | string>(null);
   const [pendingFingerprint, setPendingFingerprint] = useState<null | string>(null);
   const [status, setStatus] = useState({ nonce: 0, text: "" });
-  const [pendingFocusReturn, setPendingFocusReturn] = useState(false);
+  const pendingFocusReturnRef = useRef(false);
   const [blockRadixFocusRestore, setBlockRadixFocusRestore] = useState(false);
 
   const view = issues.data;
 
   useEffect(() => {
-    if (!pendingFocusReturn || issues.isFetching) return;
-    setPendingFocusReturn(false);
+    if (!pendingFocusReturnRef.current || issues.isFetching) return;
+    pendingFocusReturnRef.current = false;
     (headingRef.current ?? statusRef.current)?.focus({ preventScroll: true });
-  }, [issues.isFetching, pendingFocusReturn]);
+  }, [issues.isFetching, status]);
 
   function announce(text: string) {
     setStatus((current) => ({ nonce: current.nonce + 1, text }));
@@ -79,7 +84,7 @@ export function SeriesOrderCheckBlock() {
       onSuccess: () => {
         announce(t("success.ignored"));
         toast.success(t("success.ignored"));
-        if (!allIssuesOpen) setPendingFocusReturn(true);
+        if (!allIssuesOpen) pendingFocusReturnRef.current = true;
       },
     });
   }
@@ -93,7 +98,7 @@ export function SeriesOrderCheckBlock() {
           setDisableTarget(null);
           announce(t("success.disabled"));
           toast.success(t("success.disabled"));
-          if (!allIssuesOpen) setPendingFocusReturn(true);
+          if (!allIssuesOpen) pendingFocusReturnRef.current = true;
         },
       },
     );
@@ -135,13 +140,13 @@ export function SeriesOrderCheckBlock() {
     }
   }
 
-  function handleFixSuccess() {
+  function handleFixSuccess(fix: ApplySeriesOrderFixResponse) {
     setFixTarget(null);
     announce(t("success.fixed"));
-    toast.success(t("success.fixed"));
+    linkSavedToast({ toastId: toast.success(t("success.fixed")), write: fix });
     if (allIssuesOpen) return;
     setBlockRadixFocusRestore(true);
-    setPendingFocusReturn(true);
+    pendingFocusReturnRef.current = true;
   }
 
   function handleFixError(key: SeriesOrderErrorKey) {

@@ -20,6 +20,7 @@ import {
 } from "@/features/media";
 import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useFreshBookEdit } from "../api/use-update-book";
 import { isBookEditConflict } from "../model/book-edit-conflict";
@@ -95,8 +96,8 @@ export function LibraryCoverViewer({ bookId, media, onClose, title }: LibraryCov
       return;
     }
     try {
-      await updateBook.mutateAsync({ coverMediaId });
-      toast.success(t("replaceSuccess"));
+      const updated = await updateBook.mutateAsync({ coverMediaId });
+      linkSavedToast({ toastId: toast.success(t("replaceSuccess")), write: updated });
       setPendingFile(null);
       onClose();
     } catch (error) {

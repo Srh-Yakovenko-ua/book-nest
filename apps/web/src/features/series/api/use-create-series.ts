@@ -8,6 +8,8 @@ import type { NewSeriesInputDto } from "@/shared/api/generated/model";
 import { bookChangeEffects } from "@/features/books/api/book-change-effects";
 import { seriesControllerCreate } from "@/shared/api/generated/endpoints/series/series";
 
+import { seriesWriteKeys } from "./series-keys";
+
 export function useCreateSeries() {
   const queryClient = useQueryClient();
 
@@ -16,6 +18,7 @@ export function useCreateSeries() {
       const response = await seriesControllerCreate(input as NewSeriesInputDto);
       return SeriesViewSchema.parse(response);
     },
+    mutationKey: seriesWriteKeys.all,
     onSuccess: () => {
       void bookChangeEffects.booksChanged(queryClient, { changes: ["seriesCreated"] });
     },

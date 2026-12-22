@@ -45,7 +45,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const { toastMock } = vi.hoisted(() => ({
-  toastMock: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  toastMock: { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));
 
 vi.mock("sonner", () => ({ toast: toastMock }));
@@ -841,6 +841,21 @@ describe("DeliveryInTransit shipment next step", () => {
       expect(screen.getByRole("button", { name: card.markInTransitCompact })).toBeDisabled(),
     );
     expect(screen.getByRole("button", { name: card.markReadyForPickupCompact })).toBeDisabled();
+  });
+
+  it("says once that a status was saved when only the list refresh failed", async () => {
+    toastMock.success.mockReturnValueOnce("saved-status");
+    respondToStatusChange = () => Promise.resolve(jsonResponse(orderDetail("Yakaboo")));
+    renderPage();
+    const arrival = await screen.findByRole("button", { name: card.markReadyForPickupCompact });
+
+    respondToList = () => jsonResponse({}, 500);
+    await userEvent.click(arrival);
+
+    expect(await screen.findByText(messages.common.savedNotRefreshed)).toBeInTheDocument();
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+    await waitFor(() => expect(toastMock.dismiss).toHaveBeenCalledExactlyOnceWith("saved-status"));
+    expect(statusChangeRequests()).toHaveLength(1);
   });
 
   it("marks the reading statistics stale once a shipment changes status", async () => {

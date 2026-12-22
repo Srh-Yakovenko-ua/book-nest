@@ -47,3 +47,5 @@ export const deliveryKeys = {
 };
 
 export const matchesDeliveryKey = matchesApiRoot(DELIVERY_ROOTS.root);
+
+export const DELIVERY_WRITES = [DELIVERY_ROOTS.root, "write"] as const;

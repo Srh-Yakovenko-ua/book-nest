@@ -17,6 +17,7 @@ import { assertNever } from "@/lib/assert-never";
 import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
+  linkSavedToast,
   reserveTransientRecovery,
   showRecoveryCapacityReached,
   showRecoveryToast,
@@ -47,6 +48,8 @@ type PendingConfirm = {
   target: QueueRemovalTarget;
 };
 
+type QueueRemoval = Awaited<ReturnType<ReturnType<typeof useRemoveFromQueue>["mutateAsync"]>>;
+
 type QueueRemovalBook = Pick<BookView, "id"> & QueuePrioritySettings;
 
 type QueueRemovalRequest = {
@@ -74,8 +77,14 @@ export function useRemoveFromQueueWithUndo() {
 
   async function returnBook(removed: ReadingQueueRemovedEntry): Promise<FeedbackMessage> {
     try {
-      const { position } = await returnToQueue.mutateAsync(removed);
-      return returnedMessage({ position, previousPosition: removed.previousPosition });
+      const returned = await returnToQueue.mutateAsync(removed);
+      return {
+        ...returnedMessage({
+          position: returned.position,
+          previousPosition: removed.previousPosition,
+        }),
+        write: returned,
+      };
     } catch (error) {
       return returnFailureMessage(error);
     }
@@ -117,19 +126,20 @@ export function useRemoveFromQueueWithUndo() {
   }
 
   function announceRemoved({
-    removed,
+    removal,
     session,
     undo,
   }: {
-    removed: ReadingQueueRemovedEntry;
+    removal: QueueRemoval;
     session: FeedbackSession;
     undo: QueueRemovalUndo;
   }) {
     if (!isFeedbackSessionCurrent(session)) return;
     if (undo.kind === "withheld") {
-      toast.success(t("toast"));
+      linkSavedToast({ toastId: toast.success(t("toast")), write: removal });
       return;
     }
+    const { removed } = removal;
     showRecoveryToast({
       action: {
         accessibleLabel: t("returnAction"),
@@ -186,15 +196,12 @@ export function useRemoveFromQueueWithUndo() {
     target: QueueRemovalTarget;
     undo: QueueRemovalUndo;
   }): Promise<boolean> {
-    const removed = await remove.mutateAsync(target.bookId).then(
-      (result) => result.removed,
-      (error: unknown) => {
-        announceRemovalFailure({ error, session });
-        return null;
-      },
-    );
-    if (removed === null) return false;
-    announceRemoved({ removed, session, undo });
+    const removal = await remove.mutateAsync(target.bookId).catch((error: unknown) => {
+      announceRemovalFailure({ error, session });
+      return null;
+    });
+    if (removal === null) return false;
+    announceRemoved({ removal, session, undo });
     return true;
   }
 

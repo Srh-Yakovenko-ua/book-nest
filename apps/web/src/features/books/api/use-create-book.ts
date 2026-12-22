@@ -10,6 +10,7 @@ import {
 } from "@/shared/api/generated/endpoints/books/books";
 
 import { bookChangeEffects } from "./book-change-effects";
+import { bookWriteKeys } from "./book-write-keys";
 
 const CREATED_BOOK_CHECK = {
   pageNumber: 1,
@@ -35,6 +36,7 @@ export function useCreateBook() {
       const response = await booksControllerCreate(input);
       return BookViewSchema.parse(response);
     },
+    mutationKey: bookWriteKeys.all,
     onError: (error) => {
       if (classifyMutationError(error).kind === "rejected") return;
       void bookChangeEffects.booksChanged(queryClient, { changes: ["created"] });

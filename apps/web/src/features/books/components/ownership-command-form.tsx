@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { RemoveFromWishlistDialog } from "@/features/books-to-buy";
 import { isApiErrorCode } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import type { OwnershipFormCommand } from "../model/book-ownership-action";
 
@@ -111,8 +112,8 @@ function RemoveFromWishlistCommand({
       onSettled: () => {
         inFlight.current = false;
       },
-      onSuccess: () => {
-        toast.success(t("toast.updated"));
+      onSuccess: (updated) => {
+        linkSavedToast({ toastId: toast.success(t("toast.updated")), write: updated });
         onSuccess?.();
         onClose();
       },

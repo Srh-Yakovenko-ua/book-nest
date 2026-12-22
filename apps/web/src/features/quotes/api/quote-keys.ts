@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { QuotesFacetsParams, QuotesListParams } from "../model/quotes-query";
 
 const QUOTES_ROOT = "/api/quotes";
+export const QUOTE_WRITES = [QUOTES_ROOT, "write"] as const;
 const QUOTES_FACETS = "facets";
 const QUOTES_LIST = "list";
 const QUOTES_KEY_PARAMS_INDEX = 2;

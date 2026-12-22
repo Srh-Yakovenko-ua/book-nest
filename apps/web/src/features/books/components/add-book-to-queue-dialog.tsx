@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
 import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 import { cn } from "@/lib/utils";
 import { BooksControllerListSort } from "@/shared/api/generated/model";
 
@@ -150,9 +151,12 @@ function AddBookToQueueForm({
       .then(
         (view) => {
           const position = queuePositionOf({ bookId: selectedBookId, view });
-          toast.success(
-            position === null ? t("successToast") : t("successToastPosition", { position }),
-          );
+          linkSavedToast({
+            toastId: toast.success(
+              position === null ? t("successToast") : t("successToastPosition", { position }),
+            ),
+            write: view,
+          });
           onDone();
         },
         (error: unknown) => {

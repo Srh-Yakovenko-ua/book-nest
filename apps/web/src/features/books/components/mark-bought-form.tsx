@@ -43,7 +43,7 @@ type MarkBoughtFormProps = {
   book: BookView;
   onDone: () => void;
   onPendingChange?: (pending: boolean) => void;
-  onSuccess?: () => void;
+  onSuccess?: (updated: BookView) => void;
   renderFields?: (fields: ReactNode) => ReactNode;
   storeLinks: BookStoreLinkView[];
 };
@@ -129,8 +129,8 @@ export function MarkBoughtForm({
           }
           setServerError(tErrors("generic"));
         },
-        onSuccess: () => {
-          onSuccess?.();
+        onSuccess: (updated) => {
+          onSuccess?.(updated);
           onDone();
         },
       },

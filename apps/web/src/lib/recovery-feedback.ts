@@ -29,6 +29,7 @@ export type FeedbackMessage = {
   description?: string;
   title: string;
   tone: "error" | "info" | "success" | "warning";
+  write?: unknown;
 };
 
 export type FeedbackSession = {
@@ -73,6 +74,8 @@ type RecoveryRegistry = {
   shown: Set<string>;
 };
 
+type ToastId = number | string;
+
 type TrashDurability = Extract<RecoveryDurability, { kind: "trash" }>;
 
 const recovery: RecoveryRegistry = {
@@ -84,6 +87,8 @@ const recovery: RecoveryRegistry = {
   sequence: 0,
   shown: new Set(),
 };
+
+const savedToastIds = new WeakMap<object, ToastId>();
 
 export function captureFeedbackSession(): FeedbackSession {
   return { epoch: recovery.epoch, scope: captureSession() };
@@ -99,15 +104,20 @@ export function clearRecoveryFeedback() {
   recovery.shown.clear();
 }
 
-export function dismissSuccessMessages() {
-  for (const active of toast.getToasts()) {
-    if (!("type" in active) || active.type !== "success" || active.action !== undefined) continue;
-    toast.dismiss(active.id);
-  }
+export function dismissSavedToast(write: unknown) {
+  if (!isWriteReference(write)) return;
+  const toastId = savedToastIds.get(write);
+  if (toastId === undefined) return;
+  savedToastIds.delete(write);
+  toast.dismiss(toastId);
 }
 
 export function isFeedbackSessionCurrent(session: FeedbackSession): boolean {
   return session.epoch === recovery.epoch && isCurrentSession(session.scope);
+}
+
+export function linkSavedToast({ toastId, write }: { toastId: ToastId; write: unknown }) {
+  if (isWriteReference(write)) savedToastIds.set(write, toastId);
 }
 
 export function reserveTransientRecovery(
@@ -248,6 +258,10 @@ function hasActionableRoom(): boolean {
   return live < ACTION_TOAST_LIMIT.capacity;
 }
 
+function isWriteReference(write: unknown): write is object {
+  return typeof write === "object" && write !== null;
+}
+
 function presentFeedback({
   action,
   id,
@@ -295,7 +309,8 @@ async function settle(entry: RecoveryEntry) {
     toast.dismiss(entry.id);
     return;
   }
-  presentFeedback({ id: entry.id, message: outcome });
+  const toastId = presentFeedback({ id: entry.id, message: outcome });
+  linkSavedToast({ toastId, write: outcome.write });
 }
 
 function show(entry: RecoveryEntry) {

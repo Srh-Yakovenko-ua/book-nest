@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -74,6 +75,16 @@ vi.mock("@/i18n/navigation", () => ({
     <a href={href}>{children}</a>
   ),
   useRouter: () => ({ push: routerPush, replace: vi.fn() }),
+}));
+
+vi.mock("sonner", () => ({
+  toast: Object.assign(vi.fn(), {
+    dismiss: vi.fn(),
+    error: vi.fn(),
+    loading: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  }),
 }));
 
 const FACETS: QuotesFacetsView = {
@@ -697,6 +708,32 @@ describe("QuotesView refetch failure", () => {
   });
 });
 
+describe("QuotesView saved quote whose refresh failed", () => {
+  it("says once that the save went through, takes its toast away and retries only the read", async () => {
+    vi.mocked(toast.success).mockReturnValueOnce("saved-quote");
+    mockQuotes(quotes(1));
+    renderQuotes();
+    await screen.findByText("Цитата 1");
+
+    mockQuotes(quotes(1), { listStatus: 500 });
+    await userEvent.click(screen.getByRole("button", { name: messages.quotes.favorite.add }));
+
+    expect(await screen.findByText(messages.common.savedNotRefreshed)).toBeInTheDocument();
+    expect(screen.queryByText(messages.common.refetchError)).not.toBeInTheDocument();
+    await waitFor(() => expect(toast.dismiss).toHaveBeenCalledExactlyOnceWith("saved-quote"));
+
+    mockQuotes(quotes(1));
+    const requestsBefore = requestedUrls.length;
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    await waitFor(() =>
+      expect(screen.queryByText(messages.common.savedNotRefreshed)).not.toBeInTheDocument(),
+    );
+    const retried = requestedUrls.slice(requestsBefore).map(pathnameOf);
+    expect(retried).toEqual(["/api/quotes"]);
+  });
+});
+
 describe("QuotesView first-load retry", () => {
   it("moves keyboard focus to the quotes list while the retry request is pending", async () => {
     const retryName = messages.quotes.actions.retry;
@@ -1150,6 +1187,7 @@ function mockQuotes(items: QuoteView[], options: QuotesMockOptions = {}) {
           }),
         );
       }
+      if (init?.method === "PATCH") return Promise.resolve(jsonResponse(quoteItem(1)));
       if (url.includes("/api/quotes/summary")) {
         return summaryHeldUntil().then(() =>
           jsonResponse(summaryStatus === 200 ? summary : {}, summaryStatus),
