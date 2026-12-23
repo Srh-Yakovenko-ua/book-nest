@@ -1,14 +1,14 @@
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { useCloseGuard, useReleaseOrphanedHistorySentinel } from "./use-close-guard";
 
 type GuardState = {
-  guardHistory?: boolean;
   isDirty: boolean;
   isOpen?: boolean;
   isPending?: boolean;
@@ -22,12 +22,46 @@ const SENTINEL_ENTRY = {
   storageKey: "closeGuard:entryKey",
 } as const;
 
+const PAGE_ENTRY = { page: "page" } as const;
+
+const historyEntrySchema = z.object({ closeGuard: z.boolean().optional(), page: z.string() });
+
 function closeButton() {
   return screen.getByRole("button", { name: "Close draft" });
 }
 
+function fakeHistory() {
+  const states: unknown[] = [{ page: "previous" }, PAGE_ENTRY];
+  let index = 1;
+  vi.spyOn(window.history, "state", "get").mockImplementation(() => states[index]);
+  vi.spyOn(window.history, "pushState").mockImplementation((state: unknown) => {
+    states.splice(index + 1, states.length, state);
+    index += 1;
+  });
+  vi.spyOn(window.history, "back").mockImplementation(() => {
+    setTimeout(() => {
+      index = Math.max(index - 1, 0);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+  });
+  const nameOf = (state: unknown) => {
+    const entry = historyEntrySchema.parse(state);
+    return entry.closeGuard === true ? "sentinel" : entry.page;
+  };
+  return {
+    current: () => nameOf(states[index]),
+    entries: () => states.map(nameOf),
+  };
+}
+
+async function goBack() {
+  await act(async () => {
+    window.history.back();
+    await settleHistory();
+  });
+}
+
 function GuardProbe({
-  guardHistory = false,
   isDirty,
   isOpen = true,
   isPending = false,
@@ -36,14 +70,17 @@ function GuardProbe({
   onExit,
   onLeave,
 }: GuardState & { onClose: () => void; onExit: () => void; onLeave: () => void }) {
+  const [isClosed, setClosed] = useState(false);
   const guard = useCloseGuard({
     focusFallback: () => undefined,
-    guardHistory,
     isDirty,
-    isOpen,
+    isOpen: isOpen && !isClosed,
     isPending,
     isUnresolved,
-    onClose,
+    onClose: () => {
+      setClosed(true);
+      onClose();
+    },
     onLeave,
   });
 
@@ -75,8 +112,14 @@ function SentinelReleaseProbe() {
   return null;
 }
 
+function settleHistory(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 10));
+}
+
 function spyOnHistoryBack() {
-  return vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+  return vi.spyOn(window.history, "back").mockImplementation(() => {
+    setTimeout(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  });
 }
 
 function stubCurrentEntryKey(key: string) {
@@ -107,7 +150,7 @@ describe("useCloseGuard leaving for a chosen place", () => {
     await userEvent.click(await screen.findByRole("button", { name: discardChanges.confirm }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onExit).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
   });
 
   it("stays while a save is running", async () => {
@@ -196,18 +239,96 @@ describe("useCloseGuard page unload", () => {
 });
 
 describe("useCloseGuard browser history", () => {
-  it("asks instead of leaving when the browser goes back from a changed draft", async () => {
-    const { onClose, onLeave } = renderGuard({ guardHistory: true, isDirty: true });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
-    act(() => {
-      window.history.back();
-    });
+  it("asks once and stays when the browser goes back from a changed draft", async () => {
+    const history = fakeHistory();
+    const { onClose, onLeave } = renderGuard({ isDirty: true });
 
-    expect(
-      await screen.findByRole("alertdialog", { name: discardChanges.title }),
-    ).toBeInTheDocument();
-    expect(onLeave).not.toHaveBeenCalled();
+    await goBack();
+    await userEvent.click(await screen.findByRole("button", { name: discardChanges.cancel }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(history.entries()).toEqual(["previous", "page", "sentinel"]);
+  });
+
+  it("asks again after the draft was kept, then goes back exactly once", async () => {
+    const history = fakeHistory();
+    const { onClose, onLeave } = renderGuard({ isDirty: true });
+
+    await goBack();
+    await userEvent.click(await screen.findByRole("button", { name: discardChanges.cancel }));
+    await goBack();
+    await userEvent.click(await screen.findByRole("button", { name: discardChanges.confirm }));
+
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onLeave).not.toHaveBeenCalled();
+    await waitFor(() => expect(history.current()).toBe("previous"));
+    await settleHistory();
+    expect(history.current()).toBe("previous");
+  });
+
+  it("lets the browser go back from a clean draft without a prompt", async () => {
+    const history = fakeHistory();
+    renderGuard({ isDirty: false });
+
+    await goBack();
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(history.current()).toBe("previous");
+  });
+
+  it("stays without a prompt while a save is running", async () => {
+    const history = fakeHistory();
+    const { onClose } = renderGuard({ isDirty: true, isPending: true });
+
+    await goBack();
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(history.current()).toBe("sentinel");
+  });
+
+  it("releases its history entry when the draft is thrown away by closing", async () => {
+    const history = fakeHistory();
+    const { onLeave } = renderGuard({ isDirty: true });
+
+    await userEvent.click(closeButton());
+    await userEvent.click(await screen.findByRole("button", { name: discardChanges.confirm }));
+
+    await waitFor(() => expect(onLeave).toHaveBeenCalledOnce());
+    expect(history.current()).toBe("page");
+  });
+
+  it("settles the child draft before asking about the parent draft", async () => {
+    const history = fakeHistory();
+    const onParentClose = vi.fn();
+    const onChildClose = vi.fn();
+    renderWithProviders(
+      <>
+        <GuardProbe isDirty onClose={onParentClose} onExit={vi.fn()} onLeave={vi.fn()} />
+        <GuardProbe isDirty onClose={onChildClose} onExit={vi.fn()} onLeave={vi.fn()} />
+      </>,
+    );
+
+    await goBack();
+    expect(await screen.findAllByRole("alertdialog")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: discardChanges.confirm }));
+
+    expect(onChildClose).toHaveBeenCalledOnce();
+    expect(onParentClose).not.toHaveBeenCalled();
+    expect(history.current()).toBe("sentinel");
+
+    await act(settleHistory);
+    await userEvent.click(await screen.findByRole("button", { name: discardChanges.confirm }));
+
+    expect(onChildClose).toHaveBeenCalledOnce();
+    expect(onParentClose).toHaveBeenCalledOnce();
+    await waitFor(() => expect(history.current()).toBe("previous"));
   });
 });
 
@@ -230,7 +351,7 @@ describe("history sentinel recognised by its navigation entry key", () => {
       const onClose = vi.fn();
       const onLeave = vi.fn();
       const view = renderWithProviders(
-        <GuardProbe guardHistory isDirty onClose={onClose} onExit={vi.fn()} onLeave={onLeave} />,
+        <GuardProbe isDirty onClose={onClose} onExit={vi.fn()} onLeave={onLeave} />,
       );
 
       window.history.replaceState(null, "");
@@ -238,14 +359,7 @@ describe("history sentinel recognised by its navigation entry key", () => {
       const prompt = await screen.findByRole("alertdialog", { name: discardChanges.title });
       await userEvent.click(within(prompt).getByRole("button", { name: discardChanges.confirm }));
       view.rerender(
-        <GuardProbe
-          guardHistory
-          isDirty
-          isOpen={false}
-          onClose={onClose}
-          onExit={vi.fn()}
-          onLeave={onLeave}
-        />,
+        <GuardProbe isDirty isOpen={false} onClose={onClose} onExit={vi.fn()} onLeave={onLeave} />,
       );
 
       expect(historyBack).toHaveBeenCalledOnce();
@@ -257,7 +371,7 @@ describe("history sentinel recognised by its navigation entry key", () => {
     stubCurrentEntryKey(SENTINEL_ENTRY.key);
     const historyBack = spyOnHistoryBack();
     const view = renderWithProviders(
-      <GuardProbe guardHistory isDirty onClose={vi.fn()} onExit={vi.fn()} onLeave={vi.fn()} />,
+      <GuardProbe isDirty onClose={vi.fn()} onExit={vi.fn()} onLeave={vi.fn()} />,
     );
 
     window.history.replaceState(null, "", "/en/books/new");

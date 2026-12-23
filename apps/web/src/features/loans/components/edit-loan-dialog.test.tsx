@@ -4,7 +4,10 @@ import type { LoanContactListItemView, LoanListItemView } from "@app/shared";
 import { format, subDays } from "date-fns";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import {
+  makeBookDetailsView,
+  makeBookView,
+} from "@/features/books/components/book-details.fixtures";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
@@ -168,6 +171,30 @@ describe("EditLoanDialog", () => {
     await waitFor(() => expect(editCall()).toBeDefined());
     expect(editPayload()).toEqual({ note: "поверне у травні" });
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("only reads the loan again while a lost answer stays unconfirmed", async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH") return Promise.reject(new TypeError("Failed to fetch"));
+      if (String(input).endsWith(`/api/books/${BOOK_ID}`)) {
+        return Promise.resolve(jsonResponse(makeBookDetailsView({ id: BOOK_ID, loanInfo: null })));
+      }
+      return Promise.reject(new Error(`unexpected ${String(input)}`));
+    });
+    const { onOpenChange } = renderDialog();
+    const note = screen.getByLabelText(loanCopy.fields.note);
+    await userEvent.type(note, "x");
+    await userEvent.click(screen.getByRole("button", { name: saveName }));
+    const check = await screen.findByRole("button", { name: messages.common.outcome.check });
+
+    expect(screen.getByRole("button", { name: saveName })).toBeDisabled();
+    await userEvent.click(check);
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: saveName })).toBeDisabled();
+    expect(editCalls()).toHaveLength(1);
+    expect(note).toHaveValue("x");
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("edits a stored note longer than the old form limit", async () => {

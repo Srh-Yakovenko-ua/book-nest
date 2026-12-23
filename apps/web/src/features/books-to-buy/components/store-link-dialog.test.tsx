@@ -246,6 +246,13 @@ describe("StoreLinkDialog server errors", () => {
 
     expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Зберегти посилання" })).toBeDisabled();
+    fetchMock.mockClear();
+    await userEvent.type(screen.getByLabelText("Посилання"), "{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: messages.common.outcome.check }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(storeLinkCall("GET")).toBeDefined();
+    expect(saveCall()).toBeUndefined();
     expect(screen.getByLabelText("Магазин")).toHaveValue("Yakaboo");
   });
 });

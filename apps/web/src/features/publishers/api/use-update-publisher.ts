@@ -1,4 +1,5 @@
 import type { LibraryPublisherDetail, UpdatePublisherInput } from "@app/shared";
+import type { QueryClient } from "@tanstack/react-query";
 
 import { LibraryPublisherDetailSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -11,6 +12,18 @@ import { publishersControllerUpdateCustom } from "@/shared/api/generated/endpoin
 import { publisherChangeEffects } from "./publisher-change-effects";
 import { publisherKeys } from "./publisher-keys";
 
+export function applyUpdatedPublisher(
+  queryClient: QueryClient,
+  detail: LibraryPublisherDetail,
+): Promise<void> {
+  const detailKey = publisherKeys.detail(detail.id);
+  queryClient.setQueryData(detailKey, detail);
+  return publisherChangeEffects.publishersChanged(queryClient, {
+    change: "updated",
+    keep: [matchesAnyKeyPrefix(detailKey)],
+  });
+}
+
 export function useUpdatePublisher(id: string) {
   const queryClient = useQueryClient();
 
@@ -20,11 +33,7 @@ export function useUpdatePublisher(id: string) {
       return LibraryPublisherDetailSchema.parse(response);
     },
     onSuccess: (detail) => {
-      queryClient.setQueryData(publisherKeys.detail(id), detail);
-      void publisherChangeEffects.publishersChanged(queryClient, {
-        change: "updated",
-        keep: [matchesAnyKeyPrefix(publisherKeys.detail(id))],
-      });
+      void applyUpdatedPublisher(queryClient, detail);
     },
   });
 }

@@ -468,6 +468,37 @@ describe("GoalFormDialog while saving", () => {
   });
 });
 
+describe("GoalFormDialog when the answer to an edit is lost", () => {
+  function goalRequests(method: "GET" | "PATCH") {
+    return fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        String(url).includes(GOAL_URL) && (init?.method ?? "GET").toUpperCase() === method,
+    );
+  }
+
+  it("sends no second save and only reads the goal on a check", async () => {
+    respondToUpdate = () => jsonResponse({ message: "boom" }, 500);
+    const dialog = openEditDialog(makeReadingGoalView());
+    const name = within(dialog).getByLabelText(/Назва цілі/);
+    await userEvent.type(name, "Осінній забіг");
+    const save = within(dialog).getByRole("button", { name: messages.common.form.save });
+    await userEvent.click(save);
+    const check = await within(dialog).findByRole("button", {
+      name: messages.common.outcome.check,
+    });
+
+    expect(save).toBeDisabled();
+    await userEvent.type(name, "{Enter}");
+    await userEvent.click(check);
+
+    await waitFor(() => expect(goalRequests("GET")).toHaveLength(2));
+    expect(await within(dialog).findByText(messages.common.outcome.unresolved)).toBeVisible();
+    expect(name).toHaveValue("Осінній забіг");
+    expect(save).toBeDisabled();
+    expect(goalRequests("PATCH")).toHaveLength(1);
+  });
+});
+
 describe("GoalFormDialog with unsaved changes", () => {
   it("asks before Escape throws away a renamed goal and keeps the dialog", async () => {
     const dialog = openEditDialog(makeReadingGoalView());

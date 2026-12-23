@@ -117,6 +117,7 @@ export function ProfileEditForm({
   }
 
   function save(values: ProfileFormValues) {
+    if (outcome.isUnresolved) return;
     const patch = changedProfileFields({ initial: savedProfile, values });
     if (Object.keys(patch).length === 0) return;
     setFormError(null);
@@ -137,6 +138,7 @@ export function ProfileEditForm({
         setHasLaterInput(true);
       },
       readInput: () => getValues(),
+      refreshVerified: null,
       verify: () => confirmProfileUpdate(patch),
       write: () => updateProfile.mutateAsync(patch),
     });
@@ -223,7 +225,7 @@ export function ProfileEditForm({
       <FormDialogFooter
         hint={isDirty ? undefined : tForm("noChanges")}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={!isDirty}
+        isSubmitDisabled={!isDirty || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={tForm("save")}
       />

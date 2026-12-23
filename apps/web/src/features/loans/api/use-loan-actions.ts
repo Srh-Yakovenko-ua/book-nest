@@ -1,11 +1,13 @@
 import type { BookView, ExtendLoanInput, SetLoanReminderInput, UpdateLoanInput } from "@app/shared";
 
 import { BookViewSchema } from "@app/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 
-import { bookChangeEffects } from "@/features/books/api/book-change-effects";
 import { bookWriteKeys } from "@/features/books/api/book-write-keys";
-import { useBookWriteFailure } from "@/features/books/api/use-book-mutation-sync";
+import {
+  useBookMutationSync,
+  useBookWriteFailure,
+} from "@/features/books/api/use-book-mutation-sync";
 import {
   bookLoanControllerEditLoan,
   bookLoanControllerExtendLoan,
@@ -14,7 +16,7 @@ import {
 } from "@/shared/api/generated/endpoints/books/books";
 
 export function useEditLoan() {
-  const queryClient = useQueryClient();
+  const syncBook = useBookMutationSync("loanChanged");
   const bookWriteFailed = useBookWriteFailure("loanChanged");
 
   return useMutation({
@@ -22,14 +24,12 @@ export function useEditLoan() {
       BookViewSchema.parse(await bookLoanControllerEditLoan(input.id, input.payload)),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
-    onSuccess: (book) => {
-      void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change: "loanChanged" });
-    },
+    onSuccess: syncBook,
   });
 }
 
 export function useExtendLoan() {
-  const queryClient = useQueryClient();
+  const syncBook = useBookMutationSync("loanChanged");
   const bookWriteFailed = useBookWriteFailure("loanChanged");
 
   return useMutation({
@@ -37,14 +37,12 @@ export function useExtendLoan() {
       BookViewSchema.parse(await bookLoanControllerExtendLoan(input.id, input.payload)),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
-    onSuccess: (book) => {
-      void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change: "loanChanged" });
-    },
+    onSuccess: syncBook,
   });
 }
 
 export function useReturnLoan() {
-  const queryClient = useQueryClient();
+  const syncBook = useBookMutationSync("loanChanged");
   const bookWriteFailed = useBookWriteFailure("loanChanged");
 
   return useMutation({
@@ -52,14 +50,12 @@ export function useReturnLoan() {
       BookViewSchema.parse(await bookLoanControllerReturnLoan(id)),
     mutationKey: bookWriteKeys.all,
     onError: (error, id) => bookWriteFailed({ error, id }),
-    onSuccess: (book) => {
-      void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change: "loanChanged" });
-    },
+    onSuccess: syncBook,
   });
 }
 
 export function useSetLoanReminder() {
-  const queryClient = useQueryClient();
+  const syncBook = useBookMutationSync("loanChanged");
   const bookWriteFailed = useBookWriteFailure("loanChanged");
 
   return useMutation({
@@ -67,8 +63,6 @@ export function useSetLoanReminder() {
       BookViewSchema.parse(await bookLoanControllerSetLoanReminder(input.id, input.payload)),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
-    onSuccess: (book) => {
-      void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change: "loanChanged" });
-    },
+    onSuccess: syncBook,
   });
 }

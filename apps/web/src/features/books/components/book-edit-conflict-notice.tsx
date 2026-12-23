@@ -7,10 +7,14 @@ import { useTranslations } from "next-intl";
 import { useId, useRef } from "react";
 import { useWatch } from "react-hook-form";
 
+import {
+  type EditConflictChoice,
+  EditConflictRow,
+  type EditConflictValues,
+} from "@/components/edit-conflict-row";
 import { UiIcon } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
 import { focusOnMount } from "@/lib/focus-on-mount";
 
 import type { BookEditConflict } from "../model/book-edit-conflict";
@@ -19,27 +23,15 @@ import type { CreateBookFormValues } from "../model/create-book-form";
 import { type BookEditSnapshot, useBookEditGroupText } from "../hooks/use-book-edit-group-text";
 import { bookViewToFormState } from "../model/book-view-to-form";
 
-export type BookEditChoice = "current" | "mine";
-
 type BookEditConflictNoticeProps = {
   book: BookView;
   conflict: BookEditConflict;
   control: Control<CreateBookFormValues>;
   getValues: UseFormGetValues<CreateBookFormValues>;
   mySelections: Omit<BookEditSnapshot, "values">;
-  onResolve: (resolution: { choice: BookEditChoice; guardKey: EditBookGuardKey }) => void;
+  onResolve: (resolution: { choice: EditConflictChoice; guardKey: EditBookGuardKey }) => void;
   onReview: () => void;
 };
-
-type ConflictRowProps = {
-  bookId: string;
-  label: string;
-  onResolve: (choice: BookEditChoice) => void;
-  values: ConflictRowValues;
-};
-
-type ConflictRowValues =
-  { current: string; kind: "readable"; mine: string } | { kind: "unreadable" };
 
 export function BookEditConflictNotice({
   book,
@@ -63,7 +55,7 @@ export function BookEditConflictNotice({
   const current: BookEditSnapshot = bookViewToFormState(book);
   const mine: BookEditSnapshot = { ...mySelections, values: getValues() };
 
-  function rowValues(guardKey: EditBookGuardKey): ConflictRowValues {
+  function rowValues(guardKey: EditBookGuardKey): EditConflictValues {
     const currentText = groupText({ guardKey, snapshot: current });
     const mineText = groupText({ guardKey, snapshot: mine });
     if (currentText === null || mineText === null) return { kind: "unreadable" };
@@ -74,7 +66,13 @@ export function BookEditConflictNotice({
     containerRef.current?.querySelector("h2")?.focus();
   }
 
-  function resolve({ choice, guardKey }: { choice: BookEditChoice; guardKey: EditBookGuardKey }) {
+  function resolve({
+    choice,
+    guardKey,
+  }: {
+    choice: EditConflictChoice;
+    guardKey: EditBookGuardKey;
+  }) {
     focusTitle();
     onResolve({ choice, guardKey });
   }
@@ -111,11 +109,11 @@ export function BookEditConflictNotice({
         {conflict.review === "ready" ? (
           <div className="flex flex-col gap-3">
             {conflict.guardKeys.map((guardKey) => (
-              <ConflictRow
-                bookId={book.id}
+              <EditConflictRow
                 key={guardKey}
                 label={groupLabel(guardKey)}
                 onResolve={(choice) => resolve({ choice, guardKey })}
+                recordHref={`/books/${book.id}`}
                 values={rowValues(guardKey)}
               />
             ))}
@@ -133,77 +131,5 @@ export function BookEditConflictNotice({
         )}
       </div>
     </Alert>
-  );
-}
-
-function ConflictRow({ bookId, label, onResolve, values }: ConflictRowProps) {
-  const t = useTranslations("books.editConflict");
-  const rowId = useId();
-  const labelId = `${rowId}-label`;
-  const currentId = `${rowId}-current`;
-  const mineId = `${rowId}-mine`;
-  const isReadable = values.kind === "readable";
-
-  return (
-    <div
-      aria-labelledby={labelId}
-      className="flex min-w-0 flex-col gap-3 rounded-md border border-border bg-card p-3"
-      role="group"
-    >
-      <h3 className="text-sm font-medium text-foreground" id={labelId}>
-        {label}
-      </h3>
-      {isReadable ? (
-        <dl className="grid gap-3 sm:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="text-xs text-muted-foreground">{t("currentValue")}</dt>
-            <dd
-              className="max-h-48 overflow-y-auto text-sm wrap-break-word whitespace-pre-line text-foreground"
-              id={currentId}
-            >
-              {values.current}
-            </dd>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <dt className="text-xs text-muted-foreground">{t("myValue")}</dt>
-            <dd
-              className="max-h-48 overflow-y-auto text-sm wrap-break-word whitespace-pre-line text-foreground"
-              id={mineId}
-            >
-              {values.mine}
-            </dd>
-          </div>
-        </dl>
-      ) : (
-        <Link
-          className="self-start text-sm text-primary underline underline-offset-4"
-          href={`/books/${bookId}`}
-          rel="noopener"
-          target="_blank"
-        >
-          {t("review")}
-        </Link>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          aria-describedby={isReadable ? currentId : labelId}
-          className="max-sm:min-h-11"
-          onClick={() => onResolve("current")}
-          type="button"
-          variant="outline"
-        >
-          {t("keepCurrent")}
-        </Button>
-        <Button
-          aria-describedby={isReadable ? mineId : labelId}
-          className="max-sm:min-h-11"
-          onClick={() => onResolve("mine")}
-          type="button"
-          variant="outline"
-        >
-          {t("useMine")}
-        </Button>
-      </div>
-    </div>
   );
 }

@@ -23,8 +23,18 @@ export function characterChangeOf(input: UpdateCharacter): "renamed" | "updated"
     : "updated";
 }
 
-export function useUpdateCharacter() {
+export function useRefreshUpdatedCharacter() {
   const queryClient = useQueryClient();
+
+  return ({ input }: Pick<UpdateCharacterVariables, "input">) => {
+    void characterChangeEffects.charactersChanged(queryClient, {
+      change: characterChangeOf(input),
+    });
+  };
+}
+
+export function useUpdateCharacter() {
+  const refreshUpdatedCharacter = useRefreshUpdatedCharacter();
 
   return useMutation({
     mutationFn: async ({
@@ -32,10 +42,6 @@ export function useUpdateCharacter() {
       input,
     }: UpdateCharacterVariables): Promise<CharacterDetailsView> =>
       CharacterDetailsViewSchema.parse(await charactersControllerUpdateGlobal(characterId, input)),
-    onSuccess: (_character, { input }) => {
-      void characterChangeEffects.charactersChanged(queryClient, {
-        change: characterChangeOf(input),
-      });
-    },
+    onSuccess: (_character, variables) => refreshUpdatedCharacter(variables),
   });
 }

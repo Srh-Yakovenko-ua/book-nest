@@ -33,6 +33,7 @@ type DeleteStoreLinkVariables = z.infer<typeof DELETE_STORE_LINK.variablesSchema
 
 export function useAddStoreLink() {
   const queryClient = useQueryClient();
+  const sync = useStoreLinksSync();
 
   return useMutation({
     mutationFn: async (input: {
@@ -46,9 +47,7 @@ export function useAddStoreLink() {
       if (!isUncertainStoreLinkWrite(error)) return;
       void storeLinkChangeEffects.storeLinksChanged(queryClient, { bookId: input.bookId });
     },
-    onSuccess: (_link, input) => {
-      void storeLinkChangeEffects.storeLinksChanged(queryClient, { bookId: input.bookId });
-    },
+    onSuccess: (_link, { bookId }) => sync(bookId),
   });
 }
 
@@ -71,7 +70,7 @@ export function useDeleteStoreLink() {
 }
 
 export function useEditStoreLink() {
-  const queryClient = useQueryClient();
+  const sync = useStoreLinksSync();
 
   return useMutation({
     mutationFn: async (input: {
@@ -82,9 +81,7 @@ export function useEditStoreLink() {
       BookStoreLinkViewSchema.parse(
         await bookStoreLinkControllerEditLink(input.bookId, input.linkId, input.payload),
       ),
-    onSuccess: (_link, input) => {
-      void storeLinkChangeEffects.storeLinksChanged(queryClient, { bookId: input.bookId });
-    },
+    onSuccess: (_link, { bookId }) => sync(bookId),
   });
 }
 
@@ -95,6 +92,14 @@ export function usePendingStoreLinkDeleteIds(): string[] {
       DELETE_STORE_LINK.variablesSchema.safeParse(mutation.state.variables).data?.linkId,
   });
   return pendingIds.filter((id) => id !== undefined);
+}
+
+export function useStoreLinksSync() {
+  const queryClient = useQueryClient();
+
+  return (bookId: string) => {
+    void storeLinkChangeEffects.storeLinksChanged(queryClient, { bookId });
+  };
 }
 
 function isUncertainStoreLinkWrite(error: Error): boolean {

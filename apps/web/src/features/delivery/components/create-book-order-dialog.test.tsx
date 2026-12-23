@@ -1,6 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import type { BookOrderView } from "@app/shared";
 
+import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -81,6 +82,11 @@ function answerWithNoBooks() {
       new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } }),
     );
   });
+}
+
+function ClosingOrderDialog({ onCreateBook }: { onCreateBook: () => void }) {
+  const [open, setOpen] = useState(true);
+  return <CreateBookOrderDialog onCreateBook={onCreateBook} onOpenChange={setOpen} open={open} />;
 }
 
 async function confirmBranch(title: string) {
@@ -526,16 +532,15 @@ describe("CreateBookOrderDialog without books to order", () => {
   it("leaves for a new book once the reader confirms dropping the order", async () => {
     answerWithNoBooks();
     const onCreateBook = vi.fn();
-    renderWithProviders(
-      <CreateBookOrderDialog onCreateBook={onCreateBook} onOpenChange={vi.fn()} open />,
-    );
+    renderWithProviders(<ClosingOrderDialog onCreateBook={onCreateBook} />);
     await userEvent.type(screen.getByLabelText(orderCopy.store), "Yakaboo");
     await userEvent.click(screen.getByRole("button", { name: "Додати книгу" }));
     await userEvent.click(await screen.findByRole("button", { name: bookPicker.noBooks.cta }));
 
     await userEvent.click(await screen.findByRole("button", { name: discardChanges.confirm }));
 
-    expect(onCreateBook).toHaveBeenCalledOnce();
+    await waitFor(() => expect(onCreateBook).toHaveBeenCalledOnce());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("leaves for a new book at once when nothing was entered", async () => {
@@ -667,6 +672,11 @@ describe("CreateBookOrderDialog submit", () => {
     expect(orderRequests()).toHaveLength(1);
     expect(toast.success).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Створити замовлення" })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(orderCopy.number), "{Enter}");
+    await userEvent.click(screen.getByRole("button", { name: messages.common.outcome.check }));
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(orderRequests()).toHaveLength(1);
     expect(screen.getByLabelText(orderCopy.store)).toHaveValue("Yakaboo");
   });
 

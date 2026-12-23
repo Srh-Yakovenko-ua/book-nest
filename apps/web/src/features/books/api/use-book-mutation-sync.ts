@@ -13,7 +13,7 @@ type SavedBookChange = Extract<BookChange, "loanChanged" | "readingChanged" | "s
 export function useBookMutationSync(change: SavedBookChange = "statusChanged") {
   const queryClient = useQueryClient();
 
-  return (book: BookView) => {
+  return (book: Pick<BookView, "id">) => {
     void bookChangeEffects.bookSaved(queryClient, { bookId: book.id, change });
   };
 }

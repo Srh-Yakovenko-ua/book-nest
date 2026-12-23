@@ -12,6 +12,8 @@ import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
+import type { EditConflictChoice } from "@/components/edit-conflict-row";
+
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
 import { FormBanner } from "@/components/form-banner";
 import { UiIcon } from "@/components/icons";
@@ -30,6 +32,7 @@ import { useRouter } from "@/i18n/navigation";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 import { entityAvailabilityOf } from "@/lib/content-state";
 
+import type { CharacterConflictGroup } from "../model/character-edit-conflict";
 import type {
   CharacterEditMessages,
   CharacterEditScope,
@@ -44,6 +47,7 @@ import {
   isUnavailableContextError,
   resolveCharacterEditRequest,
 } from "../model/character-details-context";
+import { keepMyConflictValues, takeSavedConflictValues } from "../model/character-edit-conflict";
 import {
   buildCharacterEditSchema,
   editShowsHiddenValues,
@@ -57,6 +61,7 @@ import { getCharacterDetailsPath } from "../model/character-routes";
 import { ALL_REVEAL_FIELD_KEYS } from "../model/character-spoiler";
 import { useCharacterEditSubmission } from "../model/use-character-edit-submission";
 import { CharacterAliasesSection } from "./character-aliases-section";
+import { CharacterEditConflictNotice } from "./character-edit-conflict-notice";
 import { CharacterEditPreview } from "./character-edit-preview";
 import {
   BookCharacterDescriptionsSection,
@@ -189,6 +194,7 @@ function CharacterEditForm({
   const [isImagePending, setImagePending] = useState(false);
   const aliasesRef = useRef<Nullable<CharacterAliasesHandle>>(null);
   const fieldsRef = useRef<HTMLDivElement>(null);
+  const [takenGroups, setTakenGroups] = useState<readonly string[]>([]);
   const [imageUrls, setImageUrls] = useState<Record<string, string>>(() =>
     savedImageUrls([character.avatar, appearance?.portrait ?? null]),
   );
@@ -243,15 +249,15 @@ function CharacterEditForm({
   const currentValues = current as CharacterEditValues;
   const maskedFields = maskedEditFields({ appearance, character });
   const isDirty = isScopeDirty({ baseline, current: currentValues, maskedFields, scope });
-  const { formError, hasLaterInput, outcome, save } = useCharacterEditSubmission({
-    baseline,
-    bookId: contextBookId,
-    characterId: character.id,
-    form,
-    locale,
-    maskedFields,
-  });
-  const isSaving = outcome.isBusy;
+  const { conflict, formError, hasLaterInput, isSaving, outcome, save, settleConflict } =
+    useCharacterEditSubmission({
+      baseline,
+      bookId: contextBookId,
+      characterId: character.id,
+      form,
+      locale,
+      maskedFields,
+    });
   const stagedMedia = useStagedMedia(outcome);
   const hasUnsavedChanges = isDirty || aliasDraftDirty;
   const saveHint = saveHintText();
@@ -281,7 +287,6 @@ function CharacterEditForm({
 
   const guard = useCloseGuard({
     focusFallback: () => setFocus(scope === "global" ? "global.name" : "book.description"),
-    guardHistory: true,
     isDirty: hasUnsavedChanges,
     isOpen: !leaving,
     isPending: isSaving || isImagePending,
@@ -306,7 +311,7 @@ function CharacterEditForm({
   }
 
   function saveValues(values: CharacterEditValues) {
-    save({
+    void save({
       onSaved: ({ hasLaterInput: keepsEditing }) => {
         stagedMedia.keep(
           scope === "global" ? values.global.avatarMediaId : values.book.portraitMediaId,
@@ -317,6 +322,42 @@ function CharacterEditForm({
       },
       values,
     });
+  }
+
+  function resolveConflict({
+    choice,
+    group,
+  }: {
+    choice: EditConflictChoice;
+    group: CharacterConflictGroup;
+  }) {
+    if (conflict === null) return;
+    const replacesAliases = choice === "current" && group.includes("aliases");
+    if (replacesAliases && aliasesRef.current?.revealDirtyDraft() === true) return;
+    const { character: saved, fresh } = conflict;
+    const draft = getValues();
+    const next =
+      choice === "mine"
+        ? keepMyConflictValues({ baseline, current: draft, fresh, group, scope })
+        : takeSavedConflictValues({ fresh, group, scope, target: draft });
+    if (scope === "global") setValue("global", next.global, { shouldValidate: true });
+    else setValue("book", next.book, { shouldValidate: true });
+    setBaseline((previous) => takeSavedConflictValues({ fresh, group, scope, target: previous }));
+    setImageUrls((previous) => ({
+      ...previous,
+      ...savedImageUrls([
+        saved.avatar,
+        saved.appearances.find((entry) => entry.bookId === contextBookId)?.portrait ?? null,
+      ]),
+    }));
+    if (choice === "current") setTakenGroups((taken) => [...taken, ...group]);
+    aliasesRef.current?.expireUndo(scope);
+    if (conflict.groups.length === 1) fieldsRef.current?.focus();
+    settleConflict(group);
+  }
+
+  function timesTaken(payloadKey: string): number {
+    return takenGroups.filter((taken) => taken === payloadKey).length;
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -341,6 +382,7 @@ function CharacterEditForm({
               avatarUrl={avatarUrl}
               control={control}
               isImagePending={isImagePending}
+              key={timesTaken(scope === "global" ? "avatarMediaId" : "portraitMediaId")}
               maskedFields={maskedFields}
               onImagePendingChange={setImagePending}
               onImageUpload={rememberUploadedImage}
@@ -355,8 +397,9 @@ function CharacterEditForm({
         </div>
 
         <div
-          className="flex min-w-0 flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2 lg:col-start-1 lg:row-start-1"
+          className="flex min-w-0 flex-col gap-6 outline-none motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2 lg:col-start-1 lg:row-start-1"
           ref={fieldsRef}
+          tabIndex={-1}
         >
           <CharacterEditScopeHeading
             bookTitle={appearance?.book.title ?? null}
@@ -397,6 +440,7 @@ function CharacterEditForm({
             control={control}
             errors={errors}
             getValues={getValues}
+            key={timesTaken("aliases")}
             onDraftDirtyChange={setAliasDraftDirty}
             ref={aliasesRef}
             saving={isSaving}
@@ -404,6 +448,16 @@ function CharacterEditForm({
             setValue={setValue}
           />
 
+          {conflict === null ? null : (
+            <CharacterEditConflictNotice
+              current={currentValues}
+              fresh={conflict.fresh}
+              groups={conflict.groups}
+              onResolve={resolveConflict}
+              recordHref={returnHref}
+              scope={scope}
+            />
+          )}
           {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
           {hasLaterInput ? <FormBanner variant="success">{tForm("laterInput")}</FormBanner> : null}
           <UnknownOutcomeNotice state={outcome.notice} />
@@ -429,7 +483,13 @@ function CharacterEditForm({
             <Button
               aria-describedby={saveHint === null ? undefined : SAVE_HINT_ID}
               className="h-11 flex-1 sm:h-10 sm:flex-none"
-              disabled={isSaving || isImagePending || !hasUnsavedChanges}
+              disabled={
+                isSaving ||
+                isImagePending ||
+                !hasUnsavedChanges ||
+                outcome.isUnresolved ||
+                conflict !== null
+              }
               loading={isSaving}
               type="submit"
             >

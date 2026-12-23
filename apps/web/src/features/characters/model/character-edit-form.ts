@@ -58,6 +58,8 @@ export type CharacterEditScope = "book" | "global";
 
 export type CharacterEditValues = z.infer<ReturnType<typeof buildCharacterEditSchema>>;
 
+export type EditableCharacterPatch = UpdateBookCharacter | UpdateCharacter;
+
 type CappedText = (max: number) => z.ZodString;
 
 type FirstAppearancePageSchema = ReturnType<typeof firstAppearancePageSchema>;
@@ -74,7 +76,7 @@ type PovUpdate = Pick<
   "isPovCharacter" | "isUnreliableNarrator" | "isUnreliableNarratorSpoiler" | "narratorType"
 >;
 
-const ATOMIC_PATCH_KEYS = {
+export const ATOMIC_PATCH_KEYS = {
   book: [
     ["appearanceNotes", "appearanceNotesIsSpoiler"],
     ["description", "descriptionIsSpoiler"],
@@ -224,6 +226,10 @@ export function isPatchSettled({
   remaining: object;
 }): boolean {
   return Object.keys(patch).every((key) => !Object.hasOwn(remaining, key));
+}
+
+export function isSamePayload(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 export function isScopeDirty({
@@ -523,10 +529,6 @@ function hasRenamedMaskKey(
   payloadKey: string,
 ): payloadKey is keyof typeof MASKED_KEY_BY_PAYLOAD_KEY {
   return Object.hasOwn(MASKED_KEY_BY_PAYLOAD_KEY, payloadKey);
-}
-
-function isSamePayload(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 function maskedKeyOf(payloadKey: string): string {

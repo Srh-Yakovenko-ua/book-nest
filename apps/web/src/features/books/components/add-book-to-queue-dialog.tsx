@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookView, Nullable } from "@app/shared";
+import type { BookView, Nullable, ReadingQueueView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
@@ -33,13 +33,13 @@ import {
   useAddToReadingQueue,
   useReadFreshReadingQueue,
   useReadingQueueSummary,
+  useReadingQueueSync,
 } from "../api/use-reading-queue";
 import { BOOK_CREATE_PATH } from "../model/book-create-href";
 import { queueAddBlock } from "../model/book-reading-action";
 import { toBookSelectOption } from "../model/book-select-option";
 import { queuePositionOf } from "../model/queue-placement";
 import { QUEUE_ADD_FAILURE_KEYS, queueAddFailure } from "../model/reading-queue-errors";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 import { useAddToQueueForm } from "../model/use-add-to-queue-form";
 import { useBookPickerLabels } from "../model/use-book-picker-labels";
 import { BookSingleSelectPicker } from "./book-single-select-picker";
@@ -94,6 +94,7 @@ function AddBookToQueueForm({
   const labels = useBookPickerLabels();
   const form = useAddToQueueForm({ queueItems });
   const readFreshQueue = useReadFreshReadingQueue();
+  const syncQueue = useReadingQueueSync("queueChanged");
   const outcome = useSubmissionOutcome();
   const [selectedBook, setSelectedBook] = useState<Nullable<BookSelectOption>>(null);
   const [formError, setFormError] = useState<Nullable<string>>(null);
@@ -144,9 +145,10 @@ function AddBookToQueueForm({
   }
 
   function save() {
-    if (selectedBook === null || isRepeatUnsafe(outcome.notice)) return;
+    if (selectedBook === null || outcome.isUnresolved) return;
     const input = form.buildInput(selectedBook.id);
     if (input === null) return;
+    let verifiedQueue: ReadingQueueView | undefined;
     setFormError(null);
     setHasUnsavedLaterInput(false);
     void outcome.submit({
@@ -169,8 +171,11 @@ function AddBookToQueueForm({
         else onDone();
       },
       readInput: () => latestInputRef.current,
-      verify: async () =>
-        queuePositionOf({ bookId: input.bookId, view: await readFreshQueue() }) !== null,
+      refreshVerified: () => syncQueue(verifiedQueue),
+      verify: async () => {
+        verifiedQueue = await readFreshQueue();
+        return queuePositionOf({ bookId: input.bookId, view: verifiedQueue }) !== null;
+      },
       write: () => add.mutateAsync(input),
     });
   }
@@ -223,7 +228,7 @@ function AddBookToQueueForm({
       </FormDialogBody>
       <FormDialogFooter
         isBusy={outcome.isBusy}
-        isSubmitDisabled={selectedBook === null || !form.isValid || isRepeatUnsafe(outcome.notice)}
+        isSubmitDisabled={selectedBook === null || !form.isValid || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={t("submit")}
       />

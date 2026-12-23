@@ -200,6 +200,22 @@ describe("ProfileEditDialog lost answer", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it("sends no second update from the button, Enter or a check", async () => {
+    const dialog = await openEditDialog();
+    await replaceText(field(dialog, copy.fields.bio), DRAFT.bio);
+    await saveDraft(dialog);
+    const check = await within(dialog).findByRole("button", {
+      name: messages.common.outcome.check,
+    });
+
+    expect(within(dialog).getByRole("button", { name: formCopy.save })).toBeDisabled();
+    await userEvent.type(field(dialog, copy.fields.name), "{Enter}");
+    await userEvent.click(check);
+
+    expect(await within(dialog).findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(patchBodies()).toHaveLength(1);
+  });
+
   it("closes as saved when the profile reads back with the change", async () => {
     const dialog = await openEditDialog();
     await replaceText(field(dialog, copy.fields.bio), DRAFT.bio);

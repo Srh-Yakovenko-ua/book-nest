@@ -319,6 +319,7 @@ export function RelationshipCreateForm({
         });
         if (isMounted) onSaved();
       },
+      refreshVerified: null,
       verify: null,
       write: () =>
         createRelationship.mutateAsync(

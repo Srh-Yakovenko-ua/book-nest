@@ -2,6 +2,7 @@
 
 import type { Nullable, QuoteView } from "@app/shared";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import Image from "next/image";
 import { useState } from "react";
@@ -25,6 +26,7 @@ import { linkSavedToast } from "@/lib/recovery-feedback";
 import type { QuoteFormValues } from "../model/quote-form";
 import type { QuoteSubmissionOutcome } from "../model/quote-submission";
 
+import { quoteChangeEffects } from "../api/quote-change-effects";
 import { readFreshQuote } from "../api/read-fresh-quote";
 import { useCreateQuote, useUpdateQuote } from "../api/use-quote-mutations";
 import { quoteDraftOf, quoteFormDefaults, quoteFormPatch } from "../model/quote-form";
@@ -158,6 +160,7 @@ function EditQuoteForm({
 }: FormDialogControls & { book: BookSelectOption; quote: QuoteView }) {
   const t = useTranslations("quotes.dialog");
   const tForm = useTranslations("common.form");
+  const queryClient = useQueryClient();
   const updateQuote = useUpdateQuote();
   const outcome = useSubmissionOutcome();
   const explainRejection = useQuoteRejection();
@@ -169,6 +172,7 @@ function EditQuoteForm({
   const { getValues, handleSubmit } = quoteForm.form;
 
   function save(values: QuoteFormValues) {
+    if (outcome.isUnresolved) return;
     const patch = quoteFormPatch({ baseline, current: values });
     if (patch === null) return;
     const { bookId, id: quoteId } = quote;
@@ -190,6 +194,8 @@ function EditQuoteForm({
         onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () =>
+        quoteChangeEffects.quotesChanged(queryClient, { bookId, change: "updated" }),
       verify: async () => {
         const fresh = await readFreshQuote({ bookId, quoteId });
         return fresh !== null && isPatchSaved({ patch, record: fresh });
@@ -203,7 +209,7 @@ function EditQuoteForm({
       baseline={baseline}
       fixedBook={fixedBook}
       hint={quoteForm.isChanged ? undefined : tForm("noChanges")}
-      isSubmitDisabled={!quoteForm.isChanged}
+      isSubmitDisabled={!quoteForm.isChanged || outcome.isUnresolved}
       onCancel={onCancel}
       onDraftChange={onDraftChange}
       onSubmit={(event) => void handleSubmit(save)(event)}

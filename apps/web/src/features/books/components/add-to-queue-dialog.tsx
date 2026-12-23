@@ -30,11 +30,11 @@ import {
   useAddToReadingQueue,
   useReadFreshReadingQueue,
   useReadingQueue,
+  useReadingQueueSync,
   useReorderReadingQueue,
 } from "../api/use-reading-queue";
 import { queuePositionOf, toQueuePickerItems } from "../model/queue-placement";
 import { QUEUE_ADD_FAILURE_KEYS, queueAddFailure } from "../model/reading-queue-errors";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 import { useAddToQueueForm } from "../model/use-add-to-queue-form";
 import { useRemoveFromQueueWithUndo } from "../model/use-remove-from-queue-with-undo";
 import { BookPickerLoadError } from "./book-picker";
@@ -137,6 +137,8 @@ function AddToQueueForm({
   const add = useAddToReadingQueue();
   const reorder = useReorderReadingQueue();
   const readFreshQueue = useReadFreshReadingQueue();
+  const syncAddedQueue = useReadingQueueSync("queueChanged");
+  const syncMovedQueue = useReadingQueueSync("queueReordered");
   const outcome = useSubmissionOutcome();
   const [formError, setFormError] = useState<Nullable<string>>(null);
   const [hasUnsavedLaterInput, setHasUnsavedLaterInput] = useState(false);
@@ -162,7 +164,7 @@ function AddToQueueForm({
   });
 
   function save() {
-    if (!form.isValid || form.isUnmoved || isRepeatUnsafe(outcome.notice)) return;
+    if (!form.isValid || form.isUnmoved || outcome.isUnresolved) return;
     setFormError(null);
     setHasUnsavedLaterInput(false);
     if (isMove) saveMove();
@@ -183,6 +185,7 @@ function AddToQueueForm({
   function saveAdd() {
     const input = form.buildInput(book.id);
     if (input === null) return;
+    let verifiedQueue: ReadingQueueView | undefined;
     void outcome.submit({
       onRejected: ({ error, isMounted }) =>
         reject({ isMounted, message: tAdd(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)]) }),
@@ -201,8 +204,11 @@ function AddToQueueForm({
         finish({ hasLaterInput, isMounted });
       },
       readInput: () => latestChoiceRef.current,
-      verify: async () =>
-        queuePositionOf({ bookId: book.id, view: await readFreshQueue() }) !== null,
+      refreshVerified: () => syncAddedQueue(verifiedQueue),
+      verify: async () => {
+        verifiedQueue = await readFreshQueue();
+        return queuePositionOf({ bookId: book.id, view: verifiedQueue }) !== null;
+      },
       write: () => add.mutateAsync(input),
     });
   }
@@ -210,6 +216,7 @@ function AddToQueueForm({
   function saveMove() {
     const order = form.buildOrder();
     if (order === null) return;
+    let verifiedQueue: ReadingQueueView | undefined;
     void outcome.submit({
       onRejected: ({ isMounted }) => reject({ isMounted, message: tQueue("reorder.error") }),
       onSaved: ({ hasLaterInput, isMounted, result }) => {
@@ -217,8 +224,10 @@ function AddToQueueForm({
         finish({ hasLaterInput, isMounted });
       },
       readInput: () => latestChoiceRef.current,
+      refreshVerified: () => syncMovedQueue(verifiedQueue),
       verify: async () => {
-        const saved = toQueuePickerItems((await readFreshQueue()).items);
+        verifiedQueue = await readFreshQueue();
+        const saved = toQueuePickerItems(verifiedQueue.items);
         return saved.map(({ id }) => id).join() === order.join();
       },
       write: () => reorder.mutateAsync(order),
@@ -288,7 +297,7 @@ function AddToQueueForm({
       <FormDialogFooter
         hint={form.isUnmoved && !outcome.isBusy ? tForm("noChanges") : undefined}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={!form.isValid || form.isUnmoved || isRepeatUnsafe(outcome.notice)}
+        isSubmitDisabled={!form.isValid || form.isUnmoved || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={isMove ? t("move") : tAdd("submit")}
       >

@@ -18,6 +18,7 @@ import {
   UpdatePublisherInputSchema,
 } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -57,7 +58,7 @@ import {
 import { emptyToNull } from "@/lib/empty-to-null";
 
 import { readFreshPublisher } from "../api/read-fresh-publisher";
-import { useUpdatePublisher } from "../api/use-update-publisher";
+import { applyUpdatedPublisher, useUpdatePublisher } from "../api/use-update-publisher";
 
 type EditPublisherDialogProps = {
   details: LibraryPublisherDetail;
@@ -146,6 +147,7 @@ function EditPublisherForm({
   const tYearPicker = useTranslations("books.library.filters.yearPicker");
   const tToast = useTranslations("publishers.details.toast");
   const tForm = useTranslations("common.form");
+  const queryClient = useQueryClient();
   const updatePublisher = useUpdatePublisher(details.id);
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
@@ -236,10 +238,12 @@ function EditPublisherForm({
   }
 
   function save(values: EditPublisherFormValues) {
+    if (outcome.isUnresolved) return;
     const changes = publisherChanges({ baseline, current: values });
     if (changes.length === 0) return;
     setFormError(null);
     setHasLaterInput(false);
+    let confirmed: Nullable<LibraryPublisherDetail> = null;
     void outcome.submit({
       onRejected: ({ error, isMounted }) => {
         if (isMounted) explainRejection(error);
@@ -256,9 +260,16 @@ function EditPublisherForm({
         setHasLaterInput(true);
       },
       readInput: () => getValues(),
+      refreshVerified: () => {
+        if (confirmed !== null) void applyUpdatedPublisher(queryClient, confirmed);
+      },
       verify: async () => {
-        const saved = publisherFormValues(await readFreshPublisher(details.id));
-        const remaining = publisherChanges({ baseline: saved, current: values });
+        const stored = await readFreshPublisher(details.id);
+        confirmed = stored;
+        const remaining = publisherChanges({
+          baseline: publisherFormValues(stored),
+          current: values,
+        });
         return !changes.some((field) => remaining.includes(field));
       },
       write: () => updatePublisher.mutateAsync(toPublisherPatch({ changes, values })),
@@ -376,7 +387,7 @@ function EditPublisherForm({
       <FormDialogFooter
         hint={isDirty ? undefined : tForm("noChanges")}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={!isDirty}
+        isSubmitDisabled={!isDirty || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={tForm("save")}
       />

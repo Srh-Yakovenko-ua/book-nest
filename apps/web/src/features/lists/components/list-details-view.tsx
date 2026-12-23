@@ -1,6 +1,6 @@
 "use client";
 
-import type { CustomListCard, CustomListDetail, ListBookView } from "@app/shared";
+import type { CustomListDetail, ListBookView } from "@app/shared";
 import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
@@ -216,15 +216,6 @@ export function ListDetailsView({
     ...removal.pendingBookIds,
     ...(moveBookToPosition.isPending ? [moveBookToPosition.variables.bookId] : []),
   ]);
-  const editListCard: CustomListCard = {
-    bookCount,
-    createdAt: firstPage.createdAt,
-    description: firstPage.description,
-    id: firstPage.id,
-    name: firstPage.name,
-    previewCovers: firstPage.previewCovers,
-    updatedAt: firstPage.updatedAt,
-  };
 
   function changeFavorite(book: ListBookView) {
     if (toggleFavorite.isBookPending(book.id)) return;
@@ -447,7 +438,7 @@ export function ListDetailsView({
 
       {editOpen ? (
         <EditListDialog
-          list={editListCard}
+          list={{ id }}
           onOpenChange={(open) => {
             if (!open) setEditOpen(false);
           }}

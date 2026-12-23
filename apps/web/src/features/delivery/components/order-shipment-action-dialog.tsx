@@ -84,13 +84,13 @@ function CancelShipmentForm({
     <FormDialogForm
       isBusy={submission.isBusy}
       onSubmit={() => {
-        if (!submission.isRepeatUnsafe) confirm();
+        if (!submission.isUnresolved) confirm();
       }}
     >
       <FormDialogFooter
         cancelLabel={t("close")}
         isBusy={submission.isBusy}
-        isSubmitDisabled={submission.isRepeatUnsafe}
+        isSubmitDisabled={submission.isUnresolved}
         onCancel={onCancel}
         submitLabel={t("confirmCancel")}
         submitVariant="destructive"

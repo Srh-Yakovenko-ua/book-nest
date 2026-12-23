@@ -11,7 +11,10 @@ import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { readFreshLoanHistory } from "../api/read-fresh-loan-history";
-import { useCorrectLoanHistory } from "../api/use-correct-loan-history";
+import {
+  useCorrectedLoanHistorySync,
+  useCorrectLoanHistory,
+} from "../api/use-correct-loan-history";
 
 type LoanCorrection = {
   isSaved: (loan: LoanHistoryDetailView) => boolean;
@@ -32,6 +35,7 @@ export function useLoanCorrection({
 }) {
   const tForm = useTranslations("common.form.errors");
   const correctHistory = useCorrectLoanHistory();
+  const syncHistory = useCorrectedLoanHistorySync();
   const outcome = useSubmissionOutcome();
   const [formError, setFormError] = useState<Nullable<string>>(null);
   const [hasLaterInput, setHasLaterInput] = useState(false);
@@ -63,6 +67,7 @@ export function useLoanCorrection({
         setHasLaterInput(true);
       },
       readInput,
+      refreshVerified: () => syncHistory(loanId),
       verify: async () => isSaved(await readFreshLoanHistory(loanId)),
       write: () => correctHistory.mutateAsync({ loanId, payload }),
     });

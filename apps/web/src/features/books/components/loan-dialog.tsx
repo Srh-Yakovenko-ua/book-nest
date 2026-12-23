@@ -30,6 +30,7 @@ import { linkSavedToast } from "@/lib/recovery-feedback";
 import type { LoanRejection } from "./loan-terms-step";
 
 import { useReadFreshBook } from "../api/use-book";
+import { useBookMutationSync } from "../api/use-book-mutation-sync";
 import { useCreateLoansBatch } from "../api/use-create-loans-batch";
 import { useCreateLoan } from "../api/use-loan";
 import { toLoanBatchConflicts } from "../model/loan-batch-error";
@@ -130,6 +131,7 @@ function LoanStartForm({
   const createLoan = useCreateLoan();
   const createLoansBatch = useCreateLoansBatch();
   const readFreshBook = useReadFreshBook();
+  const syncBook = useBookMutationSync("loanChanged");
   const explainRejection = useLoanRejection();
   const outcome = useSubmissionOutcome();
   const [selected, setSelected] = useState<BookView[]>([]);
@@ -189,6 +191,7 @@ function LoanStartForm({
         else onSaved();
       },
       readInput: () => getValues(),
+      refreshVerified: () => syncBook(book),
       verify: async () => {
         const { loanInfo } = await readFreshBook(book.id);
         return (
@@ -217,6 +220,7 @@ function LoanStartForm({
         if (isMounted) onSaved();
       },
       readInput: () => getValues(),
+      refreshVerified: null,
       verify: null,
       write: () =>
         createLoansBatch.mutateAsync({

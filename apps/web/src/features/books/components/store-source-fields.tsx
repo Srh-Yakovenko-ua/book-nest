@@ -35,6 +35,7 @@ import {
 import { StoreAutocomplete } from "./store-autocomplete";
 
 type StoreSourceErrors = {
+  currency?: RhfFieldError;
   price?: RhfFieldError;
   storeName?: RhfFieldError;
 };
@@ -153,6 +154,8 @@ export function StoreSourceFields({
               value={value.currency}
             >
               <SelectTrigger
+                aria-describedby={errors.currency ? "store-source-currency-error" : undefined}
+                aria-invalid={errors.currency !== undefined}
                 className="h-10 w-full data-[size=default]:h-10"
                 id="store-source-currency"
               >
@@ -167,6 +170,7 @@ export function StoreSourceFields({
               </SelectContent>
             </Select>
           </div>
+          <FieldError error={errors.currency} id="store-source-currency-error" />
         </div>
       </div>
 

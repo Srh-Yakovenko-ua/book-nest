@@ -4,6 +4,7 @@ import type { Nullable } from "@app/shared";
 import type { RefObject } from "react";
 
 import { CHARACTER_FACT_ERROR_CODES } from "@app/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -31,7 +32,7 @@ import type {
   CharacterFactFormValues,
 } from "../model/character-fact-form-schema";
 
-import { isCharacterFactGone } from "../api/character-fact-mutation-effects";
+import { isCharacterFactGone, refreshCharacterFacts } from "../api/character-fact-mutation-effects";
 import { readFreshCharacterFact } from "../api/read-fresh-character-fact";
 import { useCreateCharacterFact } from "../api/use-create-character-fact";
 import { useUpdateCharacterFact } from "../api/use-update-character-fact";
@@ -65,7 +66,7 @@ export function CharacterFactFormDialog({
   target,
 }: CharacterFactFormDialogProps) {
   const t = useTranslations("characters.facts.form");
-  const dialog = useFormDialog({ guardHistory: true, onClose, open });
+  const dialog = useFormDialog({ onClose, open });
   const isEdit = target.mode === "edit";
 
   return (
@@ -97,6 +98,7 @@ function CharacterFactForm({
   const t = useTranslations("characters.facts.form");
   const tForm = useTranslations("common.form");
   const tToast = useTranslations("characters.facts.toast");
+  const queryClient = useQueryClient();
   const createFact = useCreateCharacterFact();
   const updateFact = useUpdateCharacterFact();
   const outcome = useSubmissionOutcome();
@@ -161,6 +163,7 @@ function CharacterFactForm({
         toast.success(tToast("created"));
         if (isMounted) onDone();
       },
+      refreshVerified: null,
       verify: null,
       write: () =>
         createFact.mutateAsync({
@@ -196,6 +199,7 @@ function CharacterFactForm({
         onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () => refreshCharacterFacts(queryClient, { characterId }),
       verify: async () => {
         const fresh = await readFreshCharacterFact(scope);
         return fresh !== null && isPatchSaved({ patch, record: fresh });
@@ -205,6 +209,7 @@ function CharacterFactForm({
   }
 
   function save(values: CharacterFactFormValues) {
+    if (outcome.isUnresolved) return;
     if (values.bookId === null) return;
     setFormError(null);
     setLaterInputLeft(false);
@@ -246,7 +251,7 @@ function CharacterFactForm({
         <FormDialogFooter
           hint={isUnchangedEdit ? tForm("noChanges") : undefined}
           isBusy={outcome.isBusy}
-          isSubmitDisabled={isUnchangedEdit || (!isEdit && outcome.isUnresolved)}
+          isSubmitDisabled={isUnchangedEdit || outcome.isUnresolved}
           onCancel={onCancel}
           submitLabel={isEdit ? tForm("save") : t("submitCreate")}
         />

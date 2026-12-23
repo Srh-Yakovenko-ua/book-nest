@@ -397,6 +397,29 @@ describe("CharacterFactFormDialog saving", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("sends no second save while the result of an edit is unknown", async () => {
+    respondToSave = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    const factReads = () =>
+      fetchMock.mock.calls.filter(
+        ([input, init]) => (init?.method ?? "GET") === "GET" && String(input).includes(PATHS.facts),
+      );
+    renderForm(EDIT_TARGET);
+    await userEvent.type(fields.title(), " відьмака");
+    const save = screen.getByRole("button", { name: messages.common.form.save });
+    await userEvent.click(save);
+    const check = await screen.findByRole("button", { name: messages.common.outcome.check });
+
+    expect(save).toBeDisabled();
+    await userEvent.type(fields.title(), "{Enter}");
+    await userEvent.click(check);
+
+    await waitFor(() => expect(factReads()).toHaveLength(2));
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(fields.title()).toHaveValue("Два мечі відьмака");
+    expect(save).toBeDisabled();
+    expect(saveRequests).toHaveLength(1);
+  });
+
   it("disables both actions while the save is in flight", async () => {
     const save = deferredResponse();
     respondToSave = () => save.promise;

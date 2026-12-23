@@ -133,6 +133,7 @@ function StatisticsBudgetForm({
   const invalidCurrencies = invalidBudgetCurrencies(amounts);
   const shownInvalid = attempt === 0 ? [] : invalidCurrencies;
   const isDirty = changes.length > 0;
+  const isSubmitDisabled = !isDirty || outcome.isUnresolved;
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty,
@@ -153,7 +154,7 @@ function StatisticsBudgetForm({
   }
 
   function submit() {
-    if (!isDirty) return;
+    if (isSubmitDisabled) return;
     setFormError(null);
     setHasLaterInput(false);
     setAttempt((count) => count + 1);
@@ -181,6 +182,7 @@ function StatisticsBudgetForm({
         setHasLaterInput(true);
       },
       readInput: () => latestInputRef.current,
+      refreshVerified: null,
       verify: () =>
         confirmBudgets((saved) => {
           confirmedOverview = saved;
@@ -284,7 +286,7 @@ function StatisticsBudgetForm({
       <FormDialogFooter
         hint={isDirty ? undefined : tForm("noChanges")}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={!isDirty}
+        isSubmitDisabled={isSubmitDisabled}
         onCancel={onCancel}
         submitLabel={t("save")}
       />

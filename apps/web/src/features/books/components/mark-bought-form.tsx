@@ -30,6 +30,7 @@ import { todayIsoDay } from "@/lib/iso-day";
 import type { MarkBoughtValues } from "../model/mark-bought-form";
 
 import { useReadFreshBook } from "../api/use-book";
+import { useBookMutationSync } from "../api/use-book-mutation-sync";
 import { useMarkBought } from "../api/use-ownership";
 import {
   buildMarkBoughtPayload,
@@ -39,7 +40,6 @@ import {
   isStoreLinkChosen,
 } from "../model/mark-bought-form";
 import { toStoreSourceDefaults } from "../model/store-source";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 import { StoreSourceFields } from "./store-source-fields";
 
 type MarkBoughtFormProps = Partial<Pick<FormDialogControls, "onCancel" | "onDraftChange">> &
@@ -68,6 +68,7 @@ export function MarkBoughtForm({
   const tForm = useTranslations("common.form");
   const markBought = useMarkBought();
   const readFreshBook = useReadFreshBook();
+  const syncBook = useBookMutationSync();
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
   const [formError, setFormError] = useState<Nullable<string>>(null);
@@ -144,6 +145,7 @@ export function MarkBoughtForm({
         const message = tForm("errors.invalidValue");
         switch (field) {
           case "currency":
+            return { message: tForm("required.currency"), path: "store.currency" };
           case "expectedPrice":
             return { message, path: "store.price" };
           case "purchasedAt":
@@ -161,6 +163,7 @@ export function MarkBoughtForm({
   }
 
   function save(values: MarkBoughtValues) {
+    if (outcome.isUnresolved) return;
     const payload = buildMarkBoughtPayload({
       openedStore,
       purchaseInfo: book.purchaseInfo,
@@ -186,6 +189,7 @@ export function MarkBoughtForm({
         onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () => syncBook(book),
       verify: async () => isMarkBoughtSaved({ book: await readFreshBook(book.id), payload }),
       write: () => markBought.mutateAsync({ id: book.id, payload }),
     });
@@ -206,7 +210,11 @@ export function MarkBoughtForm({
               render={({ field }) => (
                 <StoreSourceFields
                   bestOfferLinkId={bestOfferLinkId}
-                  errors={{ price: errors.store?.price, storeName: errors.store?.storeName }}
+                  errors={{
+                    currency: errors.store?.currency,
+                    price: errors.store?.price,
+                    storeName: errors.store?.storeName,
+                  }}
                   onBlur={field.onBlur}
                   onChange={field.onChange}
                   purchaseInfo={book.purchaseInfo}
@@ -250,7 +258,7 @@ export function MarkBoughtForm({
       </FormDialogBody>
       <FormDialogFooter
         isBusy={outcome.isBusy}
-        isSubmitDisabled={hasUnsavedLaterInput || isRepeatUnsafe(outcome.notice)}
+        isSubmitDisabled={hasUnsavedLaterInput || outcome.isUnresolved}
         onCancel={onCancel ?? onDone}
         submitLabel={t("submit")}
       />

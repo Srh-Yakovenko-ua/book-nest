@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { BadRequestError } from "../../../core/exceptions/errors.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { computeOwnershipChange } from "./ownership-transition.js";
 
@@ -7,6 +8,9 @@ const DATE = "2026-02-01";
 const PARSED_DATE = new Date("2026-02-01T00:00:00.000Z");
 const NOW = new Date("2026-02-01T09:15:00.000Z");
 const STORED_PURCHASE = { currency: "UAH", expectedPrice: new Prisma.Decimal("299.99") };
+const LEGACY_PURCHASE = { ...STORED_PURCHASE, currency: null };
+const LEGACY_ZERO_PURCHASE = { currency: null, expectedPrice: new Prisma.Decimal(0) };
+const CURRENCY_WITHOUT_PRICE = { currency: "UAH", expectedPrice: null };
 
 type MarkBoughtTransition = Extract<
   Parameters<typeof computeOwnershipChange>[0],
@@ -133,9 +137,14 @@ describe("computeOwnershipChange mark-bought over a stored purchase", () => {
     expect(markBought({})).toStrictEqual({ purchasedAt: PARSED_DATE });
   });
 
-  it("keeps the stored currency when only the price changes", () => {
-    expect(markBought({ expectedPrice: 180.5 })).toStrictEqual({
-      expectedPrice: 180.5,
+  it.each([
+    { label: "a stored pair", price: 180.5, stored: STORED_PURCHASE },
+    { label: "a stored pair for a zero price", price: 0, stored: STORED_PURCHASE },
+    { label: "a stored currency without an amount", price: 180.5, stored: CURRENCY_WITHOUT_PRICE },
+  ])("writes the currency of $label next to an incoming price", ({ price, stored }) => {
+    expect(markBought({ expectedPrice: price }, stored)).toStrictEqual({
+      currency: "UAH",
+      expectedPrice: price,
       purchasedAt: PARSED_DATE,
     });
   });
@@ -161,8 +170,16 @@ describe("computeOwnershipChange mark-bought over a stored purchase", () => {
   });
 
   it("accepts a lone currency when the stored amount has none yet", () => {
-    expect(markBought({ currency: "UAH" }, { ...STORED_PURCHASE, currency: null })).toStrictEqual({
+    expect(markBought({ currency: "UAH" }, LEGACY_PURCHASE)).toStrictEqual({
       currency: "UAH",
+      purchasedAt: PARSED_DATE,
+    });
+  });
+
+  it("clears a legacy amount without asking for its currency", () => {
+    expect(markBought({ expectedPrice: null }, LEGACY_PURCHASE)).toStrictEqual({
+      currency: null,
+      expectedPrice: null,
       purchasedAt: PARSED_DATE,
     });
   });
@@ -172,6 +189,50 @@ describe("computeOwnershipChange mark-bought over a stored purchase", () => {
       purchasedAt: PARSED_DATE,
       storeName: null,
     });
+  });
+});
+
+describe("computeOwnershipChange mark-bought without an effective currency", () => {
+  it.each<{
+    fields: MarkBoughtTransition["fields"];
+    label: string;
+    stored: MarkBoughtTransition["storedPurchase"];
+  }>([
+    {
+      fields: { expectedPrice: 180.5 },
+      label: "a new price with no stored purchase",
+      stored: null,
+    },
+    { fields: { expectedPrice: 0 }, label: "a zero price with no stored purchase", stored: null },
+    {
+      fields: { expectedPrice: 180.5 },
+      label: "a new price over a legacy amount",
+      stored: LEGACY_PURCHASE,
+    },
+    {
+      fields: { currency: null, expectedPrice: 180.5 },
+      label: "an explicit null currency next to a price over a stored pair",
+      stored: STORED_PURCHASE,
+    },
+    {
+      fields: { currency: null, expectedPrice: 0 },
+      label: "an explicit null currency next to a zero price",
+      stored: STORED_PURCHASE,
+    },
+    { fields: {}, label: "an untouched legacy amount", stored: LEGACY_PURCHASE },
+    { fields: {}, label: "an untouched legacy zero amount", stored: LEGACY_ZERO_PURCHASE },
+    {
+      fields: { currency: null },
+      label: "an explicit null currency for a legacy amount",
+      stored: LEGACY_PURCHASE,
+    },
+  ])("rejects $label with an error on the currency field", ({ fields, stored }) => {
+    const change = () => markBought(fields, stored);
+
+    expect(change).toThrow(BadRequestError);
+    expect(change).toThrow(
+      expect.objectContaining({ fields: [expect.objectContaining({ field: "currency" })] }),
+    );
   });
 });
 

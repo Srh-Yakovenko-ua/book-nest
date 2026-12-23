@@ -194,6 +194,41 @@ describe("UpdateReadingProgressDialog finishing", () => {
     expect(finishPayload()).not.toHaveProperty("rating");
   });
 
+  it("moves focus to the finish toggle when the typed last page locks the page field", async () => {
+    const { readingProgress } = rated;
+    if (readingProgress === null) throw new Error("the fixture book has no progress");
+    const user = userEvent.setup();
+    renderWithProviders(
+      <UpdateReadingProgressDialog
+        book={{ ...rated, readingProgress: { ...readingProgress, currentPage: 54 } }}
+        onOpenChange={vi.fn()}
+        open
+      />,
+    );
+    const page = screen.getByRole("spinbutton");
+
+    await user.type(page, "0");
+
+    expect(page).toBeDisabled();
+    expect(page).toHaveValue("540");
+    expect(finishedCheckbox()).toBeChecked();
+    expect(finishedCheckbox()).toHaveFocus();
+
+    await user.tab();
+
+    expect(
+      screen.getByRole("slider", { name: messages.books.readingStatus.fields.rating }),
+    ).toHaveFocus();
+    expect(page).toHaveValue("540");
+    expect(impressionField()).toHaveValue("First thoughts");
+
+    await user.click(finishedCheckbox());
+
+    expect(finishedCheckbox()).not.toBeChecked();
+    expect(page).toBeEnabled();
+    expect(page).toHaveValue("540");
+  });
+
   it("asks before leaving the finish drops a typed impression", async () => {
     const { option } = messages.common.form.branch;
     renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
@@ -376,7 +411,7 @@ describe("UpdateReadingProgressDialog when the answer is lost", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  it("holds back a repeat until the book was read, then allows it", async () => {
+  it("sends no second update by click or Enter while the result is unconfirmed", async () => {
     respondToBook = () => jsonResponse({ message: "Not found" }, 404);
     renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
     const submit = screen.getByRole("button", { name: messages.common.form.save });
@@ -387,9 +422,14 @@ describe("UpdateReadingProgressDialog when the answer is lost", () => {
     expect(screen.queryByText(reading.errors.generic)).not.toBeInTheDocument();
 
     respondToBook = () => jsonResponse(makeBookDetailsView({ ...book, readingProgress: null }));
+    fetchMock.mockClear();
     await userEvent.click(check);
 
-    await waitFor(() => expect(submit).toBeEnabled());
-    expect(progressPosts()).toHaveLength(1);
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+    await userEvent.click(submit);
+    await userEvent.type(screen.getByRole("spinbutton"), "{Enter}");
+    const methods = new Set(fetchMock.mock.calls.map(([, init]) => init?.method ?? "GET"));
+    expect([...methods]).toEqual(["GET"]);
   });
 });

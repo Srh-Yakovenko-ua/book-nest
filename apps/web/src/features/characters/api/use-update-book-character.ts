@@ -28,8 +28,19 @@ export function bookCharacterChangeOf(
     : "updatedInBook";
 }
 
-export function useUpdateBookCharacter() {
+export function useRefreshUpdatedBookCharacter() {
   const queryClient = useQueryClient();
+
+  return ({ bookId, input }: Pick<UpdateBookCharacterVariables, "bookId" | "input">) => {
+    void characterChangeEffects.charactersChanged(queryClient, {
+      bookId,
+      change: bookCharacterChangeOf(input),
+    });
+  };
+}
+
+export function useUpdateBookCharacter() {
+  const refreshUpdatedBookCharacter = useRefreshUpdatedBookCharacter();
 
   return useMutation({
     mutationFn: async ({
@@ -40,11 +51,6 @@ export function useUpdateBookCharacter() {
       CharacterDetailsViewSchema.parse(
         await bookCharactersControllerUpdateInBook(bookId, characterId, input),
       ),
-    onSuccess: (_character, { bookId, input }) => {
-      void characterChangeEffects.charactersChanged(queryClient, {
-        bookId,
-        change: bookCharacterChangeOf(input),
-      });
-    },
+    onSuccess: (_character, variables) => refreshUpdatedBookCharacter(variables),
   });
 }

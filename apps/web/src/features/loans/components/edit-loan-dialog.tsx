@@ -16,6 +16,7 @@ import {
 } from "@/components/form-dialog-frame";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useReadFreshBook } from "@/features/books/api/use-book";
+import { useBookMutationSync } from "@/features/books/api/use-book-mutation-sync";
 import { useProfileTimeZone } from "@/features/settings";
 import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
 import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
@@ -70,6 +71,7 @@ function EditLoanForm({
   const today = todayIsoDay(useProfileTimeZone());
   const editLoan = useEditLoan();
   const readFreshBook = useReadFreshBook();
+  const syncBook = useBookMutationSync("loanChanged");
   const explainRejection = useLoanRejection();
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
@@ -86,7 +88,7 @@ function EditLoanForm({
   } = form;
   const current = { ...baseline, ...useWatch({ control }) };
   const isDirty = toLoanPatch({ baseline, current }) !== null;
-  const isSubmitDisabled = !isDirty || newContactName !== null;
+  const isSubmitDisabled = !isDirty || newContactName !== null || outcome.isUnresolved;
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty,
@@ -118,6 +120,7 @@ function EditLoanForm({
         setHasLaterInput(true);
       },
       readInput: () => getValues(),
+      refreshVerified: () => syncBook(loan.book),
       verify: async () => {
         const { loanInfo } = await readFreshBook(loan.book.id);
         return carriesLoanTerms({ loan: loanInfo, terms: patch });

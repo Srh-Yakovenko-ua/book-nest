@@ -44,9 +44,9 @@ import {
 import { formatNumber } from "@/lib/format";
 
 import { useReadFreshBook } from "../api/use-book";
+import { useBookMutationSync } from "../api/use-book-mutation-sync";
 import { useWantToBuy } from "../api/use-ownership";
 import { STORE_SOURCE_CURRENCIES } from "../model/store-source";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 import {
   buildWantToBuyPayload,
   buildWantToBuySchema,
@@ -94,6 +94,7 @@ function WantToBuyForm({
   const tForm = useTranslations("common.form");
   const wantToBuy = useWantToBuy();
   const readFreshBook = useReadFreshBook();
+  const syncBook = useBookMutationSync();
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
   const [formError, setFormError] = useState<Nullable<string>>(null);
@@ -166,6 +167,7 @@ function WantToBuyForm({
   }
 
   function save(values: WantToBuyValues) {
+    if (outcome.isUnresolved) return;
     const payload = buildWantToBuyPayload(values);
     setFormError(null);
     void outcome.submit({
@@ -186,6 +188,7 @@ function WantToBuyForm({
         onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () => syncBook(book),
       verify: async () => (await readFreshBook(book.id)).ownershipStatus === "want_to_buy",
       write: () => wantToBuy.mutateAsync({ id: book.id, payload }),
     });
@@ -292,7 +295,7 @@ function WantToBuyForm({
       </FormDialogBody>
       <FormDialogFooter
         isBusy={outcome.isBusy}
-        isSubmitDisabled={hasUnsavedLaterInput || isRepeatUnsafe(outcome.notice)}
+        isSubmitDisabled={hasUnsavedLaterInput || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={t("submit")}
       />

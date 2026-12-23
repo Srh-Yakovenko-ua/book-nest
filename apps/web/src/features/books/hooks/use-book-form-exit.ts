@@ -33,7 +33,6 @@ export function useBookFormExit({
   useReleaseOrphanedHistorySentinel();
   const guard = useCloseGuard({
     focusFallback,
-    guardHistory: true,
     isDirty,
     isOpen: !isLeaving,
     isPending,

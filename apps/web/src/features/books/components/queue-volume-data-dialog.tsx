@@ -54,7 +54,7 @@ import type { QueueVolumeGapReason } from "../model/queue-volume";
 import type { VolumeFormValues, VolumeRowMeta, VolumeRowValue } from "../model/queue-volume-form";
 
 import { useReadFreshBook } from "../api/use-book";
-import { useBulkUpdatePagesCount } from "../api/use-queue-volume";
+import { useBulkUpdatePagesCount, usePagesCountSync } from "../api/use-queue-volume";
 import { useReadFreshReadingQueue } from "../api/use-reading-queue";
 import { LIBRARY_FORMAT_VALUES } from "../model/library-query";
 import {
@@ -73,7 +73,6 @@ import {
   matchesQueueFilters,
   matchesQueueSearch,
 } from "../model/reading-queue-filters";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 
 const FILTERS_ROW_THRESHOLD = 10;
 
@@ -128,6 +127,7 @@ function VolumeDataForm({
   const formRef = useRef<HTMLFormElement>(null);
 
   const bulkUpdate = useBulkUpdatePagesCount();
+  const syncPagesCount = usePagesCountSync();
   const readFreshBook = useReadFreshBook();
   const readFreshQueue = useReadFreshReadingQueue();
   const outcome = useSubmissionOutcome();
@@ -292,7 +292,7 @@ function VolumeDataForm({
 
   function save(values: VolumeFormValues) {
     const sentRows = values.rows.filter(isVolumeRowFilled);
-    if (sentRows.length === 0 || isRepeatUnsafe(outcome.notice)) return;
+    if (sentRows.length === 0 || outcome.isUnresolved) return;
     setRowFailures(new Map());
     setHasUnsavedLaterInput(false);
     if (sentRows.length > QUEUE_VOLUME_BULK_MAX) {
@@ -313,6 +313,7 @@ function VolumeDataForm({
         else announce(write.result);
       },
       readInput: () => getValues("rows").filter(isVolumeRowFilled),
+      refreshVerified: syncPagesCount,
       verify: async () => {
         confirmed = await readSavedRows(sentRows);
         if (confirmed.result.updated.length === sentRows.length) return true;
@@ -406,7 +407,6 @@ function VolumeDataForm({
       <VolumeFooter
         control={control}
         isBusy={outcome.isBusy}
-        isRepeatBlocked={isRepeatUnsafe(outcome.notice)}
         isUnresolved={outcome.isUnresolved}
         onCancel={onCancel}
         onDraftChange={onDraftChange}
@@ -418,14 +418,12 @@ function VolumeDataForm({
 function VolumeFooter({
   control,
   isBusy,
-  isRepeatBlocked,
   isUnresolved,
   onCancel,
   onDraftChange,
 }: Pick<FormDialogControls, "onCancel" | "onDraftChange"> & {
   control: Control<VolumeFormValues>;
   isBusy: boolean;
-  isRepeatBlocked: boolean;
   isUnresolved: boolean;
 }) {
   const t = useTranslations("readingQueue.volumeModal");
@@ -443,7 +441,7 @@ function VolumeFooter({
     <FormDialogFooter
       hint={filled === 0 ? tForm("noChanges") : undefined}
       isBusy={isBusy}
-      isSubmitDisabled={filled === 0 || isRepeatBlocked}
+      isSubmitDisabled={filled === 0 || isUnresolved}
       onCancel={onCancel}
       submitLabel={t("submit")}
     >

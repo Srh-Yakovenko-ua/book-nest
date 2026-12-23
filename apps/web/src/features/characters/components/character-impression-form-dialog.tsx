@@ -5,6 +5,7 @@ import type { RefObject } from "react";
 
 import { CHARACTER_TEXT_MAX } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -35,8 +36,9 @@ import type {
   CharacterImpressionFormValues,
 } from "../model/character-impression-form";
 
-import { useReadSavedImpression } from "../api/use-read-saved-impression";
-import { useUpdateBookCharacter } from "../api/use-update-book-character";
+import { characterChangeEffects } from "../api/character-change-effects";
+import { readSavedImpression } from "../api/read-saved-impression";
+import { bookCharacterChangeOf, useUpdateBookCharacter } from "../api/use-update-book-character";
 import { firstFocusable } from "../model/character-impression-focus";
 import {
   buildCharacterImpressionFormSchema,
@@ -71,7 +73,7 @@ export function CharacterImpressionFormDialog({
   target,
 }: CharacterImpressionFormDialogProps) {
   const t = useTranslations("characters.page.hub.impressions.form");
-  const dialog = useFormDialog({ guardHistory: true, onClose, open });
+  const dialog = useFormDialog({ onClose, open });
 
   return (
     <FormDialogFrame
@@ -112,8 +114,8 @@ function CharacterImpressionForm({
   FormDialogControls & { onSpoilerSaved: () => void; target: CharacterImpressionFormTarget }) {
   const t = useTranslations("characters.page.hub.impressions");
   const tForm = useTranslations("common.form");
+  const queryClient = useQueryClient();
   const updateBookCharacter = useUpdateBookCharacter();
-  const readSavedImpression = useReadSavedImpression();
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
   const [baseline, setBaseline] = useState(() => characterImpressionFormDefaults(target));
@@ -168,6 +170,7 @@ function CharacterImpressionForm({
   }
 
   function save(values: CharacterImpressionFormValues) {
+    if (outcome.isUnresolved) return;
     const patch = isEdit
       ? characterImpressionPatch({ baseline, current: values })
       : toCharacterImpressionInput(values);
@@ -193,6 +196,11 @@ function CharacterImpressionForm({
         onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () =>
+        characterChangeEffects.charactersChanged(queryClient, {
+          bookId: scope.bookId,
+          change: bookCharacterChangeOf(patch),
+        }),
       verify: async () => {
         const saved = await readSavedImpression(scope);
         return saved !== null && isPatchSaved({ patch, record: saved });
@@ -217,7 +225,7 @@ function CharacterImpressionForm({
       <FormDialogFooter
         hint={isUnchangedEdit ? tForm("noChanges") : undefined}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={isUnchangedEdit}
+        isSubmitDisabled={isUnchangedEdit || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={isEdit ? tForm("save") : t("form.submitCreate")}
       />

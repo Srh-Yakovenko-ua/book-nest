@@ -19,12 +19,12 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import {
-  isRepeatUnsafe,
   MarkBoughtForm,
   useMarkOwned,
   useReadFreshBook,
   useRemoveFromWishlist,
 } from "@/features/books";
+import { useBookMutationSync } from "@/features/books/api/use-book-mutation-sync";
 import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
 import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
@@ -83,6 +83,7 @@ function DirectStatusForm({
   const markOwned = useMarkOwned();
   const removeFromWishlist = useRemoveFromWishlist();
   const readFreshBook = useReadFreshBook();
+  const syncBook = useBookMutationSync();
   const outcome = useSubmissionOutcome();
   const [formError, setFormError] = useState<Nullable<string>>(null);
   const isReceived = option === "received";
@@ -101,6 +102,7 @@ function DirectStatusForm({
   }
 
   function save() {
+    if (outcome.isUnresolved) return;
     setFormError(null);
     void outcome.submit({
       onRejected: ({ error, isMounted }) => {
@@ -112,6 +114,7 @@ function DirectStatusForm({
         linkSavedToast({ toastId: toast.success(message), write: result });
         if (isMounted) onDone();
       },
+      refreshVerified: () => syncBook(book),
       verify: async () => {
         const { ownershipStatus } = await readFreshBook(book.id);
         return isReceived ? ownershipStatus === "owned" : ownershipStatus !== "want_to_buy";
@@ -129,7 +132,7 @@ function DirectStatusForm({
       </FormDialogBody>
       <FormDialogFooter
         isBusy={outcome.isBusy}
-        isSubmitDisabled={isRepeatUnsafe(outcome.notice)}
+        isSubmitDisabled={outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={tConfirm("submit")}
       />

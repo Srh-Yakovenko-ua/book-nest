@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom/vitest";
+import { act } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { makeCustomListCard, makeCustomListDetail } from "../model/lists.fixtures";
@@ -13,7 +15,17 @@ vi.mock("sonner", () => ({
 
 const fetchMock = vi.fn();
 
-let respondToUpdate: () => Response;
+const SAVE = "Зберегти зміни";
+
+let respondToRead: () => Promise<Response>;
+let respondToUpdate: () => Promise<Response>;
+
+function callsOf(method: string) {
+  return fetchMock.mock.calls.filter(
+    ([url, init]) =>
+      String(url).includes("/api/lists") && (init?.method ?? "GET").toUpperCase() === method,
+  ) as [string, RequestInit][];
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -22,29 +34,50 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderDialog(listOverrides = {}, onOpenChange = vi.fn()) {
-  const list = makeCustomListCard({
-    description: "Затишні книги",
-    name: "Осіннє читання",
-    ...listOverrides,
-  });
-  return renderWithProviders(<EditListDialog list={list} onOpenChange={onOpenChange} open />);
+function lostAnswer(): Promise<Response> {
+  return Promise.reject(new TypeError("Failed to fetch"));
 }
 
-function updateCall() {
-  return fetchMock.mock.calls.find(
-    ([url, init]) =>
-      String(url).includes("/api/lists") && (init?.method ?? "GET").toUpperCase() === "PATCH",
-  ) as [string, RequestInit] | undefined;
+function nameField() {
+  return screen.findByLabelText("Назва списку");
+}
+
+function renderDialog(onOpenChange = vi.fn()) {
+  return renderWithProviders(
+    <EditListDialog list={{ id: "list-9" }} onOpenChange={onOpenChange} open />,
+  );
+}
+
+function saveButton() {
+  return screen.getByRole("button", { name: SAVE });
+}
+
+function savedList(overrides: Parameters<typeof makeCustomListDetail>[0] = {}) {
+  return makeCustomListDetail({
+    description: "Затишні книги",
+    id: "list-9",
+    name: "Осіннє читання",
+    ...overrides,
+  });
+}
+
+function sentPatch(): unknown {
+  return JSON.parse(String(callsOf("PATCH")[0]?.[1].body));
+}
+
+function serveList(overrides: Parameters<typeof makeCustomListDetail>[0] = {}) {
+  respondToRead = () => Promise.resolve(jsonResponse(savedList(overrides)));
 }
 
 beforeEach(() => {
-  respondToUpdate = () => jsonResponse(makeCustomListCard());
+  serveList();
+  respondToUpdate = () => Promise.resolve(jsonResponse(makeCustomListCard()));
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
-    if (url.includes("/api/lists") && method === "PATCH") return Promise.resolve(respondToUpdate());
+    if (url.includes("/api/lists") && method === "PATCH") return respondToUpdate();
+    if (url.includes("/api/lists/list-9") && method === "GET") return respondToRead();
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -56,89 +89,180 @@ afterEach(() => {
 });
 
 describe("EditListDialog", () => {
-  it("keeps the save action disabled until something changes", () => {
+  it("keeps the save action disabled until something changes", async () => {
     renderDialog();
+    const name = await nameField();
 
-    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
-  });
-
-  it("enables the save action after the name is edited", async () => {
-    renderDialog();
-
-    await userEvent.type(screen.getByLabelText("Назва списку"), " оновлене");
-
-    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeEnabled();
-  });
-
-  it("keeps the save action disabled for a whitespace-only edit", async () => {
-    renderDialog();
-
-    await userEvent.type(screen.getByLabelText("Назва списку"), "   ");
-
-    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
+    expect(saveButton()).toBeDisabled();
+    await userEvent.type(name, "   ");
+    expect(saveButton()).toBeDisabled();
+    await userEvent.type(name, "оновлене");
+    expect(saveButton()).toBeEnabled();
   });
 
   it("submits the edited values and confirms with a toast", async () => {
     const onOpenChange = vi.fn();
-    renderDialog({ id: "list-9" }, onOpenChange);
+    renderDialog(onOpenChange);
 
-    await userEvent.clear(screen.getByLabelText("Назва списку"));
-    await userEvent.type(screen.getByLabelText("Назва списку"), "Зимове читання");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    await userEvent.clear(await nameField());
+    await userEvent.type(await nameField(), "Зимове читання");
+    await userEvent.click(saveButton());
 
-    await waitFor(() => expect(updateCall()).toBeDefined());
-    expect(String(updateCall()?.[0])).toContain("/api/lists/list-9");
-    expect(JSON.parse(String(updateCall()?.[1].body))).toEqual({ name: "Зимове читання" });
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(String(callsOf("PATCH")[0]?.[0])).toContain("/api/lists/list-9");
+    expect(sentPatch()).toEqual({ name: "Зимове читання" });
     expect(toast.success).toHaveBeenCalledWith("Список оновлено");
-    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("sends an emptied description as null so the server clears it", async () => {
-    renderDialog({ id: "list-9" });
+    renderDialog();
+    await nameField();
 
     await userEvent.clear(screen.getByRole("textbox", { name: "Опис" }));
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    await userEvent.click(saveButton());
 
-    await waitFor(() => expect(updateCall()).toBeDefined());
-    expect(JSON.parse(String(updateCall()?.[1].body))).toEqual({ description: null });
+    await waitFor(() => expect(callsOf("PATCH")).toHaveLength(1));
+    expect(sentPatch()).toEqual({ description: null });
   });
 
-  it("surfaces a duplicate-name error when the server responds with a conflict", async () => {
-    respondToUpdate = () => jsonResponse({ message: "duplicate" }, 409);
+  it("surfaces a duplicate name and lets the corrected name be sent", async () => {
+    respondToUpdate = () => Promise.resolve(jsonResponse({ message: "duplicate" }, 409));
     const onOpenChange = vi.fn();
-    renderDialog({}, onOpenChange);
+    renderDialog(onOpenChange);
 
-    await userEvent.clear(screen.getByLabelText("Назва списку"));
-    await userEvent.type(screen.getByLabelText("Назва списку"), "Дублікат");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    await userEvent.type(await nameField(), " дублікат");
+    await userEvent.click(saveButton());
 
     expect(await screen.findByText("Список із такою назвою вже існує")).toBeInTheDocument();
-    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    respondToUpdate = () => Promise.resolve(jsonResponse(makeCustomListCard()));
+    await userEvent.type(await nameField(), " два");
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(callsOf("PATCH")).toHaveLength(2);
+  });
+});
+
+describe("EditListDialog opening on the saved list", () => {
+  it("shows no fields until the list is read, then fills them from the answer", async () => {
+    let answer: (response: Response) => void = () => undefined;
+    respondToRead = () => new Promise((resolve) => (answer = resolve));
+    renderDialog();
+
+    expect(screen.queryByLabelText("Назва списку")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: SAVE })).not.toBeInTheDocument();
+    await waitFor(() => expect(callsOf("GET")).toHaveLength(1));
+    answer(jsonResponse(savedList({ name: "Назва з іншої вкладки" })));
+
+    expect(await nameField()).toHaveValue("Назва з іншої вкладки");
+  });
+
+  it("offers a retry when the list cannot be read", async () => {
+    respondToRead = () => Promise.resolve(jsonResponse({ message: "down" }, 500));
+    renderDialog();
+
+    expect(await screen.findByText(messages.common.form.errors.load)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Назва списку")).not.toBeInTheDocument();
+
+    serveList();
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect(await nameField()).toHaveValue("Осіннє читання");
+  });
+
+  it("reads the list again on every open", async () => {
+    const view = renderDialog();
+    expect(await nameField()).toHaveValue("Осіннє читання");
+    view.rerender(<EditListDialog list={{ id: "list-9" }} onOpenChange={vi.fn()} open={false} />);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    serveList({ name: "Нова назва" });
+    view.rerender(<EditListDialog list={{ id: "list-9" }} onOpenChange={vi.fn()} open />);
+
+    expect(await nameField()).toHaveValue("Нова назва");
+  });
+
+  it("keeps the draft when the list is refetched", async () => {
+    const { queryClient } = renderDialog();
+    await userEvent.type(await nameField(), " удвох");
+
+    serveList({ name: "Назва з іншої вкладки" });
+    await act(() => queryClient.invalidateQueries());
+
+    expect(await nameField()).toHaveValue("Осіннє читання удвох");
+  });
+});
+
+describe("EditListDialog after a lost answer", () => {
+  const { check } = messages.common.outcome;
+
+  it("settles a description edit although the name was changed elsewhere", async () => {
+    const onOpenChange = vi.fn();
+    respondToUpdate = () => {
+      serveList({ description: "Нічні книги", name: "Назва з іншої вкладки" });
+      return lostAnswer();
+    };
+    renderDialog(onOpenChange);
+    await nameField();
+
+    const description = screen.getByRole("textbox", { name: "Опис" });
+    await userEvent.clear(description);
+    await userEvent.type(description, "Нічні книги");
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(sentPatch()).toEqual({ description: "Нічні книги" });
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Список оновлено");
+  });
+
+  it("recognises a cleared description", async () => {
+    const onOpenChange = vi.fn();
+    respondToUpdate = () => {
+      serveList({ description: null });
+      return lostAnswer();
+    };
+    renderDialog(onOpenChange);
+    await nameField();
+
+    await userEvent.clear(screen.getByRole("textbox", { name: "Опис" }));
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("sends nothing again by click or Enter while the sent field differs", async () => {
+    const onOpenChange = vi.fn();
+    respondToUpdate = lostAnswer;
+    renderDialog(onOpenChange);
+
+    await userEvent.type(await nameField(), " удвох");
+    await userEvent.click(saveButton());
+    const recheck = await screen.findByRole("button", { name: check });
+
+    expect(saveButton()).toBeDisabled();
+    await userEvent.click(saveButton());
+    await userEvent.type(await nameField(), "{Enter}");
+    await userEvent.click(recheck);
+    await screen.findByRole("button", { name: check });
+
+    expect(callsOf("PATCH")).toHaveLength(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("keeps what was typed after a lost answer that turns out to be saved", async () => {
     const onOpenChange = vi.fn();
-    let isReadable = false;
-    fetchMock.mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
-      const method = (init?.method ?? "GET").toUpperCase();
-      if (method === "GET" && isReadable) {
-        return Promise.resolve(
-          jsonResponse(
-            makeCustomListDetail({ description: "Затишні книги", name: "Зимове читання" }),
-          ),
-        );
-      }
-      return Promise.reject(new TypeError("Failed to fetch"));
-    });
-    renderDialog({}, onOpenChange);
-    const name = screen.getByLabelText("Назва списку");
+    respondToUpdate = lostAnswer;
+    renderDialog(onOpenChange);
+    const name = await nameField();
     await userEvent.clear(name);
     await userEvent.type(name, "Зимове читання");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
-    const recheck = await screen.findByRole("button", { name: "Перевірити результат" });
+    await userEvent.click(saveButton());
+    const recheck = await screen.findByRole("button", { name: check });
 
     await userEvent.type(name, " удвох");
-    isReadable = true;
+    serveList({ name: "Зимове читання" });
     await userEvent.click(recheck);
 
     expect(
@@ -146,6 +270,6 @@ describe("EditListDialog", () => {
     ).toBeInTheDocument();
     expect(name).toHaveValue("Зимове читання удвох");
     expect(onOpenChange).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeEnabled();
+    expect(saveButton()).toBeEnabled();
   });
 });

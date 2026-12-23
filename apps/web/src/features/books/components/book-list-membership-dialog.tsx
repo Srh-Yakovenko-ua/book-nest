@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookListMembershipView, Nullable } from "@app/shared";
+import type { BookListMembershipView, BookListsView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
@@ -30,7 +30,12 @@ import { focusDialogContent } from "@/lib/dialog-initial-focus";
 import type { ListDraft } from "../model/book-organization-fields";
 import type { ExistingListChoice } from "./create-list-dialog";
 
-import { useBookLists, useReadFreshBookLists, useSetBookLists } from "../api/use-book-lists";
+import {
+  useBookLists,
+  useBookListsSync,
+  useReadFreshBookLists,
+  useSetBookLists,
+} from "../api/use-book-lists";
 import {
   BOOK_LIST_IDS_MAX,
   BOOK_NEW_LISTS_MAX,
@@ -43,7 +48,6 @@ import {
   membershipAfter,
   membershipChange,
 } from "../model/list-membership";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 import { BookPickerLoadError } from "./book-picker";
 import { CreateListDialog } from "./create-list-dialog";
 
@@ -140,6 +144,7 @@ function MembershipForm({
   const tToast = useTranslations("books.details.actions.toast");
   const setLists = useSetBookLists(bookId);
   const readFreshBookLists = useReadFreshBookLists();
+  const syncBookLists = useBookListsSync(bookId);
   const outcome = useSubmissionOutcome();
   const listFieldId = useId();
   const lists = allLists.filter((list) => list.id !== excludeListId);
@@ -156,7 +161,6 @@ function MembershipForm({
   const isDirty = drafts.length > 0 || change.added.length > 0 || change.removed.length > 0;
   const listIdsLimit = BOOK_LIST_IDS_MAX - (allLists.length === lists.length ? 0 : 1);
   const isAtMax = listIds.length + drafts.length >= listIdsLimit;
-  const isRepeatBlocked = drafts.length > 0 ? outcome.isUnresolved : isRepeatUnsafe(outcome.notice);
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty,
@@ -174,9 +178,10 @@ function MembershipForm({
   }
 
   function save() {
-    if (!isDirty || isRepeatBlocked) return;
+    if (!isDirty || outcome.isUnresolved) return;
     setFormError(null);
     setHasUnsavedLaterInput(false);
+    let verifiedLists: Nullable<BookListsView> = null;
     void outcome.submit({
       onRejected: ({ isMounted }) => {
         if (isMounted) setFormError(tToast("error"));
@@ -194,11 +199,16 @@ function MembershipForm({
         onDone();
       },
       readInput: () => latestSelectionRef.current,
+      refreshVerified: () => {
+        if (verifiedLists !== null) syncBookLists(verifiedLists);
+      },
       verify:
         drafts.length > 0
           ? null
-          : async () =>
-              isMembershipApplied({ change, lists: (await readFreshBookLists(bookId)).lists }),
+          : async () => {
+              verifiedLists = await readFreshBookLists(bookId);
+              return isMembershipApplied({ change, lists: verifiedLists.lists });
+            },
       write: () =>
         setLists.mutateAsync({
           listIds: membershipAfter({ change, lists: allLists }),
@@ -261,7 +271,7 @@ function MembershipForm({
         <FormDialogFooter
           hint={isDirty ? undefined : tForm("noChanges")}
           isBusy={outcome.isBusy}
-          isSubmitDisabled={!isDirty || isRepeatBlocked}
+          isSubmitDisabled={!isDirty || outcome.isUnresolved}
           onCancel={onCancel}
           submitLabel={tForm("save")}
         />

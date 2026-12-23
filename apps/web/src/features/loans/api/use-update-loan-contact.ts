@@ -8,8 +8,17 @@ import { loanContactsControllerUpdate } from "@/shared/api/generated/endpoints/l
 
 import { LOAN_WRITES, loanKeys } from "./loan-keys";
 
-export function useUpdateLoanContact() {
+export function useUpdatedLoanContactSync() {
   const queryClient = useQueryClient();
+
+  return (contact: LoanContactView) => {
+    queryClient.setQueryData(loanKeys.contacts.detail(contact.id), contact);
+    void bookChangeEffects.booksChanged(queryClient, { changes: ["loanChanged"] });
+  };
+}
+
+export function useUpdateLoanContact() {
+  const syncContact = useUpdatedLoanContactSync();
 
   return useMutation({
     mutationFn: async (input: {
@@ -20,9 +29,6 @@ export function useUpdateLoanContact() {
         await loanContactsControllerUpdate(input.contactId, input.payload),
       ),
     mutationKey: LOAN_WRITES,
-    onSuccess: (contact) => {
-      queryClient.setQueryData(loanKeys.contacts.detail(contact.id), contact);
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["loanChanged"] });
-    },
+    onSuccess: syncContact,
   });
 }

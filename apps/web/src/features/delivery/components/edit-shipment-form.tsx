@@ -83,7 +83,7 @@ export function EditShipmentForm({
   });
   const current = { ...baseline, ...useWatch({ control }) };
   const isDirty = Object.keys(shipmentPatch({ baseline, current })).length > 0;
-  const isSubmitDisabled = !isDirty || submission.isRepeatUnsafe;
+  const isSubmitDisabled = !isDirty || submission.isUnresolved;
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty,

@@ -251,6 +251,36 @@ describe("QuoteDialog when the answer to a create is lost", () => {
   });
 });
 
+describe("QuoteDialog when the answer to an edit is lost", () => {
+  it("sends no second save and only reads the quotes on a check", async () => {
+    const serve = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input, init) =>
+      init?.method === "PATCH" || serve === undefined ? connectionLost() : serve(input, init),
+    );
+    const sent = (method: "GET" | "PATCH", path: RegExp) =>
+      fetchMock.mock.calls.filter(
+        ([input, init]) => (init?.method ?? "GET") === method && path.test(String(input)),
+      );
+    renderWithProviders(
+      <QuoteDialog book={BOOK} mode="edit" onOpenChange={vi.fn()} open quote={QUOTE} />,
+    );
+    await userEvent.type(textField(), " Продовження.");
+    const save = screen.getByRole("button", { name: messages.common.form.save });
+    await userEvent.click(save);
+    const check = await screen.findByRole("button", { name: OUTCOME.recheck });
+
+    expect(save).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/Сторінка/), "{Enter}");
+    await userEvent.click(check);
+
+    await waitFor(() => expect(sent("GET", /\/api\/quotes\?/)).toHaveLength(2));
+    expect(await screen.findByText(OUTCOME.unresolved)).toBeInTheDocument();
+    expect(textField()).toHaveValue(`${TEXT} Продовження.`);
+    expect(save).toBeDisabled();
+    expect(sent("PATCH", /\/quotes\//)).toHaveLength(1);
+  });
+});
+
 describe("QuoteDialog on a device with a wrong clock", () => {
   const SERVER_TIME = "2026-04-01T08:00:00.000Z";
 

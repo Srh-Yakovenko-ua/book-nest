@@ -21,6 +21,19 @@ export function useBookLists(bookId: string, { enabled }: { enabled: boolean }) 
   return useQuery({ ...bookListsQueryOptions(bookId), enabled });
 }
 
+export function useBookListsSync(bookId: string) {
+  const queryClient = useQueryClient();
+  const listsKey = bookListsKey(bookId);
+
+  return (saved: BookListsView) => {
+    queryClient.setQueryData(listsKey, saved);
+    void bookChangeEffects.booksChanged(queryClient, {
+      changes: ["listed"],
+      keep: [({ queryKey }) => partialMatchKey(queryKey, listsKey)],
+    });
+  };
+}
+
 export function useReadFreshBookLists() {
   const queryClient = useQueryClient();
 
@@ -29,8 +42,7 @@ export function useReadFreshBookLists() {
 }
 
 export function useSetBookLists(bookId: string) {
-  const queryClient = useQueryClient();
-  const listsKey = bookListsKey(bookId);
+  const sync = useBookListsSync(bookId);
 
   return useMutation({
     mutationFn: async (input: {
@@ -38,13 +50,7 @@ export function useSetBookLists(bookId: string) {
       newLists: NewListInput[];
     }): Promise<BookListsView> =>
       BookListsViewSchema.parse(await bookListsControllerSetLists(bookId, input)),
-    onSuccess: (result) => {
-      queryClient.setQueryData(listsKey, result);
-      void bookChangeEffects.booksChanged(queryClient, {
-        changes: ["listed"],
-        keep: [({ queryKey }) => partialMatchKey(queryKey, listsKey)],
-      });
-    },
+    onSuccess: sync,
   });
 }
 

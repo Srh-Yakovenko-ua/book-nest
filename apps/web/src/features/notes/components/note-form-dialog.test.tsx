@@ -721,6 +721,10 @@ describe("NoteFormDialog when the answer to a create is lost", () => {
       expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeEnabled(),
     );
     expect(writes()).toHaveLength(1);
+
+    await submit(NAMES.submitCreate);
+
+    await waitFor(() => expect(writes()).toHaveLength(2));
   });
 
   it("names the note with the same text that the check found", async () => {
@@ -736,6 +740,32 @@ describe("NoteFormDialog when the answer to a create is lost", () => {
 
     expect(await screen.findByText("Щойно збережена")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeDisabled();
+    expect(writes()).toHaveLength(1);
+  });
+});
+
+describe("NoteFormDialog when the answer to an edit is lost", () => {
+  it("sends no second save and only reads the notes on a check", async () => {
+    respondToWrite = () => Promise.reject(new TypeError("Failed to fetch"));
+    const noteReads = () =>
+      fetchMock.mock.calls.filter(([input]) => /\/api\/books\/[^/?]+\/notes$/.test(String(input)));
+    const note = makeBookNote();
+    renderDialog({ entity: bookEntity(note), mode: "edit", note });
+    const text = await screen.findByRole("textbox", { name: NAMES.text });
+    await userEvent.clear(text);
+    await userEvent.type(text, DRAFT);
+    await openDetails();
+    await submit(NAMES.submitEdit);
+    const check = await screen.findByRole("button", { name: messages.common.outcome.check });
+
+    expect(screen.getByRole("button", { name: NAMES.submitEdit })).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox", { name: NAMES.title }), "{Enter}");
+    await userEvent.click(check);
+
+    await waitFor(() => expect(noteReads()).toHaveLength(2));
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(text).toHaveValue(DRAFT);
+    expect(screen.getByRole("button", { name: NAMES.submitEdit })).toBeDisabled();
     expect(writes()).toHaveLength(1);
   });
 });

@@ -31,6 +31,7 @@ import type { UnsetOwnershipTarget } from "../model/unset-ownership";
 
 import { useReadFreshBook } from "../api/use-book";
 import { useBulkOwnershipStatus } from "../api/use-book-actions";
+import { useBookMutationSync } from "../api/use-book-mutation-sync";
 import { useLibraryBooks } from "../api/use-books";
 import { useMarkOwned, useWantToBuy } from "../api/use-ownership";
 import { booksSharingIdentity } from "../model/book-edition";
@@ -99,7 +100,8 @@ function UnsetOwnershipForm({
   const markOwned = useMarkOwned();
   const wantToBuy = useWantToBuy();
   const readFreshBook = useReadFreshBook();
-  const { isChecking, notice, submit } = useSubmissionOutcome();
+  const syncBook = useBookMutationSync();
+  const { isChecking, isUnresolved, notice, submit } = useSubmissionOutcome();
   const isSaving = setOwnership.isPending || markOwned.isPending || wantToBuy.isPending;
   const {
     data,
@@ -179,7 +181,7 @@ function UnsetOwnershipForm({
 
   function saveOwnership() {
     const [firstBook, ...otherBooks] = selected;
-    if (firstBook === undefined || isSaving) return;
+    if (firstBook === undefined || isSaving || isUnresolved) return;
     onPendingChange(true);
     let savedCount = 1;
     void submit({
@@ -191,6 +193,7 @@ function UnsetOwnershipForm({
         });
         if (isMounted) onDone();
       },
+      refreshVerified: () => syncBook(firstBook),
       verify:
         otherBooks.length === 0
           ? async () => (await readFreshBook(firstBook.id)).ownershipStatus === status
@@ -308,7 +311,7 @@ function UnsetOwnershipForm({
         />
         <UnknownOutcomeNotice state={notice} />
         <Button
-          disabled={selected.length === 0 || isSaving || isChecking}
+          disabled={selected.length === 0 || isSaving || isChecking || isUnresolved}
           loading={isSaving}
           onClick={saveOwnership}
         >

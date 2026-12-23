@@ -2,6 +2,7 @@
 
 import type { CharacterRelationshipDetailsView, Nullable } from "@app/shared";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +14,10 @@ import { assertCurrentSession, captureSession, isCurrentSession } from "@/lib/au
 import type { RelationshipEditRoles } from "./relationship-form-input";
 import type { RelationshipFormValues } from "./relationship-form-schema";
 
+import {
+  refreshRelationships,
+  refreshRelationshipsAndDictionaries,
+} from "../api/relationship-mutation-effects";
 import { readEditableRelationship } from "../api/use-relationship-editable";
 import { useUpdateRelationship } from "../api/use-update-relationship";
 import { useUpsertRelationshipBookState } from "../api/use-upsert-relationship-book-state";
@@ -49,6 +54,7 @@ export function useRelationshipEditSave({
   sourceCharacterId,
 }: RelationshipEditSaveOptions) {
   const tToast = useTranslations("relationships.toast");
+  const queryClient = useQueryClient();
   const updateRelationship = useUpdateRelationship();
   const upsertBookState = useUpsertRelationshipBookState();
   const [savedEdge, setSavedEdge] = useState<Nullable<CharacterRelationshipDetailsView>>(null);
@@ -61,6 +67,7 @@ export function useRelationshipEditSave({
   async function save(values: RelationshipFormValues, { confirmWarnings, roles }: SaveOptions) {
     let edge = savedEdge;
     let confirmed: Nullable<CharacterRelationshipDetailsView> = null;
+    let isEdgeAnswerMissing = false;
 
     async function saveEdge() {
       const input = toUpdateRelationshipInput({
@@ -71,7 +78,9 @@ export function useRelationshipEditSave({
       });
       if (input === null) return;
       const scope = captureSession();
+      isEdgeAnswerMissing = true;
       edge = await updateRelationship.mutateAsync({ input, relationshipId: relationship.id });
+      isEdgeAnswerMissing = false;
       assertCurrentSession(scope);
       onEdgeSaved();
     }
@@ -118,6 +127,10 @@ export function useRelationshipEditSave({
         onLaterInput(confirmed);
       },
       readInput: () => [readValues(), latestSourceRef.current],
+      refreshVerified: () =>
+        isEdgeAnswerMissing
+          ? refreshRelationshipsAndDictionaries(queryClient)
+          : refreshRelationships(queryClient),
       verify: isSaved,
       write: async () => {
         await saveEdge();

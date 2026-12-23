@@ -27,7 +27,7 @@ import { linkSavedToast } from "@/lib/recovery-feedback";
 import type { LoanContactFormValues } from "../../model/loan-contact-form";
 
 import { readFreshLoanContact } from "../../api/read-fresh-loan-contact";
-import { useUpdateLoanContact } from "../../api/use-update-loan-contact";
+import { useUpdatedLoanContactSync, useUpdateLoanContact } from "../../api/use-update-loan-contact";
 import { buildLoanContactFormSchema, toLoanContactPatch } from "../../model/loan-contact-form";
 import { LoanContactFields } from "./loan-contact-fields";
 
@@ -66,6 +66,7 @@ function EditLoanContactForm({
   const t = useTranslations("loans.contactDrawer.edit");
   const tForm = useTranslations("common.form");
   const updateContact = useUpdateLoanContact();
+  const syncContact = useUpdatedLoanContactSync();
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
   const [formError, setFormError] = useState<Nullable<string>>(null);
@@ -127,10 +128,12 @@ function EditLoanContactForm({
   }
 
   function save(values: LoanContactFormValues) {
+    if (outcome.isUnresolved) return;
     const payload = toLoanContactPatch({ baseline, current: values });
     if (payload === null) return;
     setFormError(null);
     setHasLaterInput(false);
+    let verifiedContact: Nullable<LoanContactView> = null;
     void outcome.submit({
       onRejected: ({ error, isMounted }) => {
         if (isMounted) explainRejection(error);
@@ -147,8 +150,12 @@ function EditLoanContactForm({
         setHasLaterInput(true);
       },
       readInput: () => getValues(),
+      refreshVerified: () => {
+        if (verifiedContact !== null) syncContact(verifiedContact);
+      },
       verify: async () => {
-        const saved = contactFormValues(await readFreshLoanContact(contact.id));
+        verifiedContact = await readFreshLoanContact(contact.id);
+        const saved = contactFormValues(verifiedContact);
         const expected = {
           contact: payload.contact === undefined ? saved.contact : values.contact,
           name: payload.name === undefined ? saved.name : values.name,
@@ -174,7 +181,7 @@ function EditLoanContactForm({
       <FormDialogFooter
         hint={isDirty ? undefined : tForm("noChanges")}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={!isDirty}
+        isSubmitDisabled={!isDirty || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={tForm("save")}
       />

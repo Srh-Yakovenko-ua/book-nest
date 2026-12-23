@@ -55,9 +55,9 @@ export function GoalFormDialog({
     form.onCancel();
   }
 
-  function closeAfterSave() {
+  function closeAfterSave(openCreated?: () => void) {
     exitRef.current = "close";
-    form.onDone();
+    form.onDone(openCreated);
   }
 
   return (

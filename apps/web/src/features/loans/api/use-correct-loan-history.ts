@@ -7,8 +7,19 @@ import { loanHistoryControllerCorrect } from "@/shared/api/generated/endpoints/l
 
 import { LOAN_WRITES, loanKeys } from "./loan-keys";
 
-export function useCorrectLoanHistory() {
+export function useCorrectedLoanHistorySync() {
   const queryClient = useQueryClient();
+
+  return (loanId: string) => {
+    void queryClient.invalidateQueries({ queryKey: loanKeys.history.lists });
+    void queryClient.invalidateQueries({ queryKey: loanKeys.history.overviews });
+    void queryClient.invalidateQueries({ queryKey: loanKeys.history.peoples });
+    void queryClient.invalidateQueries({ queryKey: loanKeys.history.detail(loanId) });
+  };
+}
+
+export function useCorrectLoanHistory() {
+  const sync = useCorrectedLoanHistorySync();
 
   return useMutation({
     mutationFn: async (input: {
@@ -19,11 +30,6 @@ export function useCorrectLoanHistory() {
         await loanHistoryControllerCorrect(input.loanId, input.payload),
       ),
     mutationKey: LOAN_WRITES,
-    onSuccess: (_detail, input) => {
-      void queryClient.invalidateQueries({ queryKey: loanKeys.history.lists });
-      void queryClient.invalidateQueries({ queryKey: loanKeys.history.overviews });
-      void queryClient.invalidateQueries({ queryKey: loanKeys.history.peoples });
-      void queryClient.invalidateQueries({ queryKey: loanKeys.history.detail(input.loanId) });
-    },
+    onSuccess: (_detail, { loanId }) => sync(loanId),
   });
 }

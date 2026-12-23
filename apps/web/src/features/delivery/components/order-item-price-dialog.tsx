@@ -109,7 +109,7 @@ function PriceForm({
     shouldFocusError: false,
   });
   const isDirty = optionalNumber(useWatch({ control, name: "price" })) !== baseline;
-  const isSubmitDisabled = !isDirty || submission.isRepeatUnsafe;
+  const isSubmitDisabled = !isDirty || submission.isUnresolved;
   const priceField = { error: errors.price?.message, id: PRICE_INPUT_ID };
 
   useReportCloseGuardDraft(onDraftChange, {

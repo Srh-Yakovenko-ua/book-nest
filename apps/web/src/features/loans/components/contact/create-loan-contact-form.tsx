@@ -27,6 +27,7 @@ import type { LoanContactFormValues } from "../../model/loan-contact-form";
 
 import { findLoanContactByName } from "../../api/find-loan-contact-by-name";
 import { useCreateLoanContact } from "../../api/use-create-loan-contact";
+import { useLoanContactMutationSync } from "../../api/use-loan-contact-sync";
 import { useRestoreLoanContact } from "../../api/use-restore-loan-contact";
 import {
   buildLoanContactFormSchema,
@@ -65,6 +66,7 @@ export function CreateLoanContactForm({
   const tForm = useTranslations("common.form.errors");
   const createContact = useCreateLoanContact();
   const restoreContact = useRestoreLoanContact();
+  const syncRestoredContact = useLoanContactMutationSync();
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
   const [formError, setFormError] = useState<Nullable<string>>(null);
@@ -132,18 +134,26 @@ export function CreateLoanContactForm({
   }
 
   function restore(contact: LoanContactView) {
+    let verifiedContact: Nullable<LoanContactView> = null;
     void outcome.submit({
       onRejected: () => toast.error(t("errors.restoreFailed")),
       onSaved: ({ isMounted, result }) => {
         if (!isMounted) toast.success(tPage("restored"));
         else onResolved({ contact: result ?? contact, kind: "restored" });
       },
-      verify: async () => (await findLoanContactByName(contact.name))?.archivedAt === null,
+      refreshVerified: () => {
+        if (verifiedContact !== null) syncRestoredContact(verifiedContact);
+      },
+      verify: async () => {
+        verifiedContact = await findLoanContactByName(contact.name);
+        return verifiedContact?.archivedAt === null;
+      },
       write: () => restoreContact.mutateAsync(contact.id),
     });
   }
 
   function create(values: LoanContactFormValues) {
+    if (outcome.isUnresolved) return;
     setFormError(null);
     setConflict(null);
     const payload = toLoanContactPayload(values);
@@ -157,6 +167,7 @@ export function CreateLoanContactForm({
         else if (result !== undefined) onResolved({ contact: result, kind: "created" });
       },
       readInput: () => getValues(),
+      refreshVerified: null,
       verify: null,
       write: () => createContact.mutateAsync(payload),
     });
@@ -179,6 +190,7 @@ export function CreateLoanContactForm({
           <ConflictPanel
             action={conflictAction}
             conflict={conflict}
+            isRestoreBlocked={outcome.isUnresolved}
             isRestoring={restoreContact.isPending}
             onRestore={() => restore(conflict.contact)}
             onUse={() => onResolved({ contact: conflict.contact, kind: "existing" })}
@@ -204,12 +216,14 @@ function conflictCodeKey(code: string): "archivedName" | "duplicateName" {
 function ConflictPanel({
   action,
   conflict,
+  isRestoreBlocked,
   isRestoring,
   onRestore,
   onUse,
 }: {
   action: LoanContactConflictAction;
   conflict: LoanContactConflict;
+  isRestoreBlocked: boolean;
   isRestoring: boolean;
   onRestore: () => void;
   onUse: () => void;
@@ -228,7 +242,7 @@ function ConflictPanel({
       {conflict.kind === "archived" ? (
         <Button
           className="h-auto min-h-11 whitespace-normal sm:min-h-8"
-          disabled={isRestoring}
+          disabled={isRestoring || isRestoreBlocked}
           loading={isRestoring}
           onClick={onRestore}
           type="button"

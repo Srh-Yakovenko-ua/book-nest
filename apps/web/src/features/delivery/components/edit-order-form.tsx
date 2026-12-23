@@ -203,7 +203,7 @@ export function EditOrderForm({
     });
   }
 
-  const isSubmitDisabled = !isDirty || submission.isRepeatUnsafe;
+  const isSubmitDisabled = !isDirty || submission.isUnresolved;
 
   return (
     <FormDialogForm

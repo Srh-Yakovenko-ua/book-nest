@@ -4,17 +4,24 @@ import type { CatalogLocale, CharacterDetailsView, Nullable } from "@app/shared"
 import type { UseFormReturn } from "react-hook-form";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { applyMappedFieldErrors, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { captureFeedbackSession, isFeedbackSessionCurrent } from "@/lib/recovery-feedback";
 
-import type { CharacterEditValues } from "./character-edit-form";
+import type { CharacterConflictGroup } from "./character-edit-conflict";
+import type { CharacterEditScope, CharacterEditValues } from "./character-edit-form";
 
-import { useConfirmCharacterUpdate } from "../api/use-confirm-character-update";
-import { useUpdateBookCharacter } from "../api/use-update-book-character";
-import { useUpdateCharacter } from "../api/use-update-character";
+import { readFreshCharacter } from "../api/read-fresh-character";
+import {
+  useRefreshUpdatedBookCharacter,
+  useUpdateBookCharacter,
+} from "../api/use-update-book-character";
+import { useRefreshUpdatedCharacter, useUpdateCharacter } from "../api/use-update-character";
+import { characterPatchOf, findCharacterConflicts } from "./character-edit-conflict";
 import { characterEditFieldPathOf } from "./character-edit-field-paths";
 import {
   isPatchSettled,
@@ -23,10 +30,8 @@ import {
   toGlobalPatch,
 } from "./character-edit-form";
 
-type CharacterEditSubmission = {
-  patch: object;
-  verify: () => Promise<boolean>;
-  write: () => Promise<CharacterDetailsView>;
+export type CharacterEditConflict = SavedCharacter & {
+  groups: readonly CharacterConflictGroup[];
 };
 
 type CharacterEditSubmissionOptions = {
@@ -36,6 +41,16 @@ type CharacterEditSubmissionOptions = {
   form: UseFormReturn<CharacterEditValues>;
   locale: CatalogLocale;
   maskedFields: readonly string[];
+};
+
+type CharacterWrite = {
+  refresh: () => void;
+  write: () => Promise<CharacterDetailsView>;
+};
+
+type SavedCharacter = {
+  character: CharacterDetailsView;
+  fresh: CharacterEditValues;
 };
 
 export function useCharacterEditSubmission({
@@ -49,58 +64,68 @@ export function useCharacterEditSubmission({
   const tErrors = useTranslations("characters.form.errors");
   const tFormErrors = useTranslations("common.form.errors");
   const tToast = useTranslations("characters.toast");
+  const mountedRef = useMountedRef();
   const updateCharacter = useUpdateCharacter();
   const updateBookCharacter = useUpdateBookCharacter();
-  const { confirmBookUpdate, confirmGlobalUpdate } = useConfirmCharacterUpdate();
+  const refreshUpdatedCharacter = useRefreshUpdatedCharacter();
+  const refreshUpdatedBookCharacter = useRefreshUpdatedBookCharacter();
   const outcome = useSubmissionOutcome();
+  const isComparingRef = useRef(false);
+  const [isComparing, setComparing] = useState(false);
+  const [conflict, setConflict] = useState<Nullable<CharacterEditConflict>>(null);
   const [formError, setFormError] = useState<Nullable<string>>(null);
   const [hasLaterInput, setLaterInput] = useState(false);
+  const scope: CharacterEditScope = bookId === null ? "global" : "book";
 
-  function bookSubmission(
-    contextBookId: string,
-    values: CharacterEditValues,
-  ): CharacterEditSubmission {
-    const patchFrom = (from: CharacterEditValues) =>
-      toBookPatch({ baseline: from.book, current: values.book, maskedFields });
-    const patch = patchFrom(baseline);
+  function writeOf(values: CharacterEditValues): CharacterWrite {
+    if (bookId === null) {
+      const input = toGlobalPatch({
+        baseline: baseline.global,
+        current: values.global,
+        maskedFields,
+      });
+      return {
+        refresh: () => refreshUpdatedCharacter({ input }),
+        write: () => updateCharacter.mutateAsync({ characterId, input }),
+      };
+    }
+    const input = toBookPatch({ baseline: baseline.book, current: values.book, maskedFields });
     return {
-      patch,
-      verify: () =>
-        confirmBookUpdate({
-          bookId: contextBookId,
-          characterId,
-          input: patch,
-          isSaved: (character) =>
-            isPatchSettled({
-              patch,
-              remaining: patchFrom(
-                toCharacterEditValues({ bookId: contextBookId, character, locale }),
-              ),
-            }),
-        }),
-      write: () =>
-        updateBookCharacter.mutateAsync({ bookId: contextBookId, characterId, input: patch }),
+      refresh: () => refreshUpdatedBookCharacter({ bookId, input }),
+      write: () => updateBookCharacter.mutateAsync({ bookId, characterId, input }),
     };
   }
 
-  function globalSubmission(values: CharacterEditValues): CharacterEditSubmission {
-    const patchFrom = (from: CharacterEditValues) =>
-      toGlobalPatch({ baseline: from.global, current: values.global, maskedFields });
-    const patch = patchFrom(baseline);
+  async function readSaved(): Promise<Nullable<SavedCharacter>> {
+    const character = await readFreshCharacter({ bookId, characterId });
+    const isInContext =
+      bookId === null || character.appearances.some((appearance) => appearance.bookId === bookId);
+    if (!isInContext) return null;
     return {
-      patch,
-      verify: () =>
-        confirmGlobalUpdate({
-          characterId,
-          input: patch,
-          isSaved: (character) =>
-            isPatchSettled({
-              patch,
-              remaining: patchFrom(toCharacterEditValues({ bookId: undefined, character, locale })),
-            }),
-        }),
-      write: () => updateCharacter.mutateAsync({ characterId, input: patch }),
+      character,
+      fresh: toCharacterEditValues({ bookId: bookId ?? undefined, character, locale }),
     };
+  }
+
+  async function readSavedBeforeWrite(): Promise<Nullable<SavedCharacter>> {
+    const session = captureFeedbackSession();
+    const isStillEditing = () => mountedRef.current && isFeedbackSessionCurrent(session);
+    isComparingRef.current = true;
+    setComparing(true);
+    try {
+      const saved = await readSaved();
+      if (!isStillEditing()) return null;
+      if (saved === null) setFormError(tFormErrors("gone"));
+      return saved;
+    } catch (error) {
+      if (!isStillEditing()) return null;
+      const isGone = isApiErrorStatus(error, HTTP_STATUS.notFound);
+      setFormError(tFormErrors(isGone ? "gone" : "load"));
+      return null;
+    } finally {
+      isComparingRef.current = false;
+      if (mountedRef.current) setComparing(false);
+    }
   }
 
   function explainRejection(error: unknown): Nullable<string> {
@@ -109,29 +134,55 @@ export function useCharacterEditSubmission({
       error,
       form,
       targetOf: ({ field }) => {
-        const path = characterEditFieldPathOf({
-          field,
-          scope: bookId === null ? "global" : "book",
-        });
+        const path = characterEditFieldPathOf({ field, scope });
         return path === null ? null : { message: tFormErrors("invalidValue"), path };
       },
     });
     return isFullyHandled ? null : tErrors("generic");
   }
 
-  function save({
+  async function save({
     onSaved,
     values,
   }: {
     onSaved: (settled: { hasLaterInput: boolean }) => void;
     values: CharacterEditValues;
   }) {
-    const { patch, verify, write } =
-      bookId === null ? globalSubmission(values) : bookSubmission(bookId, values);
+    const patchFrom = (from: CharacterEditValues) =>
+      characterPatchOf({ baseline: from, current: values, maskedFields, scope });
+    const patch = patchFrom(baseline);
+    const isSettledBy = ({ fresh }: SavedCharacter) =>
+      isPatchSettled({ patch, remaining: patchFrom(fresh) });
+
     if (Object.keys(patch).length === 0) return;
+    if (isComparingRef.current || outcome.isUnresolved || conflict !== null) return;
     setFormError(null);
     setLaterInput(false);
-    void outcome.submit({
+
+    const saved = await readSavedBeforeWrite();
+    if (saved === null) return;
+
+    const { refresh, write } = writeOf(values);
+    if (isSettledBy(saved)) {
+      refresh();
+      toast.success(tToast("updated"));
+      onSaved({ hasLaterInput: false });
+      return;
+    }
+
+    const groups = findCharacterConflicts({
+      baseline,
+      current: values,
+      fresh: saved.fresh,
+      maskedFields,
+      scope,
+    });
+    if (groups.length > 0) {
+      setConflict({ ...saved, groups });
+      return;
+    }
+
+    await outcome.submit({
       onRejected: ({ error, isMounted }) => {
         if (isMounted) setFormError(explainRejection(error));
         else toast.error(tErrors("generic"));
@@ -143,10 +194,30 @@ export function useCharacterEditSubmission({
         onSaved({ hasLaterInput: settled.hasLaterInput });
       },
       readInput: () => form.getValues(),
-      verify,
+      refreshVerified: refresh,
+      verify: async () => {
+        const reread = await readSaved();
+        return reread !== null && isSettledBy(reread);
+      },
       write,
     });
   }
 
-  return { formError, hasLaterInput, outcome, save };
+  function settleConflict(group: CharacterConflictGroup) {
+    setConflict((current) => {
+      if (current === null) return null;
+      const groups = current.groups.filter((other) => other !== group);
+      return groups.length === 0 ? null : { ...current, groups };
+    });
+  }
+
+  return {
+    conflict,
+    formError,
+    hasLaterInput,
+    isSaving: isComparing || outcome.isBusy,
+    outcome,
+    save,
+    settleConflict,
+  };
 }

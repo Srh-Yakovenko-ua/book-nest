@@ -4910,7 +4910,15 @@ describe("CharacterEditPage leaving through an in-app link", () => {
 });
 
 describe("CharacterEditPage saving only what changed", () => {
+  const conflictCopy = messages.books.editConflict;
   const formCopy = messages.common.form;
+
+  function serveAppearance(changes: Partial<BookCharacterView>) {
+    servedCharacter = {
+      ...character,
+      appearances: character.appearances.map((appearance) => ({ ...appearance, ...changes })),
+    };
+  }
 
   function nameField(): HTMLElement {
     return screen.getByRole("textbox", { name: /Ім’я/ });
@@ -4956,7 +4964,7 @@ describe("CharacterEditPage saving only what changed", () => {
     const { queryClient } = renderEdit("");
     await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
 
-    servedCharacter = { ...character, name: "Інше ім’я", pronouns: "він" };
+    servedCharacter = { ...character, pronouns: "він" };
     await act(() => queryClient.invalidateQueries({ queryKey: characterKeys.ownerEdit("char-1") }));
 
     expect(await screen.findByDisplayValue("Ґеральт із Рівії")).toBe(nameField());
@@ -4982,16 +4990,14 @@ describe("CharacterEditPage saving only what changed", () => {
   });
 
   it("finishes a save whose answer was lost once the record shows it", async () => {
-    bookPatchStatus = 500;
     renderEdit();
     await userEvent.type(await screen.findByDisplayValue("Опис у книзі"), " ще трохи");
-    servedCharacter = {
-      ...character,
-      appearances: character.appearances.map((appearance) => ({
-        ...appearance,
-        description: "Опис у книзі ще трохи",
-      })),
-    };
+    const pageFetch = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET").toUpperCase() !== "PATCH") return pageFetch?.(input, init);
+      serveAppearance({ description: "Опис у книзі ще трохи" });
+      return Promise.resolve(jsonResponse({ message: "lost" }, 500));
+    });
     await userEvent.click(saveButton());
 
     await waitFor(() => expect(push).toHaveBeenCalled());
@@ -5009,6 +5015,126 @@ describe("CharacterEditPage saving only what changed", () => {
     expect(screen.getByRole("button", { name: messages.common.outcome.check })).toBeInTheDocument();
     expect(screen.getByDisplayValue("Опис у книзі ще трохи")).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
+    expect(saveButton()).toBeDisabled();
+    await userEvent.click(saveButton());
+    expect(patchCount()).toBe(1);
+  });
+
+  it("leaves a field changed elsewhere alone and sends only its own field", async () => {
+    renderEdit();
+    await userEvent.type(await screen.findByDisplayValue("Опис у книзі"), " ще трохи");
+    serveAppearance({ appearanceNotes: "Шрам", importance: "supporting", status: "dead" });
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(bookPatchBody()).toEqual({
+      description: "Опис у книзі ще трохи",
+      descriptionIsSpoiler: false,
+    });
+  });
+
+  it("stops before sending when the same name was changed elsewhere", async () => {
+    renderEdit("");
+    await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
+    servedCharacter = { ...character, name: "Білий Вовк" };
+    await userEvent.click(saveButton());
+
+    const notice = await screen.findByRole("region", { name: conflictCopy.title });
+    expect(within(notice).getByText("Білий Вовк")).toBeInTheDocument();
+    expect(within(notice).getByText("Ґеральт із Рівії")).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    expect(nameField()).toHaveValue("Ґеральт із Рівії");
+    expect(patchCount()).toBe(0);
+  });
+
+  it("sends my name only after I chose it over the one saved elsewhere", async () => {
+    renderEdit("");
+    await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
+    servedCharacter = { ...character, name: "Білий Вовк" };
+    await userEvent.click(saveButton());
+    await userEvent.click(await screen.findByRole("button", { name: conflictCopy.useMine }));
+
+    expect(screen.queryByRole("region", { name: conflictCopy.title })).not.toBeInTheDocument();
+    expect(patchCount()).toBe(0);
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(globalPatchBody()).toEqual({ name: "Ґеральт із Рівії" });
+  });
+
+  it("takes the description saved elsewhere and keeps the rest of the draft", async () => {
+    renderEdit();
+    await userEvent.type(await screen.findByDisplayValue("Опис у книзі"), " ще трохи");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Зовнішність у цій книзі/ }), "Шрам");
+    serveAppearance({ description: "Опис з іншої вкладки" });
+    await userEvent.click(saveButton());
+    await userEvent.click(await screen.findByRole("button", { name: conflictCopy.keepCurrent }));
+
+    expect(screen.getByDisplayValue("Опис з іншої вкладки")).toBeInTheDocument();
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(bookPatchBody()).toEqual({
+      appearanceNotes: "Шрам",
+      appearanceNotesIsSpoiler: false,
+    });
+  });
+
+  it("drops the error of a cleared name once the saved name is taken", async () => {
+    renderEdit("");
+    await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
+    servedCharacter = { ...character, name: "Білий Вовк" };
+    await userEvent.click(saveButton());
+    const keepCurrent = await screen.findByRole("button", { name: conflictCopy.keepCurrent });
+    await userEvent.clear(nameField());
+    await userEvent.tab();
+    await waitFor(() => expect(nameField()).toBeInvalid());
+
+    await userEvent.click(keepCurrent);
+
+    await waitFor(() => expect(nameField()).toBeValid());
+    expect(nameField()).toHaveValue("Білий Вовк");
+  });
+
+  it("shows the portrait saved elsewhere once it is taken", async () => {
+    const mine = { ...uploadedPortrait, id: "00000000-0000-4000-8000-0000000000b1" };
+    const theirs = { ...uploadedPortrait, id: "00000000-0000-4000-8000-0000000000b2" };
+    serveAppearance({ portrait: mine });
+    renderEdit();
+    await userEvent.click(
+      await screen.findByRole("radio", { name: messages.characters.edit.portraitUseMain }),
+    );
+    serveAppearance({ portrait: theirs });
+    await userEvent.click(saveButton());
+    await userEvent.click(await screen.findByRole("button", { name: conflictCopy.keepCurrent }));
+
+    expect(
+      screen.getByRole("radio", { name: messages.characters.edit.portraitUseBook }),
+    ).toBeChecked();
+    expect(patchCount()).toBe(0);
+  });
+
+  it("sends nothing when the record already holds my change", async () => {
+    renderEdit("");
+    await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
+    servedCharacter = { ...character, name: "Ґеральт із Рівії" };
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(patchCount()).toBe(0);
+    expect(toastMock.success).toHaveBeenCalledWith(messages.characters.toast.updated);
+  });
+
+  it("keeps the draft and sends nothing when the record cannot be read before saving", async () => {
+    renderEdit("");
+    await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
+    characterStatus = 500;
+    await userEvent.click(saveButton());
+
+    expect(await screen.findByText(formCopy.errors.load)).toBeInTheDocument();
+    expect(patchCount()).toBe(0);
+    expect(nameField()).toHaveValue("Ґеральт із Рівії");
+    expect(saveButton()).toBeEnabled();
   });
 
   it("sends one update on a double submit", async () => {

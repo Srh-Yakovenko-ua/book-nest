@@ -213,10 +213,10 @@ export function GoalForm({
       onSaved: ({ isMounted, result }) => {
         toast.success(tToast("created"));
         if (!isMounted) return;
-        onDone();
-        if (result !== undefined) onCreated?.(result);
+        onDone(result === undefined ? undefined : () => onCreated?.(result));
       },
       readInput: () => getValues(),
+      refreshVerified: null,
       verify: null,
       write: () => createGoal.mutateAsync({ input, listId }),
     });
@@ -245,12 +245,14 @@ export function GoalForm({
         setHasLaterInput(true);
       },
       readInput: () => getValues(),
+      refreshVerified: null,
       verify: () => confirmGoalUpdate({ goalId, patch }),
       write: () => updateGoal.mutateAsync({ goalId, input: patch }),
     });
   }
 
   function save(values: GoalFormValues) {
+    if (outcome.isUnresolved) return;
     setFormError(null);
     setHasLaterInput(false);
     if (mode.kind === "create") {
@@ -401,7 +403,7 @@ export function GoalForm({
       <FormDialogFooter
         hint={isUnchangedEdit ? tForm("noChanges") : undefined}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={isUnchangedEdit || (mode.kind === "create" && outcome.isUnresolved)}
+        isSubmitDisabled={isUnchangedEdit || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={mode.kind === "edit" ? tForm("save") : t("submit")}
       />

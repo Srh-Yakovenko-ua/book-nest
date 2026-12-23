@@ -26,6 +26,7 @@ import type { ReadingStatusFormValues } from "../model/reading-status-form";
 import type { ReadingLossConflict } from "./reading-loss-conflict-notice";
 
 import { useReadFreshBook } from "../api/use-book";
+import { useBookMutationSync } from "../api/use-book-mutation-sync";
 import { useChangeReadingStatus } from "../api/use-reading-progress";
 import { isQueueRemovedOnStatus } from "../model/book-reading-action";
 import { unconfirmedReadingLosses } from "../model/reading-loss-conflict";
@@ -46,7 +47,6 @@ import {
   savedReadingPage,
 } from "../model/reading-status-form";
 import { buildReadingStatusSchema } from "../model/reading-status-schema";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 import { ReadingLossConflictNotice } from "./reading-loss-conflict-notice";
 import { ReadingResetConsequences } from "./reading-reset-consequences";
 import { ReadingStatusChoiceField } from "./reading-status-choice-field";
@@ -73,6 +73,7 @@ export function ChangeReadingStatusForm({
   const tForm = useTranslations("common.form");
   const change = useChangeReadingStatus();
   const readFreshBook = useReadFreshBook();
+  const syncBook = useBookMutationSync("readingChanged");
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
   const today = todayIsoDay(useProfileTimeZone());
@@ -207,6 +208,7 @@ export function ChangeReadingStatusForm({
   }
 
   function save(sent: ReadingStatusFormValues) {
+    if (outcome.isUnresolved) return;
     const payload = buildReadingStatusPayload({ book, values: sent });
     let verifiedBook: Nullable<BookView> = null;
     setConflict(null);
@@ -236,6 +238,7 @@ export function ChangeReadingStatusForm({
         onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () => syncBook(book),
       verify: async () => {
         verifiedBook = await readFreshBook(book.id);
         return isReadingStatusSaved({ book: verifiedBook, payload });
@@ -298,9 +301,7 @@ export function ChangeReadingStatusForm({
       <FormDialogFooter
         hint={hasChanges || awaitsMode ? undefined : tForm("noChanges")}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={
-          !hasChanges || awaitsMode || isRefreshPending || isRepeatUnsafe(outcome.notice)
-        }
+        isSubmitDisabled={!hasChanges || awaitsMode || isRefreshPending || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={tSubmit(intent)}
       />

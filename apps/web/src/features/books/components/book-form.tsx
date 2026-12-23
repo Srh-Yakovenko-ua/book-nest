@@ -37,6 +37,7 @@ import {
 } from "react-hook-form";
 import { toast } from "sonner";
 
+import type { EditConflictChoice } from "@/components/edit-conflict-row";
 import type { LoanContactSelection } from "@/features/loans";
 
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
@@ -85,7 +86,7 @@ import {
 } from "../api/use-publisher-duplicate-candidates";
 import { useReadFreshSeries } from "../api/use-read-fresh-series";
 import { useSearchedTagColors } from "../api/use-tags-search";
-import { useUpdateBook } from "../api/use-update-book";
+import { useBookEditSync, useUpdateBook } from "../api/use-update-book";
 import { useBookFormExit } from "../hooks/use-book-form-exit";
 import { useBookFormValidation } from "../hooks/use-book-form-validation";
 import { type BookEditConflict, bookEditConflictKeys } from "../model/book-edit-conflict";
@@ -160,7 +161,7 @@ import {
   toExistingSeriesSelection,
 } from "../model/series-selection";
 import { AuthorsField, useAuthorsFieldFocus } from "./authors-field";
-import { type BookEditChoice, BookEditConflictNotice } from "./book-edit-conflict-notice";
+import { BookEditConflictNotice } from "./book-edit-conflict-notice";
 import { BookPreview } from "./book-preview";
 import { BookTypeSection } from "./book-type-section";
 import { ClassificationSection } from "./classification-section";
@@ -340,6 +341,7 @@ export function BookForm(props: BookFormProps) {
     outcome.isChecking ||
     (unconfirmedBook !== null && !(unconfirmedBook.isReviewed && createdBookCheck.isSuccess));
   const updateBook = useUpdateBook(bookId ?? "");
+  const syncBookEdit = useBookEditSync();
   const uploadMedia = useUploadMedia();
   const stagedMedia = useStagedMedia(outcome);
   const genres = useGenres();
@@ -1065,6 +1067,7 @@ export function BookForm(props: BookFormProps) {
     setUnconfirmedBook(null);
     createdBookCheck.reset();
     return outcome.submit({
+      allowsRepeat: true,
       onRejected: ({ error, isMounted }) => {
         if (isMounted) showServerError(error);
         else toast.error(t("submit.error"));
@@ -1073,6 +1076,7 @@ export function BookForm(props: BookFormProps) {
         stagedMedia.keep(payload.coverMediaId);
         if (result !== undefined) finishCreate({ created: result, isMounted });
       },
+      refreshVerified: null,
       verify: () => {
         if (mountedRef.current) {
           setUnconfirmedBook({ isReviewed: false, title: payload.title });
@@ -1212,7 +1216,7 @@ export function BookForm(props: BookFormProps) {
     choice,
     guardKey,
   }: {
-    choice: BookEditChoice;
+    choice: EditConflictChoice;
     guardKey: EditBookGuardKey;
   }) {
     if (editSession === null) return;
@@ -1227,6 +1231,7 @@ export function BookForm(props: BookFormProps) {
   function submitUpdate({ dedicationEntered, payload, submitted }: UpdateSubmission) {
     let savedBook: Nullable<EditableBook> = null;
     return outcome.submit({
+      allowsRepeat: true,
       onRejected: ({ error, isMounted }) => {
         if (!isMounted) {
           toast.error(t("submit.editError"));
@@ -1262,6 +1267,7 @@ export function BookForm(props: BookFormProps) {
         finishEdit({ dedicationEntered, isMounted, result });
       },
       readInput: () => ({ outsideForm: inputOutsideFormRef.current, values: getValues() }),
+      refreshVerified: () => syncBookEdit(payload),
       verify: async () => {
         if (bookId === null) return false;
         savedBook = await readFreshBook(bookId);

@@ -355,6 +355,7 @@ describe("CharacterImpressionFormDialog saving", () => {
     await userEvent.click(fields.submit());
 
     expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(fields.submit()).toBeDisabled();
     expect(fields.text()).toHaveValue("Чесний.");
     expect(toastMock.success).not.toHaveBeenCalled();
   });

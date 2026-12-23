@@ -93,7 +93,7 @@ export function SeriesForm({
       <FormDialogFooter
         hint={isUnchangedEdit ? tForm("noChanges") : undefined}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={isUnchangedEdit || (mode === "create" && outcome.isUnresolved)}
+        isSubmitDisabled={isUnchangedEdit || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={submitLabel}
       />
