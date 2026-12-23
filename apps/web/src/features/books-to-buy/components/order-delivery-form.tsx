@@ -169,7 +169,7 @@ export function OrderDeliveryForm({
     const price = next ? { price: "" } : toStoreSourcePrice({ link: chosenLink(), purchaseInfo });
     setValue("isFree", next);
     setValue("store", { ...getValues("store"), ...price });
-    clearErrors("store.price");
+    clearErrors(["store.currency", "store.price"]);
   }
 
   function explainRejection(error: unknown): Nullable<string> {
@@ -184,11 +184,12 @@ export function OrderDeliveryForm({
         const message = tForm("errors.invalidValue");
         switch (field) {
           case "currency":
-          case "price":
-            return { message, path: "store.price" };
+            return { message, path: "store.currency" };
           case "expectedDeliveryDate":
           case "orderDate":
             return { message, path: field };
+          case "price":
+            return { message, path: "store.price" };
           case "storeName":
             return chosenLink() === null ? { message, path: "store.storeName" } : null;
           default:
@@ -244,7 +245,11 @@ export function OrderDeliveryForm({
               render={({ field }) => (
                 <StoreSourceFields
                   bestOfferLinkId={bestOfferLinkId}
-                  errors={{ price: errors.store?.price, storeName: errors.store?.storeName }}
+                  errors={{
+                    currency: errors.store?.currency,
+                    price: errors.store?.price,
+                    storeName: errors.store?.storeName,
+                  }}
                   isPriceDisabled={isFree}
                   onBlur={field.onBlur}
                   onChange={(next) => field.onChange(isFree ? { ...next, price: "" } : next)}
