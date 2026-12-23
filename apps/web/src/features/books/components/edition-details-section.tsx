@@ -27,7 +27,7 @@ import { emptyToNull } from "@/lib/empty-to-null";
 
 import type { CreateBookFormValues } from "../model/create-book-form";
 
-import { EDITION_DETAILS_FIELDS } from "../model/section-completeness";
+import { EDITION_DETAILS_FIELDS, hasSectionError } from "../model/section-completeness";
 import { FormSection } from "./form-section";
 import { useSectionCompletion } from "./use-section-completion";
 
@@ -39,12 +39,20 @@ const PUBLICATION_YEAR_MIN = 1000;
 type EditionDetailsSectionProps = {
   control: Control<CreateBookFormValues>;
   errors: FieldErrors<CreateBookFormValues>;
+  isCollapsible?: boolean;
   register: UseFormRegister<CreateBookFormValues>;
 };
 
 const ISBN_MAX_LENGTH = 13;
 
-export function EditionDetailsSection({ control, errors, register }: EditionDetailsSectionProps) {
+const ADVANCED_FIELDS = ["isbn", "translator", "illustrator"] as const;
+
+export function EditionDetailsSection({
+  control,
+  errors,
+  isCollapsible,
+  register,
+}: EditionDetailsSectionProps) {
   const t = useTranslations("books");
   const isbnField = register("isbn", { setValueAs: emptyToNull });
 
@@ -55,13 +63,17 @@ export function EditionDetailsSection({ control, errors, register }: EditionDeta
     Boolean(initialIsbn) || Boolean(initialTranslator) || Boolean(initialIllustrator),
   );
   const complete = useSectionCompletion(control, EDITION_DETAILS_FIELDS);
+  const hasAdvancedError = hasSectionError(errors, ADVANCED_FIELDS);
 
   return (
     <FormSection
       complete={complete}
       completeLabel={t("form.sectionComplete")}
       description={t("editionDetails.description")}
+      hasError={hasAdvancedError || hasSectionError(errors, ["pagesCount", "publicationYear"])}
       icon="book"
+      isCollapsible={isCollapsible}
+      summary={complete ? undefined : t("form.sectionEmpty")}
       title={t("editionDetails.title")}
     >
       <div className="flex flex-col gap-4 sm:flex-row">
@@ -104,6 +116,7 @@ export function EditionDetailsSection({ control, errors, register }: EditionDeta
               <YearPicker
                 ariaLabel={t("editionDetails.fields.publicationYear")}
                 clearLabel={t("library.filters.yearPicker.clear")}
+                describedBy={errors.publicationYear ? "book-publication-year-error" : undefined}
                 id="book-publication-year"
                 invalid={errors.publicationYear !== undefined}
                 max={PUBLICATION_YEAR_MAX}
@@ -123,7 +136,7 @@ export function EditionDetailsSection({ control, errors, register }: EditionDeta
       <Collapsible
         className="flex flex-col gap-4"
         onOpenChange={setAdvancedOpen}
-        open={advancedOpen}
+        open={advancedOpen || hasAdvancedError}
       >
         <CollapsibleTrigger className="group flex cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-ink transition-colors outline-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
           {t("editionDetails.advancedDetails")}

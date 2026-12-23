@@ -32,13 +32,22 @@ const CLASSICS_LIST = {
   name: "Класика",
 };
 
+const SUMMER_LIST = {
+  bookCount: 1,
+  id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+  isMember: true,
+  name: "На літо",
+};
+
 const listDialog = messages.books.library.listDialog;
+const form = messages.common.form;
 const actionToast = messages.books.details.actions.toast;
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 
 const fetchMock = vi.fn();
 const onSuccess = vi.fn();
 
+let respondToRead: () => Response;
 let respondToSave: () => Promise<Response> | Response;
 
 function deferredResponse() {
@@ -54,7 +63,7 @@ async function dropClassicsAndSave() {
   await userEvent.click(
     await screen.findByRole("button", { name: removeListLabel(CLASSICS_LIST.name) }),
   );
-  await userEvent.click(screen.getByRole("button", { name: listDialog.save }));
+  await userEvent.click(screen.getByRole("button", { name: form.save }));
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -90,12 +99,13 @@ async function startHeldSave() {
   const save = deferredResponse();
   respondToSave = () => save.response;
   await dropClassicsAndSave();
-  const saveButton = screen.getByRole("button", { name: listDialog.save });
+  const saveButton = screen.getByRole("button", { name: form.save });
   await waitFor(() => expect(saveRequests()).toHaveLength(1));
   await waitFor(() => expect(saveButton).toBeDisabled());
 }
 
 beforeEach(() => {
+  respondToRead = () => jsonResponse({ lists: [FANTASY_LIST, CLASSICS_LIST] });
   respondToSave = () =>
     jsonResponse({ lists: [FANTASY_LIST, { ...CLASSICS_LIST, isMember: false }] });
   vi.stubGlobal("fetch", fetchMock);
@@ -103,8 +113,7 @@ beforeEach(() => {
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     const method = (init?.method ?? "GET").toUpperCase();
-    if (url.pathname === LISTS_PATH && method === "GET")
-      return Promise.resolve(jsonResponse({ lists: [FANTASY_LIST, CLASSICS_LIST] }));
+    if (url.pathname === LISTS_PATH && method === "GET") return Promise.resolve(respondToRead());
     if (url.pathname === LISTS_PATH && method === "PUT") return Promise.resolve(respondToSave());
     return Promise.reject(new Error(`unexpected ${method} ${url.pathname}`));
   });
@@ -119,10 +128,10 @@ describe("BookListMembershipDialog while saving", () => {
   it("marks the dialog busy and locks the list picker, list creation and cancel", async () => {
     await startHeldSave();
 
-    expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText(form.saving)).toBeInTheDocument();
     expect(screen.getByLabelText(listDialog.listsLabel)).toBeDisabled();
     expect(screen.getByRole("button", { name: listDialog.createList })).toBeDisabled();
-    expect(screen.getByRole("button", { name: listDialog.cancel })).toBeDisabled();
+    expect(screen.getByRole("button", { name: form.cancel })).toBeDisabled();
   });
 
   it("stays open when Escape is pressed during the save", async () => {
@@ -141,7 +150,7 @@ describe("BookListMembershipDialog while saving", () => {
       await screen.findByRole("button", { name: removeListLabel(CLASSICS_LIST.name) }),
     );
 
-    await userEvent.dblClick(screen.getByRole("button", { name: listDialog.save }));
+    await userEvent.dblClick(screen.getByRole("button", { name: form.save }));
     await waitFor(() => expect(saveRequests()).toHaveLength(1));
     await act(async () => {
       save.release(jsonResponse({ lists: [FANTASY_LIST, { ...CLASSICS_LIST, isMember: false }] }));
@@ -155,11 +164,12 @@ describe("BookListMembershipDialog while saving", () => {
 
 describe("BookListMembershipDialog after a failed save", () => {
   it("unlocks the form and keeps the chosen lists", async () => {
-    respondToSave = () => jsonResponse({ message: "Internal error" }, 500);
+    respondToSave = () => jsonResponse({ message: "Rejected" }, 400);
     await dropClassicsAndSave();
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(actionToast.error));
-    const save = screen.getByRole("button", { name: listDialog.save });
+    expect(await screen.findByRole("alert")).toHaveTextContent(actionToast.error);
+    expect(toast.error).not.toHaveBeenCalled();
+    const save = screen.getByRole("button", { name: form.save });
     await waitFor(() => expect(save).toBeEnabled());
     expect(screen.getByLabelText(listDialog.listsLabel)).toBeEnabled();
     expect(
@@ -172,13 +182,60 @@ describe("BookListMembershipDialog after a failed save", () => {
   });
 });
 
+describe("BookListMembershipDialog reading the lists", () => {
+  it("offers a retry when the lists did not load and recovers", async () => {
+    respondToRead = () => jsonResponse({ message: "boom" }, 400);
+    renderWithProviders(<MembershipDialog />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(form.errors.load);
+
+    respondToRead = () => jsonResponse({ lists: [FANTASY_LIST, CLASSICS_LIST] });
+    await userEvent.click(screen.getByRole("button", { name: messages.books.singlePicker.retry }));
+
+    expect(
+      await screen.findByRole("button", { name: removeListLabel(FANTASY_LIST.name) }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the draft when a refetch changes the members and saves only the difference", async () => {
+    const { queryClient } = renderWithProviders(<MembershipDialog />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: removeListLabel(CLASSICS_LIST.name) }),
+    );
+
+    respondToRead = () => jsonResponse({ lists: [FANTASY_LIST, CLASSICS_LIST, SUMMER_LIST] });
+    await act(() => queryClient.invalidateQueries());
+
+    expect(
+      screen.queryByRole("button", { name: removeListLabel(CLASSICS_LIST.name) }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: form.save }));
+
+    await waitFor(() => expect(saveRequests()).toHaveLength(1));
+    expect(saveRequests()).toEqual([{ listIds: [FANTASY_LIST.id, SUMMER_LIST.id], newLists: [] }]);
+  });
+
+  it("confirms a save with an unread answer from the current lists", async () => {
+    respondToSave = () => {
+      respondToRead = () =>
+        jsonResponse({ lists: [FANTASY_LIST, { ...CLASSICS_LIST, isMember: false }] });
+      return jsonResponse({ message: "boom" }, 500);
+    };
+    await dropClassicsAndSave();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(saveRequests()).toHaveLength(1);
+  });
+});
+
 describe("BookListMembershipDialog unchanged selection", () => {
   it("keeps Save disabled when the same lists are picked again in another order", async () => {
     renderWithProviders(<MembershipDialog />);
     await userEvent.click(
       await screen.findByRole("button", { name: removeListLabel(FANTASY_LIST.name) }),
     );
-    const save = screen.getByRole("button", { name: listDialog.save });
+    const save = screen.getByRole("button", { name: form.save });
     expect(save).toBeEnabled();
 
     await userEvent.click(screen.getByLabelText(listDialog.listsLabel));

@@ -14,17 +14,16 @@ import type {
 } from "@app/shared";
 
 import {
-  BOOK_AUTHORS_REQUIRED_MESSAGE,
   BOOK_DEDICATION_MAX,
   BOOK_DESCRIPTION_MAX,
-  BOOK_PART_NUMBER_EXCEEDS_TOTAL_MESSAGE,
   BOOK_SERIES_ERROR_CODES,
   BOOK_SERIES_PART_NUMBER_TAKEN_CODE,
+  BOOK_TAGS_MAX,
   EDIT_BOOK_GUARD_KEYS,
   PUBLISHER_NAME_ERROR_CODES,
   TAG_COLOR_DEFAULT,
+  TAG_ERROR_CODES,
 } from "@app/shared";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
@@ -32,8 +31,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Controller,
   type DefaultValues,
-  type Path,
-  type Resolver,
+  type FieldErrors,
   useForm,
   useWatch,
 } from "react-hook-form";
@@ -42,6 +40,7 @@ import { toast } from "sonner";
 import type { LoanContactSelection } from "@/features/loans";
 
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
+import { FormBanner } from "@/components/form-banner";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
@@ -51,20 +50,26 @@ import { Textarea } from "@/components/ui/textarea";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useAuthStore } from "@/features/auth";
 import { useGenres } from "@/features/genres";
-import { useUploadMedia } from "@/features/media";
+import {
+  type ImageUploadError,
+  imageUploadErrorOf,
+  useStagedMedia,
+  useUploadMedia,
+} from "@/features/media";
 import { seriesKeys } from "@/features/series/api/series-keys";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { useRouter } from "@/i18n/navigation";
-import { classifyMutationError, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { applyMappedFieldErrors, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { emptyToNull } from "@/lib/empty-to-null";
+import { focusOnMount } from "@/lib/focus-on-mount";
 import { ApiError, type FieldError as ApiFieldError } from "@/lib/http-client";
 import {
   captureFeedbackSession,
   type FeedbackSession,
   isFeedbackSessionCurrent,
   linkSavedToast,
-  showUnknownOutcome,
 } from "@/lib/recovery-feedback";
 
 import type { BookCreateOwnershipStatus } from "../model/book-create-href";
@@ -81,11 +86,14 @@ import {
 import { useReadFreshSeries } from "../api/use-read-fresh-series";
 import { useSearchedTagColors } from "../api/use-tags-search";
 import { useUpdateBook } from "../api/use-update-book";
+import { useBookFormExit } from "../hooks/use-book-form-exit";
+import { useBookFormValidation } from "../hooks/use-book-form-validation";
 import { type BookEditConflict, bookEditConflictKeys } from "../model/book-edit-conflict";
 import {
   BOOK_EDIT_FIELDS,
   type BookEditBaseline,
   bookEditBaseline,
+  type BookEditValues,
   buildBookEditPatch,
   type EditableBook,
   type GuardedBookEdit,
@@ -93,11 +101,14 @@ import {
   pickEditGroups,
 } from "../model/book-edit-patch";
 import {
+  adoptSavedEdit,
   type BookEditSession,
   openBookEditSession,
   rebaseBookEditSession,
+  renewSavedGuards,
   resolveBookEditConflict,
 } from "../model/book-edit-session";
+import { listChangedBookGroups, type UploadedCover } from "../model/book-form-changes";
 import {
   bookFormDraftKey,
   clearBookFormDraft,
@@ -105,10 +116,17 @@ import {
   writeBookFormDraft,
 } from "../model/book-form-draft";
 import {
+  bookErrorFieldOf,
+  firstErrorMessage,
+  hasErrorWithoutField,
+} from "../model/book-form-error-fields";
+import {
   FORMAT_OPTIONS,
   ownershipBlockHasData,
+  ownershipUsesLoan,
   pruneStatusPayload,
-  readingProgressHasData,
+  readingProgressLoss,
+  shipmentHasData,
 } from "../model/book-status-fields";
 import { bookViewToFormState } from "../model/book-view-to-form";
 import { coverPreviewSrc, type CoverState } from "../model/cover-state";
@@ -118,12 +136,10 @@ import {
   type BookFormInitialSeries,
   createBookFormDefaults,
   type CreateBookFormOutput,
-  CreateBookFormSchema,
   type CreateBookFormValues,
   type PublisherSelection,
   type SeriesPartNumberConflict,
   type SeriesSelection,
-  UpdateBookFormSchema,
 } from "../model/create-book-form";
 import { buildQueuePriorityPayload } from "../model/queue-priority";
 import { readingLossesToConfirm, unconfirmedReadingLosses } from "../model/reading-loss-conflict";
@@ -141,7 +157,6 @@ import {
   areAuthorsDerivedFromSeries,
   type ExistingSeriesSelection,
   hasSeriesAuthorsConflict,
-  SERIES_GONE_ERROR,
   toExistingSeriesSelection,
 } from "../model/series-selection";
 import { AuthorsField, useAuthorsFieldFocus } from "./authors-field";
@@ -172,7 +187,6 @@ type BookFormProps =
 
 type EditAdoption = {
   fields: (keyof CreateBookFormValues)[];
-  keepsEdits: boolean;
   values: Record<string, unknown>;
 };
 
@@ -191,6 +205,8 @@ type PendingDiscard = {
 type PublisherSubmitGate =
   { kind: "blocked" } | { kind: "ready" } | { kind: "resolved"; publisherId: string };
 
+type SavedEdit = Omit<UpdateSubmission, "dedicationEntered"> & { saved: EditableBook };
+
 type UpdateSubmission = {
   dedicationEntered: boolean;
   payload: GuardedBookEdit;
@@ -201,6 +217,8 @@ const AUTHORS_FIELD = {
   errorId: "book-author-error",
   hintId: "book-author-hint",
 } as const;
+
+const CLEARED_OWNERSHIP = { deliveryInfo: {}, loanInfo: {}, purchaseInfo: {} };
 
 const KEPT_FORM_STATE = {
   keepErrors: true,
@@ -216,20 +234,13 @@ const PUBLISHER_FIELD = {
   hintId: "book-publisher-hint",
 } as const;
 
-const SERVER_FIELD_PATHS = [
-  "title",
-  "authors",
-  "publisherName",
-  "description",
-  "partNumber",
-  "readingProgress.currentPage",
-  "loanInfo.personName",
-] as const;
+const SAVE_HINT_ID = "book-save-hint";
 
 export function BookForm(props: BookFormProps) {
   const t = useTranslations("books");
   const tDedications = useTranslations("dedications");
   const tDiscardChanges = useTranslations("common.discardChanges");
+  const tForm = useTranslations("common.form");
   const format = useFormatter();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -258,7 +269,6 @@ export function BookForm(props: BookFormProps) {
     openedEdit?.session ?? null,
   );
   const [adoption, setAdoption] = useState<Nullable<EditAdoption>>(null);
-  const [hasKeptEdits, setHasKeptEdits] = useState(restoredDraft !== null);
   const isSaved = editSession?.isSaved ?? false;
 
   const publisherOwnedByUser = restoredDraft?.publisherEdited ?? initialPublisher !== null;
@@ -309,22 +319,31 @@ export function BookForm(props: BookFormProps) {
           publisherId: defaultPublisherId,
         } satisfies Partial<CreateBookFormValues>);
 
-  const tOutcome = useTranslations("common.outcome");
+  const [createBaseline] = useState<BookEditValues>(() => createDefaults);
   const mountedRef = useMountedRef();
   const createBook = useCreateBook();
   const createdBookCheck = useCheckCreatedBook();
   const [unconfirmedBook, setUnconfirmedBook] = useState<Nullable<UnconfirmedBook>>(null);
   const readFreshBook = useReadFreshBook();
   const readFreshSeries = useReadFreshSeries();
-  const editOutcome = useSubmissionOutcome();
+  const outcome = useSubmissionOutcome();
+  const preparingRef = useRef(false);
+  const [isPreparing, setPreparing] = useState(false);
+  const [isRenewingGuards, setRenewingGuards] = useState(false);
+  const [isImagePending, setImagePending] = useState(false);
+  const [isChildDialogOpen, setChildDialogOpen] = useState(false);
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [lateErrorCount, setLateErrorCount] = useState(0);
   const inputOutsideFormRef = useRef(0);
+  const typedPublisherRef = useRef("");
   const isRepeatUnsafe =
-    editOutcome.isChecking ||
+    outcome.isChecking ||
     (unconfirmedBook !== null && !(unconfirmedBook.isReviewed && createdBookCheck.isSuccess));
   const updateBook = useUpdateBook(bookId ?? "");
   const uploadMedia = useUploadMedia();
+  const stagedMedia = useStagedMedia(outcome);
   const genres = useGenres();
-  const isPending = createBook.isPending || updateBook.isPending || uploadMedia.isPending;
+  const isPending = isPreparing || outcome.isBusy;
 
   const initialCover = initial?.cover ?? null;
 
@@ -344,13 +363,12 @@ export function BookForm(props: BookFormProps) {
   const [publisherSelection, setPublisherSelection] = useState<null | PublisherSelection>(
     initialPublisherSelection,
   );
-  const [savedPublisherQuery, setSavedPublisherQuery] = useState(
+  const [publisherQuery, setPublisherQuery] = useState(
     openedEdit?.selections.publisherQuery ??
       initialPublisherSelection?.name ??
       restoredDraft?.publisherQuery ??
       "",
   );
-  const [publisherQuery, setPublisherQuery] = useState(savedPublisherQuery);
   const [publisherSuggestion, setPublisherSuggestion] = useState<SeriesPublisherSuggestion>(
     initialPublisherSuggestion,
   );
@@ -366,10 +384,9 @@ export function BookForm(props: BookFormProps) {
       : openedEdit.selections.loanContactSelection,
   );
   const [coverState, setCoverState] = useState<CoverState>(savedCoverState(initialCover));
-  const [coverDirty, setCoverDirty] = useState(false);
+  const [coverError, setCoverError] = useState<Nullable<ImageUploadError>>(null);
   const [pendingDiscard, setPendingDiscard] = useState<null | PendingDiscard>(null);
-  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
-  const [uploadedCover, setUploadedCover] = useState<null | { file: File; mediaId: string }>(null);
+  const [uploadedCover, setUploadedCover] = useState<Nullable<UploadedCover>>(null);
   const [seriesConflict, setSeriesConflict] = useState<null | SeriesPartNumberConflict>(null);
   const [pendingSeries, setPendingSeries] = useState<Nullable<SeriesSelection>>(null);
   const [genresAutofilled, setGenresAutofilled] = useState(initialSeriesGenresHint !== null);
@@ -406,12 +423,10 @@ export function BookForm(props: BookFormProps) {
   function handleCoverChange(next: CoverState) {
     inputOutsideFormRef.current += 1;
     setCoverState(next);
-    setCoverDirty(true);
+    setCoverError(null);
   }
 
-  const resolver = (
-    props.mode === "edit" ? zodResolver(UpdateBookFormSchema) : zodResolver(CreateBookFormSchema)
-  ) as Resolver<CreateBookFormValues, unknown, CreateBookFormOutput>;
+  const { exceedsTotalMessage, rejectedMessageOf, resolver } = useBookFormValidation(mode);
 
   const defaultFormValues: DefaultValues<CreateBookFormValues> = openedEdit?.values ?? {
     ...createDefaults,
@@ -423,7 +438,7 @@ export function BookForm(props: BookFormProps) {
   const {
     clearErrors,
     control,
-    formState: { errors, isDirty },
+    formState: { errors, submitCount },
     getValues,
     handleSubmit,
     register,
@@ -437,33 +452,34 @@ export function BookForm(props: BookFormProps) {
     mode: "onTouched",
     resolver,
     reValidateMode: "onChange",
+    shouldFocusError: false,
   });
 
+  const formValues = useWatch({ control }) as CreateBookFormValues;
+  const currentValues: BookEditValues = { ...formValues, ...adoption?.values };
+  const hasTypedPublisher = publisherSelection === null && publisherQuery.trim() !== "";
+
   function locallyChangedGuardKeys(baseline: BookEditBaseline): EditBookGuardKey[] {
-    const changedKeys = new Set(
-      listChangedGuardKeys({ baseline: baseline.values, current: getValues() }),
-    );
-    if (coverDirty) changedKeys.add("cover");
-    if (publisherSelection === null && publisherQuery.trim() !== "") changedKeys.add("publisher");
-    return EDIT_BOOK_GUARD_KEYS.filter((guardKey) => changedKeys.has(guardKey));
+    return listChangedBookGroups({
+      baseline: baseline.values,
+      cover: { state: coverState, uploaded: uploadedCover },
+      current: currentValues,
+      hasTypedPublisher,
+    });
   }
 
   function adoptSavedGroups({
     book,
     guardKeys,
-    keptKeys,
   }: {
     book: EditableBook;
     guardKeys: readonly EditBookGuardKey[];
-    keptKeys: readonly EditBookGuardKey[];
   }) {
     const saved = bookViewToFormState(book);
     if (guardKeys.includes("authors")) setAuthorSelections(saved.authorSelections);
     if (guardKeys.includes("publisher")) {
-      const savedQuery = saved.publisherSelection?.name ?? "";
       setPublisherSelection(saved.publisherSelection);
-      setPublisherQuery(savedQuery);
-      setSavedPublisherQuery(savedQuery);
+      setPublisherQuery(saved.publisherSelection?.name ?? "");
     }
     if (guardKeys.includes("seriesPlacement")) {
       setSeriesSelection(saved.seriesSelection);
@@ -473,17 +489,15 @@ export function BookForm(props: BookFormProps) {
     if (guardKeys.includes("ownership")) setLoanContactSelection(saved.loanContactSelection);
     if (guardKeys.includes("cover")) {
       setCoverState(savedCoverState(saved.cover));
-      setCoverDirty(false);
+      setCoverError(null);
       setUploadedCover(null);
     }
 
     const outdatedKeys = listChangedGuardKeys({ baseline: saved.values, current: getValues() });
     const formKeys = guardKeys.filter((guardKey) => guardKey !== "cover");
     if (!isSaved && !formKeys.some((guardKey) => outdatedKeys.includes(guardKey))) return;
-    setHasKeptEdits(keptKeys.length > 0);
     setAdoption({
       fields: formKeys.flatMap((guardKey) => [...BOOK_EDIT_FIELDS[guardKey]]),
-      keepsEdits: keptKeys.length > 0,
       values: pickEditGroups({ guardKeys: formKeys, values: saved.values }),
     });
   }
@@ -500,17 +514,14 @@ export function BookForm(props: BookFormProps) {
     adoptSavedGroups({
       book: editedBook,
       guardKeys: EDIT_BOOK_GUARD_KEYS.filter((guardKey) => !keptKeys.includes(guardKey)),
-      keptKeys,
     });
   }
 
   useEffect(() => {
     if (adoption === null) return;
-    reset(
-      { ...getValues(), ...adoption.values },
-      adoption.keepsEdits ? KEPT_FORM_STATE : undefined,
-    );
+    reset({ ...getValues(), ...adoption.values }, KEPT_FORM_STATE);
     clearErrors(adoption.fields);
+    setAdoption(null);
   }, [adoption, clearErrors, getValues, reset]);
 
   const editConflict = editSession?.conflict ?? null;
@@ -518,13 +529,38 @@ export function BookForm(props: BookFormProps) {
   const hadEditConflictRef = useRef(hasEditConflict);
 
   useEffect(() => {
-    if (hadEditConflictRef.current && !hasEditConflict) saveButtonRef.current?.focus();
+    if (hadEditConflictRef.current && !hasEditConflict) {
+      if (saveButtonRef.current?.disabled === false) saveButtonRef.current.focus();
+      else focusTitle();
+    }
     hadEditConflictRef.current = hasEditConflict;
   }, [hasEditConflict]);
 
   const editBaseline = editSession?.baseline ?? null;
+  const changedGroups = listChangedBookGroups({
+    baseline: editBaseline?.values ?? createBaseline,
+    cover: { state: coverState, uploaded: uploadedCover },
+    current: currentValues,
+    hasTypedPublisher,
+  });
+  const isFormDirty = !isSaved && changedGroups.length > 0;
+  const exit = useBookFormExit({
+    cancelHref: originHref(),
+    focusFallback: focusTitle,
+    isDirty: isFormDirty,
+    isPending: isPending || isImagePending,
+    isUnresolved: !isSaved && (mode === "edit" ? outcome.isUnresolved : isRepeatUnsafe),
+    onLeave: () => clearBookFormDraft(draftKey),
+  });
   const hasDraftChanges =
-    !isSaved && (isDirty || hasKeptEdits || publisherQuery !== savedPublisherQuery);
+    !isSaved && !exit.isLeaving && changedGroups.some((guardKey) => guardKey !== "cover");
+
+  function originHref(): string {
+    if (bookId !== null) return fromDedications ? "/dedications" : `/books/${bookId}`;
+    if (initialSeries !== null) return `/series/${initialSeries.selection.id}`;
+    if (initialPublisher?.kind === "catalog") return `/publishers/${initialPublisher.id}`;
+    return "/books";
+  }
 
   useEffect(() => {
     if (!hasDraftChanges) {
@@ -588,6 +624,7 @@ export function BookForm(props: BookFormProps) {
 
   function handlePublisherQueryChange(next: string) {
     inputOutsideFormRef.current += 1;
+    typedPublisherRef.current = next;
     setPublisherQuery(next);
   }
 
@@ -619,7 +656,6 @@ export function BookForm(props: BookFormProps) {
 
   function blockPublisherSubmit(message: string): PublisherSubmitGate {
     setError("publisherName", { message });
-    focusPublisherInput();
     return { kind: "blocked" };
   }
 
@@ -793,13 +829,19 @@ export function BookForm(props: BookFormProps) {
     if (typeof partNumberValue !== "number") return;
     if (partNumberValue > seriesSelection.totalBooks) {
       setError("partNumber", {
-        message: BOOK_PART_NUMBER_EXCEEDS_TOTAL_MESSAGE,
+        message: exceedsTotalMessage,
         type: BOOK_SERIES_ERROR_CODES.partNumberExceedsTotal,
       });
     } else {
       clearErrors("partNumber");
     }
-  }, [clearErrors, partNumberValue, seriesSelection, setError]);
+  }, [clearErrors, exceedsTotalMessage, partNumberValue, seriesSelection, setError]);
+
+  useInvalidFieldFocus({
+    attempt: submitCount + lateErrorCount,
+    containerRef: formRef,
+    isBusy: isPending,
+  });
 
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
   const previewGenres = genresValue.map((key) => genreNameByKey.get(key) ?? key);
@@ -819,14 +861,8 @@ export function BookForm(props: BookFormProps) {
 
   const previewAuthorName = authorSelections.map((selection) => selection.name).join(", ");
   const previewPublisherName = publisherSelection?.name ?? "";
-  const rawAuthorsError =
-    typeof errors.authors?.message === "string" ? errors.authors.message : undefined;
-  const authorsErrorMessage =
-    rawAuthorsError === undefined
-      ? undefined
-      : rawAuthorsError === BOOK_AUTHORS_REQUIRED_MESSAGE
-        ? t("fields.authorsRequired")
-        : rawAuthorsError;
+  const authorsErrorMessage = firstErrorMessage(errors.authors);
+  const publisherError = errors.publisherName ?? errors.publisherId;
 
   const isAuthorsLocked =
     seriesSelection !== null &&
@@ -835,56 +871,102 @@ export function BookForm(props: BookFormProps) {
       seriesAuthors: seriesSelection.authors,
     });
 
-  function requestReadingStatusChange(_next: ReadingStatus, apply: () => void) {
-    const values = getValues();
-    const hasData = readingProgressHasData(
-      values.readingStatus ?? "not_started",
-      values.readingProgress,
-    );
-    if (!hasData) {
+  const isGuardReady =
+    editedBook === null || (editedBook.editGuard !== undefined && !hasEditConflict);
+  const hasNothingToSave = mode === "edit" && !isFormDirty;
+  const isSaveBlocked =
+    isImagePending ||
+    isChildDialogOpen ||
+    isRepeatUnsafe ||
+    isRenewingGuards ||
+    exit.isLeaving ||
+    !isGuardReady ||
+    hasNothingToSave;
+  const rejectedText = mode === "edit" ? t("submit.editError") : t("submit.error");
+  const saveHint = saveHintText();
+
+  function saveHintText(): Nullable<string> {
+    if (isImagePending) return tForm("waitForUpload");
+    if (uploadMedia.isPending) return tForm("media.uploading");
+    if (hasNothingToSave && isGuardReady && !isSaved && !isPending) return tForm("noChanges");
+    return null;
+  }
+
+  function branchCopy(
+    field: "ownershipStatus" | "readingStatus" | "series",
+  ): Pick<PendingDiscard, "description" | "title"> {
+    if (mode === "create") {
+      return {
+        description: tForm("branch.option.description"),
+        title: tForm("branch.option.title"),
+      };
+    }
+    return {
+      description: t(`editConfirm.${field}.description`),
+      title: t(`editConfirm.${field}.title`),
+    };
+  }
+
+  function requestReadingStatusChange(next: ReadingStatus, apply: () => void) {
+    const { readingProgress, readingStatus } = getValues();
+    const lostFields = readingProgressLoss({
+      next,
+      progress: readingProgress,
+      status: readingStatus ?? "not_started",
+    });
+    if (lostFields.length === 0) {
       apply();
       return;
     }
     setPendingDiscard({
+      ...branchCopy("readingStatus"),
       apply: () => {
-        setValue("readingProgress", {}, { shouldValidate: true });
+        for (const field of lostFields) setValue(`readingProgress.${field}`, undefined);
         apply();
       },
-      description: t("editConfirm.readingStatus.description"),
-      title: t("editConfirm.readingStatus.title"),
     });
   }
 
-  function requestOwnershipStatusChange(_next: OwnershipStatus, apply: () => void) {
+  function requestOwnershipStatusChange(next: OwnershipStatus, apply: () => void) {
     const values = getValues();
     const ownershipStatus = values.ownershipStatus ?? "none";
+    const keepsLoan =
+      mode === "create" && ownershipUsesLoan(ownershipStatus) && ownershipUsesLoan(next);
     const hasData =
       ownershipBlockHasData(ownershipStatus, values.purchaseInfo) ||
       ownershipBlockHasData(ownershipStatus, values.deliveryInfo) ||
       ownershipBlockHasData(ownershipStatus, values.loanInfo);
-    if (!hasData) {
+    if (next === ownershipStatus || keepsLoan || !hasData) {
+      apply();
+      return;
+    }
+    const cleared = mode === "create" ? createBookFormDefaults : CLEARED_OWNERSHIP;
+    setPendingDiscard({
+      ...branchCopy("ownershipStatus"),
+      apply: () => {
+        setValue("purchaseInfo", cleared.purchaseInfo, { shouldValidate: true });
+        setValue("deliveryInfo", cleared.deliveryInfo, { shouldValidate: true });
+        setValue("loanInfo", cleared.loanInfo, { shouldValidate: true });
+        setLoanContactSelection(null);
+        apply();
+      },
+    });
+  }
+
+  function requestShippingOff(apply: () => void) {
+    if (!shipmentHasData(getValues("deliveryInfo"))) {
       apply();
       return;
     }
     setPendingDiscard({
-      apply: () => {
-        setValue("purchaseInfo", {}, { shouldValidate: true });
-        setValue("deliveryInfo", {}, { shouldValidate: true });
-        setValue("loanInfo", {}, { shouldValidate: true });
-        setLoanContactSelection(null);
-        apply();
-      },
-      description: t("editConfirm.ownershipStatus.description"),
-      title: t("editConfirm.ownershipStatus.title"),
+      apply,
+      description: tForm("branch.shippingOff.description"),
+      title: tForm("branch.shippingOff.title"),
     });
   }
 
   function requestSoloChange(apply: () => void) {
-    setPendingDiscard({
-      apply,
-      description: t("editConfirm.series.description"),
-      title: t("editConfirm.series.title"),
-    });
+    setPendingDiscard({ ...branchCopy("series"), apply });
   }
 
   function requestQueueRemoval(apply: () => void) {
@@ -895,10 +977,28 @@ export function BookForm(props: BookFormProps) {
     });
   }
 
+  function showClientErrors(clientErrors: FieldErrors<CreateBookFormValues>) {
+    const isUnplaced = hasErrorWithoutField({ errors: clientErrors, values: getValues() });
+    setFormError(isUnplaced ? tForm("errors.invalidFields") : null);
+  }
+
   const onSubmit = handleSubmit(async (values) => {
-    if (isRepeatUnsafe) return;
-    const session = captureFeedbackSession();
+    if (preparingRef.current || isSaveBlocked) return;
+    preparingRef.current = true;
+    setPreparing(true);
+    setFormError(null);
+    setCoverError(null);
     setSeriesConflict(null);
+    try {
+      await submitBook(values);
+    } finally {
+      preparingRef.current = false;
+      if (mountedRef.current) setPreparing(false);
+    }
+  }, showClientErrors);
+
+  async function submitBook(values: CreateBookFormOutput) {
+    const session = captureFeedbackSession();
     if (
       seriesSelection?.kind === "existing" &&
       seriesSelection.totalBooks !== undefined &&
@@ -906,7 +1006,7 @@ export function BookForm(props: BookFormProps) {
       values.partNumber > seriesSelection.totalBooks
     ) {
       setError("partNumber", {
-        message: BOOK_PART_NUMBER_EXCEEDS_TOTAL_MESSAGE,
+        message: exceedsTotalMessage,
         type: BOOK_SERIES_ERROR_CODES.partNumberExceedsTotal,
       });
       return;
@@ -923,46 +1023,70 @@ export function BookForm(props: BookFormProps) {
     }
 
     if (coverState.kind === "selected") {
-      try {
-        if (uploadedCover !== null && uploadedCover.file === coverState.file) {
-          payload.coverMediaId = uploadedCover.mediaId;
-        } else {
-          const media = await uploadMedia.mutateAsync({
-            crop: coverState.crop,
-            file: coverState.file,
-          });
-          if (!isFeedbackSessionCurrent(session)) return;
-          setUploadedCover({ file: coverState.file, mediaId: media.id });
-          payload.coverMediaId = media.id;
-        }
-      } catch {
-        if (isFeedbackSessionCurrent(session)) toast.error(t("cover.errors.upload"));
-        return;
-      }
+      const mediaId = await uploadCover({ cover: coverState, session });
+      if (mediaId === null) return;
+      payload.coverMediaId = mediaId;
     } else if (coverState.kind === "removed") {
       payload.coverMediaId = null;
     }
 
-    if (editSession !== null) {
-      submitEdit({
-        baseline: editSession.baseline,
-        dedicationEntered: typeof values.dedication === "string" && values.dedication.trim() !== "",
-        submitted: payload,
-      });
+    if (editSession === null) {
+      await submitCreate(payload);
       return;
     }
+    await submitEdit({
+      baseline: editSession.baseline,
+      dedicationEntered: typeof values.dedication === "string" && values.dedication.trim() !== "",
+      submitted: payload,
+    });
+  }
+
+  async function uploadCover({
+    cover,
+    session,
+  }: {
+    cover: Extract<CoverState, { kind: "selected" }>;
+    session: FeedbackSession;
+  }): Promise<Nullable<string>> {
+    if (uploadedCover?.file === cover.file) return uploadedCover.mediaId;
+    try {
+      const media = await uploadMedia.mutateAsync({ crop: cover.crop, file: cover.file });
+      if (!isFeedbackSessionCurrent(session)) return null;
+      stagedMedia.stage(media.id);
+      setUploadedCover({ file: cover.file, mediaId: media.id });
+      return media.id;
+    } catch (error) {
+      if (isFeedbackSessionCurrent(session)) setCoverError(imageUploadErrorOf(error));
+      return null;
+    }
+  }
+
+  function submitCreate(payload: CreateBookFormOutput) {
     setUnconfirmedBook(null);
     createdBookCheck.reset();
-    let created: BookView;
-    try {
-      created = await createBook.mutateAsync(payload);
-    } catch (error) {
-      settleCreateFailure({ error, session, title: values.title });
-      return;
-    }
-    if (!isFeedbackSessionCurrent(session)) return;
+    return outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) showServerError(error);
+        else toast.error(t("submit.error"));
+      },
+      onSaved: ({ isMounted, result }) => {
+        stagedMedia.keep(payload.coverMediaId);
+        if (result !== undefined) finishCreate({ created: result, isMounted });
+      },
+      verify: () => {
+        if (mountedRef.current) {
+          setUnconfirmedBook({ isReviewed: false, title: payload.title });
+          createdBookCheck.mutate(payload.title);
+        }
+        return Promise.resolve(false);
+      },
+      write: () => createBook.mutateAsync(payload),
+    });
+  }
+
+  function finishCreate({ created, isMounted }: { created: BookView; isMounted: boolean }) {
     clearBookFormDraft(draftKey);
-    if (values.ownershipStatus === "want_to_buy") {
+    if (created.ownershipStatus === "want_to_buy") {
       toast.success(t("submit.success"), {
         action: {
           label: t("submit.wantToBuyAction"),
@@ -972,36 +1096,10 @@ export function BookForm(props: BookFormProps) {
     } else {
       linkSavedToast({ toastId: toast.success(t("submit.success")), write: created });
     }
-    if (mountedRef.current) router.push(`/books/${created.id}`);
-  });
-
-  function settleCreateFailure({
-    error,
-    session,
-    title,
-  }: {
-    error: unknown;
-    session: FeedbackSession;
-    title: string;
-  }) {
-    if (!isFeedbackSessionCurrent(session)) return;
-    if (classifyMutationError(error).kind === "rejected") {
-      handleMutationError(error);
-      return;
-    }
-    if (mountedRef.current) {
-      setUnconfirmedBook({ isReviewed: false, title });
-      createdBookCheck.mutate(title);
-      return;
-    }
-    showUnknownOutcome({
-      description: tOutcome("unresolved"),
-      session,
-      title: tOutcome("unknownTitle"),
-    });
+    if (isMounted) exit.leaveSaved(`/books/${created.id}`);
   }
 
-  function submitEdit({ baseline, dedicationEntered, submitted }: EditSubmission) {
+  async function submitEdit({ baseline, dedicationEntered, submitted }: EditSubmission) {
     const edit = buildBookEditPatch({ baseline, submitted });
     if (edit.kind === "unchanged") {
       finishEdit({ dedicationEntered, isMounted: mountedRef.current });
@@ -1011,7 +1109,7 @@ export function BookForm(props: BookFormProps) {
       void reviewEditConflict(edit.guardKeys);
       return;
     }
-    submitUpdate({ dedicationEntered, payload: edit.request, submitted });
+    await submitUpdate({ dedicationEntered, payload: edit.request, submitted });
   }
 
   function finishEdit({
@@ -1029,18 +1127,60 @@ export function BookForm(props: BookFormProps) {
       if (dedicationEntered) {
         linkSavedToast({ toastId: toast.success(tDedications("added")), write: result });
       }
-      if (isMounted) router.push("/dedications");
+      if (isMounted) exit.leaveSaved("/dedications");
       return;
     }
     linkSavedToast({ toastId: toast.success(t("submit.editSuccess")), write: result });
-    if (isMounted) router.push(`/books/${bookId}`);
+    if (isMounted) exit.leaveSaved(`/books/${bookId}`);
   }
 
-  function continueEdit(baseline: BookEditBaseline) {
-    setEditSession((session) =>
-      session === null ? null : { ...session, baseline, conflict: null },
+  function continueEdit({ payload, saved, submitted }: SavedEdit) {
+    const current = getValues();
+    const laterKeys = listChangedGuardKeys({ baseline: submitted, current });
+    const isPublisherUnpicked =
+      current.publisherId === undefined &&
+      current.publisherName === undefined &&
+      typedPublisherRef.current.trim() !== "";
+    const sentKeys = EDIT_BOOK_GUARD_KEYS.filter(
+      (guardKey) => payload.expectedEdit[guardKey] !== undefined,
     );
-    toast.success(t("submit.editSuccess"));
+    const { guard, values } = bookEditBaseline(saved);
+    const hasFreshGuard = saved.editGuard !== undefined;
+    setEditSession((session) =>
+      session === null
+        ? null
+        : adoptSavedEdit({
+            guardKeys: sentKeys,
+            saved: { guard: hasFreshGuard ? guard : session.baseline.guard, values },
+            session,
+          }),
+    );
+    adoptSavedGroups({
+      book: saved,
+      guardKeys: sentKeys.filter(
+        (guardKey) =>
+          guardKey !== "cover" &&
+          !laterKeys.includes(guardKey) &&
+          !(guardKey === "publisher" && isPublisherUnpicked),
+      ),
+    });
+    toast.success(tForm("laterInput"));
+    if (!hasFreshGuard) void renewGuards(sentKeys);
+  }
+
+  async function renewGuards(guardKeys: readonly EditBookGuardKey[]) {
+    if (bookId === null) return;
+    setRenewingGuards(true);
+    try {
+      const fresh = bookEditBaseline(await readFreshBook(bookId));
+      setEditSession((session) =>
+        session === null ? null : renewSavedGuards({ fresh, guardKeys, session }),
+      );
+    } catch {
+      return;
+    } finally {
+      setRenewingGuards(false);
+    }
   }
 
   function setConflictReview(review: BookEditConflict["review"]) {
@@ -1081,15 +1221,12 @@ export function BookForm(props: BookFormProps) {
     adoptSavedGroups({
       book: editSession.book,
       guardKeys: [guardKey],
-      keptKeys: locallyChangedGuardKeys(editSession.baseline).filter(
-        (changedKey) => changedKey !== guardKey,
-      ),
     });
   }
 
   function submitUpdate({ dedicationEntered, payload, submitted }: UpdateSubmission) {
-    let savedBaseline: Nullable<BookEditBaseline> = null;
-    void editOutcome.submit({
+    let savedBook: Nullable<EditableBook> = null;
+    return outcome.submit({
       onRejected: ({ error, isMounted }) => {
         if (!isMounted) {
           toast.error(t("submit.editError"));
@@ -1102,7 +1239,7 @@ export function BookForm(props: BookFormProps) {
         }
         const unconfirmed = unconfirmedReadingLosses(error);
         if (unconfirmed === null) {
-          handleMutationError(error);
+          showServerError(error);
           return;
         }
         requestReadingLossConfirmation({
@@ -1116,8 +1253,10 @@ export function BookForm(props: BookFormProps) {
         });
       },
       onSaved: ({ hasLaterInput, isMounted, result }) => {
-        if (isMounted && hasLaterInput && savedBaseline !== null) {
-          continueEdit(savedBaseline);
+        stagedMedia.keep(payload.coverMediaId);
+        const saved = result ?? savedBook;
+        if (isMounted && hasLaterInput && saved !== null) {
+          continueEdit({ payload, saved, submitted });
           return;
         }
         finishEdit({ dedicationEntered, isMounted, result });
@@ -1125,8 +1264,9 @@ export function BookForm(props: BookFormProps) {
       readInput: () => ({ outsideForm: inputOutsideFormRef.current, values: getValues() }),
       verify: async () => {
         if (bookId === null) return false;
-        savedBaseline = bookEditBaseline(await readFreshBook(bookId));
-        return buildBookEditPatch({ baseline: savedBaseline, submitted }).kind === "unchanged";
+        savedBook = await readFreshBook(bookId);
+        const reading = buildBookEditPatch({ baseline: bookEditBaseline(savedBook), submitted });
+        return reading.kind === "unchanged";
       },
       write: () => updateBook.mutateAsync(payload),
     });
@@ -1144,7 +1284,7 @@ export function BookForm(props: BookFormProps) {
     );
     setPendingDiscard({
       apply: () =>
-        submitUpdate({
+        void submitUpdate({
           dedicationEntered,
           payload: { ...payload, confirmedLosses: losses },
           submitted,
@@ -1154,40 +1294,39 @@ export function BookForm(props: BookFormProps) {
     });
   }
 
-  function handleMutationError(error: unknown) {
-    if (
-      isApiErrorStatus(error, HTTP_STATUS.notFound) &&
-      seriesSelection !== null &&
-      seriesSelection.kind === "existing"
-    ) {
+  function showServerError(error: unknown) {
+    if (isApiErrorStatus(error, HTTP_STATUS.notFound) && seriesSelection?.kind === "existing") {
       void reportMissingRecord(seriesSelection.id);
       return;
     }
     if (error instanceof ApiError && error.code === PUBLISHER_NAME_ERROR_CODES.ambiguousName) {
-      setError("publisherName", { message: t("publisher.ambiguous") });
-      toast.error(t("publisher.ambiguous"));
+      setError("publisherName", { message: t("publisher.ambiguous"), type: "server" });
       return;
     }
-    if (error instanceof ApiError && error.fieldErrors) {
-      for (const fieldError of error.fieldErrors) {
-        const conflict = toSeriesPartNumberConflict(fieldError);
-        if (conflict) {
-          setSeriesConflict(conflict);
-          continue;
-        }
-        if (fieldError.code === BOOK_SERIES_ERROR_CODES.authorsConflict) {
-          setError("authors", {
-            message: t("series.authorsConflict.field"),
-            type: BOOK_SERIES_ERROR_CODES.authorsConflict,
-          });
-          void offerFreshSeriesAuthors();
-          continue;
-        }
-        const path = resolveFieldPath(fieldError.field);
-        if (path) setError(path, { message: fieldError.message, type: fieldError.code });
-      }
+    const { isFullyHandled } = applyMappedFieldErrors<CreateBookFormValues>({
+      error,
+      form: { setError },
+      targetOf: serverErrorTarget,
+    });
+    if (!isFullyHandled) setFormError(rejectedText);
+  }
+
+  function serverErrorTarget(fieldError: ApiFieldError) {
+    const path = bookErrorFieldOf({ field: fieldError.field, values: getValues() });
+    if (path === null) return null;
+    const conflict = toSeriesPartNumberConflict(fieldError);
+    if (conflict !== null) setSeriesConflict(conflict);
+    switch (fieldError.code) {
+      case BOOK_SERIES_ERROR_CODES.authorsConflict:
+        void offerFreshSeriesAuthors();
+        return { message: t("series.authorsConflict.field"), path };
+      case BOOK_SERIES_ERROR_CODES.partNumberExceedsTotal:
+        return { message: exceedsTotalMessage, path };
+      case TAG_ERROR_CODES.bookTagLimitExceeded:
+        return { message: t("classification.tagsLimitReached", { max: BOOK_TAGS_MAX }), path };
+      default:
+        return { message: rejectedMessageOf(path), path };
     }
-    toast.error(mode === "edit" ? t("submit.editError") : t("submit.error"));
   }
 
   async function reportMissingRecord(seriesId: string) {
@@ -1199,12 +1338,12 @@ export function BookForm(props: BookFormProps) {
     if (!isFeedbackSessionCurrent(session)) return;
     if (isSeriesGone) void queryClient.invalidateQueries({ queryKey: seriesKeys.searchScope() });
     if (!isSeriesGone || getValues("seriesId") !== seriesId) {
-      toast.error(mode === "edit" ? t("submit.editError") : t("submit.error"));
+      setFormError(rejectedText);
       return;
     }
     const message = t("bookType.errors.seriesGone");
-    setError("seriesId", { message, type: SERIES_GONE_ERROR });
-    toast.error(message);
+    setError("seriesId", { message, type: "server" });
+    setLateErrorCount((count) => count + 1);
   }
 
   async function offerFreshSeriesAuthors() {
@@ -1234,22 +1373,8 @@ export function BookForm(props: BookFormProps) {
     document.getElementById("book-series")?.focus();
   }
 
+  const isCollapsible = mode === "create";
   const descriptionRemaining = BOOK_DESCRIPTION_MAX - descriptionValue.length;
-  const cancelHref = bookId === null ? "/" : "/books";
-  const formDirty = !isSaved && (isDirty || coverDirty || hasKeptEdits);
-  const canSave =
-    editedBook === null || (editedBook.editGuard !== undefined && !hasEditConflict && !isSaved);
-  const guardActive = formDirty && !isPending;
-
-  useEffect(() => {
-    if (!guardActive) return;
-    function handleBeforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [guardActive]);
 
   useEffect(() => {
     const form = formRef.current;
@@ -1265,19 +1390,6 @@ export function BookForm(props: BookFormProps) {
     return () => form.removeEventListener("keydown", blockImplicitSubmit);
   }, []);
 
-  function navigateAway() {
-    clearBookFormDraft(draftKey);
-    router.push(cancelHref);
-  }
-
-  function handleCancel() {
-    if (formDirty) {
-      setCancelConfirmOpen(true);
-      return;
-    }
-    navigateAway();
-  }
-
   return (
     <form
       className="grid gap-6 pb-24 sm:pb-0 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start"
@@ -1285,329 +1397,368 @@ export function BookForm(props: BookFormProps) {
       onSubmit={onSubmit}
       ref={formRef}
     >
-      <div className="flex flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2">
-        {editSession === null || editConflict === null ? null : (
-          <BookEditConflictNotice
-            book={editSession.book}
-            conflict={editConflict}
-            control={control}
-            getValues={getValues}
-            mySelections={{
-              authorSelections,
-              loanContactSelection,
-              publisherSelection,
-              seriesSelection,
-            }}
-            onResolve={resolveEditConflict}
-            onReview={() => void reviewEditConflict(editConflict.guardKeys)}
-          />
-        )}
-
-        <FormSection
-          complete={basicInfoComplete}
-          completeLabel={t("form.sectionComplete")}
-          description={t("basicInfo.description")}
-          icon="book"
-          title={t("basicInfo.title")}
-        >
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-1">
-              <Label htmlFor="book-title">{t("fields.title")}</Label>
-              <span aria-hidden className="text-destructive">
-                *
-              </span>
+      <fieldset className="contents" disabled={isPending} role="presentation">
+        <div className="flex flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2">
+          {formError === null ? null : (
+            <div className="scroll-mt-24 rounded-lg outline-none" ref={focusOnMount} tabIndex={-1}>
+              <FormBanner variant="error">{formError}</FormBanner>
             </div>
-            <Input
-              aria-describedby={errors.title ? "book-title-error" : undefined}
-              aria-invalid={errors.title !== undefined}
-              aria-required="true"
-              autoComplete="off"
-              className="h-10"
-              id="book-title"
-              placeholder={t("fields.titlePlaceholder")}
-              {...register("title")}
-            />
-            <FieldError error={errors.title} id="book-title-error" />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="book-original-title">
-              {t("editionDetails.fields.originalTitle")}{" "}
-              <span className="text-xs font-normal text-muted-foreground">
-                {t("fields.optional")}
-              </span>
-            </Label>
-            <Input
-              aria-describedby={errors.originalTitle ? "book-original-title-error" : undefined}
-              aria-invalid={errors.originalTitle !== undefined}
-              autoComplete="off"
-              className="h-10"
-              id="book-original-title"
-              placeholder={t("editionDetails.fields.originalTitlePlaceholder")}
-              {...register("originalTitle", { setValueAs: emptyToNull })}
-            />
-            <FieldError error={errors.originalTitle} id="book-original-title-error" />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-1">
-              <Label {...authorsFocus.labelProps}>{t("fields.author")}</Label>
-              <span aria-hidden className="text-destructive">
-                *
-              </span>
-            </div>
-            <Controller
+          )}
+          {editSession === null || editConflict === null ? null : (
+            <BookEditConflictNotice
+              book={editSession.book}
+              conflict={editConflict}
               control={control}
-              name="authors"
-              render={() => (
-                <AuthorsField
-                  describedBy={
-                    authorsErrorMessage === undefined
-                      ? AUTHORS_FIELD.hintId
-                      : `${AUTHORS_FIELD.errorId} ${AUTHORS_FIELD.hintId}`
-                  }
-                  invalid={errors.authors !== undefined}
-                  isReadOnly={isAuthorsLocked}
-                  onChange={handleAuthorsChange}
-                  value={authorSelections}
-                  {...authorsFocus.fieldProps}
-                />
-              )}
+              getValues={getValues}
+              mySelections={{
+                authorSelections,
+                loanContactSelection,
+                publisherSelection,
+                seriesSelection,
+              }}
+              onResolve={resolveEditConflict}
+              onReview={() => void reviewEditConflict(editConflict.guardKeys)}
             />
-            <p className="text-xs text-muted-foreground" id={AUTHORS_FIELD.hintId}>
-              {isAuthorsLocked ? t("fields.authorsFromSeries") : t("fields.authorHint")}
-            </p>
-            {authorsErrorMessage === undefined ? null : (
-              <p className="text-xs text-destructive" id={AUTHORS_FIELD.errorId} role="alert">
-                {authorsErrorMessage}
+          )}
+
+          <FormSection
+            complete={basicInfoComplete}
+            completeLabel={t("form.sectionComplete")}
+            description={t("basicInfo.description")}
+            icon="book"
+            title={t("basicInfo.title")}
+          >
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-1">
+                <Label htmlFor="book-title">{t("fields.title")}</Label>
+                <span aria-hidden className="text-destructive">
+                  *
+                </span>
+              </div>
+              <Input
+                aria-describedby={errors.title ? "book-title-error" : undefined}
+                aria-invalid={errors.title !== undefined}
+                aria-required="true"
+                autoComplete="off"
+                className="h-10"
+                id="book-title"
+                placeholder={t("fields.titlePlaceholder")}
+                {...register("title")}
+              />
+              <FieldError error={errors.title} id="book-title-error" />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="book-original-title">
+                {t("editionDetails.fields.originalTitle")}{" "}
+                <span className="text-xs font-normal text-muted-foreground">
+                  {t("fields.optional")}
+                </span>
+              </Label>
+              <Input
+                aria-describedby={errors.originalTitle ? "book-original-title-error" : undefined}
+                aria-invalid={errors.originalTitle !== undefined}
+                autoComplete="off"
+                className="h-10"
+                id="book-original-title"
+                placeholder={t("editionDetails.fields.originalTitlePlaceholder")}
+                {...register("originalTitle", { setValueAs: emptyToNull })}
+              />
+              <FieldError error={errors.originalTitle} id="book-original-title-error" />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-1">
+                <Label {...authorsFocus.labelProps}>{t("fields.author")}</Label>
+                <span aria-hidden className="text-destructive">
+                  *
+                </span>
+              </div>
+              <Controller
+                control={control}
+                name="authors"
+                render={() => (
+                  <AuthorsField
+                    describedBy={
+                      authorsErrorMessage === undefined
+                        ? AUTHORS_FIELD.hintId
+                        : `${AUTHORS_FIELD.errorId} ${AUTHORS_FIELD.hintId}`
+                    }
+                    invalid={errors.authors !== undefined}
+                    isReadOnly={isAuthorsLocked}
+                    onChange={handleAuthorsChange}
+                    value={authorSelections}
+                    {...authorsFocus.fieldProps}
+                  />
+                )}
+              />
+              <p className="text-xs text-muted-foreground" id={AUTHORS_FIELD.hintId}>
+                {isAuthorsLocked ? t("fields.authorsFromSeries") : t("fields.authorHint")}
+              </p>
+              {authorsErrorMessage === undefined ? null : (
+                <p className="text-xs text-destructive" id={AUTHORS_FIELD.errorId} role="alert">
+                  {authorsErrorMessage}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label className="cursor-pointer" onClick={focusPublisherInput}>
+                {t("fields.publisher")}{" "}
+                <span className="text-xs font-normal text-muted-foreground">
+                  {t("fields.optional")}
+                </span>
+              </Label>
+              <PublisherAutocomplete
+                describedBy={
+                  publisherError
+                    ? `${PUBLISHER_FIELD.hintId} ${PUBLISHER_FIELD.errorId}`
+                    : PUBLISHER_FIELD.hintId
+                }
+                invalid={publisherError !== undefined}
+                label={t("fields.publisher")}
+                onChange={handlePublisherSelectionChange}
+                onQueryChange={handlePublisherQueryChange}
+                placeholder={t("fields.publisherPlaceholder")}
+                query={publisherQuery}
+                value={publisherSelection}
+              />
+              <p
+                aria-live="polite"
+                className="text-xs text-muted-foreground"
+                id={PUBLISHER_FIELD.hintId}
+              >
+                {publisherSuggestion.kind === "apply"
+                  ? t("fields.publisherSeriesHint", {
+                      count: publisherSuggestion.bookCount,
+                      name: publisherSuggestion.publisher.name,
+                    })
+                  : t("fields.publisherHint")}
+              </p>
+              <FieldError error={publisherError} id={PUBLISHER_FIELD.errorId} />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="book-description">
+                {t("fields.description")}{" "}
+                <span className="text-xs font-normal text-muted-foreground">
+                  {t("fields.optional")}
+                </span>
+              </Label>
+              <Textarea
+                aria-describedby={
+                  errors.description
+                    ? "book-description-error book-description-counter"
+                    : "book-description-counter"
+                }
+                aria-invalid={errors.description !== undefined}
+                id="book-description"
+                maxLength={BOOK_DESCRIPTION_MAX}
+                placeholder={t("fields.descriptionPlaceholder")}
+                {...register("description", { setValueAs: emptyToNull })}
+              />
+              <div className="flex items-center justify-between gap-2">
+                <FieldError error={errors.description} id="book-description-error" />
+                <span
+                  className="ml-auto text-xs text-muted-foreground tabular-nums data-[low=true]:text-destructive"
+                  data-low={descriptionRemaining < 0}
+                  id="book-description-counter"
+                >
+                  {descriptionValue.length}/{BOOK_DESCRIPTION_MAX}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="book-dedication">
+                {t("editionDetails.fields.dedication")}{" "}
+                <span className="text-xs font-normal text-muted-foreground">
+                  {t("fields.optional")}
+                </span>
+              </Label>
+              <Textarea
+                aria-describedby={
+                  errors.dedication
+                    ? "book-dedication-error book-dedication-counter"
+                    : "book-dedication-counter"
+                }
+                aria-invalid={errors.dedication !== undefined}
+                id="book-dedication"
+                maxLength={BOOK_DEDICATION_MAX}
+                placeholder={t("editionDetails.fields.dedicationPlaceholder")}
+                {...register("dedication", { setValueAs: emptyToNull })}
+              />
+              <div className="flex items-center justify-between gap-2">
+                <FieldError error={errors.dedication} id="book-dedication-error" />
+                <span
+                  className="ml-auto text-xs text-muted-foreground tabular-nums"
+                  id="book-dedication-counter"
+                >
+                  {dedicationValue.length}/{BOOK_DEDICATION_MAX}
+                </span>
+              </div>
+            </div>
+          </FormSection>
+
+          <BookTypeSection
+            authorSelections={authorSelections}
+            control={control}
+            errors={errors}
+            onChildOpenChange={setChildDialogOpen}
+            onRequestSoloChange={requestSoloChange}
+            onSeriesSelectionChange={requestSeriesSelection}
+            seriesConflict={seriesConflict}
+            seriesSelection={seriesSelection}
+            setValue={setValue}
+          />
+
+          <ClassificationSection
+            control={control}
+            errors={errors}
+            genresHint={seriesGenresHint}
+            genresSuggestion={
+              seriesGenresSuggestion === null
+                ? null
+                : {
+                    genres: seriesGenresSuggestion.genres,
+                    onApply: () => {
+                      setValue("genres", seriesGenresSuggestion.genres, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                      setGenresAutofilled(true);
+                      setSeriesGenresHint({
+                        seriesName: seriesGenresSuggestion.seriesName,
+                        source: seriesGenresSuggestion.source,
+                      });
+                      setSeriesGenresSuggestion(null);
+                    },
+                    onDismiss: () => setSeriesGenresSuggestion(null),
+                    source: seriesGenresSuggestion.source,
+                  }
+            }
+            isCollapsible={isCollapsible}
+            onGenresUserEdit={() => {
+              setGenresAutofilled(false);
+              setSeriesGenresHint(null);
+              setSeriesGenresSuggestion(null);
+            }}
+            tagColorOf={tagColorOf}
+          />
+
+          <ReadingStatusSection
+            control={control}
+            errors={errors}
+            initialPagesCount={initialPagesCount}
+            isCollapsible={isCollapsible}
+            onRequestChange={requestReadingStatusChange}
+          />
+
+          <OwnershipStatusSection
+            control={control}
+            errors={errors}
+            isCollapsible={isCollapsible}
+            loanContact={loanContactSelection}
+            mode={mode}
+            onChildOpenChange={setChildDialogOpen}
+            onLoanContactChange={handleLoanContactChange}
+            onRequestChange={requestOwnershipStatusChange}
+            onRequestShippingOff={requestShippingOff}
+            register={register}
+            setValue={setValue}
+          />
+
+          <FormatSection control={control} isCollapsible={isCollapsible} />
+
+          <EditionDetailsSection
+            control={control}
+            errors={errors}
+            isCollapsible={isCollapsible}
+            register={register}
+          />
+
+          <LibraryOrganizationSection
+            control={control}
+            errors={errors}
+            isCollapsible={isCollapsible}
+            onChildOpenChange={setChildDialogOpen}
+            onRequestQueueRemoval={
+              mode === "edit" && initial?.values.addToReadingQueue === true
+                ? requestQueueRemoval
+                : undefined
+            }
+            setValue={setValue}
+          />
+
+          {mode === "edit" ? (
+            <UnknownOutcomeNotice state={outcome.notice} />
+          ) : (
+            <CreatedBookCheck
+              check={createdBookCheck}
+              onReview={setUnconfirmedBook}
+              unconfirmed={unconfirmedBook}
+            />
+          )}
+
+          <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-3 bg-background/80 px-5 pt-3 safe-bottom backdrop-blur-xl backdrop-saturate-150 sm:sticky sm:inset-x-auto sm:z-10 sm:-mx-1 sm:justify-end sm:rounded-t-xl sm:px-4 sm:py-3">
+            {saveHint === null ? null : (
+              <p
+                className="w-full text-sm text-muted-foreground sm:mr-auto sm:w-auto"
+                id={SAVE_HINT_ID}
+              >
+                {saveHint}
               </p>
             )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label className="cursor-pointer" onClick={focusPublisherInput}>
-              {t("fields.publisher")}{" "}
-              <span className="text-xs font-normal text-muted-foreground">
-                {t("fields.optional")}
-              </span>
-            </Label>
-            <PublisherAutocomplete
-              describedBy={
-                errors.publisherName
-                  ? `${PUBLISHER_FIELD.hintId} ${PUBLISHER_FIELD.errorId}`
-                  : PUBLISHER_FIELD.hintId
-              }
-              invalid={errors.publisherName !== undefined}
-              label={t("fields.publisher")}
-              onChange={handlePublisherSelectionChange}
-              onQueryChange={handlePublisherQueryChange}
-              placeholder={t("fields.publisherPlaceholder")}
-              query={publisherQuery}
-              value={publisherSelection}
-            />
-            <p
-              aria-live="polite"
-              className="text-xs text-muted-foreground"
-              id={PUBLISHER_FIELD.hintId}
+            <Button
+              className="h-11 flex-1 sm:h-10 sm:flex-none"
+              disabled={isPending}
+              onClick={exit.requestCancel}
+              type="button"
+              variant="secondary"
             >
-              {publisherSuggestion.kind === "apply"
-                ? t("fields.publisherSeriesHint", {
-                    count: publisherSuggestion.bookCount,
-                    name: publisherSuggestion.publisher.name,
-                  })
-                : t("fields.publisherHint")}
-            </p>
-            <FieldError error={errors.publisherName} id={PUBLISHER_FIELD.errorId} />
+              {t("actions.cancel")}
+            </Button>
+            <Button
+              aria-describedby={saveHint === null ? undefined : SAVE_HINT_ID}
+              className="h-11 flex-1 sm:h-10 sm:flex-none"
+              disabled={isPending || isSaveBlocked}
+              loading={isPending}
+              ref={saveButtonRef}
+              type="submit"
+            >
+              <UiIcon name={mode === "edit" ? "check" : "plus"} size={16} />
+              {submitLabel({ isPending, mode, t })}
+            </Button>
           </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="book-description">
-              {t("fields.description")}{" "}
-              <span className="text-xs font-normal text-muted-foreground">
-                {t("fields.optional")}
-              </span>
-            </Label>
-            <Textarea
-              aria-describedby="book-description-counter"
-              aria-invalid={errors.description !== undefined}
-              id="book-description"
-              maxLength={BOOK_DESCRIPTION_MAX}
-              placeholder={t("fields.descriptionPlaceholder")}
-              {...register("description", { setValueAs: emptyToNull })}
-            />
-            <div className="flex items-center justify-between gap-2">
-              <FieldError error={errors.description} id="book-description-error" />
-              <span
-                className="ml-auto text-xs text-muted-foreground tabular-nums data-[low=true]:text-destructive"
-                data-low={descriptionRemaining < 0}
-                id="book-description-counter"
-              >
-                {descriptionValue.length}/{BOOK_DESCRIPTION_MAX}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="book-dedication">
-              {t("editionDetails.fields.dedication")}{" "}
-              <span className="text-xs font-normal text-muted-foreground">
-                {t("fields.optional")}
-              </span>
-            </Label>
-            <Textarea
-              aria-describedby="book-dedication-counter"
-              aria-invalid={errors.dedication !== undefined}
-              id="book-dedication"
-              maxLength={BOOK_DEDICATION_MAX}
-              placeholder={t("editionDetails.fields.dedicationPlaceholder")}
-              {...register("dedication", { setValueAs: emptyToNull })}
-            />
-            <div className="flex items-center justify-between gap-2">
-              <FieldError error={errors.dedication} id="book-dedication-error" />
-              <span
-                className="ml-auto text-xs text-muted-foreground tabular-nums"
-                id="book-dedication-counter"
-              >
-                {dedicationValue.length}/{BOOK_DEDICATION_MAX}
-              </span>
-            </div>
-          </div>
-        </FormSection>
-
-        <BookTypeSection
-          authorSelections={authorSelections}
-          control={control}
-          errors={errors}
-          onRequestSoloChange={mode === "edit" ? requestSoloChange : undefined}
-          onSeriesSelectionChange={requestSeriesSelection}
-          seriesConflict={seriesConflict}
-          seriesSelection={seriesSelection}
-          setValue={setValue}
-        />
-
-        <ClassificationSection
-          control={control}
-          errors={errors}
-          genresHint={seriesGenresHint}
-          genresSuggestion={
-            seriesGenresSuggestion === null
-              ? null
-              : {
-                  genres: seriesGenresSuggestion.genres,
-                  onApply: () => {
-                    setValue("genres", seriesGenresSuggestion.genres, {
-                      shouldDirty: true,
-                      shouldValidate: true,
-                    });
-                    setGenresAutofilled(true);
-                    setSeriesGenresHint({
-                      seriesName: seriesGenresSuggestion.seriesName,
-                      source: seriesGenresSuggestion.source,
-                    });
-                    setSeriesGenresSuggestion(null);
-                  },
-                  onDismiss: () => setSeriesGenresSuggestion(null),
-                  source: seriesGenresSuggestion.source,
-                }
-          }
-          onGenresUserEdit={() => {
-            setGenresAutofilled(false);
-            setSeriesGenresHint(null);
-            setSeriesGenresSuggestion(null);
-          }}
-          tagColorOf={tagColorOf}
-        />
-
-        <ReadingStatusSection
-          control={control}
-          errors={errors}
-          initialPagesCount={initialPagesCount}
-          onRequestChange={mode === "edit" ? requestReadingStatusChange : undefined}
-        />
-
-        <OwnershipStatusSection
-          control={control}
-          errors={errors}
-          loanContact={loanContactSelection}
-          mode={mode}
-          onLoanContactChange={handleLoanContactChange}
-          onRequestChange={mode === "edit" ? requestOwnershipStatusChange : undefined}
-          register={register}
-          setValue={setValue}
-        />
-
-        <FormatSection control={control} />
-
-        <EditionDetailsSection control={control} errors={errors} register={register} />
-
-        <LibraryOrganizationSection
-          control={control}
-          errors={errors}
-          onRequestQueueRemoval={
-            mode === "edit" && initial?.values.addToReadingQueue === true
-              ? requestQueueRemoval
-              : undefined
-          }
-          setValue={setValue}
-        />
-
-        {mode === "edit" ? (
-          <UnknownOutcomeNotice state={editOutcome.notice} />
-        ) : (
-          <CreatedBookCheck
-            check={createdBookCheck}
-            onReview={setUnconfirmedBook}
-            unconfirmed={unconfirmedBook}
-          />
-        )}
-
-        <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-3 bg-background/80 px-5 pt-3 safe-bottom backdrop-blur-xl backdrop-saturate-150 sm:sticky sm:inset-x-auto sm:z-10 sm:-mx-1 sm:justify-end sm:rounded-t-xl sm:px-4 sm:py-3">
-          <Button
-            className="h-11 flex-1 sm:h-10 sm:flex-none"
-            disabled={isPending}
-            onClick={handleCancel}
-            type="button"
-            variant="secondary"
-          >
-            {t("actions.cancel")}
-          </Button>
-          <Button
-            className="h-11 flex-1 sm:h-10 sm:flex-none"
-            disabled={isPending || !canSave || isRepeatUnsafe}
-            loading={isPending}
-            ref={saveButtonRef}
-            type="submit"
-          >
-            <UiIcon name={mode === "edit" ? "check" : "plus"} size={16} />
-            {submitLabel({ isPending, mode, t })}
-          </Button>
         </div>
-      </div>
 
-      <div className="flex flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2 lg:sticky lg:top-[calc(var(--shell-header-height)+theme(spacing.4))]">
-        <CoverField
-          disabled={isPending}
-          hadInitialCover={initialCover !== null}
-          onChange={handleCoverChange}
-          state={coverState}
-        />
-        <BookPreview
-          authorName={previewAuthorName}
-          coverSeed={bookId ?? "new-book"}
-          coverSrc={coverPreviewSrc(coverState)}
-          description={descriptionValue}
-          formats={previewFormats}
-          genres={previewGenres}
-          inQueue={inQueueValue}
-          isFavorite={isFavoriteValue}
-          ownershipStatus={ownershipStatusValue}
-          publisherName={previewPublisherName}
-          rating={previewRating}
-          readingStatus={readingStatusValue}
-          tags={previewTags}
-          title={titleValue}
-        />
-      </div>
+        <div className="flex flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2 lg:sticky lg:top-[calc(var(--shell-header-height)+theme(spacing.4))]">
+          <CoverField
+            disabled={isPending}
+            hadInitialCover={initialCover !== null}
+            onChange={handleCoverChange}
+            onPendingChange={setImagePending}
+            state={coverState}
+            uploadError={coverError}
+          />
+          <BookPreview
+            authorName={previewAuthorName}
+            coverSeed={bookId ?? "new-book"}
+            coverSrc={coverPreviewSrc(coverState)}
+            description={descriptionValue}
+            formats={previewFormats}
+            genres={previewGenres}
+            inQueue={inQueueValue}
+            isFavorite={isFavoriteValue}
+            ownershipStatus={ownershipStatusValue}
+            publisherName={previewPublisherName}
+            rating={previewRating}
+            readingStatus={readingStatusValue}
+            tags={previewTags}
+            title={titleValue}
+          />
+        </div>
+      </fieldset>
 
       <SeriesAuthorsConflictDialog
         bookAuthors={authorSelections}
@@ -1633,29 +1784,17 @@ export function BookForm(props: BookFormProps) {
         title={pendingDiscard?.title ?? ""}
       />
 
-      <DiscardChangesDialog
-        cancelLabel={tDiscardChanges("cancel")}
-        confirmLabel={tDiscardChanges("confirm")}
-        description={t("cancelConfirm.description")}
-        onConfirm={() => {
-          setCancelConfirmOpen(false);
-          navigateAway();
-        }}
-        onOpenChange={setCancelConfirmOpen}
-        open={cancelConfirmOpen}
-        title={t("cancelConfirm.title")}
-      />
+      <DiscardChangesDialog {...exit.discardDialog} description={tDiscardChanges("leavePage")} />
     </form>
   );
 }
 
-function isBookFormat(value: unknown): value is BookFormat {
-  return typeof value === "string" && (FORMAT_OPTIONS as readonly string[]).includes(value);
+function focusTitle() {
+  document.getElementById("book-title")?.focus();
 }
 
-function resolveFieldPath(field: string): null | Path<CreateBookFormValues> {
-  const match = SERVER_FIELD_PATHS.find((path) => field === path || field.startsWith(`${path}.`));
-  return match ?? null;
+function isBookFormat(value: unknown): value is BookFormat {
+  return typeof value === "string" && (FORMAT_OPTIONS as readonly string[]).includes(value);
 }
 
 function savedCoverState(cover: Nullable<MediaView>): CoverState {

@@ -1,31 +1,47 @@
 "use client";
 
-import type { WishlistBookView } from "@app/shared";
+import type { Nullable, WishlistBookView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { STORE_LINK_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
+import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
+import { FormBanner } from "@/components/form-banner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { MarkBoughtForm, useMarkOwned, useRemoveFromWishlist } from "@/features/books";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import {
+  isRepeatUnsafe,
+  MarkBoughtForm,
+  useMarkOwned,
+  useReadFreshBook,
+  useRemoveFromWishlist,
+} from "@/features/books";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import { isApiErrorCode } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
-import { ApiError } from "@/lib/http-client";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { OrderDeliveryForm } from "./order-delivery-form";
 
 const STATUS_OPTIONS = ["bought", "ordered", "received", "dropped"] as const;
+
+type BranchProps = FormDialogControls & {
+  book: WishlistBookView;
+  renderFields: RenderFields;
+};
+
+type DirectStatusOption = Extract<StatusOption, "dropped" | "received">;
 
 type RenderFields = (fields: ReactNode) => ReactNode;
 
@@ -38,129 +54,86 @@ type WishlistStatusDialogProps = {
 };
 
 export function WishlistStatusDialog({ book, onOpenChange, open }: WishlistStatusDialogProps) {
-  const [isSaving, setIsSaving] = useState(false);
+  const t = useTranslations("booksToBuy.statusDialog");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (isSaving) return;
-        onOpenChange(next);
-      }}
-      open={open}
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description")}
+      initialFocus={focusFirstOption}
+      size="standard"
+      title={t("title")}
     >
-      <DialogContent
-        className="max-h-[88vh] overflow-y-auto sm:max-w-md"
-        onOpenAutoFocus={focusFirstOption}
-      >
-        {open ? (
-          <WishlistStatusContent
-            book={book}
-            isSaving={isSaving}
-            onDone={() => onOpenChange(false)}
-            onPendingChange={setIsSaving}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      <WishlistStatusContent {...dialog.form} book={book} />
+    </FormDialogFrame>
   );
 }
 
 function DirectStatusForm({
-  fields,
-  isPending,
+  book,
   onCancel,
-  onPendingChange,
-  onSubmit,
-  serverError,
-}: {
-  fields: ReactNode;
-  isPending: boolean;
-  onCancel: () => void;
-  onPendingChange: (pending: boolean) => void;
-  onSubmit: () => void;
-  serverError: null | string;
-}) {
-  const t = useTranslations("books.details.ownership.buyConfirm");
-  const tActions = useTranslations("books.actions");
-
-  useEffect(() => {
-    onPendingChange(isPending);
-    return () => onPendingChange(false);
-  }, [isPending, onPendingChange]);
-
-  return (
-    <form
-      className="flex flex-col gap-5"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-    >
-      {fields}
-
-      {serverError === null ? null : (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {serverError}
-        </p>
-      )}
-
-      <DialogFooter>
-        <Button disabled={isPending} onClick={onCancel} type="button" variant="secondary">
-          {tActions("cancel")}
-        </Button>
-        <Button disabled={isPending} loading={isPending} type="submit">
-          {t("submit")}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-function DropFromWishlistForm({
-  bookId,
   onDone,
-  onPendingChange,
+  onDraftChange,
+  option,
   renderFields,
-}: {
-  bookId: string;
-  onDone: () => void;
-  onPendingChange: (pending: boolean) => void;
-  renderFields: RenderFields;
-}) {
+}: BranchProps & { option: DirectStatusOption }) {
   const t = useTranslations("booksToBuy");
+  const tConfirm = useTranslations("books.details.ownership.buyConfirm");
+  const markOwned = useMarkOwned();
   const removeFromWishlist = useRemoveFromWishlist();
-  const [serverError, setServerError] = useState<null | string>(null);
+  const readFreshBook = useReadFreshBook();
+  const outcome = useSubmissionOutcome();
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const isReceived = option === "received";
 
-  const submit = () => {
-    setServerError(null);
-    removeFromWishlist.mutate(bookId, {
-      onError: (error) => {
-        if (error instanceof ApiError && error.code === STORE_LINK_ERROR_CODES.NOT_IN_WISHLIST) {
-          setServerError(t("removeFromList.notInWishlist"));
-          return;
-        }
-        setServerError(t("removeFromList.error"));
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: false,
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
+  });
+
+  function explainRejection(error: unknown): string {
+    if (isReceived) return t("markOwnedError");
+    return isApiErrorCode(error, STORE_LINK_ERROR_CODES.NOT_IN_WISHLIST)
+      ? t("removeFromList.notInWishlist")
+      : t("removeFromList.error");
+  }
+
+  function save() {
+    setFormError(null);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) setFormError(explainRejection(error));
+        else toast.error(explainRejection(error));
       },
-      onSuccess: (updated) => {
-        linkSavedToast({
-          toastId: toast.success(t("removeFromList.success")),
-          write: updated,
-        });
-        onDone();
+      onSaved: ({ isMounted, result }) => {
+        const message = isReceived ? t("markOwnedSuccess") : t("removeFromList.success");
+        linkSavedToast({ toastId: toast.success(message), write: result });
+        if (isMounted) onDone();
       },
+      verify: async () => {
+        const { ownershipStatus } = await readFreshBook(book.id);
+        return isReceived ? ownershipStatus === "owned" : ownershipStatus !== "want_to_buy";
+      },
+      write: () => (isReceived ? markOwned : removeFromWishlist).mutateAsync(book.id),
     });
-  };
+  }
 
   return (
-    <DirectStatusForm
-      fields={renderFields(null)}
-      isPending={removeFromWishlist.isPending}
-      onCancel={onDone}
-      onPendingChange={onPendingChange}
-      onSubmit={submit}
-      serverError={serverError}
-    />
+    <FormDialogForm isBusy={outcome.isBusy} onSubmit={save}>
+      <FormDialogBody>
+        {renderFields(null)}
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={isRepeatUnsafe(outcome.notice)}
+        onCancel={onCancel}
+        submitLabel={tConfirm("submit")}
+      />
+    </FormDialogForm>
   );
 }
 
@@ -170,106 +143,36 @@ function focusFirstOption(event: Event) {
   event.currentTarget.querySelector<HTMLElement>('[data-slot="radio-group-item"]')?.focus();
 }
 
-function MarkOwnedForm({
-  bookId,
-  onDone,
-  onPendingChange,
-  renderFields,
-}: {
-  bookId: string;
-  onDone: () => void;
-  onPendingChange: (pending: boolean) => void;
-  renderFields: RenderFields;
-}) {
+function StatusBranch({ option, ...branch }: BranchProps & { option: StatusOption }) {
   const t = useTranslations("booksToBuy");
-  const markOwned = useMarkOwned();
-  const [serverError, setServerError] = useState<null | string>(null);
-
-  const submit = () => {
-    setServerError(null);
-    markOwned.mutate(bookId, {
-      onError: () => setServerError(t("markOwnedError")),
-      onSuccess: (updated) => {
-        linkSavedToast({ toastId: toast.success(t("markOwnedSuccess")), write: updated });
-        onDone();
-      },
-    });
-  };
-
-  return (
-    <DirectStatusForm
-      fields={renderFields(null)}
-      isPending={markOwned.isPending}
-      onCancel={onDone}
-      onPendingChange={onPendingChange}
-      onSubmit={submit}
-      serverError={serverError}
-    />
-  );
-}
-
-function StatusBranch({
-  book,
-  onDone,
-  onPendingChange,
-  option,
-  renderFields,
-}: {
-  book: WishlistBookView;
-  onDone: () => void;
-  onPendingChange: (pending: boolean) => void;
-  option: StatusOption;
-  renderFields: RenderFields;
-}) {
-  const t = useTranslations("booksToBuy");
+  const { book } = branch;
 
   switch (option) {
     case "bought":
       return (
         <MarkBoughtForm
+          {...branch}
           bestOffer={book.bestOffer}
-          book={book}
-          onDone={onDone}
-          onPendingChange={onPendingChange}
           onSuccess={(updated) =>
             linkSavedToast({ toastId: toast.success(t("markBoughtSuccess")), write: updated })
           }
-          renderFields={renderFields}
           storeLinks={book.storeLinks}
         />
       );
     case "dropped":
-      return (
-        <DropFromWishlistForm
-          bookId={book.id}
-          onDone={onDone}
-          onPendingChange={onPendingChange}
-          renderFields={renderFields}
-        />
-      );
+    case "received":
+      return <DirectStatusForm {...branch} key={option} option={option} />;
     case "ordered":
       return (
-        <OrderDeliveryForm
-          bestOffer={book.bestOffer}
-          book={book}
-          onDone={onDone}
-          onPendingChange={onPendingChange}
-          renderFields={renderFields}
-          storeLinks={book.storeLinks}
-        />
-      );
-    case "received":
-      return (
-        <MarkOwnedForm
-          bookId={book.id}
-          onDone={onDone}
-          onPendingChange={onPendingChange}
-          renderFields={renderFields}
-        />
+        <OrderDeliveryForm {...branch} bestOffer={book.bestOffer} storeLinks={book.storeLinks} />
       );
     default:
       return assertNever(option);
   }
+}
+
+function statusOptionId(option: StatusOption): string {
+  return `wishlist-status-${option}`;
 }
 
 function toStatusOption(value: string, fallback: StatusOption): StatusOption {
@@ -277,25 +180,35 @@ function toStatusOption(value: string, fallback: StatusOption): StatusOption {
 }
 
 function WishlistStatusContent({
-  book,
-  isSaving,
+  book: currentBook,
+  onCancel,
   onDone,
-  onPendingChange,
-}: {
-  book: WishlistBookView;
-  isSaving: boolean;
-  onDone: () => void;
-  onPendingChange: (pending: boolean) => void;
-}) {
+  onDraftChange,
+}: FormDialogControls & { book: WishlistBookView }) {
   const t = useTranslations("booksToBuy.statusDialog");
+  const tBranch = useTranslations("common.form.branch");
+  const [book] = useState(currentBook);
   const [option, setOption] = useState<StatusOption>("bought");
+  const [requestedOption, setRequestedOption] = useState<Nullable<StatusOption>>(null);
+  const [hasBranchDraft, setHasBranchDraft] = useState(false);
+  const focusedOptionRef = useRef(option);
+
+  useEffect(() => {
+    if (focusedOptionRef.current === option) return;
+    focusedOptionRef.current = option;
+    document.getElementById(statusOptionId(option))?.focus();
+  }, [option]);
+
+  function requestOption(next: StatusOption) {
+    if (hasBranchDraft) setRequestedOption(next);
+    else setOption(next);
+  }
 
   const renderFields: RenderFields = (fields) => (
     <RadioGroup
       aria-label={t("title")}
       className="gap-3"
-      disabled={isSaving}
-      onValueChange={(next) => setOption(toStatusOption(next, option))}
+      onValueChange={(next) => requestOption(toStatusOption(next, option))}
       value={option}
     >
       {STATUS_OPTIONS.map((entry) => (
@@ -303,20 +216,17 @@ function WishlistStatusContent({
           className="flex flex-col gap-1.5 rounded-lg border border-border bg-card p-3 transition-colors hover:border-accent-border"
           key={entry}
         >
-          <label
-            className="flex cursor-pointer items-center gap-3"
-            htmlFor={`wishlist-status-${entry}`}
-          >
+          <label className="flex cursor-pointer items-center gap-3" htmlFor={statusOptionId(entry)}>
             <RadioGroupItem
-              aria-describedby={`wishlist-status-${entry}-caption`}
-              id={`wishlist-status-${entry}`}
+              aria-describedby={`${statusOptionId(entry)}-caption`}
+              id={statusOptionId(entry)}
               value={entry}
             />
             <span className="min-w-0 text-sm font-medium text-foreground">
               {t(`${entry}.label`)}
             </span>
           </label>
-          <p className="pl-7 text-xs text-muted-foreground" id={`wishlist-status-${entry}-caption`}>
+          <p className="pl-7 text-xs text-muted-foreground" id={`${statusOptionId(entry)}-caption`}>
             {t(`${entry}.caption`)}
           </p>
           {option === entry ? <div className="pt-2">{fields}</div> : null}
@@ -327,17 +237,33 @@ function WishlistStatusContent({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{t("title")}</DialogTitle>
-        <DialogDescription>{t("description")}</DialogDescription>
-      </DialogHeader>
-
       <StatusBranch
         book={book}
+        onCancel={onCancel}
         onDone={onDone}
-        onPendingChange={onPendingChange}
+        onDraftChange={(draft) => {
+          setHasBranchDraft(draft.isDirty || draft.isUnresolved === true);
+          onDraftChange(draft);
+        }}
         option={option}
         renderFields={renderFields}
+      />
+      <DiscardChangesDialog
+        cancelLabel={tBranch("cancel")}
+        confirmLabel={tBranch("confirm")}
+        description={tBranch("option.description")}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          document.getElementById(statusOptionId(option))?.focus();
+        }}
+        onConfirm={() => {
+          if (requestedOption !== null) setOption(requestedOption);
+        }}
+        onOpenChange={(open) => {
+          if (!open) setRequestedOption(null);
+        }}
+        open={requestedOption !== null}
+        title={tBranch("option.title")}
       />
     </>
   );

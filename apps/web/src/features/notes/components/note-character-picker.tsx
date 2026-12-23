@@ -48,12 +48,14 @@ type NoteCharacterSelection = {
 export function NoteCharacterPicker({
   bookId,
   disabled,
+  isInvalid,
   onCharacterConfirmed,
   selection,
   triggerRef,
 }: {
   bookId: Nullable<string>;
   disabled: boolean;
+  isInvalid: boolean;
   onCharacterConfirmed: (character: ConfirmedNoteCharacter) => void;
   selection: NoteCharacterSelection;
   triggerRef: (element: Nullable<HTMLButtonElement>) => void;
@@ -79,6 +81,7 @@ export function NoteCharacterPicker({
       <PopoverTrigger asChild>
         <Button
           aria-describedby={NOTE_FORM_FIELD_IDS.charactersHelp}
+          aria-invalid={isInvalid}
           className="max-sm:min-h-11"
           disabled={disabled || bookId === null}
           id={NOTE_FORM_FIELD_IDS.characters}

@@ -1,7 +1,7 @@
 "use client";
 
-import type { AddBooksToListResult, BookView, CustomListDetail } from "@app/shared";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { AddBooksToListResult, BookView, CustomListDetail, Nullable } from "@app/shared";
+import type { ReactNode } from "react";
 
 import { AddBooksToListResultSchema, LIST_INPUT_LIMITS } from "@app/shared";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,30 +9,25 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
-import { Button } from "@/components/ui/button";
+import { FormBanner } from "@/components/form-banner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { Button } from "@/components/ui/button";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { findBooksAsRequested } from "@/features/books/api/find-books-as-requested";
 import { useLibraryPresence } from "@/features/books/api/use-library-presence";
 import { BookMultiSelectPicker } from "@/features/books/components/book-multi-select-picker";
-import {
-  BOOK_PICKER_DIALOG_CONTENT,
-  BookPickerDialogFrame,
-} from "@/features/books/components/book-picker-dialog-frame";
 import { BOOK_CREATE_PATH } from "@/features/books/model/book-create-href";
 import { bulkAsRequested } from "@/features/books/model/bulk-result";
-import { useCloseGuard } from "@/hooks/use-close-guard";
+import { isRepeatUnsafe } from "@/features/books/model/submission-repeat";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
-import { useVisibleViewportStyle } from "@/hooks/use-visible-viewport-style";
 import { Link } from "@/i18n/navigation";
-import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import {
   captureFeedbackSession,
   isFeedbackSessionCurrent,
@@ -42,16 +37,6 @@ import {
 import { listKeys } from "../api/list-keys";
 import { useAddBooksToList } from "../api/use-list-membership";
 
-type AddBooksFormProps = {
-  isPending: boolean;
-  listId: string;
-  onCancel: () => void;
-  onDone: () => void;
-  onPendingChange: (isPending: boolean) => void;
-  onSelectedChange: Dispatch<SetStateAction<BookView[]>>;
-  selected: BookView[];
-};
-
 type AddBooksToListDialogProps = {
   listId: string;
   onOpenChange: (open: boolean) => void;
@@ -59,80 +44,45 @@ type AddBooksToListDialogProps = {
 };
 
 export function AddBooksToListDialog({ listId, onOpenChange, open }: AddBooksToListDialogProps) {
-  const tCommon = useTranslations("common");
-  const contentRef = useRef<HTMLDivElement>(null);
-  const visibleViewportStyle = useVisibleViewportStyle();
-  const [selected, setSelected] = useState<BookView[]>([]);
-  const [isPending, setIsPending] = useState(false);
-  const guard = useCloseGuard({
-    focusFallback: () => contentRef.current?.focus(),
-    isDirty: selected.length > 0,
-    isOpen: open,
-    isPending,
-    onClose: () => {
-      setSelected([]);
-      onOpenChange(false);
-    },
-  });
+  const t = useTranslations("lists.addBooks");
+  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) guard.requestClose();
-        }}
-        open={open}
-      >
-        <DialogContent
-          aria-busy={isPending}
-          className={BOOK_PICKER_DIALOG_CONTENT}
-          closeLabel={tCommon("close")}
-          onOpenAutoFocus={(event) => {
-            keepFocusInDialogWhileDisabled(event);
-            focusFirstDialogField(event);
-          }}
-          ref={contentRef}
-          style={visibleViewportStyle}
-        >
-          {open ? (
-            <AddBooksForm
-              isPending={isPending}
-              listId={listId}
-              onCancel={guard.requestClose}
-              onDone={guard.close}
-              onPendingChange={setIsPending}
-              onSelectedChange={setSelected}
-              selected={selected}
-            />
-          ) : null}
-        </DialogContent>
-      </Dialog>
-
-      <DiscardChangesDialog {...guard.discardDialog} />
-    </>
+    <FormDialogFrame {...frame} description={t("subtitle")} size="wide" title={t("title")}>
+      <AddBooksForm {...form} listId={listId} />
+    </FormDialogFrame>
   );
 }
 
 function AddBooksForm({
-  isPending,
   listId,
   onCancel,
   onDone,
-  onPendingChange,
-  onSelectedChange,
-  selected,
-}: AddBooksFormProps) {
+  onDraftChange,
+}: FormDialogControls & { listId: string }) {
   const t = useTranslations("lists.addBooks");
+  const tForm = useTranslations("common.form");
   const tToast = useTranslations("lists.details.toast");
   const queryClient = useQueryClient();
   const addBooks = useAddBooksToList(listId);
-  const { isChecking, notice, submit } = useSubmissionOutcome();
-  const isLocked = isPending || isChecking;
+  const { isBusy, isUnresolved, notice, submit } = useSubmissionOutcome();
+  const [selected, setSelected] = useState<BookView[]>([]);
+  const [isReconciling, setIsReconciling] = useState(false);
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [hasUnsavedLaterPick, setHasUnsavedLaterPick] = useState(false);
+  const isLocked = isReconciling || isBusy;
+  const isSubmitBlocked = selected.length === 0 || isRepeatUnsafe(notice);
   const selectedIds = selected.map(({ id }) => id);
   const latestSelectedIdsRef = useRef(selectedIds);
 
   useEffect(() => {
     latestSelectedIdsRef.current = selectedIds;
+  });
+
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: selected.length > 0,
+    isPending: isLocked,
+    isUnresolved,
   });
 
   function readListedIds(): Promise<string[]> {
@@ -146,7 +96,7 @@ function AddBooksForm({
   }
 
   function keepUnlisted(listedIds: readonly string[]) {
-    onSelectedChange((current) => current.filter(({ id }) => !listedIds.includes(id)));
+    setSelected((current) => current.filter(({ id }) => !listedIds.includes(id)));
   }
 
   function announceAdded(result: AddBooksToListResult) {
@@ -164,13 +114,18 @@ function AddBooksForm({
   }
 
   async function addSelected() {
-    if (selected.length === 0 || isLocked) return;
+    if (isSubmitBlocked || isLocked) return;
     const session = captureFeedbackSession();
     let hasUnresolved = false;
-    onPendingChange(true);
+    setFormError(null);
+    setHasUnsavedLaterPick(false);
+    setIsReconciling(true);
     try {
       await submit({
-        onRejected: () => toast.error(tToast("error")),
+        onRejected: ({ isMounted }) => {
+          if (isMounted) setFormError(tToast("error"));
+          else toast.error(tToast("error"));
+        },
         onSaved: ({ isMounted, result }) => {
           const written = AddBooksToListResultSchema.safeParse(result);
           if (written.success) announceAdded(written.data);
@@ -178,8 +133,12 @@ function AddBooksForm({
           hasUnresolved = written.success && written.data.added < selected.length;
           if (!isMounted || hasUnresolved) return;
           const hasLaterPick = latestSelectedIdsRef.current.some((id) => !selectedIds.includes(id));
-          if (hasLaterPick) keepUnlisted(selectedIds);
-          else onDone();
+          if (!hasLaterPick) {
+            onDone();
+            return;
+          }
+          keepUnlisted(selectedIds);
+          setHasUnsavedLaterPick(true);
         },
         readInput: () => latestSelectedIdsRef.current,
         verify: async () => {
@@ -194,45 +153,39 @@ function AddBooksForm({
       const listedIds = await readListedIds().catch(() => []);
       if (isFeedbackSessionCurrent(session)) keepUnlisted(listedIds);
     } finally {
-      onPendingChange(false);
+      setIsReconciling(false);
     }
   }
 
   return (
-    <BookPickerDialogFrame
-      footer={
-        <>
-          <Button disabled={isPending} onClick={onCancel} type="button" variant="secondary">
-            {t("cancel")}
-          </Button>
-          <Button
-            disabled={selected.length === 0 || isLocked}
-            loading={isPending}
-            onClick={() => void addSelected()}
-            type="button"
-          >
-            {isPending ? t("adding") : t("add", { count: selected.length })}
-          </Button>
-        </>
-      }
-      header={
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("subtitle")}</DialogDescription>
-        </DialogHeader>
-      }
-    >
-      <fieldset className="min-w-0" disabled={isLocked}>
+    <FormDialogForm isBusy={isLocked} onSubmit={() => void addSelected()}>
+      <FormDialogBody
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+            event.preventDefault();
+          }
+        }}
+      >
         <BookMultiSelectPicker
           baseParams={{ notInList: listId }}
           maxSelected={LIST_INPUT_LIMITS.bulkBookIdsMax}
           noOptions={<NoBooksToAdd />}
-          onSelectedChange={onSelectedChange}
+          onSelectedChange={setSelected}
           selected={selected}
         />
-      </fieldset>
-      <UnknownOutcomeNotice state={notice} />
-    </BookPickerDialogFrame>
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        {hasUnsavedLaterPick ? (
+          <FormBanner variant="success">{tForm("laterInput")}</FormBanner>
+        ) : null}
+        <UnknownOutcomeNotice state={notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        isBusy={isLocked}
+        isSubmitDisabled={isSubmitBlocked}
+        onCancel={onCancel}
+        submitLabel={t("add", { count: selected.length })}
+      />
+    </FormDialogForm>
   );
 }
 

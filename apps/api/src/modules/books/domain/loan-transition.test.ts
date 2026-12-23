@@ -1,11 +1,12 @@
-import type { CreateLoanInput } from "@app/shared";
+import type { CreateLoanInput, UpdateLoanInput } from "@app/shared";
 
 import { LOAN_REMINDER_LEAD_DAYS } from "@app/shared";
 import { describe, expect, it } from "vitest";
 
 import type { ResolvedLoanContact } from "../../loans/index.js";
 
-import { computeLoanChange } from "./loan-transition.js";
+import { BadRequestError } from "../../../core/exceptions/errors.js";
+import { buildLoanEditData, computeLoanChange } from "./loan-transition.js";
 
 const LOAN_DATE = "2026-01-20";
 const PARSED_LOAN_DATE = new Date("2026-01-20T00:00:00.000Z");
@@ -20,6 +21,105 @@ const LOAN_CONTACT: ResolvedLoanContact = {
   personName: "Olha",
   refreshesSnapshot: true,
 };
+
+type StoredSchedule = Parameters<typeof buildLoanEditData>[0]["existing"];
+
+const STORED_SCHEDULE: StoredSchedule = {
+  expectedReturnDate: PARSED_RETURN_DATE,
+  loanDate: PARSED_LOAN_DATE,
+  remindBeforeDays: 7,
+  remindToReturn: true,
+};
+
+function editData(input: UpdateLoanInput, stored: Partial<StoredSchedule> = {}) {
+  return buildLoanEditData({
+    existing: { ...STORED_SCHEDULE, ...stored },
+    input,
+    loanContact: { ...LOAN_CONTACT, refreshesSnapshot: false },
+  });
+}
+
+describe("buildLoanEditData", () => {
+  it.each([{ note: "hardcover copy" }, { note: "" }, { note: null }])(
+    "writes nothing but the note when only the note is sent: $note",
+    (input) => {
+      expect(editData(input)).toStrictEqual(input);
+    },
+  );
+
+  it("writes the person snapshot when the loan moves to another contact", () => {
+    expect(
+      buildLoanEditData({
+        existing: STORED_SCHEDULE,
+        input: { personName: "Olha" },
+        loanContact: LOAN_CONTACT,
+      }),
+    ).toStrictEqual({
+      contact: null,
+      loanContactId: LOAN_CONTACT.loanContactId,
+      personName: "Olha",
+    });
+  });
+
+  it("keeps the stored reminder lead time when only the return date moves", () => {
+    expect(editData({ expectedReturnDate: "2026-04-01" })).toStrictEqual({
+      expectedReturnDate: new Date("2026-04-01T00:00:00.000Z"),
+      remindBeforeDays: 7,
+      remindToReturn: true,
+    });
+  });
+
+  it("keeps a switched off reminder off when only the return date moves", () => {
+    expect(
+      editData(
+        { expectedReturnDate: "2026-04-01" },
+        { remindBeforeDays: null, remindToReturn: false },
+      ),
+    ).toMatchObject({ remindBeforeDays: null, remindToReturn: false });
+  });
+
+  it("switches the reminder off together with a cleared return date", () => {
+    expect(editData({ expectedReturnDate: null })).toStrictEqual({
+      expectedReturnDate: null,
+      remindBeforeDays: null,
+      remindToReturn: false,
+    });
+  });
+
+  it("switches the reminder off on an explicit false without touching the return date", () => {
+    expect(editData({ remindToReturn: false })).toStrictEqual({
+      remindBeforeDays: null,
+      remindToReturn: false,
+    });
+  });
+
+  it("switches the reminder on against the stored return date", () => {
+    expect(
+      editData({ remindToReturn: true }, { remindBeforeDays: null, remindToReturn: false }),
+    ).toStrictEqual({
+      remindBeforeDays: LOAN_REMINDER_LEAD_DAYS.default,
+      remindToReturn: true,
+    });
+  });
+
+  it("rejects a reminder when neither the edit nor the loan has a return date", () => {
+    expect(() => editData({ remindToReturn: true }, { expectedReturnDate: null })).toThrow(
+      BadRequestError,
+    );
+  });
+
+  it("rejects a return date before the stored loan date", () => {
+    expect(() => editData({ expectedReturnDate: "2026-01-19" })).toThrow(BadRequestError);
+  });
+
+  it("rejects a loan date after the stored return date", () => {
+    expect(() => editData({ loanDate: "2026-03-02" })).toThrow(BadRequestError);
+  });
+
+  it("clears the loan date without touching the return date", () => {
+    expect(editData({ loanDate: null })).toStrictEqual({ loanDate: null });
+  });
+});
 
 describe("computeLoanChange create direction mapping", () => {
   it("maps a borrowed loan to the borrowed_from_someone ownership status and type", () => {

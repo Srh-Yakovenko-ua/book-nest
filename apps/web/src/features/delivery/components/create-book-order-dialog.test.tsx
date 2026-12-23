@@ -4,7 +4,10 @@ import type { BookOrderView } from "@app/shared";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { makeBookView } from "@/features/books/components/book-details.fixtures";
+import {
+  makeBookDetailsView,
+  makeBookView,
+} from "@/features/books/components/book-details.fixtures";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
@@ -32,8 +35,42 @@ const inTransitWithoutActiveOrder = makeBookView({
 const fetchMock = vi.fn();
 
 const bookPicker = messages.delivery.createOrder.bookPicker;
+const branchCopy = messages.common.form.branch;
 const discardChanges = messages.common.discardChanges;
 const orderCopy = messages.delivery.createOrder.order;
+
+const orderableBooks = [
+  makeBookView({
+    id: "11111111-1111-4111-8111-111111111111",
+    ownershipStatus: "none",
+    title: "Перша книга",
+  }),
+  makeBookView({
+    id: "33333333-3333-4333-8333-333333333333",
+    ownershipStatus: "none",
+    title: "Друга книга",
+  }),
+];
+
+function answerOrderWith(createOrder: () => Promise<Response>) {
+  fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes("/api/delivery/orders") && init?.method === "POST") return createOrder();
+    if (url.includes("purchase-stores")) return Promise.resolve(jsonResponse([]));
+    if (/\/api\/books\/[^?]/.test(url)) {
+      return Promise.resolve(jsonResponse(makeBookDetailsView({ id: orderableBooks[0]?.id })));
+    }
+    return Promise.resolve(
+      jsonResponse({
+        items: orderableBooks,
+        page: 1,
+        pagesCount: 1,
+        pageSize: 24,
+        totalCount: orderableBooks.length,
+      }),
+    );
+  });
+}
 
 function answerWithNoBooks() {
   fetchMock.mockImplementation((input: RequestInfo | URL) => {
@@ -44,6 +81,45 @@ function answerWithNoBooks() {
       new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } }),
     );
   });
+}
+
+async function confirmBranch(title: string) {
+  const prompt = within(await screen.findByRole("alertdialog", { name: title }));
+  await userEvent.click(prompt.getByRole("button", { name: messages.common.form.branch.confirm }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+}
+
+async function declineBranch(title: string) {
+  const prompt = within(await screen.findByRole("alertdialog", { name: title }));
+  await userEvent.click(prompt.getByRole("button", { name: messages.common.form.branch.cancel }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+}
+
+async function fillPricedOrder() {
+  await userEvent.type(screen.getByLabelText(orderCopy.store), "Yakaboo");
+  await userEvent.click(await screen.findByRole("option", { name: "Створити «Yakaboo»" }));
+  await userEvent.click(screen.getByRole("button", { name: "Додати книгу" }));
+  await screen.findByText("Перша книга");
+  await userEvent.click(screen.getByRole("button", { name: "Вибрати всі показані (2)" }));
+  await userEvent.click(screen.getByRole("button", { name: "Застосувати вибір" }));
+  await userEvent.click(screen.getByRole("radio", { name: "По книгах" }));
+  await userEvent.type(screen.getByLabelText("Ціна книги «Перша книга»"), "100");
+  await userEvent.type(screen.getByLabelText("Ціна книги «Друга книга»"), "200");
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    headers: { "Content-Type": "application/json" },
+    status,
+  });
+}
+
+function orderRequests() {
+  return fetchMock.mock.calls.filter(
+    ([input, init]) =>
+      String(input).includes("/api/delivery/orders") &&
+      (init as RequestInit | undefined)?.method === "POST",
+  );
 }
 
 beforeEach(() => {
@@ -176,12 +252,14 @@ describe("CreateBookOrderDialog book picker view", () => {
     expect(screen.getByText("200 UAH")).toBeVisible();
 
     await userEvent.click(screen.getByRole("radio", { name: "По книгах" }));
+    await confirmBranch(branchCopy.option.title);
     expect(screen.queryByLabelText("Фінальна сума")).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Ціна книги «Доступна книга»"), "500");
     expect(screen.getAllByText("500 UAH").length).toBeGreaterThan(0);
     expect(screen.getAllByText("400 UAH").length).toBeGreaterThan(0);
 
     await userEvent.click(screen.getByRole("radio", { name: "Загальною сумою" }));
+    await confirmBranch(branchCopy.option.title);
     expect(screen.getByLabelText("Фінальна сума")).toHaveValue(null);
     expect(screen.queryByLabelText("Ціна книги «Доступна книга»")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: "По книгах" }));
@@ -475,7 +553,123 @@ describe("CreateBookOrderDialog without books to order", () => {
   });
 });
 
+describe("CreateBookOrderDialog dropped input", () => {
+  it("asks before marking an order with typed amounts free and keeps them on cancel", async () => {
+    renderWithProviders(
+      <CreateBookOrderDialog onCreateBook={vi.fn()} onOpenChange={vi.fn()} open />,
+    );
+    const free = screen.getByRole("checkbox", { name: /Отримано безкоштовно/ });
+    await userEvent.type(screen.getByLabelText("Фінальна сума"), "480");
+    await userEvent.type(screen.getByLabelText("Вартість доставки"), "60");
+
+    await userEvent.click(free);
+    await declineBranch(branchCopy.freeDelivery.title);
+
+    expect(free).not.toBeChecked();
+    expect(screen.getByLabelText("Фінальна сума")).toHaveValue(480);
+    expect(screen.getByLabelText("Вартість доставки")).toHaveValue(60);
+
+    await userEvent.click(free);
+    await confirmBranch(branchCopy.freeDelivery.title);
+
+    expect(free).toBeChecked();
+    expect(screen.queryByLabelText("Фінальна сума")).not.toBeInTheDocument();
+  });
+
+  it("asks before dropping typed shipment details and keeps them on cancel", async () => {
+    renderWithProviders(
+      <CreateBookOrderDialog onCreateBook={vi.fn()} onOpenChange={vi.fn()} open />,
+    );
+    await userEvent.click(screen.getByRole("radio", { name: "Так, уже відправили" }));
+    await userEvent.type(screen.getByLabelText("Номер відстеження"), "TTN-1");
+
+    await userEvent.click(screen.getByRole("radio", { name: "Ще ні" }));
+    await declineBranch(branchCopy.shippingOff.title);
+    expect(screen.getByLabelText("Номер відстеження")).toHaveValue("TTN-1");
+
+    await userEvent.click(screen.getByRole("radio", { name: "Ще ні" }));
+    await confirmBranch(branchCopy.shippingOff.title);
+    expect(screen.queryByLabelText("Номер відстеження")).not.toBeInTheDocument();
+  });
+});
+
 describe("CreateBookOrderDialog submit", () => {
+  it("names every missing part at its own field and focuses the first one", async () => {
+    renderWithProviders(
+      <CreateBookOrderDialog onCreateBook={vi.fn()} onOpenChange={vi.fn()} open />,
+    );
+    const validation = messages.delivery.createOrder.validation;
+
+    await userEvent.click(screen.getByRole("button", { name: "Створити замовлення" }));
+
+    expect(await screen.findByText(validation.storeRequired)).toBeInTheDocument();
+    expect(screen.getByText(validation.booksRequired)).toBeInTheDocument();
+    expect(screen.getByText(validation.totalRequired)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(orderCopy.store)).toHaveFocus());
+    expect(orderRequests()).toHaveLength(0);
+  });
+
+  it("puts an indexed server error on the price of its own book", async () => {
+    answerOrderWith(() =>
+      Promise.resolve(
+        jsonResponse(
+          { errorsMessages: [{ field: "items.1.price", message: "English price issue" }] },
+          400,
+        ),
+      ),
+    );
+    renderWithProviders(
+      <CreateBookOrderDialog onCreateBook={vi.fn()} onOpenChange={vi.fn()} open />,
+    );
+    await fillPricedOrder();
+
+    await userEvent.click(screen.getByRole("button", { name: "Створити замовлення" }));
+
+    expect(await screen.findByText(messages.common.form.errors.invalidValue)).toBeInTheDocument();
+    const secondPrice = screen.getByLabelText("Ціна книги «Друга книга»");
+    expect(secondPrice).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Ціна книги «Перша книга»")).not.toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    await waitFor(() => expect(secondPrice).toHaveFocus());
+    expect(screen.queryByText("English price issue")).not.toBeInTheDocument();
+
+    await userEvent.type(secondPrice, "5");
+    expect(screen.queryByText(messages.common.form.errors.invalidValue)).not.toBeInTheDocument();
+  });
+
+  it("sends one request for a double submit", async () => {
+    answerOrderWith(() => new Promise<Response>(() => undefined));
+    renderWithProviders(
+      <CreateBookOrderDialog onCreateBook={vi.fn()} onOpenChange={vi.fn()} open />,
+    );
+    await fillPricedOrder();
+
+    await userEvent.dblClick(screen.getByRole("button", { name: "Створити замовлення" }));
+
+    await waitFor(() => expect(orderRequests()).toHaveLength(1));
+    expect(screen.getByLabelText(orderCopy.number)).toBeDisabled();
+  });
+
+  it("checks an unknown result by reading and keeps the draft when the order is not there", async () => {
+    vi.mocked(toast.success).mockClear();
+    const onOpenChange = vi.fn();
+    answerOrderWith(() => Promise.resolve(jsonResponse({}, 500)));
+    renderWithProviders(
+      <CreateBookOrderDialog onCreateBook={vi.fn()} onOpenChange={onOpenChange} open />,
+    );
+    await fillPricedOrder();
+
+    await userEvent.click(screen.getByRole("button", { name: "Створити замовлення" }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(orderRequests()).toHaveLength(1);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(orderCopy.store)).toHaveValue("Yakaboo");
+  });
+
   it("cannot be dismissed while the order is being created and closes once it lands", async () => {
     const orderedBook = makeBookView({
       id: "11111111-1111-4111-8111-111111111111",

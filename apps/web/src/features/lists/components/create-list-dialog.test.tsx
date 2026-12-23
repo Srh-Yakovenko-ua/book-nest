@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { makeCustomListCard } from "../model/lists.fixtures";
@@ -89,6 +90,31 @@ describe("CreateListDialog", () => {
     });
     expect(toast.success).toHaveBeenCalledWith("Список створено");
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("explains markup in the description next to the field", async () => {
+    renderDialog();
+
+    await userEvent.type(screen.getByLabelText("Назва списку"), "Осіннє читання");
+    await userEvent.type(screen.getByLabelText("Опис"), "<b>Затишні</b>");
+    await userEvent.click(screen.getByRole("button", { name: "Створити список" }));
+
+    expect(await screen.findByText("Приберіть HTML-розмітку.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Опис")).toHaveFocus());
+    expect(createCall()).toBeUndefined();
+  });
+
+  it("does not offer to send again when the answer was lost", async () => {
+    const onOpenChange = vi.fn();
+    respondToCreate = () => jsonResponse({ message: "gateway" }, 502);
+    renderDialog(onOpenChange);
+
+    await userEvent.type(screen.getByLabelText("Назва списку"), "Осіннє читання");
+    await userEvent.click(screen.getByRole("button", { name: "Створити список" }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Створити список" })).toBeDisabled();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
   it("surfaces a duplicate-name error when the server responds with a conflict", async () => {

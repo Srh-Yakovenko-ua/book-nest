@@ -5,18 +5,23 @@ import type { Nullable, RelationshipIdentity } from "@app/shared";
 import { collapseSpaces } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
-import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+import type { FormDialogControls } from "@/hooks/use-form-dialog";
+
+import { FormDialogBody, FormDialogForm } from "@/components/form-dialog-frame";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 
 import type { RelationshipDetailsOpener } from "../model/relationship-adapter";
+import type { RelationshipAuthoringSubject } from "../model/relationship-authoring";
 import type {
-  RelationshipAuthoringSubject,
-  RelationshipDraftState,
-} from "../model/relationship-authoring";
-import type { CreateOrientation } from "../model/relationship-create-semantics";
+  CreateOrientation,
+  RelationshipCreateSemantics,
+} from "../model/relationship-create-semantics";
 import type {
   RelationshipExistingActionHandler,
   RelationshipExistingNavigationHandler,
@@ -64,15 +69,12 @@ import { RelationshipBookDetailsStateSection } from "./relationship-book-details
 import { RelationshipCreateDuplicateNotice } from "./relationship-create-duplicate-notice";
 import { RelationshipCreateFooter } from "./relationship-create-footer";
 import { RelationshipCreateMainFields } from "./relationship-create-main-fields";
-import { RelationshipEditorBody } from "./relationship-editor-shell";
 import { RelationshipFormRootError } from "./relationship-form-root-error";
 import { RelationshipOwnedDuplicateNotice } from "./relationship-owned-duplicate-notice";
 import { RelationshipRuleNotice } from "./relationship-rule-notice";
 import { RelationshipRuleStatus } from "./relationship-rule-status";
 
-type RelationshipCreateFormProps = {
-  onCancel: () => void;
-  onDraftChange: (draft: RelationshipDraftState) => void;
+type RelationshipCreateFormProps = Pick<FormDialogControls, "onCancel" | "onDraftChange"> & {
   onManageCreated?: (relationshipId: string) => void;
   onOpenDetails?: RelationshipDetailsOpener;
   onOpenExisting?: RelationshipExistingNavigationHandler;
@@ -94,6 +96,7 @@ export function RelationshipCreateForm({
   const tRules = useTranslations("relationships.editor.rules");
   const messages = useRelationshipFormMessages();
   const createRelationship = useCreateRelationship();
+  const outcome = useSubmissionOutcome();
   const toTypeLabel = useRelationshipCreateTypeLabel();
   const bookContext = resolveRelationshipCreateBookContext(subject);
   const [role, setRole] = useState<Nullable<CreateOrientation>>(null);
@@ -166,6 +169,7 @@ export function RelationshipCreateForm({
     bookContextKind: bookContext.kind,
     directionality: effectiveDirectionality,
     form,
+    isBusy: outcome.isBusy,
     onRuleFindings: ruleFindings.report,
     orientation: role ?? "forward",
   });
@@ -187,6 +191,7 @@ export function RelationshipCreateForm({
     onOrientationReset: resetRole,
   });
   const isBookBlocked = bookContext.kind === "blocked";
+  const isSubmitBlocked = isBookBlocked || outcome.isUnresolved;
   const isDraftDirty = isDirty || role !== null;
   const hasUnsavedDetails = Object.values(dirtyFields.bookState ?? {}).some(Boolean);
   const openExisting: RelationshipExistingActionHandler | undefined =
@@ -205,9 +210,11 @@ export function RelationshipCreateForm({
     ruleNotice !== null ||
     (rootErrorMessage !== undefined && rootErrorMessage !== "");
 
-  useEffect(() => {
-    onDraftChange({ isDirty: isDraftDirty, isPending: isSubmitting });
-  }, [isDraftDirty, isSubmitting, onDraftChange]);
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: isDraftDirty,
+    isPending: isSubmitting,
+    isUnresolved: outcome.isUnresolved,
+  });
 
   function swapParticipants() {
     const [currentSource, currentTarget] = getValues(["source", "target"]);
@@ -291,30 +298,43 @@ export function RelationshipCreateForm({
     }
     const savedSemantics = toRelationshipCreateSemantics({ draft: values, orientation: role });
     if (savedSemantics === null) return;
-    const scope = captureSession();
     existing.clearConflict();
     setOwnedDuplicate(null);
-    try {
-      const created = await createRelationship.mutateAsync(
-        toCreateRelationshipRequest({
-          bookState: values.bookState,
-          confirmWarnings: submitGate.confirmWarnings,
-          semantics: savedSemantics,
-        }),
-      );
-      announceCreated({
-        bookId: savedSemantics.bookId,
-        isWholeHidden: values.bookState.hideRelationshipAsSpoiler,
-        relationshipId: created.id,
-      });
-      onSaved();
-    } catch (error) {
-      if (!isCurrentSession(scope)) return;
-      flow.reportSaveError(error);
-      if (!isRelationshipDuplicateError(error)) return;
-      const isReaderMatch = await existing.resolveDuplicate(savedSemantics);
-      if (!isReaderMatch) setOwnedDuplicate(toRelationshipCreateIdentity(savedSemantics));
-    }
+    let duplicateLookup = Promise.resolve();
+    await outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (!isMounted) {
+          toast.error(tToast("createError"));
+          return;
+        }
+        flow.reportSaveError(error);
+        if (isRelationshipDuplicateError(error)) duplicateLookup = explainDuplicate(savedSemantics);
+      },
+      onSaved: ({ isMounted, result }) => {
+        if (result === undefined) return;
+        announceCreated({
+          bookId: savedSemantics.bookId,
+          isWholeHidden: values.bookState.hideRelationshipAsSpoiler,
+          relationshipId: result.id,
+        });
+        if (isMounted) onSaved();
+      },
+      verify: null,
+      write: () =>
+        createRelationship.mutateAsync(
+          toCreateRelationshipRequest({
+            bookState: values.bookState,
+            confirmWarnings: submitGate.confirmWarnings,
+            semantics: savedSemantics,
+          }),
+        ),
+    });
+    await duplicateLookup;
+  }
+
+  async function explainDuplicate(savedSemantics: RelationshipCreateSemantics) {
+    const isReaderMatch = await existing.resolveDuplicate(savedSemantics);
+    if (!isReaderMatch) setOwnedDuplicate(toRelationshipCreateIdentity(savedSemantics));
   }
 
   function rejectSubmit() {
@@ -329,23 +349,19 @@ export function RelationshipCreateForm({
   const submit = handleSubmit(save, rejectSubmit);
 
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col"
-      noValidate
+    <FormDialogForm
+      isBusy={outcome.isBusy}
       onSubmit={(event) => {
-        if (isSubmitting || isBookBlocked || bookChange.counterpartCheck.kind === "checking") {
-          event.preventDefault();
-          return;
-        }
+        if (isSubmitting || isSubmitBlocked) return;
+        if (bookChange.counterpartCheck.kind === "checking") return;
         if (submitGate.holdsSubmit) {
-          event.preventDefault();
           submitGate.focusBlocker();
           return;
         }
         void submit(event);
       }}
     >
-      <RelationshipEditorBody>
+      <FormDialogBody>
         <RelationshipCreateMainFields
           book={{ context: bookContext, onChange: bookChange.requestBookChange }}
           control={control}
@@ -437,14 +453,15 @@ export function RelationshipCreateForm({
             />
           </RelationshipBookDetails>
         )}
-      </RelationshipEditorBody>
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
       <RelationshipCreateFooter
         inactive={submitGate.inactive}
-        isBookBlocked={isBookBlocked}
+        isSubmitBlocked={isSubmitBlocked}
         isSubmitting={isSubmitting}
         onCancel={onCancel}
       />
       <RelationshipBookChangeDialog {...bookChange.dialog} />
-    </form>
+    </FormDialogForm>
   );
 }

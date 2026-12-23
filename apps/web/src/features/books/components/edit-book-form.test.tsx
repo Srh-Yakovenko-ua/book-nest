@@ -9,6 +9,7 @@ import { useAuthStore } from "@/features/auth";
 import messages from "@/messages/uk.json";
 import {
   createTestQueryClient,
+  fireEvent,
   renderWithProviders,
   screen,
   userEvent,
@@ -311,7 +312,8 @@ describe("EditBookForm when saving would drop reading data", () => {
 
     await saveWithEditedTitle();
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(saveError));
+    expect(await screen.findByText(saveError)).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 });
@@ -344,16 +346,52 @@ describe("EditBookForm when the book changes on another device", () => {
     );
   });
 
-  it("sends nothing when the saved values equal the ones the edit started from", async () => {
+  it("keeps saving closed with a reason while nothing differs from the saved book", async () => {
     renderWithProviders(<EditBookForm id={BOOK_ID} />);
-    await screen.findByLabelText(titleLabel);
+    const title = await screen.findByLabelText(titleLabel);
 
+    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription(common.form.noChanges);
+
+    await userEvent.type(title, "!");
+    expect(saveButton()).toBeEnabled();
+
+    await userEvent.type(title, "{Backspace}");
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("keeps what was changed during the save as the next unsaved edit", async () => {
+    let finishSave: () => void = () => undefined;
+    fetchMock.mockImplementation((input, init) => {
+      if (init?.method !== "PATCH" || updateBodies().length > 1) return reply(input, init);
+      return new Promise((resolve) => {
+        finishSave = () => {
+          details = {
+            ...details,
+            editGuard: makeEditGuard({ title: "title-v2" }),
+            title: EDITED_TITLE,
+          };
+          resolve(json(makeBookView({ id: BOOK_ID, title: EDITED_TITLE })));
+        };
+      });
+    });
+    renderWithProviders(<EditBookForm id={BOOK_ID} />);
+    await saveWithEditedTitle();
+    await waitFor(() => expect(updateBodies()).toHaveLength(1));
+    const translator = screen.getByLabelText(translatorLabel, { exact: false });
+    expect(translator).toBeDisabled();
+
+    fireEvent.change(translator, { target: { value: SERVER_TRANSLATOR } });
+    act(() => finishSave());
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(common.form.laterInput));
+    expect(translator).toHaveValue(SERVER_TRANSLATOR);
+    await waitFor(() => expect(saveButton()).toBeEnabled());
     await userEvent.click(saveButton());
 
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(messages.books.submit.editSuccess),
-    );
-    expect(updateBodies()).toEqual([]);
+    await waitFor(() => expect(updateBodies()).toHaveLength(2));
+    expect(updateBodies()[1]).toMatchObject({ translator: SERVER_TRANSLATOR });
+    expect(updateBodies()[1]).not.toHaveProperty("title");
   });
 
   it("shows both values, focuses the notice and blocks saving until the conflict is resolved", async () => {
@@ -416,9 +454,8 @@ describe("EditBookForm when the book changes on another device", () => {
     await userEvent.click(row.getByRole("button", { name: editConflict.keepCurrent }));
 
     await waitFor(() => expect(screen.getByLabelText(titleLabel)).toHaveValue(SERVER_TITLE));
-    await userEvent.click(saveButton());
-
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription(common.form.noChanges);
     expect(updateBodies()).toHaveLength(1);
   });
 
@@ -541,7 +578,7 @@ describe("EditBookForm without an edit guard", () => {
     renderWithProviders(<EditBookForm id={BOOK_ID} />, { queryClient });
 
     expect(screen.queryByLabelText(titleLabel)).not.toBeInTheDocument();
-    await screen.findByLabelText(titleLabel);
+    await userEvent.type(await screen.findByLabelText(titleLabel), "!");
 
     expect(screen.queryByText(editConflict.title)).not.toBeInTheDocument();
     expect(saveButton()).toBeEnabled();
@@ -553,6 +590,7 @@ describe("EditBookForm without an edit guard", () => {
     await screen.findByLabelText(titleLabel);
 
     await waitFor(() => expect(detailRequests()).toHaveLength(2));
+    await userEvent.type(screen.getByLabelText(titleLabel), "!");
 
     expect(saveButton()).toBeDisabled();
   });
@@ -561,6 +599,8 @@ describe("EditBookForm without an edit guard", () => {
     firstDetails = makeBookDetailsView({ id: BOOK_ID });
     renderWithProviders(<EditBookForm id={BOOK_ID} />);
     await screen.findByLabelText(titleLabel);
+    await waitFor(() => expect(detailRequests()).toHaveLength(2));
+    await userEvent.type(screen.getByLabelText(titleLabel), "!");
 
     await waitFor(() => expect(saveButton()).toBeEnabled());
   });

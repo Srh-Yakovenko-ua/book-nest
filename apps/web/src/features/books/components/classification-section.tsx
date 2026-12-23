@@ -3,7 +3,8 @@
 import type { TagColor } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { type Control, Controller, type FieldErrors } from "react-hook-form";
+import { useState } from "react";
+import { type Control, Controller, type FieldErrors, useWatch } from "react-hook-form";
 
 import { UiIcon } from "@/components/icons";
 import { Label } from "@/components/ui/label";
@@ -24,7 +25,8 @@ import {
   BOOK_GENRES_MAX,
   BOOK_LANGUAGE_OPTIONS,
 } from "../model/book-classification-fields";
-import { CLASSIFICATION_FIELDS } from "../model/section-completeness";
+import { firstErrorMessage } from "../model/book-form-error-fields";
+import { CLASSIFICATION_FIELDS, hasSectionError } from "../model/section-completeness";
 import { FormSection } from "./form-section";
 import { GenresField } from "./genres-field";
 import { TagsField } from "./tags-field";
@@ -35,6 +37,7 @@ type ClassificationSectionProps = {
   errors: FieldErrors<CreateBookFormValues>;
   genresHint?: null | SeriesGenresHint;
   genresSuggestion?: GenresSuggestion | null;
+  isCollapsible?: boolean;
   onGenresUserEdit?: () => void;
   tagColorOf: (name: string) => TagColor;
 };
@@ -51,13 +54,15 @@ export function ClassificationSection({
   errors,
   genresHint,
   genresSuggestion,
+  isCollapsible,
   onGenresUserEdit,
   tagColorOf,
 }: ClassificationSectionProps) {
   const t = useTranslations("books");
   const genres = useGenres();
-  const genresErrorMessage =
-    typeof errors.genres?.message === "string" ? errors.genres.message : undefined;
+  const [hasUncommittedTag, setHasUncommittedTag] = useState(false);
+  const genresErrorMessage = firstErrorMessage(errors.genres);
+  const language = useWatch({ control, name: "language" }) ?? "ukrainian";
 
   const genreNameByKey = new Map((genres.data ?? []).map((genre) => [genre.key, genre.name]));
   const complete = useSectionCompletion(control, CLASSIFICATION_FIELDS);
@@ -70,7 +75,12 @@ export function ClassificationSection({
       complete={complete}
       completeLabel={t("form.sectionComplete")}
       description={t("classification.description")}
+      hasError={hasUncommittedTag || hasSectionError(errors, ["genres", "tags"])}
       icon="tag"
+      isCollapsible={isCollapsible}
+      summary={t("form.languageSummary", {
+        language: t(`classification.languageLabels.${language}`),
+      })}
       title={t("classification.title")}
     >
       <div className="flex flex-col gap-2">
@@ -79,14 +89,16 @@ export function ClassificationSection({
           control={control}
           name="genres"
           render={({ field }) => (
-            <GenresField
-              id="book-genres"
-              onChange={(next) => {
-                field.onChange(next);
-                onGenresUserEdit?.();
-              }}
-              value={field.value ?? []}
-            />
+            <div aria-invalid={genresErrorMessage !== undefined}>
+              <GenresField
+                id="book-genres"
+                onChange={(next) => {
+                  field.onChange(next);
+                  onGenresUserEdit?.();
+                }}
+                value={field.value ?? []}
+              />
+            </div>
           )}
         />
         <p className="text-xs text-muted-foreground">
@@ -133,7 +145,12 @@ export function ClassificationSection({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="book-tags">{t("classification.tags")}</Label>
-        <TagsField control={control} errors={errors} tagColorOf={tagColorOf} />
+        <TagsField
+          control={control}
+          errors={errors}
+          onUncommittedChange={setHasUncommittedTag}
+          tagColorOf={tagColorOf}
+        />
       </div>
 
       <div className="flex flex-col gap-4 sm:flex-row">

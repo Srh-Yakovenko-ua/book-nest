@@ -68,6 +68,16 @@ function renderDialog(details = makePublisherDetail({ isCustom: true, name: "Viv
   return renderWithProviders(<EditHarness details={details} />);
 }
 
+function shownNotice(): HTMLElement {
+  const [notice] = shownNotices();
+  if (notice === undefined) throw new Error("no notice is shown");
+  return notice;
+}
+
+function shownNotices(): HTMLElement[] {
+  return screen.queryAllByRole("status").filter((status) => status.textContent !== "");
+}
+
 beforeEach(() => {
   duplicateCandidates = [];
   respondToCandidates = () => jsonResponse(duplicateCandidates);
@@ -102,7 +112,7 @@ describe("EditPublisherDialog", () => {
     renderDialog();
 
     await userEvent.clear(screen.getByLabelText("Назва"));
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     expect(await screen.findByText("Назва має містити щонайменше 2 символи")).toBeInTheDocument();
   });
@@ -113,7 +123,8 @@ describe("EditPublisherDialog", () => {
 
     renderDialog();
 
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.type(screen.getByLabelText("Назва"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     expect(await screen.findByText("Видавництво з такою назвою вже існує")).toBeInTheDocument();
   });
@@ -133,7 +144,7 @@ describe("EditPublisherDialog", () => {
 
     await userEvent.type(screen.getByLabelText("Назва"), " Books");
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await waitFor(shownNotice)).toHaveTextContent(
       "Цю назву вже використовує видавництво «Видавництво Vivat», бо воно також відоме як «Vivat Books»",
     );
     const candidatesUrl = fetchMock.mock.calls
@@ -155,7 +166,7 @@ describe("EditPublisherDialog", () => {
 
     renderDialog();
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await waitFor(shownNotice)).toHaveTextContent(
       "Таку саму назву має видавництво «Vivat». Їх можна обʼєднати в одне.",
     );
   });
@@ -173,7 +184,7 @@ describe("EditPublisherDialog", () => {
 
     renderDialog();
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await waitFor(shownNotice)).toHaveTextContent(
       "Таку саму назву має видавництво «Видавництво Vivat», бо воно також відоме як «Vivat». Їх можна обʼєднати в одне.",
     );
   });
@@ -191,7 +202,7 @@ describe("EditPublisherDialog", () => {
 
     renderDialog();
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Таку саму назву має видавництво");
+    expect(await waitFor(shownNotice)).toHaveTextContent("Таку саму назву має видавництво");
 
     duplicateCandidates = [
       {
@@ -205,7 +216,7 @@ describe("EditPublisherDialog", () => {
     await userEvent.type(screen.getByLabelText("Назва"), " Books");
 
     await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(
+      expect(shownNotice()).toHaveTextContent(
         "Цю назву вже використовує видавництво «Vivat Books»",
       ),
     );
@@ -226,7 +237,7 @@ describe("EditPublisherDialog", () => {
 
     await userEvent.type(screen.getByLabelText("Назва"), " Books");
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await waitFor(shownNotice)).toHaveTextContent(
       "Цю назву вже використовує видавництво «Vivat Books»",
     );
     expect(screen.queryByText(/також відоме як/)).not.toBeInTheDocument();
@@ -252,9 +263,7 @@ describe("EditPublisherDialog", () => {
 
     renderDialog();
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Таку саму назву має видавництво «Vivat»",
-    );
+    expect(await waitFor(shownNotice)).toHaveTextContent("Таку саму назву має видавництво «Vivat»");
 
     await userEvent.type(screen.getByLabelText("Назва"), " Books");
     await waitFor(() =>
@@ -263,7 +272,7 @@ describe("EditPublisherDialog", () => {
       ).toBe(true),
     );
 
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(shownNotices()).toHaveLength(0);
 
     releaseLookup(
       jsonResponse([
@@ -277,7 +286,7 @@ describe("EditPublisherDialog", () => {
       ]),
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await waitFor(shownNotice)).toHaveTextContent(
       "Цю назву вже використовує видавництво «Vivat Books»",
     );
   });
@@ -308,7 +317,7 @@ describe("EditPublisherDialog", () => {
         ),
       ).toEqual(duplicateCandidates),
     );
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(shownNotices()).toHaveLength(0);
   });
 
   it("admits that the duplicate check failed while a new name is being typed", async () => {
@@ -318,7 +327,7 @@ describe("EditPublisherDialog", () => {
 
     await userEvent.type(screen.getByLabelText("Назва"), " Books");
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await waitFor(shownNotice)).toHaveTextContent(
       "Не вдалося перевірити, чи таку назву вже хтось використовує.",
     );
   });
@@ -336,13 +345,14 @@ describe("EditPublisherDialog", () => {
           .some((query) => query.state.status === "error"),
       ).toBe(true),
     );
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(shownNotices()).toHaveLength(0);
   });
 
   it("confirms a successful save with a toast", async () => {
     renderDialog();
 
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.type(screen.getByLabelText("Назва"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Видавництво оновлено"));
   });
@@ -354,7 +364,7 @@ describe("EditPublisherDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
 
     expect(await screen.findByText("Відхилити зміни?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Так, вийти" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Відхилити зміни" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Продовжити редагування" })).toBeInTheDocument();
   });
 
@@ -367,8 +377,10 @@ describe("EditPublisherDialog", () => {
     renderDialog();
 
     await userEvent.type(screen.getByLabelText("Назва"), "!");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Зберегти" })).toBeDisabled());
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled(),
+    );
 
     await userEvent.keyboard("{Escape}");
 
@@ -386,36 +398,33 @@ describe("EditPublisherDialog", () => {
     renderDialog(makePublisherDetail({ countryCode: "XX", name: "Vivat" }));
 
     await userEvent.type(screen.getByLabelText("Назва"), " Plus");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     const body = lastPatchBody();
-    expect(body).toMatchObject({ name: "Vivat Plus" });
-    expect(body).not.toHaveProperty("countryCode");
+    expect(body).toEqual({ name: "Vivat Plus" });
   });
 
   it("omits an untouched name from the payload", async () => {
     renderDialog(makePublisherDetail({ countryCode: "UA", isCustom: true, name: "Vivat" }));
 
     await userEvent.click(screen.getByRole("button", { name: "Очистити країну" }));
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     const body = lastPatchBody();
-    expect(body).toMatchObject({ countryCode: null });
-    expect(body).not.toHaveProperty("name");
+    expect(body).toEqual({ countryCode: null });
   });
 
-  it("omits a name that was edited back to the original", async () => {
+  it("has nothing to save once the name is edited back to the original", async () => {
     renderDialog();
 
     await userEvent.type(screen.getByLabelText("Назва"), "!");
     await userEvent.clear(screen.getByLabelText("Назва"));
     await userEvent.type(screen.getByLabelText("Назва"), "Vivat");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
 
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    expect(lastPatchBody()).not.toHaveProperty("name");
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
+    expect(screen.getByText("Змін немає")).toBeInTheDocument();
   });
 
   it("sends a country picked through the searchable select", async () => {
@@ -424,7 +433,7 @@ describe("EditPublisherDialog", () => {
     await userEvent.click(screen.getByRole("combobox", { name: /Країна/ }));
     await userEvent.type(screen.getByPlaceholderText("Пошук країни"), "Польща");
     await userEvent.click(await screen.findByRole("option", { name: "Польща" }));
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(lastPatchBody()).toMatchObject({ countryCode: "PL" });
@@ -434,7 +443,7 @@ describe("EditPublisherDialog", () => {
     renderDialog(makePublisherDetail({ countryCode: "UA" }));
 
     await userEvent.click(screen.getByRole("button", { name: "Очистити країну" }));
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(lastPatchBody()).toMatchObject({ countryCode: null });
@@ -448,7 +457,8 @@ describe("EditPublisherDialog", () => {
     queryClient.setQueryDefaults(publisherKeys.detail("publisher-1"), { gcTime: Infinity });
     renderWithProviders(<EditHarness details={makePublisherDetail()} />, { queryClient });
 
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.type(screen.getByLabelText("Назва"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() =>
       expect(queryClient.getQueryData(publisherKeys.detail("publisher-1"))).toEqual(updated),

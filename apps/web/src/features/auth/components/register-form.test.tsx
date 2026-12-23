@@ -9,10 +9,12 @@ vi.mock("@/i18n/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-import { renderWithProviders, screen } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { RegisterForm } from "./register-form";
 
+const auth = messages.auth;
 const fetchMock = vi.fn();
 
 beforeEach(() => {
@@ -29,6 +31,33 @@ afterEach(() => {
 });
 
 describe("RegisterForm", () => {
+  it("names a taken email under its field and focuses it", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({ errorsMessages: [{ field: "email", message: "Email is taken" }] }),
+          { headers: { "Content-Type": "application/json" }, status: 400 },
+        ),
+      ),
+    );
+    renderWithProviders(<RegisterForm />);
+    await userEvent.type(screen.getByLabelText(new RegExp(auth.fields.name)), "Reader");
+    await userEvent.type(
+      screen.getByLabelText(new RegExp(auth.fields.email)),
+      "reader@example.com",
+    );
+    await userEvent.type(screen.getByLabelText(/^Пароль/), "Secret-123");
+    await userEvent.type(
+      screen.getByLabelText(new RegExp(auth.fields.confirmPassword)),
+      "Secret-123",
+    );
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: auth.register.cta }));
+
+    expect(await screen.findByText(auth.errors.emailTaken)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(new RegExp(auth.fields.email))).toHaveFocus());
+  });
+
   it("keeps the terms consent sentence in one inline run inside the label", () => {
     renderWithProviders(<RegisterForm />);
 

@@ -10,7 +10,9 @@ import type {
 import {
   isClosedReadingStatus,
   isInProgressReadingStatus,
+  ReadingImpressionSchema,
   ReadingLossFieldSchema,
+  ReadingNoteSchema,
 } from "@app/shared";
 
 import { emptyToNull } from "@/lib/empty-to-null";
@@ -36,6 +38,11 @@ export const READING_FORM_LIMITS = {
   rating: 10,
 } as const;
 
+const READING_TEXT_SCHEMAS = {
+  impression: ReadingImpressionSchema,
+  note: ReadingNoteSchema,
+} as const;
+
 export type ReadingStatusChoice = "any" | "fixed" | "resumeMode" | "returnMode";
 
 export type ReadingStatusFields = {
@@ -46,6 +53,8 @@ export type ReadingStatusFields = {
   rating: boolean;
   reason: boolean;
 };
+
+type ActiveReadingFields = Record<EditableReadingField, boolean>;
 
 const CLEARED_ON_RESET_FIELDS = [
   "startedAt",
@@ -65,6 +74,10 @@ export type ReadingResetPlan = {
 
 type ClearedOnResetField = (typeof CLEARED_ON_RESET_FIELDS)[number];
 
+type EditableReadingField = "currentPage" | "date" | "impression" | "note" | "rating" | "resetPage";
+
+type EditedReadingValues = Omit<ReadingStatusFormValues, "confirmLoss">;
+
 type FormBook = Pick<BookView, "readingProgress" | "readingStatus">;
 
 const STATUS_CHOICE = {
@@ -77,6 +90,22 @@ const STATUS_CHOICE = {
   start: "fixed",
 } as const satisfies Record<ReadingFormIntent, ReadingStatusChoice>;
 
+export function activeReadingFields({
+  book,
+  status,
+}: {
+  book: FormBook;
+  status: ReadingStatus;
+}): ActiveReadingFields {
+  const { reason, ...fields } = readingFieldsFor({ current: book.readingStatus, status });
+  const resetPlan = readingResetPlan({ progress: book.readingProgress, status });
+  return {
+    ...fields,
+    note: fields.note || reason,
+    resetPage: (resetPlan?.savedPage ?? null) !== null,
+  };
+}
+
 export function buildReadingStatusPayload({
   book,
   values,
@@ -84,27 +113,21 @@ export function buildReadingStatusPayload({
   book: FormBook;
   values: ReadingStatusFormValues;
 }): ChangeReadingStatusInput {
-  const progress = book.readingProgress;
-  const fields = readingFieldsFor({ current: book.readingStatus, status: values.status });
-  const payload: ChangeReadingStatusInput = { status: values.status };
-  const note = emptyToNull(values.note);
-  if (fields.date) payload.date = values.date;
-  if (fields.currentPage && values.currentPage > 0) payload.currentPage = values.currentPage;
-  if ((fields.note || fields.reason) && note !== null) payload.note = note;
-  if (fields.rating) {
-    const rating = values.rating > 0 ? values.rating : null;
-    if (rating !== null || (progress?.rating ?? null) !== null) payload.rating = rating;
+  const { status } = values;
+  const active = activeReadingFields({ book, status });
+  const edited = editedReadingFields({ book, values });
+  const payload: ChangeReadingStatusInput = { status };
+  const note = canonicalText({ field: "note", value: values.note });
+  if (active.date) payload.date = values.date;
+  if (active.currentPage && edited.currentPage) payload.currentPage = values.currentPage;
+  if (active.note && (note !== null || edited.note)) payload.note = note;
+  if (active.rating && edited.rating) payload.rating = values.rating > 0 ? values.rating : null;
+  if (active.impression && edited.impression) {
+    payload.impression = canonicalText({ field: "impression", value: values.impression });
   }
-  if (fields.impression) {
-    const impression = emptyToNull(values.impression);
-    if (impression !== null || (progress?.impression ?? null) !== null) {
-      payload.impression = impression;
-    }
-  }
-  const plan = readingResetPlan({ progress, status: values.status });
-  if (plan === null) return payload;
-  if (plan.savedPage !== null && values.resetPage) payload.resetProgress = true;
-  if (plan.losses.length > 0) payload.confirmedLosses = [...plan.losses];
+  if (active.resetPage && edited.resetPage) payload.resetProgress = true;
+  const losses = readingResetPlan({ progress: book.readingProgress, status })?.losses ?? [];
+  if (losses.length > 0) payload.confirmedLosses = [...losses];
   return payload;
 }
 
@@ -121,18 +144,6 @@ export function defaultReadingDate({
   return savedStatusDate({ progress: book.readingProgress, status }) ?? today;
 }
 
-export function defaultReadingNote({
-  book,
-  status,
-}: {
-  book: FormBook;
-  status: ReadingStatus;
-}): string {
-  if (status !== book.readingStatus) return "";
-  if (status !== "paused" && status !== "dnf") return "";
-  return book.readingProgress?.note ?? "";
-}
-
 export function defaultReadingPage({
   book,
   status,
@@ -144,6 +155,22 @@ export function defaultReadingPage({
   return savedReadingPage(book.readingProgress) ?? 0;
 }
 
+export function editedReadingReview({
+  book,
+  values,
+}: {
+  book: Pick<BookView, "readingProgress">;
+  values: Pick<ReadingStatusFormValues, "impression" | "rating">;
+}): { impression: boolean; rating: boolean } {
+  const progress = book.readingProgress;
+  return {
+    impression:
+      canonicalText({ field: "impression", value: values.impression }) !==
+      canonicalText({ field: "impression", value: progress?.impression ?? "" }),
+    rating: values.rating !== (progress?.rating ?? 0),
+  };
+}
+
 export function hasReadingStatusChanges({
   book,
   today,
@@ -151,19 +178,9 @@ export function hasReadingStatusChanges({
 }: {
   book: FormBook;
   today: string;
-  values: Omit<ReadingStatusFormValues, "confirmLoss">;
+  values: EditedReadingValues;
 }): boolean {
-  const progress = book.readingProgress;
-  const fields = readingFieldsFor({ current: book.readingStatus, status: values.status });
-  return (
-    values.status !== book.readingStatus ||
-    (fields.date && values.date !== defaultReadingDate({ book, status: values.status, today })) ||
-    values.note !== defaultReadingNote({ book, status: values.status }) ||
-    values.currentPage !== defaultReadingPage({ book, status: values.status }) ||
-    values.rating !== (progress?.rating ?? 0) ||
-    values.impression !== (progress?.impression ?? "") ||
-    values.resetPage
-  );
+  return values.status !== book.readingStatus || hasActiveReadingEdits({ book, today, values });
 }
 
 export function initialReadingStatusValues({
@@ -176,16 +193,69 @@ export function initialReadingStatusValues({
   today: string;
 }): ReadingStatusFormValues {
   const status = initialStatus({ current: book.readingStatus, intent });
+  return readingValuesFor({ book, status, today });
+}
+
+export function isReadingStatusDraftDirty({
+  book,
+  openedStatus,
+  today,
+  values,
+}: {
+  book: FormBook;
+  openedStatus: ReadingStatus;
+  today: string;
+  values: EditedReadingValues;
+}): boolean {
+  const edited = editedReadingFields({ book, values });
+  return (
+    values.status !== openedStatus ||
+    edited.impression ||
+    edited.note ||
+    edited.rating ||
+    hasActiveReadingEdits({ book, today, values })
+  );
+}
+
+export function isReadingStatusSaved({
+  book,
+  payload,
+}: {
+  book: FormBook;
+  payload: ChangeReadingStatusInput;
+}): boolean {
+  const { date, impression, note, rating, resetProgress, status } = payload;
+  if (book.readingStatus !== status) return false;
   const progress = book.readingProgress;
+  const currentPage = resetProgress === true ? null : payload.currentPage;
+  const mayKeepEarlierDate = isInProgressReadingStatus(status);
+  return (
+    (date === undefined || mayKeepEarlierDate || savedStatusDate({ progress, status }) === date) &&
+    (currentPage === undefined || (progress?.currentPage ?? null) === currentPage) &&
+    (impression === undefined || (progress?.impression ?? null) === impression) &&
+    (note === undefined || (progress?.note ?? null) === note) &&
+    (rating === undefined || (progress?.rating ?? null) === rating)
+  );
+}
+
+export function moveReadingDraft({
+  after,
+  before,
+  draft,
+}: {
+  after: ReadingStatusFormValues;
+  before: ReadingStatusFormValues;
+  draft: ReadingStatusFormValues;
+}): ReadingStatusFormValues {
   return {
     confirmLoss: false,
-    currentPage: defaultReadingPage({ book, status }),
-    date: defaultReadingDate({ book, status, today }),
-    impression: progress?.impression ?? "",
-    note: defaultReadingNote({ book, status }),
-    rating: progress?.rating ?? 0,
-    resetPage: false,
-    status,
+    currentPage: draft.currentPage === before.currentPage ? after.currentPage : draft.currentPage,
+    date: draft.date === before.date ? after.date : draft.date,
+    impression: draft.impression === before.impression ? after.impression : draft.impression,
+    note: draft.note === before.note ? after.note : draft.note,
+    rating: draft.rating === before.rating ? after.rating : draft.rating,
+    resetPage: draft.resetPage,
+    status: after.status,
   };
 }
 
@@ -221,9 +291,87 @@ export function readingStatusChoice(intent: ReadingFormIntent): ReadingStatusCho
   return STATUS_CHOICE[intent];
 }
 
+export function readingValuesFor({
+  book,
+  status,
+  today,
+}: {
+  book: FormBook;
+  status: ReadingStatus;
+  today: string;
+}): ReadingStatusFormValues {
+  return {
+    confirmLoss: false,
+    currentPage: defaultReadingPage({ book, status }),
+    date: defaultReadingDate({ book, status, today }),
+    impression: book.readingProgress?.impression ?? "",
+    note: defaultReadingNote({ book, status }),
+    rating: book.readingProgress?.rating ?? 0,
+    resetPage: false,
+    status,
+  };
+}
+
 export function savedReadingPage(progress: Nullable<ReadingProgressView>): Nullable<number> {
   const page = progress?.currentPage ?? null;
   return page !== null && page > 0 ? page : null;
+}
+
+function canonicalText({
+  field,
+  value,
+}: {
+  field: keyof typeof READING_TEXT_SCHEMAS;
+  value: string;
+}): Nullable<string> {
+  const parsed = READING_TEXT_SCHEMAS[field].safeParse(value);
+  return emptyToNull(parsed.success ? parsed.data : value);
+}
+
+function defaultReadingNote({ book, status }: { book: FormBook; status: ReadingStatus }): string {
+  if (status !== book.readingStatus) return "";
+  if (status !== "paused" && status !== "dnf") return "";
+  return book.readingProgress?.note ?? "";
+}
+
+function editedReadingFields({
+  book,
+  values,
+}: {
+  book: FormBook;
+  values: EditedReadingValues;
+}): Record<Exclude<EditableReadingField, "date">, boolean> {
+  const { status } = values;
+  return {
+    ...editedReadingReview({ book, values }),
+    currentPage: values.currentPage !== defaultReadingPage({ book, status }),
+    note:
+      canonicalText({ field: "note", value: values.note }) !==
+      canonicalText({ field: "note", value: defaultReadingNote({ book, status }) }),
+    resetPage: values.resetPage,
+  };
+}
+
+function hasActiveReadingEdits({
+  book,
+  today,
+  values,
+}: {
+  book: FormBook;
+  today: string;
+  values: EditedReadingValues;
+}): boolean {
+  const { status } = values;
+  const active = activeReadingFields({ book, status });
+  const edited = editedReadingFields({ book, values });
+  return (
+    (active.currentPage && edited.currentPage) ||
+    (active.date && values.date !== defaultReadingDate({ book, status, today })) ||
+    (active.impression && edited.impression) ||
+    (active.note && edited.note) ||
+    (active.rating && edited.rating) ||
+    (active.resetPage && edited.resetPage)
+  );
 }
 
 function initialStatus({

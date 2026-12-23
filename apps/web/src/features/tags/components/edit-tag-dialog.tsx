@@ -2,28 +2,21 @@
 
 import type { Nullable, TagCatalogListItem } from "@app/shared";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
+import { FormDialogFrame } from "@/components/form-dialog-frame";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 
 import type { TagFormValues } from "../model/tag-form";
 
+import { readFreshTag } from "../api/read-fresh-tag";
 import { useUpdateTag } from "../api/use-update-tag";
-import { createTagFormSchema, isDuplicateTagNameError, toTagUpdatePatch } from "../model/tag-form";
-import { TagFormFields } from "./tag-form-fields";
+import { useTagRejection } from "../hooks/use-tag-rejection";
+import { toTagUpdatePatch } from "../model/tag-form";
+import { TagForm, type TagFormApi } from "./tag-form";
 
 type EditTagDialogProps = {
   onCloseAutoFocus: (event: Event) => void;
@@ -33,130 +26,84 @@ type EditTagDialogProps = {
 
 export function EditTagDialog({ onCloseAutoFocus, onOpenChange, tag }: EditTagDialogProps) {
   const t = useTranslations("tags.tagDialog");
-  const updateTag = useUpdateTag();
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open: tag !== null });
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next && updateTag.isPending) return;
-        onOpenChange(next);
-      }}
-      open={tag !== null}
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("editSubtitle")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      size="standard"
+      title={t("editTitle")}
     >
-      <DialogContent
-        className="sm:max-w-md"
-        onCloseAutoFocus={onCloseAutoFocus}
-        onOpenAutoFocus={focusFirstDialogField}
-      >
-        <DialogHeader>
-          <DialogTitle>{t("editTitle")}</DialogTitle>
-          <DialogDescription>{t("editSubtitle")}</DialogDescription>
-        </DialogHeader>
-        {tag === null ? null : (
-          <EditTagForm
-            key={tag.id}
-            onDone={() => onOpenChange(false)}
-            tag={tag}
-            updateTag={updateTag}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
+      {tag === null ? null : <EditTagForm {...dialog.form} key={tag.id} tag={tag} />}
+    </FormDialogFrame>
   );
 }
 
 function EditTagForm({
+  onCancel,
   onDone,
+  onDraftChange,
   tag,
-  updateTag,
-}: {
-  onDone: () => void;
-  tag: TagCatalogListItem;
-  updateTag: ReturnType<typeof useUpdateTag>;
-}) {
+}: FormDialogControls & { tag: TagCatalogListItem }) {
   const t = useTranslations("tags.tagDialog");
   const tErrors = useTranslations("tags.errors");
+  const tForm = useTranslations("common.form");
+  const updateTag = useUpdateTag();
+  const outcome = useSubmissionOutcome();
+  const explainRejection = useTagRejection();
   const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [hasLaterInput, setHasLaterInput] = useState(false);
+  const [baseline, setBaseline] = useState(tag);
 
-  const {
-    control,
-    formState: { errors, isDirty },
-    handleSubmit,
-    register,
-    setError,
-  } = useForm<TagFormValues>({
-    defaultValues: {
-      color: tag.color,
-      description: tag.description ?? "",
-      name: tag.name,
-      type: tag.type,
-    },
-    mode: "onTouched",
-    resolver: zodResolver(
-      createTagFormSchema({
-        descriptionTooLong: tErrors("descriptionTooLong"),
-        nameInvalidChars: tErrors("nameInvalidChars"),
-        nameRequired: tErrors("nameRequired"),
-        nameTooLong: tErrors("nameTooLong"),
-        nameTooShort: tErrors("nameTooShort"),
-      }),
-    ),
-  });
-
-  const onSubmit = handleSubmit((values) => {
-    if (updateTag.isPending) return;
+  function save(values: TagFormValues, form: TagFormApi) {
+    const input = toTagUpdatePatch(values, baseline);
+    if (Object.keys(input).length === 0) return;
     setFormError(null);
-    const input = toTagUpdatePatch(values, tag);
-
-    if (Object.keys(input).length === 0) {
-      onDone();
-      return;
-    }
-
-    updateTag.mutate(
-      { id: tag.id, input },
-      {
-        onError: (error) => {
-          if (isDuplicateTagNameError(error)) {
-            setError(
-              "name",
-              { message: tErrors("duplicate"), type: "server" },
-              { shouldFocus: true },
-            );
-            return;
-          }
-          setFormError(tErrors("updateFailed"));
-        },
-        onSuccess: () => {
-          toast.success(t("editSuccess"));
-          onDone();
-        },
+    setHasLaterInput(false);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) setFormError(explainRejection(error, form));
+        else toast.error(tErrors("updateFailed"));
       },
-    );
-  });
+      onSaved: ({ hasLaterInput: isEditedSince, isMounted }) => {
+        toast.success(t("editSuccess"));
+        if (!isMounted) return;
+        if (!isEditedSince) {
+          onDone();
+          return;
+        }
+        setBaseline((previous) => ({ ...previous, ...values }));
+        setHasLaterInput(true);
+      },
+      readInput: () => form.getValues(),
+      verify: async () => {
+        const saved = await readFreshTag({ id: tag.id, name: values.name });
+        if (saved === null) return false;
+        const remaining = toTagUpdatePatch(values, saved);
+        return !Object.keys(input).some((field) => field in remaining);
+      },
+      write: () => updateTag.mutateAsync({ id: tag.id, input }),
+    });
+  }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
-      <TagFormFields control={control} errors={errors} idPrefix="edit-tag" register={register} />
-
-      {formError === null ? null : (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {formError}
-        </p>
-      )}
-
-      <DialogFooter>
-        <Button disabled={updateTag.isPending} onClick={onDone} type="button" variant="secondary">
-          {t("cancel")}
-        </Button>
-        <Button
-          disabled={!isDirty || updateTag.isPending}
-          loading={updateTag.isPending}
-          type="submit"
-        >
-          {t("editSubmit")}
-        </Button>
-      </DialogFooter>
-    </form>
+    <TagForm
+      defaults={{
+        color: baseline.color,
+        description: baseline.description ?? "",
+        name: baseline.name,
+        type: baseline.type,
+      }}
+      formError={formError}
+      hasLaterInput={hasLaterInput}
+      mode="edit"
+      onCancel={onCancel}
+      onDraftChange={onDraftChange}
+      onSubmit={save}
+      outcome={outcome}
+      submitLabel={tForm("save")}
+    />
   );
 }

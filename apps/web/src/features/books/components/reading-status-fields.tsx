@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { Controller } from "react-hook-form";
 
 import { DateField } from "@/components/date-field";
+import { FormFieldLabel } from "@/components/form-field-label";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { NumberStepper } from "@/components/ui/number-stepper";
@@ -53,8 +54,10 @@ export function ReadingStatusFieldsSection({
                 ariaLabel={pageLabel}
                 decrementLabel={tCommon("decrement")}
                 describedBy={errors.currentPage ? "status-current-page-error" : undefined}
+                id="status-current-page"
                 incrementLabel={tCommon("increment")}
-                max={pagesCount ?? READING_CURRENT_PAGE_CEILING}
+                invalid={errors.currentPage !== undefined}
+                max={READING_CURRENT_PAGE_CEILING}
                 min={0}
                 onValueChange={field.onChange}
                 size="sm"
@@ -127,13 +130,16 @@ export function ReadingStatusFieldsSection({
 
       {fields.date ? (
         <div className="flex flex-col gap-2">
-          <Label htmlFor="status-date">{t("statusDialog.date")}</Label>
+          <FormFieldLabel htmlFor="status-date" requirement="required">
+            {t("statusDialog.date")}
+          </FormFieldLabel>
           <Controller
             control={control}
             name="date"
             render={({ field }) => (
               <DateField
                 ariaLabel={t("statusDialog.date")}
+                className="h-10 max-sm:h-11"
                 describedBy={errors.date ? "status-date-error" : undefined}
                 id="status-date"
                 invalid={errors.date !== undefined}

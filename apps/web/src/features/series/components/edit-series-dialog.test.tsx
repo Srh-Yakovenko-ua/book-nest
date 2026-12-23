@@ -17,7 +17,11 @@ vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 
-const copy = { edit: messages.series.editDialog, fields: messages.series.dialog };
+const copy = {
+  fields: messages.series.dialog,
+  form: messages.common.form,
+  save: messages.common.form.save,
+};
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
@@ -75,10 +79,10 @@ describe("EditSeriesDialog total books", () => {
     await userEvent.clear(totalBooksInput());
     expect(totalBooksInput()).toHaveDisplayValue("");
 
-    await userEvent.click(screen.getByRole("button", { name: copy.edit.submit }));
+    await userEvent.click(screen.getByRole("button", { name: copy.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
-    expect(updateBody()).toMatchObject({ totalBooks: null });
+    expect(updateBody()).toEqual({ totalBooks: null });
   });
 
   it("saves a newly typed total", async () => {
@@ -86,10 +90,24 @@ describe("EditSeriesDialog total books", () => {
 
     await userEvent.clear(totalBooksInput());
     await userEvent.type(totalBooksInput(), "12");
-    await userEvent.click(screen.getByRole("button", { name: copy.edit.submit }));
+    await userEvent.click(screen.getByRole("button", { name: copy.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
-    expect(updateBody()).toMatchObject({ totalBooks: 12 });
+    expect(updateBody()).toEqual({ totalBooks: 12 });
+  });
+});
+
+describe("EditSeriesDialog without changes", () => {
+  it("does not offer to save a value that was typed and put back", async () => {
+    renderDialog(makeSeriesView({ id: "series-1", name: "Хроніки Дюни" }));
+    const name = screen.getByLabelText(copy.fields.name);
+
+    await userEvent.type(name, "!");
+    expect(screen.getByRole("button", { name: copy.save })).toBeEnabled();
+    await userEvent.type(name, "{Backspace}");
+
+    expect(screen.getByRole("button", { name: copy.save })).toBeDisabled();
+    expect(screen.getByText(copy.form.noChanges)).toBeInTheDocument();
   });
 });
 

@@ -1,48 +1,59 @@
 "use client";
 
-import type { ProfileView } from "@app/shared";
+import type { Nullable, ProfileView } from "@app/shared";
 
 import { PROFILE_INPUT_LIMITS } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useId, useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import type { FormDialogControls } from "@/hooks/use-form-dialog";
 
-import type { useUpdateProfile } from "../api/use-update-profile";
+import { FormBanner } from "@/components/form-banner";
+import { FormDialogBody, FormDialogFooter, FormDialogForm } from "@/components/form-dialog-frame";
+import { FormFieldLabel } from "@/components/form-field-label";
+import { RefetchErrorBanner, type RefetchErrorState } from "@/components/refetch-error-banner";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import { applyMappedFieldErrors, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+
 import type { ProfileFormInput, ProfileFormValues } from "../model/profile-form";
 
+import { useConfirmProfileUpdate } from "../api/use-confirm-profile-update";
+import { useUpdateProfile } from "../api/use-update-profile";
 import {
   changedProfileFields,
+  hasProfileChanges,
   PROFILE_NICKNAME_TAKEN,
-  ProfileFormSchema,
+  profileFormSchemaFor,
   toProfileFormInput,
 } from "../model/profile-form";
 import { ProfileFieldError } from "./profile-field-error";
 
-type ProfileEditFormProps = {
-  onCancel: () => void;
-  onDirtyChange: (isDirty: boolean) => void;
-  onSaved: () => void;
+type ProfileEditFormProps = FormDialogControls & {
   profile: ProfileView;
-  updateProfile: ReturnType<typeof useUpdateProfile>;
+  refetchError: Nullable<RefetchErrorState>;
 };
 
 export function ProfileEditForm({
   onCancel,
-  onDirtyChange,
-  onSaved,
+  onDone,
+  onDraftChange,
   profile,
-  updateProfile,
+  refetchError,
 }: ProfileEditFormProps) {
   const t = useTranslations("profile");
+  const tForm = useTranslations("common.form");
+  const updateProfile = useUpdateProfile();
+  const confirmProfileUpdate = useConfirmProfileUpdate();
+  const outcome = useSubmissionOutcome();
+  const formRef = useRef<HTMLFormElement>(null);
   const fieldId = useId();
   const ids = {
     bio: `${fieldId}-bio`,
@@ -54,63 +65,102 @@ export function ProfileEditForm({
     nicknameError: `${fieldId}-nickname-error`,
     nicknameHint: `${fieldId}-nickname-hint`,
   };
-  const [openedProfile] = useState(profile);
+  const [savedProfile, setSavedProfile] = useState(profile);
+  const [baseline] = useState(() => toProfileFormInput(profile));
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [hasLaterInput, setHasLaterInput] = useState(false);
 
+  const form = useForm<ProfileFormInput, unknown, ProfileFormValues>({
+    defaultValues: baseline,
+    mode: "onTouched",
+    resolver: zodResolver(profileFormSchemaFor(savedProfile)),
+    shouldFocusError: false,
+  });
   const {
-    formState: { errors, isDirty, isSubmitting },
+    control,
+    formState: { errors, submitCount },
+    getValues,
     handleSubmit,
     register,
     setError,
-    setFocus,
-  } = useForm<ProfileFormInput, unknown, ProfileFormValues>({
-    defaultValues: toProfileFormInput(openedProfile),
-    mode: "onTouched",
-    resolver: zodResolver(ProfileFormSchema),
+  } = form;
+  const current = { ...baseline, ...useWatch({ control }) };
+  const isDirty = hasProfileChanges({ initial: savedProfile, values: current });
+
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty,
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
   });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: outcome.isBusy });
 
-  useEffect(() => {
-    onDirtyChange(isDirty);
-  }, [isDirty, onDirtyChange]);
-
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setFocus("name"));
-    return () => cancelAnimationFrame(frame);
-  }, [setFocus]);
-
-  const serverError = errors.root?.server?.message;
-
-  const onSubmit = handleSubmit(async (values) => {
-    const changes = changedProfileFields({ initial: openedProfile, values });
-    if (Object.keys(changes).length === 0) {
-      onSaved();
-      return;
+  function explainRejection(error: unknown): Nullable<string> {
+    if (isApiErrorStatus(error, HTTP_STATUS.conflict)) {
+      setError("nickname", { type: PROFILE_NICKNAME_TAKEN });
+      return null;
     }
+    const { isFullyHandled } = applyMappedFieldErrors({
+      error,
+      form,
+      targetOf: ({ field }) => {
+        switch (field) {
+          case "bio":
+          case "name":
+          case "nickname":
+            return { message: t("errors.invalid"), path: field };
+          default:
+            return null;
+        }
+      },
+    });
+    return isFullyHandled ? null : t("dialog.saveError");
+  }
 
-    try {
-      await updateProfile.mutateAsync(changes);
-    } catch (error) {
-      if (isApiErrorStatus(error, HTTP_STATUS.conflict)) {
-        setError("nickname", { type: PROFILE_NICKNAME_TAKEN }, { shouldFocus: true });
-        return;
-      }
-      setError("root.server", { message: t("dialog.saveError") });
-      return;
-    }
-
-    toast.success(t("dialog.saved"));
-    onSaved();
-  });
+  function save(values: ProfileFormValues) {
+    const patch = changedProfileFields({ initial: savedProfile, values });
+    if (Object.keys(patch).length === 0) return;
+    setFormError(null);
+    setHasLaterInput(false);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) setFormError(explainRejection(error));
+        else toast.error(t("dialog.saveError"));
+      },
+      onSaved: ({ hasLaterInput: isEditedSince, isMounted }) => {
+        toast.success(t("dialog.saved"));
+        if (!isMounted) return;
+        if (!isEditedSince) {
+          onDone();
+          return;
+        }
+        setSavedProfile((previous) => ({ ...previous, ...patch }));
+        setHasLaterInput(true);
+      },
+      readInput: () => getValues(),
+      verify: () => confirmProfileUpdate(patch),
+      write: () => updateProfile.mutateAsync(patch),
+    });
+  }
 
   return (
-    <form className="flex min-h-0 flex-col gap-4" noValidate onSubmit={onSubmit}>
-      <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 py-0.5">
+    <FormDialogForm
+      isBusy={outcome.isBusy}
+      onSubmit={(event) => void handleSubmit(save)(event)}
+      ref={formRef}
+    >
+      <FormDialogBody>
+        <RefetchErrorBanner message={tForm("errors.refetch")} state={refetchError} />
+
         <div className="flex flex-col gap-2">
-          <Label htmlFor={ids.name}>{t("fields.name")}</Label>
+          <FormFieldLabel htmlFor={ids.name} requirement="required">
+            {t("fields.name")}
+          </FormFieldLabel>
           <Input
             aria-describedby={errors.name ? ids.nameError : undefined}
             aria-invalid={errors.name !== undefined}
-            aria-required="true"
+            aria-required
             autoComplete="name"
+            className="h-10"
             id={ids.name}
             {...register("name")}
           />
@@ -118,7 +168,9 @@ export function ProfileEditForm({
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor={ids.nickname}>{t("fields.nickname")}</Label>
+          <FormFieldLabel htmlFor={ids.nickname} requirement="optional">
+            {t("fields.nickname")}
+          </FormFieldLabel>
           <Input
             aria-describedby={
               errors.nickname ? `${ids.nicknameHint} ${ids.nicknameError}` : ids.nicknameHint
@@ -126,21 +178,24 @@ export function ProfileEditForm({
             aria-invalid={errors.nickname !== undefined}
             autoCapitalize="none"
             autoComplete="nickname"
+            className="h-10"
             id={ids.nickname}
             spellCheck={false}
             {...register("nickname")}
           />
+          <ProfileFieldError error={errors.nickname} field="nickname" id={ids.nicknameError} />
           <p className="text-xs leading-relaxed text-muted-foreground" id={ids.nicknameHint}>
             {t("fields.nicknameHint", {
               max: PROFILE_INPUT_LIMITS.nicknameMax,
               min: PROFILE_INPUT_LIMITS.nicknameMin,
             })}
           </p>
-          <ProfileFieldError error={errors.nickname} field="nickname" id={ids.nicknameError} />
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor={ids.bio}>{t("fields.bio")}</Label>
+          <FormFieldLabel htmlFor={ids.bio} requirement="optional">
+            {t("fields.bio")}
+          </FormFieldLabel>
           <Textarea
             aria-describedby={errors.bio ? `${ids.bioHint} ${ids.bioError}` : ids.bioHint}
             aria-invalid={errors.bio !== undefined}
@@ -148,37 +203,30 @@ export function ProfileEditForm({
             id={ids.bio}
             {...register("bio")}
           />
+          <ProfileFieldError error={errors.bio} field="bio" id={ids.bioError} />
           <p className="text-xs leading-relaxed text-muted-foreground" id={ids.bioHint}>
             {t("fields.bioHint", { max: PROFILE_INPUT_LIMITS.bioMax })}
           </p>
-          <ProfileFieldError error={errors.bio} field="bio" id={ids.bioError} />
         </div>
 
         <dl className="flex flex-col gap-1">
           <dt className="text-sm font-medium text-foreground">{t("fields.email")}</dt>
           <dd className="text-sm break-all text-muted-foreground">
-            {openedProfile.email === "" ? t("fields.emailMissing") : openedProfile.email}
+            {savedProfile.email === "" ? t("fields.emailMissing") : savedProfile.email}
           </dd>
         </dl>
-      </div>
 
-      {serverError === undefined ? null : (
-        <p
-          className="shrink-0 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
-          role="alert"
-        >
-          {serverError}
-        </p>
-      )}
-
-      <DialogFooter className="shrink-0">
-        <Button disabled={isSubmitting} onClick={onCancel} type="button" variant="secondary">
-          {t("dialog.cancel")}
-        </Button>
-        <Button disabled={!isDirty || isSubmitting} loading={isSubmitting} type="submit">
-          {t("dialog.save")}
-        </Button>
-      </DialogFooter>
-    </form>
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        {hasLaterInput ? <FormBanner variant="success">{tForm("laterInput")}</FormBanner> : null}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        hint={isDirty ? undefined : tForm("noChanges")}
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={!isDirty}
+        onCancel={onCancel}
+        submitLabel={tForm("save")}
+      />
+    </FormDialogForm>
   );
 }

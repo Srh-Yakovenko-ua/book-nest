@@ -284,7 +284,9 @@ describe("SeriesDetailsView actions", () => {
     );
     const dialog = await screen.findByRole("dialog", { name: addBookDialog.chooseTitle });
     await userEvent.click(within(dialog).getByRole("button", { name: searchOption }));
-    await userEvent.click(within(dialog).getByRole("button", { name: addBookDialog.cancel }));
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: messages.common.form.cancel }),
+    );
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() =>

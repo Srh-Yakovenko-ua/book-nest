@@ -1,152 +1,109 @@
 "use client";
 
-import type { CustomListCard, UpdateListInput } from "@app/shared";
+import type { CustomListCard, Nullable } from "@app/shared";
 
-import { LIST_INPUT_LIMITS, UpdateListInputSchema } from "@app/shared";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { useState } from "react";
 import { toast } from "sonner";
-import { z } from "zod";
 
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FieldError } from "@/components/ui/field-error";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
-import { emptyToNull } from "@/lib/empty-to-null";
+import { FormBanner } from "@/components/form-banner";
+import { FormDialogFrame } from "@/components/form-dialog-frame";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 
+import type { ListFormValues } from "../model/list-form";
+import type { ListFormApi } from "./list-form";
+
+import { readFreshList } from "../api/read-fresh-list";
 import { useUpdateList } from "../api/use-update-list";
+import { useListRejection } from "../hooks/use-list-rejection";
+import { listFormDefaults, listFormPatch } from "../model/list-form";
+import { ListForm } from "./list-form";
 
 type EditListDialogProps = {
   list: CustomListCard;
+  onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
 
-type ListFormInput = z.input<typeof UpdateListInputSchema>;
-type ListFormOutput = z.output<typeof UpdateListInputSchema>;
-
-export function EditListDialog({ list, onOpenChange, open }: EditListDialogProps) {
-  const t = useTranslations("lists.manage");
+export function EditListDialog({
+  list,
+  onCloseAutoFocus,
+  onOpenChange,
+  open,
+}: EditListDialogProps) {
+  const t = useTranslations("lists.manage.edit");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("edit.title")}</DialogTitle>
-        </DialogHeader>
-        {open ? <EditListForm list={list} onDone={() => onOpenChange(false)} /> : null}
-      </DialogContent>
-    </Dialog>
+    <FormDialogFrame
+      {...dialog.frame}
+      onCloseAutoFocus={onCloseAutoFocus}
+      size="standard"
+      title={t("title")}
+    >
+      <EditListForm {...dialog.form} list={list} />
+    </FormDialogFrame>
   );
 }
 
-function EditListForm({ list, onDone }: { list: CustomListCard; onDone: () => void }) {
+function EditListForm({
+  list,
+  onCancel,
+  onDone,
+  onDraftChange,
+}: FormDialogControls & { list: CustomListCard }) {
   const t = useTranslations("lists.manage");
+  const tForm = useTranslations("common.form");
   const updateList = useUpdateList(list.id);
+  const outcome = useSubmissionOutcome();
+  const explainRejection = useListRejection();
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [hasLaterInput, setHasLaterInput] = useState(false);
+  const [baseline, setBaseline] = useState(() => listFormDefaults(list));
 
-  const {
-    control,
-    formState: { errors },
-    handleSubmit,
-    register,
-    setError,
-  } = useForm<ListFormInput, unknown, ListFormOutput>({
-    defaultValues: { description: list.description ?? "", name: list.name },
-    mode: "onTouched",
-    resolver: zodResolver(UpdateListInputSchema),
-  });
-
-  const name = useWatch({ control, name: "name" });
-  const description = useWatch({ control, name: "description" });
-  const hasChanges =
-    (name ?? "").trim() !== list.name.trim() ||
-    (description ?? "").trim() !== (list.description ?? "").trim();
-
-  const onSubmit = handleSubmit((values) => {
-    const payload: UpdateListInput = {
-      description: emptyToNull(values.description),
-      name: values.name,
-    };
-    updateList.mutate(payload, {
-      onError: (error) => {
-        if (isApiErrorStatus(error, HTTP_STATUS.conflict)) {
-          setError("name", { message: t("errors.duplicate") });
+  function save(values: ListFormValues, form: ListFormApi) {
+    const patch = listFormPatch({ baseline, current: values });
+    if (patch === null) return;
+    setFormError(null);
+    setHasLaterInput(false);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) setFormError(explainRejection(error, form));
+        else toast.error(t("toast.error"));
+      },
+      onSaved: ({ hasLaterInput: isEditedSince, isMounted }) => {
+        toast.success(t("toast.updated"));
+        if (!isMounted) return;
+        if (!isEditedSince) {
+          onDone();
           return;
         }
-        toast.error(t("toast.error"));
+        setBaseline(values);
+        setHasLaterInput(true);
       },
-      onSuccess: () => {
-        toast.success(t("toast.updated"));
-        onDone();
+      readInput: () => form.getValues(),
+      verify: async () => {
+        const saved = listFormDefaults(await readFreshList(list.id));
+        return listFormPatch({ baseline: saved, current: { ...saved, ...values } }) === null;
       },
+      write: () => updateList.mutateAsync(patch),
     });
-  });
+  }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="edit-list-name">{t("fields.name")}</Label>
-        <Input
-          aria-describedby={errors.name ? "edit-list-name-error" : undefined}
-          aria-invalid={errors.name !== undefined}
-          autoComplete="off"
-          className="h-10"
-          id="edit-list-name"
-          maxLength={LIST_INPUT_LIMITS.nameMax}
-          placeholder={t("fields.namePlaceholder")}
-          {...register("name")}
-        />
-        <FieldError error={errors.name} id="edit-list-name-error" />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="edit-list-description">{t("fields.description")}</Label>
-        <Controller
-          control={control}
-          name="description"
-          render={({ field }) => (
-            <>
-              <Textarea
-                aria-describedby="edit-list-description-counter"
-                id="edit-list-description"
-                maxLength={LIST_INPUT_LIMITS.descriptionMax}
-                onChange={field.onChange}
-                placeholder={t("fields.descriptionPlaceholder")}
-                value={field.value ?? ""}
-              />
-              <span
-                className="ml-auto text-xs text-muted-foreground tabular-nums"
-                id="edit-list-description-counter"
-              >
-                {(field.value ?? "").length}/{LIST_INPUT_LIMITS.descriptionMax}
-              </span>
-            </>
-          )}
-        />
-      </div>
-
-      <DialogFooter>
-        <Button onClick={onDone} type="button" variant="secondary">
-          {t("actions.cancel")}
-        </Button>
-        <Button
-          disabled={!hasChanges || updateList.isPending}
-          loading={updateList.isPending}
-          type="submit"
-        >
-          {t("actions.save")}
-        </Button>
-      </DialogFooter>
-    </form>
+    <ListForm
+      defaults={baseline}
+      mode="edit"
+      onCancel={onCancel}
+      onDraftChange={onDraftChange}
+      onSubmit={save}
+      outcome={outcome}
+      submitLabel={t("actions.save")}
+    >
+      {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+      {hasLaterInput ? <FormBanner variant="success">{tForm("laterInput")}</FormBanner> : null}
+    </ListForm>
   );
 }

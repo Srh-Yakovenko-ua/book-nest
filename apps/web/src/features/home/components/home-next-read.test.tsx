@@ -206,7 +206,7 @@ describe("HomeNextRead library candidate", () => {
       Promise.resolve(
         new Response(JSON.stringify({ message: "boom" }), {
           headers: { "Content-Type": "application/json" },
-          status: 500,
+          status: 422,
         }),
       );
     showNextRead({

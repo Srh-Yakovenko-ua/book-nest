@@ -3,18 +3,12 @@
 import type { BookView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FormDialogBody, FormDialogFrame } from "@/components/form-dialog-frame";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBookStoreLinks } from "@/features/books-to-buy";
-import { focusFirstDialogField } from "@/lib/dialog-initial-focus";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 
 import { MarkBoughtForm } from "./mark-bought-form";
 
@@ -26,78 +20,60 @@ type MarkBoughtDialogProps = {
 };
 
 export function MarkBoughtDialog({ book, onOpenChange, onSuccess, open }: MarkBoughtDialogProps) {
-  const [isSaving, setIsSaving] = useState(false);
+  const t = useTranslations("books.details.ownership.buyConfirm");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (isSaving) return;
-        onOpenChange(next);
-      }}
-      open={open}
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description")}
+      size="standard"
+      title={t("title")}
     >
-      <DialogContent
-        className="max-h-[88vh] overflow-y-auto sm:max-w-md"
-        onOpenAutoFocus={focusFirstDialogField}
-      >
-        {open ? (
-          <MarkBoughtContent
-            book={book}
-            onDone={() => onOpenChange(false)}
-            onPendingChange={setIsSaving}
-            onSuccess={onSuccess}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      <MarkBoughtContent {...dialog.form} book={book} onSuccess={onSuccess} />
+    </FormDialogFrame>
   );
 }
 
 function MarkBoughtContent({
   book,
-  onDone,
-  onPendingChange,
   onSuccess,
-}: {
-  book: BookView;
-  onDone: () => void;
-  onPendingChange: (pending: boolean) => void;
-  onSuccess?: () => void;
-}) {
-  const t = useTranslations("books.details.ownership.buyConfirm");
+  ...controls
+}: FormDialogControls & { book: BookView; onSuccess?: () => void }) {
   const tErrors = useTranslations("books.details.ownership.errors");
-  const storeLinksQuery = useBookStoreLinks(book.id);
-  const { bestOffer, storeLinks } = storeLinksQuery.data ?? { bestOffer: null, storeLinks: [] };
+  const query = useBookStoreLinks(book.id);
+  const { bestOffer, storeLinks } = query.data ?? { bestOffer: null, storeLinks: [] };
+  const hasNoLinks = query.data === undefined;
+
+  if (!query.isFetched && hasNoLinks) {
+    return (
+      <FormDialogBody>
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
+      </FormDialogBody>
+    );
+  }
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{t("title")}</DialogTitle>
-        <DialogDescription>{t("description")}</DialogDescription>
-      </DialogHeader>
-
-      {storeLinksQuery.isError ? (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {tErrors("storeLinksUnavailable")}
-        </p>
-      ) : null}
-
-      {storeLinksQuery.isPending ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-        </div>
-      ) : (
-        <MarkBoughtForm
-          bestOffer={bestOffer}
-          book={book}
-          onDone={onDone}
-          onPendingChange={onPendingChange}
-          onSuccess={onSuccess}
-          storeLinks={storeLinks}
+      <div className={hasNoLinks ? "shrink-0 px-4 pt-4 sm:px-6" : undefined}>
+        <RefetchErrorBanner
+          message={tErrors("storeLinksUnavailable")}
+          state={
+            hasNoLinks
+              ? { isRetrying: query.isFetching, onRetry: () => void query.refetch() }
+              : null
+          }
         />
-      )}
+      </div>
+      <MarkBoughtForm
+        {...controls}
+        bestOffer={bestOffer}
+        book={book}
+        onSuccess={onSuccess}
+        storeLinks={storeLinks}
+      />
     </>
   );
 }

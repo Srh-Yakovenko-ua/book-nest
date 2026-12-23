@@ -12,7 +12,10 @@ import { MediaViewSchema } from "./media.js";
 
 const LOAN_SEARCH_MAX = 100;
 const LOAN_PERSON_QUERY_MAX = 100;
-const LOAN_NOTE_MAX = 500;
+
+export const LOAN_INPUT_LIMITS = {
+  noteMax: 500,
+} as const;
 
 const LOAN_HISTORY_PEOPLE_LIMIT = {
   default: 50,
@@ -22,7 +25,7 @@ const LOAN_HISTORY_PEOPLE_LIMIT = {
 export const LoanNoteSchema = z
   .string()
   .transform(collapseHorizontalSpaces)
-  .pipe(NoHtmlString.max(LOAN_NOTE_MAX, "Note must be at most 500 characters long"));
+  .pipe(NoHtmlString.max(LOAN_INPUT_LIMITS.noteMax, "Note must be at most 500 characters long"));
 
 export const LoanUiStatusSchema = z.enum(["overdue", "return_soon", "no_return_date", "on_time"]);
 

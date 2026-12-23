@@ -1,16 +1,13 @@
 import "@testing-library/jest-dom/vitest";
-import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { ImageCropDialog } from "./image-crop-dialog";
 
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
-
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.mocked(toast.error).mockClear();
 });
 
 class ErroringFileReader {
@@ -29,24 +26,31 @@ class ErroringFileReader {
 
 vi.mock("react-easy-crop", () => ({
   default: ({
+    mediaProps,
     onCropComplete,
   }: {
+    mediaProps: { onError: () => void };
     onCropComplete: (
       area: { height: number; width: number; x: number; y: number },
       areaPixels: { height: number; width: number; x: number; y: number },
     ) => void;
   }) => (
-    <button
-      onClick={() =>
-        onCropComplete(
-          { height: 150, width: 100, x: 0, y: 0 },
-          { height: 150, width: 100, x: 0, y: 0 },
-        )
-      }
-      type="button"
-    >
-      complete crop
-    </button>
+    <>
+      <button onClick={mediaProps.onError} type="button">
+        break image
+      </button>
+      <button
+        onClick={() =>
+          onCropComplete(
+            { height: 150, width: 100, x: 0, y: 0 },
+            { height: 150, width: 100, x: 0, y: 0 },
+          )
+        }
+        type="button"
+      >
+        complete crop
+      </button>
+    </>
   ),
 }));
 
@@ -125,7 +129,7 @@ describe("ImageCropDialog", () => {
     expect(onCropped).not.toHaveBeenCalled();
   });
 
-  it("toasts and closes when the file cannot be read", async () => {
+  it("explains a file that cannot be read and leaves Cancel as the way out", async () => {
     const onOpenChange = vi.fn();
     vi.stubGlobal("FileReader", ErroringFileReader);
 
@@ -139,10 +143,51 @@ describe("ImageCropDialog", () => {
       />,
     );
 
-    await waitFor(() =>
-      expect(vi.mocked(toast.error)).toHaveBeenCalledWith("Не вдалося обробити зображення"),
-    );
+    expect(await screen.findByText(messages.common.form.media.decode)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Застосувати" })).not.toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("explains an image the browser cannot decode", async () => {
+    renderWithProviders(
+      <ImageCropDialog
+        aspect={COVER_ASPECT}
+        file={sourceFile()}
+        onCropped={vi.fn()}
+        onOpenChange={vi.fn()}
+        open
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "break image" }));
+
+    expect(await screen.findByText(messages.common.form.media.decode)).toBeInTheDocument();
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  });
+
+  it("reads the file once while the parent keeps re-rendering", async () => {
+    const readAsDataURL = vi.spyOn(FileReader.prototype, "readAsDataURL");
+    const file = sourceFile();
+    const dialog = () => (
+      <ImageCropDialog
+        aspect={COVER_ASPECT}
+        file={file}
+        onCropped={vi.fn()}
+        onOpenChange={() => undefined}
+        open
+      />
+    );
+    const { rerender } = renderWithProviders(dialog());
+    await screen.findByRole("button", { name: "break image" });
+
+    rerender(dialog());
+    rerender(dialog());
+
+    expect(readAsDataURL).toHaveBeenCalledTimes(1);
+    readAsDataURL.mockRestore();
   });
 
   it("emits the original file and rounded crop through onCropped after applying", async () => {

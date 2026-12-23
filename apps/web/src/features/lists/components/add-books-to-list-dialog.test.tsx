@@ -150,7 +150,8 @@ describe("AddBooksToListDialog", () => {
     await userEvent.click(checkboxAt(1));
     await userEvent.click(screen.getByRole("button", { name: "Додати 1 книгу" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(await screen.findByRole("alert")).toHaveTextContent(messages.lists.details.toast.error);
+    expect(screen.getByText("Вибрано книг: 1")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
@@ -245,7 +246,7 @@ describe("AddBooksToListDialog", () => {
     renderDialog(onOpenChange);
     await screen.findByText("Вільна книга");
 
-    await userEvent.click(screen.getByRole("button", { name: copy.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(screen.queryByText(discard.title)).not.toBeInTheDocument();
@@ -257,7 +258,7 @@ describe("AddBooksToListDialog", () => {
     await screen.findByText("Вільна книга");
     await userEvent.click(checkboxAt(1));
 
-    await userEvent.click(screen.getByRole("button", { name: copy.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
     expect(await screen.findByText(discard.title)).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();

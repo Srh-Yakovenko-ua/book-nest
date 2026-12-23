@@ -1,6 +1,7 @@
-import type { MarkBoughtInput, OwnershipStatus } from "@app/shared";
+import type { MarkBoughtInput, Nullable, OwnershipStatus } from "@app/shared";
 
 import type {
+  BookWithRelations,
   OwnershipChangePatch,
   OwnershipPurchaseInfoPatch,
 } from "../infrastructure/books.repository.js";
@@ -14,11 +15,20 @@ export type OwnershipTransitionInput = OwnershipTransition & {
 };
 
 type OwnershipTransition =
-  | { date: string; fields: MarkBoughtInput; kind: "mark-bought" }
+  | {
+      date: string;
+      fields: MarkBoughtInput;
+      kind: "mark-bought";
+      storedPurchase: StoredPurchase;
+    }
   | { kind: "mark-owned" }
   | { kind: "remove-from-wishlist" }
   | { kind: "remove-owned" }
   | { kind: "want-to-buy" };
+
+type StoredPurchase = Nullable<
+  Pick<NonNullable<BookWithRelations["purchaseInfo"]>, "currency" | "expectedPrice">
+>;
 
 const TRANSITION_TARGET_STATUS: Record<OwnershipTransition["kind"], OwnershipStatus> = {
   "mark-bought": "owned",
@@ -56,9 +66,11 @@ export function computeOwnershipChange(input: OwnershipTransitionInput): Ownersh
 function buildMarkBoughtPatch({
   date,
   fields,
+  storedPurchase,
 }: {
   date: string;
   fields: MarkBoughtInput;
+  storedPurchase: StoredPurchase;
 }): OwnershipPurchaseInfoPatch {
   const patch: OwnershipPurchaseInfoPatch = { purchasedAt: parseIsoDate(date) };
   if (fields.storeName !== undefined) {
@@ -67,8 +79,27 @@ function buildMarkBoughtPatch({
   if (fields.expectedPrice !== undefined) {
     patch.expectedPrice = fields.expectedPrice;
   }
-  if (fields.currency !== undefined) {
-    patch.currency = fields.currency;
+  const currency = resolveBoughtCurrency({ fields, storedPurchase });
+  if (currency !== undefined) {
+    patch.currency = currency;
   }
   return patch;
+}
+
+function resolveBoughtCurrency({
+  fields,
+  storedPurchase,
+}: {
+  fields: MarkBoughtInput;
+  storedPurchase: StoredPurchase;
+}): MarkBoughtInput["currency"] {
+  if (fields.expectedPrice === null) {
+    return null;
+  }
+  const keepsStoredAmount =
+    fields.expectedPrice === undefined &&
+    storedPurchase !== null &&
+    storedPurchase.expectedPrice !== null &&
+    storedPurchase.currency !== null;
+  return keepsStoredAmount ? undefined : fields.currency;
 }

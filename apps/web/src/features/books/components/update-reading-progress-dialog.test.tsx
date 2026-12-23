@@ -55,6 +55,15 @@ function enterPage(page: number) {
   fireEvent.change(field, { target: { value: String(page) } });
 }
 
+function finishPayload(): unknown {
+  const call = fetchMock.mock.calls.find(
+    ([url, init]) =>
+      String(url).includes(`/api/books/${book.id}/reading-status`) &&
+      (init?.method ?? "GET").toUpperCase() === "POST",
+  );
+  return call === undefined ? undefined : JSON.parse(String(call[1]?.body));
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
@@ -90,6 +99,8 @@ beforeEach(() => {
       );
     if (url.includes(`/api/books/${book.id}/reading-progress`) && method === "POST")
       return Promise.resolve(respondToProgress());
+    if (url.includes(`/api/books/${book.id}/reading-status`) && method === "POST")
+      return Promise.resolve(jsonResponse({ ...book, readingStatus: "finished" }));
     if (url.endsWith(`/api/books/${book.id}`)) return Promise.resolve(respondToBook());
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
@@ -104,7 +115,7 @@ describe("UpdateReadingProgressDialog server errors", () => {
   it("shows the translated save error instead of the server text when the update is rejected", async () => {
     renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
 
-    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     expect(await screen.findByText(reading.errors.generic)).toBeInTheDocument();
     expect(screen.queryByText(SERVER_MESSAGE)).not.toBeInTheDocument();
@@ -117,11 +128,92 @@ describe("UpdateReadingProgressDialog when the book moved further elsewhere", ()
     renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
     enterPage(260);
 
-    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(reading.errors.progressOutdated);
     expect(alert).toHaveTextContent(reading.pagesOnly.replace("{current}", "300"));
+  });
+});
+
+describe("UpdateReadingProgressDialog page", () => {
+  it("shows the error at the field when the page is past the end of the book", async () => {
+    renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
+    enterPage(541);
+
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
+
+    expect(
+      await screen.findByText(reading.errors.pageOverTotal.replace("{total}", "540")),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("spinbutton")).toHaveFocus();
+    expect(progressPosts()).toHaveLength(0);
+  });
+
+  it("is clean again once the page is put back", async () => {
+    const onOpenChange = vi.fn();
+    renderWithProviders(
+      <UpdateReadingProgressDialog book={book} onOpenChange={onOpenChange} open />,
+    );
+    enterPage(260);
+    enterPage(220);
+
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("UpdateReadingProgressDialog finishing", () => {
+  const rated = makeBookView({
+    ...book,
+    readingProgress:
+      book.readingProgress === null
+        ? null
+        : { ...book.readingProgress, impression: "First thoughts", rating: 7 },
+  });
+
+  function impressionField() {
+    return screen.getByRole("textbox", { name: messages.books.readingStatus.fields.impression });
+  }
+
+  function finishedCheckbox() {
+    return screen.getByRole("checkbox", { name: reading.updateDialog.markAsFinished });
+  }
+
+  it("sends null for a cleared impression and leaves the untouched rating out", async () => {
+    renderWithProviders(<UpdateReadingProgressDialog book={rated} onOpenChange={vi.fn()} open />);
+
+    await userEvent.click(finishedCheckbox());
+    await userEvent.clear(impressionField());
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
+
+    await waitFor(() => expect(finishPayload()).toMatchObject({ impression: null }));
+    expect(finishPayload()).toMatchObject({ status: "finished" });
+    expect(finishPayload()).not.toHaveProperty("rating");
+  });
+
+  it("asks before leaving the finish drops a typed impression", async () => {
+    const { option } = messages.common.form.branch;
+    renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
+    await userEvent.click(finishedCheckbox());
+    await userEvent.type(impressionField(), "Great");
+
+    await userEvent.click(finishedCheckbox());
+    expect(await screen.findByRole("alertdialog", { name: option.title })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.branch.cancel }));
+
+    await waitFor(() => expect(finishedCheckbox()).toBeChecked());
+    expect(impressionField()).toHaveValue("Great");
+
+    await userEvent.click(finishedCheckbox());
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.form.branch.confirm }),
+    );
+
+    await waitFor(() => expect(finishedCheckbox()).not.toBeChecked());
+    expect(screen.getByRole("spinbutton")).toHaveValue("220");
   });
 });
 
@@ -142,7 +234,7 @@ describe("UpdateReadingProgressDialog date in the profile time zone", () => {
     expect(
       await screen.findByRole("button", { name: dateTriggerName("16 листопада 2026") }),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(progressPayload()).toMatchObject({ updateDate: "2026-11-16" }));
     expect(screen.queryByText(reading.errors.dateFuture)).not.toBeInTheDocument();
@@ -168,18 +260,19 @@ describe("UpdateReadingProgressDialog busy state", () => {
         releaseProgress = resolve;
       });
     renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
-    const dialog = screen.getByRole("dialog", { name: reading.updateDialog.title });
 
-    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
     await waitFor(() => expect(progressPayload()).toBeDefined());
 
-    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "true"));
+    expect(await screen.findByText(messages.common.form.saving)).toBeInTheDocument();
 
     await act(async () => {
       releaseProgress(jsonResponse({ message: SERVER_MESSAGE }, 422));
     });
 
-    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "false"));
+    await waitFor(() =>
+      expect(screen.queryByText(messages.common.form.saving)).not.toBeInTheDocument(),
+    );
   });
 
   it("stays open on Escape and offers no cancel while the save is on its way", async () => {
@@ -188,14 +281,13 @@ describe("UpdateReadingProgressDialog busy state", () => {
     renderWithProviders(
       <UpdateReadingProgressDialog book={book} onOpenChange={onOpenChange} open />,
     );
-    const dialog = screen.getByRole("dialog", { name: reading.updateDialog.title });
-    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
-    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "true"));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
+    expect(await screen.findByText(messages.common.form.saving)).toBeInTheDocument();
 
     await userEvent.keyboard("{Escape}");
 
     expect(onOpenChange).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: messages.books.actions.cancel })).toBeDisabled();
+    expect(screen.getByRole("button", { name: messages.common.form.cancel })).toBeDisabled();
   });
 });
 
@@ -204,7 +296,7 @@ describe("UpdateReadingProgressDialog repeated submit", () => {
     respondToProgress = () => new Promise<Response>(() => undefined);
     const user = userEvent.setup({ delay: null });
     renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
-    const submit = screen.getByRole("button", { name: reading.updateDialog.submit });
+    const submit = screen.getByRole("button", { name: messages.common.form.save });
 
     await user.dblClick(submit);
     await waitFor(() => expect(progressPosts()).toHaveLength(1));
@@ -215,7 +307,7 @@ describe("UpdateReadingProgressDialog repeated submit", () => {
 
   it("sends the progress update again when the save is retried after a refusal", async () => {
     renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
-    const submit = screen.getByRole("button", { name: reading.updateDialog.submit });
+    const submit = screen.getByRole("button", { name: messages.common.form.save });
 
     await userEvent.click(submit);
     expect(await screen.findByText(reading.errors.generic)).toBeInTheDocument();
@@ -242,7 +334,7 @@ describe("UpdateReadingProgressDialog when the answer is lost", () => {
     );
     enterPage(260);
 
-    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(progressPosts()).toHaveLength(1);
@@ -255,7 +347,7 @@ describe("UpdateReadingProgressDialog when the answer is lost", () => {
       <UpdateReadingProgressDialog book={book} onOpenChange={onOpenChange} open />,
     );
     enterPage(260);
-    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
     const check = await screen.findByRole("button", { name: messages.common.outcome.check });
 
     enterPage(300);
@@ -278,7 +370,7 @@ describe("UpdateReadingProgressDialog when the answer is lost", () => {
       <UpdateReadingProgressDialog book={book} onOpenChange={onOpenChange} open />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: reading.updateDialog.submit }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -287,7 +379,7 @@ describe("UpdateReadingProgressDialog when the answer is lost", () => {
   it("holds back a repeat until the book was read, then allows it", async () => {
     respondToBook = () => jsonResponse({ message: "Not found" }, 404);
     renderWithProviders(<UpdateReadingProgressDialog book={book} onOpenChange={vi.fn()} open />);
-    const submit = screen.getByRole("button", { name: reading.updateDialog.submit });
+    const submit = screen.getByRole("button", { name: messages.common.form.save });
 
     await userEvent.click(submit);
     const check = await screen.findByRole("button", { name: messages.common.outcome.check });

@@ -3,6 +3,8 @@
 import type { Nullable } from "@app/shared";
 
 import { addYears, endOfYear, startOfYear, subYears } from "date-fns";
+import { useTranslations } from "next-intl";
+import { useId } from "react";
 
 import { DatePicker } from "@/components/ui/date-picker";
 import { useWeekStartsOn } from "@/features/settings";
@@ -39,6 +41,8 @@ export function DateField({
   today,
   value,
 }: DateFieldProps) {
+  const t = useTranslations("common.form");
+  const requiredId = useId();
   const weekStartsOn = useWeekStartsOn();
   const todayDate = isoDayToDate(today);
   const referenceDay = todayDate ?? new Date();
@@ -46,23 +50,30 @@ export function DateField({
   const endMonth = allowFuture ? endOfYear(addYears(referenceDay, YEAR_SPAN)) : referenceDay;
 
   return (
-    <DatePicker
-      allowFuture={allowFuture}
-      ariaLabel={ariaLabel}
-      className={className}
-      defaultMonth={referenceDay}
-      describedBy={describedBy}
-      earliestDay={disablePast ? referenceDay : undefined}
-      endMonth={endMonth}
-      id={id}
-      invalid={invalid}
-      onChange={(date) => onChange(date ? dateToIsoDay(date) : null)}
-      placeholder={placeholder}
-      required={required}
-      startMonth={startMonth}
-      today={todayDate}
-      value={typeof value === "string" ? isoDayToDate(value) : undefined}
-      weekStartsOn={weekStartsOn}
-    />
+    <>
+      <DatePicker
+        allowFuture={allowFuture}
+        ariaLabel={ariaLabel}
+        className={className}
+        defaultMonth={referenceDay}
+        describedBy={required ? [describedBy, requiredId].filter(Boolean).join(" ") : describedBy}
+        earliestDay={disablePast ? referenceDay : undefined}
+        endMonth={endMonth}
+        id={id}
+        invalid={invalid}
+        onChange={(date) => onChange(date ? dateToIsoDay(date) : null)}
+        placeholder={placeholder}
+        required={required}
+        startMonth={startMonth}
+        today={todayDate}
+        value={typeof value === "string" ? isoDayToDate(value) : undefined}
+        weekStartsOn={weekStartsOn}
+      />
+      {required ? (
+        <span hidden id={requiredId}>
+          {t("requiredField")}
+        </span>
+      ) : null}
+    </>
   );
 }

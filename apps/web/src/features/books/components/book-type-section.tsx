@@ -1,6 +1,5 @@
 "use client";
 
-import { BOOK_SERIES_ERROR_CODES, BOOK_SERIES_REQUIRED_MESSAGE } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import {
@@ -24,8 +23,8 @@ import type {
   SeriesSelection,
 } from "../model/create-book-form";
 
+import { firstErrorMessage } from "../model/book-form-error-fields";
 import { BOOK_TYPE_FIELDS } from "../model/section-completeness";
-import { SERIES_GONE_ERROR } from "../model/series-selection";
 import { CreateSeriesDialog } from "./create-series-dialog";
 import { FormSection } from "./form-section";
 import { SeriesAutocomplete } from "./series-autocomplete";
@@ -37,6 +36,7 @@ type BookTypeSectionProps = {
   authorSelections: AuthorSelection[];
   control: Control<CreateBookFormValues>;
   errors: FieldErrors<CreateBookFormValues>;
+  onChildOpenChange?: (isOpen: boolean) => void;
   onRequestSoloChange?: (apply: () => void) => void;
   onSeriesSelectionChange: (selection: null | SeriesSelection) => void;
   seriesConflict: null | SeriesPartNumberConflict;
@@ -48,6 +48,7 @@ export function BookTypeSection({
   authorSelections,
   control,
   errors,
+  onChildOpenChange,
   onRequestSoloChange,
   onSeriesSelectionChange,
   seriesConflict,
@@ -58,7 +59,6 @@ export function BookTypeSection({
   const tCommon = useTranslations("common");
   const bookType = useWatch({ control, name: "bookType" }) ?? "solo";
   const partNumberValue = useWatch({ control, name: "partNumber" });
-  const newSeriesTotalBooks = useWatch({ control, name: "newSeries.totalBooks" });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pendingName, setPendingName] = useState("");
   const complete = useSectionCompletion(control, BOOK_TYPE_FIELDS);
@@ -71,62 +71,52 @@ export function BookTypeSection({
     onSeriesSelectionChange(null);
   }
 
+  function changeDialogOpen(isOpen: boolean) {
+    setDialogOpen(isOpen);
+    onChildOpenChange?.(isOpen);
+  }
+
   function handleBookTypeChange(next: string) {
+    if (next === bookType) return;
     if (next === "series_part") {
       setValue("bookType", "series_part");
       setValue("partNumber", 1);
       return;
     }
-    if (onRequestSoloChange && seriesSelection !== null) {
+    const hasPlacement =
+      seriesSelection !== null || (typeof partNumberValue === "number" && partNumberValue !== 1);
+    if (onRequestSoloChange && hasPlacement) {
       onRequestSoloChange(applySolo);
       return;
     }
     applySolo();
   }
 
-  const rawSeriesError =
-    typeof errors.newSeries?.message === "string" ? errors.newSeries.message : undefined;
-  const seriesRequired = rawSeriesError === BOOK_SERIES_REQUIRED_MESSAGE;
-  const seriesOtherError =
-    rawSeriesError !== undefined && !seriesRequired ? rawSeriesError : undefined;
-  const seriesGoneError =
-    errors.seriesId?.type === SERIES_GONE_ERROR ? errors.seriesId.message : undefined;
-  const seriesMessage = seriesGoneError ?? seriesOtherError;
-  const showSeriesError = seriesRequired || seriesMessage !== undefined;
-
-  const partNumberExceedsNewSeriesTotal =
-    typeof partNumberValue === "number" &&
-    typeof newSeriesTotalBooks === "number" &&
-    partNumberValue > newSeriesTotalBooks;
-  const partNumberExceedsTotal =
-    errors.partNumber?.type === BOOK_SERIES_ERROR_CODES.partNumberExceedsTotal ||
-    (errors.partNumber !== undefined && partNumberExceedsNewSeriesTotal);
+  const seriesError = errors.seriesId?.message ?? firstErrorMessage(errors.newSeries);
+  const takenPart =
+    seriesConflict !== null && seriesConflict.partNumber === partNumberValue
+      ? seriesConflict
+      : null;
+  const isPartNumberInvalid = takenPart !== null || errors.partNumber !== undefined;
 
   function renderPartNumberError() {
-    if (seriesConflict && seriesConflict.partNumber === partNumberValue) {
+    if (takenPart !== null) {
       return (
         <p className="text-xs text-destructive" id="book-part-number-error" role="alert">
           {t.rich("bookType.errors.partNumberTaken", {
             link: (chunks) => (
               <Link
                 className="font-medium underline underline-offset-2"
-                href={`/books/${seriesConflict.bookId}/edit`}
+                href={`/books/${takenPart.bookId}/edit`}
                 rel="noopener noreferrer"
                 target="_blank"
               >
                 {chunks}
               </Link>
             ),
-            number: seriesConflict.partNumber,
-            title: seriesConflict.bookTitle,
+            number: takenPart.partNumber,
+            title: takenPart.bookTitle,
           })}
-        </p>
-      );
-    }
-    if (partNumberExceedsTotal) {
-      return (
-        <p className="text-xs text-destructive" id="book-part-number-error" role="alert">
-          {t("bookType.errors.exceedsTotal")}
         </p>
       );
     }
@@ -164,14 +154,14 @@ export function BookTypeSection({
             <Label htmlFor="book-series">{t("bookType.series")}</Label>
             <SeriesAutocomplete
               authorSelections={authorSelections}
-              describedBy={showSeriesError ? "book-series-error" : undefined}
+              describedBy={seriesError === undefined ? undefined : "book-series-error"}
               id="book-series"
-              invalid={showSeriesError}
+              invalid={seriesError !== undefined}
               label={t("bookType.series")}
               onChange={onSeriesSelectionChange}
               onCreateRequest={(name) => {
                 setPendingName(name);
-                setDialogOpen(true);
+                changeDialogOpen(true);
               }}
               placeholder={t("bookType.seriesPlaceholder")}
               value={seriesSelection}
@@ -180,15 +170,12 @@ export function BookTypeSection({
               <p className="flex items-center gap-1.5 text-xs text-primary">
                 {t("bookType.seriesDraft", { name: seriesSelection.name })}
               </p>
-            ) : seriesRequired ? (
-              <p className="text-xs text-destructive" id="book-series-error" role="alert">
-                {t("bookType.errors.seriesRequired")}
-              </p>
-            ) : seriesMessage ? (
-              <p className="text-xs text-destructive" id="book-series-error" role="alert">
-                {seriesMessage}
-              </p>
             ) : null}
+            {seriesError === undefined ? null : (
+              <p className="text-xs text-destructive" id="book-series-error" role="alert">
+                {seriesError}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -197,16 +184,20 @@ export function BookTypeSection({
               control={control}
               name="partNumber"
               render={({ field }) => (
-                <NumberStepper
-                  ariaLabel={t("bookType.partNumber")}
-                  decrementLabel={tCommon("decrement")}
-                  incrementLabel={tCommon("increment")}
-                  max={PART_NUMBER_MAX}
-                  min={1}
-                  onValueChange={field.onChange}
-                  size="sm"
-                  value={typeof field.value === "number" ? field.value : 1}
-                />
+                <div aria-invalid={isPartNumberInvalid}>
+                  <NumberStepper
+                    ariaLabel={t("bookType.partNumber")}
+                    decrementLabel={tCommon("decrement")}
+                    describedBy={isPartNumberInvalid ? "book-part-number-error" : undefined}
+                    id="book-part-number"
+                    incrementLabel={tCommon("increment")}
+                    max={PART_NUMBER_MAX}
+                    min={1}
+                    onValueChange={field.onChange}
+                    size="sm"
+                    value={typeof field.value === "number" ? field.value : 1}
+                  />
+                </div>
               )}
             />
             {selectedTotalBooks !== undefined ? (
@@ -223,7 +214,7 @@ export function BookTypeSection({
         authorSelections={authorSelections}
         initialName={pendingName}
         onConfirm={onSeriesSelectionChange}
-        onOpenChange={setDialogOpen}
+        onOpenChange={changeDialogOpen}
         open={dialogOpen}
       />
     </FormSection>

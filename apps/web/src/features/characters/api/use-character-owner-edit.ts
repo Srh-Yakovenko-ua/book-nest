@@ -22,5 +22,6 @@ export function useCharacterOwnerEdit({
         await charactersControllerGetForEdit(characterId, { signal }),
       ),
     queryKey: characterKeys.ownerEdit(characterId),
+    refetchOnMount: "always",
   });
 }

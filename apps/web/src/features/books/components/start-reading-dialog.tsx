@@ -1,23 +1,24 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { FormBanner } from "@/components/form-banner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { Checkbox } from "@/components/ui/checkbox";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useProfileTimeZone } from "@/features/settings";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
-import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { formatDate } from "@/lib/format";
 import { todayIsoDay } from "@/lib/iso-day";
 import { linkSavedToast } from "@/lib/recovery-feedback";
@@ -25,9 +26,12 @@ import { linkSavedToast } from "@/lib/recovery-feedback";
 import { useReadFreshBook } from "../api/use-book";
 import { useStartReadingFromQueue } from "../api/use-reading-queue";
 import { isStaleQueueStart } from "../model/reading-queue-errors";
+import { isRepeatUnsafe } from "../model/submission-repeat";
+
+const REMOVES_FROM_QUEUE_BY_DEFAULT = true;
 
 type StartReadingDialogProps = {
-  book: null | StartReadingTarget;
+  book: Nullable<StartReadingTarget>;
   onOpenChange: (open: boolean) => void;
 };
 
@@ -37,112 +41,95 @@ type StartReadingTarget = {
 };
 
 export function StartReadingDialog({ book, onOpenChange }: StartReadingDialogProps) {
-  const [isSaving, setIsSaving] = useState(false);
+  const t = useTranslations("readingQueue.start");
+  const open = book !== null;
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog onOpenChange={(next) => !isSaving && onOpenChange(next)} open={book !== null}>
-      <DialogContent
-        aria-busy={isSaving}
-        className="sm:max-w-md"
-        onOpenAutoFocus={(event) => {
-          keepFocusInDialogWhileDisabled(event);
-          focusFirstDialogField(event);
-        }}
-      >
-        {book ? (
-          <StartReadingForm
-            book={book}
-            onDone={() => onOpenChange(false)}
-            onPendingChange={setIsSaving}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <FormDialogFrame
+      {...dialog.frame}
+      description={book?.title ?? ""}
+      size="extended"
+      title={t("title")}
+    >
+      {book === null ? null : <StartReadingForm {...dialog.form} bookId={book.id} key={book.id} />}
+    </FormDialogFrame>
   );
 }
 
 function StartReadingForm({
-  book,
+  bookId,
+  onCancel,
   onDone,
-  onPendingChange,
-}: {
-  book: StartReadingTarget;
-  onDone: () => void;
-  onPendingChange: (isPending: boolean) => void;
-}) {
+  onDraftChange,
+}: FormDialogControls & { bookId: string }) {
   const t = useTranslations("readingQueue.start");
   const locale = useLocale();
   const today = todayIsoDay(useProfileTimeZone());
   const start = useStartReadingFromQueue();
   const readFreshBook = useReadFreshBook();
-  const { isChecking, notice, submit } = useSubmissionOutcome();
-  const [removeFromQueue, setRemoveFromQueue] = useState(true);
-  const [isStale, setIsStale] = useState(false);
+  const outcome = useSubmissionOutcome();
+  const [removeFromQueue, setRemoveFromQueue] = useState(REMOVES_FROM_QUEUE_BY_DEFAULT);
+  const [rejection, setRejection] = useState<Nullable<"error" | "stale">>(null);
 
-  function onConfirm() {
-    onPendingChange(true);
-    void submit({
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: removeFromQueue !== REMOVES_FROM_QUEUE_BY_DEFAULT,
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
+  });
+
+  function save() {
+    setRejection(null);
+    void outcome.submit({
       onRejected: ({ error, isMounted }) => {
-        if (isMounted && isStaleQueueStart(error)) {
-          setIsStale(true);
-          return;
-        }
-        toast.error(t(isStaleQueueStart(error) ? "stale" : "error"));
+        const reason = isStaleQueueStart(error) ? "stale" : "error";
+        if (isMounted) setRejection(reason);
+        else toast.error(t(reason));
       },
       onSaved: ({ isMounted, result }) => {
         linkSavedToast({ toastId: toast.success(t("successToast")), write: result });
         if (isMounted) onDone();
       },
-      verify: async () => (await readFreshBook(book.id)).readingStatus === "reading",
-      write: () =>
-        start
-          .mutateAsync({ bookId: book.id, removeFromQueue })
-          .finally(() => onPendingChange(false)),
+      verify: async () => {
+        const { isInReadingQueue, readingStatus } = await readFreshBook(bookId);
+        return readingStatus === "reading" && !(removeFromQueue && isInReadingQueue);
+      },
+      write: () => start.mutateAsync({ bookId, removeFromQueue }),
     });
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <DialogHeader>
-        <DialogTitle>{t("title")}</DialogTitle>
-        <DialogDescription>{book.title}</DialogDescription>
-      </DialogHeader>
-
-      <p className="text-sm text-foreground">
-        {t("description", { date: formatDate(today, locale) })}
-      </p>
-
-      <label className="flex cursor-pointer items-center gap-2.5" htmlFor="start-remove-from-queue">
-        <Checkbox
-          checked={removeFromQueue}
-          id="start-remove-from-queue"
-          onCheckedChange={(checked) => setRemoveFromQueue(checked === true)}
-        />
-        <span className="text-sm text-foreground">{t("removeLabel")}</span>
-      </label>
-
-      {removeFromQueue ? null : <p className="text-sm text-muted-foreground">{t("keepInQueue")}</p>}
-
-      {isStale ? (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {t("stale")}
+    <FormDialogForm isBusy={outcome.isBusy} onSubmit={save}>
+      <FormDialogBody>
+        <p className="text-sm text-foreground">
+          {t("description", { date: formatDate(today, locale) })}
         </p>
-      ) : null}
 
-      <UnknownOutcomeNotice state={notice} />
-
-      <DialogFooter>
-        <Button disabled={start.isPending} onClick={onDone} type="button" variant="secondary">
-          {t("cancel")}
-        </Button>
-        <Button
-          disabled={start.isPending || isChecking || isStale}
-          loading={start.isPending}
-          onClick={onConfirm}
+        <label
+          className="flex cursor-pointer items-center gap-2.5"
+          htmlFor="start-remove-from-queue"
         >
-          {start.isPending ? t("confirming") : t("confirm")}
-        </Button>
-      </DialogFooter>
-    </div>
+          <Checkbox
+            checked={removeFromQueue}
+            id="start-remove-from-queue"
+            onCheckedChange={(checked) => setRemoveFromQueue(checked === true)}
+          />
+          <span className="text-sm text-foreground">{t("removeLabel")}</span>
+        </label>
+
+        {removeFromQueue ? null : (
+          <p className="text-sm text-muted-foreground">{t("keepInQueue")}</p>
+        )}
+
+        {rejection === null ? null : <FormBanner variant="error">{t(rejection)}</FormBanner>}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={rejection === "stale" || isRepeatUnsafe(outcome.notice)}
+        onCancel={onCancel}
+        submitLabel={t("confirm")}
+      />
+    </FormDialogForm>
   );
 }

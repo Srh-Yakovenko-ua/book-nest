@@ -4,7 +4,6 @@ import type { ReadingQueueSummaryView } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { act } from "react";
-import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
@@ -232,7 +231,7 @@ describe("AddBookToQueueDialog", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Доступна книга/ }));
     await userEvent.click(screen.getByRole("button", { name: add.submit }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(add.duplicateToast));
+    expect(await screen.findByText(add.duplicateToast)).toBeInTheDocument();
   });
 
   it("surfaces the already-queued message for the backend already-queued code", async () => {
@@ -243,7 +242,7 @@ describe("AddBookToQueueDialog", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Доступна книга/ }));
     await userEvent.click(screen.getByRole("button", { name: add.submit }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(add.duplicateToast));
+    expect(await screen.findByText(add.duplicateToast)).toBeInTheDocument();
   });
 
   it("surfaces the closed-status message when the server refuses a finished or abandoned book", async () => {
@@ -254,7 +253,7 @@ describe("AddBookToQueueDialog", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /Доступна книга/ }));
     await userEvent.click(screen.getByRole("button", { name: add.submit }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(add.closedToast));
+    expect(await screen.findByText(add.closedToast)).toBeInTheDocument();
   });
 
   it("disables finished and currently read books with the reason", async () => {
@@ -303,6 +302,28 @@ describe("AddBookToQueueDialog search", () => {
 
     expect(screen.getByText("Доступна книга")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: add.submit })).toBeEnabled();
+  });
+});
+
+describe("AddBookToQueueDialog closing", () => {
+  it("closes at once when only a search was typed", async () => {
+    renderDialog();
+    await screen.findByRole("radio", { name: /Доступна книга/ });
+    await userEvent.type(screen.getByRole("textbox", { name: picker.search }), "дюна");
+
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("asks before a chosen book is dropped", async () => {
+    renderDialog();
+    await userEvent.click(await screen.findByRole("radio", { name: /Доступна книга/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
+
+    expect(await screen.findByText(messages.common.discardChanges.title)).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 });
 
@@ -382,12 +403,12 @@ describe("AddBookToQueueDialog while the add is pending", () => {
     renderDialog();
     const submit = await submitSpecificPosition();
 
-    await waitFor(() => expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true"));
+    expect(await screen.findByText(messages.common.form.saving)).toBeInTheDocument();
     await userEvent.click(submit);
     await userEvent.keyboard("{Escape}");
 
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
-    expect(screen.queryByRole("button", { name: messages.common.close })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: messages.common.close })).toBeDisabled();
     expect(screen.getByText("Доступна книга")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: picker.change })).toBeDisabled();
     const placements = within(
@@ -405,7 +426,7 @@ describe("AddBookToQueueDialog while the add is pending", () => {
     await submitSpecificPosition();
 
     await act(async () => {
-      releaseAdd(jsonResponse({ message: "Internal server error" }, 500));
+      releaseAdd(jsonResponse({ message: "Rejected" }, 400));
     });
 
     expect(await screen.findByRole("button", { name: add.submit })).toBeEnabled();

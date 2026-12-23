@@ -1,138 +1,143 @@
 "use client";
 
-import { LIST_INPUT_LIMITS, NewListInputSchema } from "@app/shared";
-import { useTranslations } from "next-intl";
-import { type FormEvent, useState } from "react";
+import type { Nullable } from "@app/shared";
 
-import { Button } from "@/components/ui/button";
+import { normalizeName } from "@app/shared";
+import { useTranslations } from "next-intl";
+import { useRef, useState } from "react";
+
+import { DuplicateNameChoice } from "@/components/duplicate-name-choice";
+import { FormBanner } from "@/components/form-banner";
+import { FormDialogFrame } from "@/components/form-dialog-frame";
+import { findListByName } from "@/features/lists/api/find-list-by-name";
+import { ListForm, type ListFormApi } from "@/features/lists/components/list-form";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+  EMPTY_LIST_FORM,
+  type ListFormValues,
+  toNewListInput,
+} from "@/features/lists/model/list-form";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useMountedRef } from "@/hooks/use-mounted-ref";
+import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
 import type { ListDraft } from "../model/book-organization-fields";
 
-type CreateListDialogProps = {
-  onConfirm: (draft: ListDraft) => void;
+export type ExistingListChoice = { id: string; name: string };
+
+type CreateListDialogProps = DeferredListActions & {
+  commitsWith?: "book" | "selection";
+  drafts: readonly ListDraft[];
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
 
-type CreateListFormProps = {
-  onCancel: () => void;
+type DeferredListActions = {
   onConfirm: (draft: ListDraft) => void;
+  onSelectExisting: (list: ExistingListChoice) => void;
 };
 
-export function CreateListDialog({ onConfirm, onOpenChange, open }: CreateListDialogProps) {
-  const t = useTranslations("books");
+type DuplicateList = { existing: Nullable<ExistingListChoice>; form: ListFormApi };
+
+export function CreateListDialog({
+  commitsWith = "book",
+  drafts,
+  onConfirm,
+  onOpenChange,
+  onSelectExisting,
+  open,
+}: CreateListDialogProps) {
+  const t = useTranslations("common.form.deferred");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("list.create.title")}</DialogTitle>
-          <DialogDescription>{t("list.create.description")}</DialogDescription>
-        </DialogHeader>
-        <CreateListForm
-          onCancel={() => onOpenChange(false)}
-          onConfirm={(draft) => {
-            onConfirm(draft);
-            onOpenChange(false);
-          }}
-        />
-      </DialogContent>
-    </Dialog>
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t(commitsWith === "book" ? "hint" : "selectionHint")}
+      size="standard"
+      title={t("newList")}
+    >
+      <CreateListForm
+        {...dialog.form}
+        drafts={drafts}
+        onConfirm={onConfirm}
+        onSelectExisting={onSelectExisting}
+      />
+    </FormDialogFrame>
   );
 }
 
-function CreateListForm({ onCancel, onConfirm }: CreateListFormProps) {
-  const t = useTranslations("books");
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [nameError, setNameError] = useState<string | undefined>(undefined);
+function CreateListForm({
+  drafts,
+  onCancel,
+  onConfirm,
+  onDone,
+  onDraftChange,
+  onSelectExisting,
+}: DeferredListActions & FormDialogControls & { drafts: readonly ListDraft[] }) {
+  const t = useTranslations("common.form");
+  const mountedRef = useMountedRef();
+  const isCheckingRef = useRef(false);
+  const [isChecking, setChecking] = useState(false);
+  const [hasCheckFailed, setCheckFailed] = useState(false);
+  const [duplicate, setDuplicate] = useState<Nullable<DuplicateList>>(null);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    event.stopPropagation();
-    const trimmedDescription = description.trim();
-    const parsed = NewListInputSchema.safeParse({
-      description: trimmedDescription.length > 0 ? trimmedDescription : undefined,
-      name,
-    });
-
-    if (!parsed.success) {
-      const nameIssue = parsed.error.issues.find((issue) => issue.path[0] === "name");
-      setNameError(nameIssue?.message ?? t("list.create.nameInvalid"));
+  async function addDraft(values: ListFormValues, form: ListFormApi) {
+    if (isCheckingRef.current) return;
+    setCheckFailed(false);
+    setDuplicate(null);
+    const isDrafted = drafts.some(
+      (draft) => normalizeName(draft.name) === normalizeName(values.name),
+    );
+    if (isDrafted) {
+      setDuplicate({ existing: null, form });
       return;
     }
+    const session = captureSession();
+    isCheckingRef.current = true;
+    setChecking(true);
+    try {
+      const existing = await findListByName(values.name);
+      if (!mountedRef.current || !isCurrentSession(session)) return;
+      if (existing !== null) {
+        setDuplicate({ existing: { id: existing.id, name: existing.name }, form });
+        return;
+      }
+      onConfirm(toNewListInput(values));
+      onDone();
+    } catch {
+      if (mountedRef.current) setCheckFailed(true);
+    } finally {
+      isCheckingRef.current = false;
+      if (mountedRef.current) setChecking(false);
+    }
+  }
 
-    onConfirm(parsed.data);
+  function resolveDuplicate({ existing }: DuplicateList) {
+    if (existing !== null) onSelectExisting(existing);
+    onDone();
   }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={handleSubmit}>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="new-list-name">{t("list.create.name")}</Label>
-        <Input
-          aria-describedby={nameError ? "new-list-name-error" : undefined}
-          aria-invalid={nameError !== undefined}
-          autoComplete="off"
-          className="h-10"
-          id="new-list-name"
-          isClearable
-          maxLength={LIST_INPUT_LIMITS.nameMax}
-          onChange={(event) => {
-            setName(event.target.value);
-            if (nameError) setNameError(undefined);
+    <ListForm
+      defaults={EMPTY_LIST_FORM}
+      mode="create"
+      onCancel={onCancel}
+      onDraftChange={onDraftChange}
+      onSubmit={(values, form) => void addDraft(values, form)}
+      outcome={{ isBusy: isChecking, isUnresolved: false, notice: null }}
+      submitLabel={t("deferred.addToDraft")}
+    >
+      {hasCheckFailed ? <FormBanner variant="error">{t("errors.load")}</FormBanner> : null}
+      {duplicate === null ? null : (
+        <DuplicateNameChoice
+          message={t("duplicate.list")}
+          onRename={() => {
+            setDuplicate(null);
+            duplicate.form.setFocus("name", { shouldSelect: true });
           }}
-          onClear={() => {
-            setName("");
-            if (nameError) setNameError(undefined);
-          }}
-          placeholder={t("list.create.namePlaceholder")}
-          value={name}
+          onSelect={() => resolveDuplicate(duplicate)}
         />
-        {nameError ? (
-          <p className="text-xs text-destructive" id="new-list-name-error" role="alert">
-            {nameError}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="new-list-description">
-          {t("list.create.descriptionLabel")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("fields.optional")}</span>
-        </Label>
-        <Textarea
-          aria-describedby="new-list-description-counter"
-          id="new-list-description"
-          maxLength={LIST_INPUT_LIMITS.descriptionMax}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder={t("list.create.descriptionPlaceholder")}
-          value={description}
-        />
-        <span
-          className="ml-auto text-xs text-muted-foreground tabular-nums"
-          id="new-list-description-counter"
-        >
-          {description.length}/{LIST_INPUT_LIMITS.descriptionMax}
-        </span>
-      </div>
-
-      <DialogFooter>
-        <Button onClick={onCancel} type="button" variant="secondary">
-          {t("actions.cancel")}
-        </Button>
-        <Button type="submit">{t("list.create.confirm")}</Button>
-      </DialogFooter>
-    </form>
+      )}
+    </ListForm>
   );
 }

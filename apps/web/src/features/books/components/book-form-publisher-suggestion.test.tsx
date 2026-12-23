@@ -311,6 +311,18 @@ describe("BookForm publisher suggestion", () => {
     expect(screen.queryByText(/Підставили Vivat/)).not.toBeInTheDocument();
   });
 
+  it("keeps the series and its publisher when leaving the series is declined", async () => {
+    renderWithProviders(<BookForm mode="create" />);
+
+    await pickWitcher();
+    await waitFor(() => expect(publisherInput()).toHaveValue("Vivat"));
+    await userEvent.click(screen.getByRole("radio", { name: "Окрема книга" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Залишити як є" }));
+
+    expect(publisherInput()).toHaveValue("Vivat");
+    expect(screen.getByRole("radio", { name: "Частина серії" })).toBeChecked();
+  });
+
   it("drops the suggested publisher when the book stops being part of a series", async () => {
     renderWithProviders(<BookForm mode="create" />);
 
@@ -318,6 +330,7 @@ describe("BookForm publisher suggestion", () => {
     await waitFor(() => expect(publisherInput()).toHaveValue("Vivat"));
 
     await userEvent.click(screen.getByRole("radio", { name: "Окрема книга" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Так, змінити" }));
 
     await waitFor(() => expect(publisherInput()).toHaveValue(""));
     expect(screen.queryByText(/Підставили/)).not.toBeInTheDocument();
@@ -431,7 +444,7 @@ describe("BookForm publisher submit gate", () => {
       ),
     ).toBeInTheDocument();
     expect(createdBookRequest()).toBeUndefined();
-    expect(publisherInput()).toHaveFocus();
+    await waitFor(() => expect(publisherInput()).toHaveFocus());
     expect(await screen.findByText("Це видавництво вже є")).toBeInTheDocument();
   });
 
@@ -451,7 +464,7 @@ describe("BookForm publisher submit gate", () => {
       ),
     ).toBeInTheDocument();
     expect(createdBookRequest()).toBeUndefined();
-    expect(publisherInput()).toHaveFocus();
+    await waitFor(() => expect(publisherInput()).toHaveFocus());
     expect(await screen.findByText("Усе одно додати «Час» як власне")).toBeInTheDocument();
   });
 
@@ -532,8 +545,8 @@ describe("BookForm discard confirmations", () => {
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
 
     const dialog = within(await screen.findByRole("alertdialog"));
-    expect(dialog.getByText("Скасувати зміни?")).toBeInTheDocument();
-    expect(dialog.getByRole("button", { name: "Так, вийти" })).toBeInTheDocument();
+    expect(dialog.getByText("Відхилити зміни?")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Відхилити зміни" })).toBeInTheDocument();
     expect(dialog.getByRole("button", { name: "Продовжити редагування" })).toBeInTheDocument();
   });
 

@@ -21,6 +21,8 @@ type AddToQueueForm = {
   buildInput: (bookId: string) => AddToReadingQueueInput | null;
   buildOrder: () => null | string[];
   error: string | undefined;
+  isDirty: boolean;
+  isUnmoved: boolean;
   isValid: boolean;
   maxPosition: number;
   mode: QueueMode;
@@ -163,6 +165,8 @@ export function useAddToQueueForm({
     buildInput,
     buildOrder,
     error,
+    isDirty: queueLength > 0 && placement !== "end",
+    isUnmoved: mode === "move" && buildOrder()?.join() === orderedBookIds.join(),
     isValid,
     maxPosition,
     mode,

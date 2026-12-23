@@ -163,10 +163,8 @@ function previewResponse(preview: SpeciesDeletionPreview): () => Promise<Respons
 }
 
 async function renameTo(name: string) {
-  const input = newNameInput();
-  await userEvent.clear(input);
-  await userEvent.type(input, name);
-  await userEvent.click(within(dialog()).getByRole("button", { name: "Зберегти" }));
+  await typeNewName(name);
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Зберегти зміни" }));
 }
 
 function requestsMatching(method: string, path: RegExp): SentRequest[] {
@@ -219,12 +217,7 @@ function sentRequests(): SentRequest[] {
 function setupDialog(options: { queryClient?: QueryClient } = {}) {
   const onChange = vi.fn<(change: OwnSpeciesChange) => void>();
   renderWithProviders(
-    <ManageOwnSpeciesDialog
-      onChange={onChange}
-      onOpenChange={vi.fn()}
-      open
-      trigger={<button type="button">Відкрити</button>}
-    />,
+    <ManageOwnSpeciesDialog onChange={onChange} onOpenChange={vi.fn()} open />,
     options,
   );
   return onChange;
@@ -232,6 +225,12 @@ function setupDialog(options: { queryClient?: QueryClient } = {}) {
 
 function similarOption(id: string, name: string): SpeciesOptionView {
   return asOption(ownSpecies(id, name, UNUSED));
+}
+
+async function typeNewName(name: string) {
+  const input = newNameInput();
+  await userEvent.clear(input);
+  await userEvent.type(input, name);
 }
 
 beforeEach(() => {
@@ -286,7 +285,7 @@ describe("ManageOwnSpeciesDialog focus", () => {
     await userEvent.tab();
     await userEvent.tab({ shift: true });
     expect(dialog()).toContainElement(focusedElement());
-    expect(within(dialog()).getByRole("button", { name: "Close" })).toHaveFocus();
+    expect(within(dialog()).getByRole("button", { name: "Закрити" })).toHaveFocus();
   });
 
   it("returns focus to the button that opened it when closed with Escape", async () => {
@@ -546,6 +545,47 @@ describe("ManageOwnSpeciesDialog rename", () => {
     expect(toast.success).toHaveBeenCalledWith("Вид перейменовано на «Відьмачка»");
   });
 
+  it("asks before closing with a typed name that is not saved", async () => {
+    await openFromTrigger();
+    await openRowAction("Відьмак", "Перейменувати");
+    await typeNewName("Відьмачка");
+
+    await userEvent.keyboard("{Escape}");
+    const prompt = await screen.findByRole("alertdialog", { name: "Відхилити зміни?" });
+    await userEvent.click(within(prompt).getByRole("button", { name: "Продовжити редагування" }));
+
+    expect(newNameInput()).toHaveValue("Відьмачка");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Відхилити зміни" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(requestsMatching("PATCH", /^\/api\/species\//)).toEqual([]);
+  });
+
+  it("asks before going back to the list with a typed name", async () => {
+    setupDialog();
+    await openRowAction("Відьмак", "Перейменувати");
+    await typeNewName("Відьмачка");
+
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Назад" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Відхилити зміни" }));
+
+    expect(await findOwnSpeciesList()).toBeInTheDocument();
+    expect(requestsMatching("PATCH", /^\/api\/species\//)).toEqual([]);
+  });
+
+  it("locks its own form while the rename is on its way", async () => {
+    server.rename = () => new Promise<Response>(() => undefined);
+    setupDialog();
+    await openRowAction("Відьмак", "Перейменувати");
+
+    await renameTo("Відьмачка");
+
+    await waitFor(() => expect(newNameInput()).toBeDisabled());
+    expect(within(dialog()).getByRole("button", { name: "Закрити" })).toBeDisabled();
+    expect(requestsMatching("PATCH", /^\/api\/species\//)).toHaveLength(1);
+  });
+
   it("turns a rename onto a taken name into an offer to merge with the holder", async () => {
     server.rename = () =>
       Promise.resolve(errorResponse(409, "species_duplicate", { species: asOption(OWN.sandworm) }));
@@ -591,7 +631,7 @@ describe("ManageOwnSpeciesDialog rename", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(["Відьмачий кіт", "Відьма", "Відьмолов"]);
-    expect(within(dialog()).getByRole("button", { name: "Зберегти" })).toBeEnabled();
+    expect(within(dialog()).getByRole("button", { name: "Зберегти зміни" })).toBeEnabled();
   });
 });
 
@@ -646,8 +686,8 @@ describe("ManageOwnSpeciesDialog delete", () => {
     expect(
       within(dialog())
         .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Назад", "Об’єднати з іншим видом", "Close"]);
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Назад", "Об’єднати з іншим видом", "Закрити"]);
   });
 
   it("blocks a species used only by trashed characters, pointing to Trash and not to a merge", async () => {
@@ -779,7 +819,7 @@ describe("ManageOwnSpeciesDialog delete", () => {
 
     expect(confirm).toBeDisabled();
     expect(within(dialog()).getByRole("button", { name: "Скасувати" })).toBeDisabled();
-    expect(within(dialog()).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(within(dialog()).getByRole("button", { name: "Закрити" })).toBeDisabled();
 
     await userEvent.keyboard("{Escape}");
 
@@ -924,7 +964,7 @@ describe("ManageOwnSpeciesDialog merge", () => {
 
     expect(within(dialog()).getByRole("button", { name: "Скасувати" })).toBeDisabled();
     expect(mergeTargetInput()).toBeDisabled();
-    expect(within(dialog()).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(within(dialog()).getByRole("button", { name: "Закрити" })).toBeDisabled();
 
     await userEvent.keyboard("{Escape}");
 
@@ -941,7 +981,7 @@ describe("ManageOwnSpeciesDialog merge", () => {
     expect(within(dialog()).getByRole("button", { name: "Скасувати" })).toBeEnabled();
     expect(within(dialog()).getByRole("button", { name: "Об’єднати" })).toBeEnabled();
     expect(mergeTargetInput()).toBeEnabled();
-    expect(within(dialog()).getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(within(dialog()).getByRole("button", { name: "Закрити" })).toBeEnabled();
   });
 
   it("opens a fresh merge without the target offered by an earlier rename", async () => {

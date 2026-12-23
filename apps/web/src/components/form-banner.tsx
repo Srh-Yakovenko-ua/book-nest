@@ -14,9 +14,9 @@ type FormBannerVariant = "error" | "success" | "warning";
 
 const VARIANT_ROLES = {
   error: "alert",
-  success: "alert",
+  success: "status",
   warning: undefined,
-} as const satisfies Record<FormBannerVariant, "alert" | undefined>;
+} as const satisfies Record<FormBannerVariant, "alert" | "status" | undefined>;
 
 const VARIANT_STYLES = {
   error: "border-destructive/30 bg-destructive/10 text-destructive",

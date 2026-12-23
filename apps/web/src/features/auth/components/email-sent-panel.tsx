@@ -1,8 +1,11 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { FormBanner } from "@/components/form-banner";
 import { UiIcon } from "@/components/icons";
 import { Illustration } from "@/components/illustration";
 import { Button } from "@/components/ui/button";
@@ -12,15 +15,17 @@ import { AuthHeading } from "./auth-heading";
 
 type EmailSentPanelProps = {
   cooldownSeconds: number;
+  errorText?: string;
   hint: string;
   lead: ReactNode;
-  onResend: () => void;
+  onResend: () => Promise<Nullable<number>>;
   resendPending: boolean;
   title: string;
 };
 
 export function EmailSentPanel({
   cooldownSeconds,
+  errorText,
   hint,
   lead,
   onResend,
@@ -43,10 +48,10 @@ export function EmailSentPanel({
 
   const cooling = cooldown > 0;
 
-  const handleResend = () => {
+  const handleResend = async () => {
     if (cooling || resendPending) return;
-    onResend();
-    setCooldown(cooldownSeconds);
+    const nextCooldown = await onResend();
+    if (nextCooldown !== null) setCooldown(nextCooldown);
   };
 
   const resendLabel = cooling ? t("resend.againIn", { seconds: cooldown }) : t("resend.again");
@@ -57,11 +62,17 @@ export function EmailSentPanel({
 
       <AuthHeading ref={headingRef} subtitle={lead} tabIndex={-1} title={title} />
 
+      {errorText === undefined ? null : (
+        <FormBanner className="mb-5" variant="error">
+          {errorText}
+        </FormBanner>
+      )}
+
       <Button
         aria-disabled={cooling || undefined}
         className="h-12 w-full rounded-md text-base font-semibold"
         loading={resendPending}
-        onClick={handleResend}
+        onClick={() => void handleResend()}
         type="button"
       >
         {resendPending ? t("common.loading") : resendLabel}

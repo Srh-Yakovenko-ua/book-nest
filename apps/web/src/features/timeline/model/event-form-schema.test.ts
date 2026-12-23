@@ -6,6 +6,7 @@ import {
   buildEventFormSchema,
   eventFormDefaults,
   eventFormNextInBatch,
+  eventFormPatch,
   eventFormValuesToInput,
 } from "./event-form-schema";
 import { makeTimelineEventView } from "./timeline.fixtures";
@@ -16,6 +17,7 @@ const messages: EventFormMessages = {
   locationTooLong: "location-too-long",
   pageExceedsBook: "page-exceeds-book",
   pageNotPositive: "page-not-positive",
+  pageNotWhole: "page-not-whole",
   personalNoteTooLong: "personal-note-too-long",
   storyTimeTooLong: "story-time-too-long",
   summaryTooLong: "summary-too-long",
@@ -73,6 +75,10 @@ describe("buildEventFormSchema", () => {
 
   it("rejects a page below one", () => {
     expect(errorFor({ ...baseValues(), page: 0 }, "page", 100)).toBe("page-not-positive");
+  });
+
+  it("rejects a fractional page", () => {
+    expect(errorFor({ ...baseValues(), page: 1.5 }, "page")).toBe("page-not-whole");
   });
 
   it("rejects a page beyond the known book length", () => {
@@ -134,6 +140,42 @@ describe("eventFormValuesToInput", () => {
   it("carries the spoiler flag through unchanged", () => {
     expect(eventFormValuesToInput(parseValues({ isSpoiler: true })).isSpoiler).toBe(true);
     expect(eventFormValuesToInput(parseValues({ isSpoiler: false })).isSpoiler).toBe(false);
+  });
+});
+
+describe("eventFormPatch", () => {
+  const baseline = eventFormDefaults({
+    event: makeTimelineEventView({
+      chapter: "Розділ 1",
+      pageNumber: 12,
+      resolvedByEventId: "event-9",
+      threadStatus: "resolved",
+    }),
+    timelineId: "line-1",
+  });
+
+  it("has nothing to send when only surrounding spaces differ", () => {
+    expect(
+      eventFormPatch({ baseline, current: { ...baseline, chapter: " Розділ 1 " } }),
+    ).toBeNull();
+  });
+
+  it("sends only the changed fields under the names of the contract", () => {
+    expect(eventFormPatch({ baseline, current: { ...baseline, chapter: "", page: 20 } })).toEqual({
+      chapter: null,
+      pageNumber: 20,
+    });
+  });
+
+  it("drops the resolving event together with the answered thread", () => {
+    expect(eventFormPatch({ baseline, current: { ...baseline, threadStatus: "open" } })).toEqual({
+      resolvedByEventId: null,
+      threadStatus: "open",
+    });
+  });
+
+  it("never moves the event to another timeline", () => {
+    expect(eventFormPatch({ baseline, current: { ...baseline, timelineId: "line-2" } })).toBeNull();
   });
 });
 

@@ -3,6 +3,7 @@ import type { BookCharacterSummaryQuery } from "@app/shared";
 
 import { QueryObserver } from "@tanstack/react-query";
 import { milliseconds } from "date-fns";
+import { act } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -120,7 +121,7 @@ function renderDialog(bookContext: BookCharacterSummaryQuery = {}) {
 function renderInlineDialog(initialName: string) {
   const onConfirmed = vi.fn();
   const onOpenChange = vi.fn();
-  renderWithProviders(
+  const { unmount } = renderWithProviders(
     <AddCharacterDialog
       book={book}
       bookContext={{}}
@@ -129,7 +130,7 @@ function renderInlineDialog(initialName: string) {
       open
     />,
   );
-  return { onConfirmed, onOpenChange };
+  return { onConfirmed, onOpenChange, unmount };
 }
 
 function requestUrls(): string[] {
@@ -395,7 +396,7 @@ describe("AddCharacterDialog intent sections", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Створити «Geralt»" }));
 
     await waitFor(() => expect(onCloseAfterCreate).toHaveBeenCalledWith(false));
-    expect(toast.success).toHaveBeenCalledWith("Персонажа додано", expect.anything());
+    expect(toast.success).toHaveBeenCalledWith("Персонажа створено", expect.anything());
     expect(onDetailsAfterCreate).not.toHaveBeenCalled();
 
     unmount();
@@ -409,7 +410,7 @@ describe("AddCharacterDialog intent sections", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Додати" }));
 
     await waitFor(() => expect(onCloseAfterLink).toHaveBeenCalledWith(false));
-    expect(toast.success).toHaveBeenCalledWith("Персонажа додано");
+    expect(toast.success).toHaveBeenCalledWith("Персонажа додано до книги");
     expect(onDetailsAfterLink).not.toHaveBeenCalled();
   });
 });
@@ -533,11 +534,7 @@ describe("AddCharacterDialog duplicate guard", () => {
     await search("Geralt");
     await userEvent.click(await screen.findByRole("button", { name: "Створити «Geralt»" }));
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        "Не вдалося перевірити, чи такий персонаж уже існує. Спробуйте ще раз.",
-      ),
-    );
+    expect(await screen.findByText(copy.duplicate.checkFailed)).toBeInTheDocument();
     expect(createBody()).toBeUndefined();
   });
 });
@@ -571,5 +568,77 @@ describe("AddCharacterDialog inline selection", () => {
 
     expect(onConfirmed).toHaveBeenCalledWith({ characterId: "char-9", origin: "existing" });
     expect(createBody()).toBeUndefined();
+  });
+});
+
+describe("AddCharacterDialog submission outcome", () => {
+  function answerPostWith(response: Response) {
+    const serve = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      (init?.method ?? "GET").toUpperCase() === "POST"
+        ? Promise.resolve(response)
+        : serve?.(input, init),
+    );
+  }
+
+  function postCount(): number {
+    return fetchMock.mock.calls.filter(
+      ([, init]) => ((init as RequestInit | undefined)?.method ?? "GET").toUpperCase() === "POST",
+    ).length;
+  }
+
+  it("creates one character on a double click", async () => {
+    const { onOpenChange } = renderDialog();
+    await search("Geralt");
+
+    const create = await screen.findByRole("button", { name: "Створити «Geralt»" });
+    act(() => {
+      create.click();
+      create.click();
+    });
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(postCount()).toBe(1);
+    expect(duplicateRequestUrls()).toHaveLength(1);
+  });
+
+  it("explains a rejected create in the dialog and keeps the name", async () => {
+    answerPostWith(jsonResponse({ message: "boom" }, 422));
+    const { onOpenChange } = renderDialog();
+    await search("Geralt");
+    await userEvent.click(await screen.findByRole("button", { name: "Створити «Geralt»" }));
+
+    expect(await screen.findByText(copy.toast.createError)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: copy.add.searchLabel })).toHaveValue("Geralt");
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("offers no second create while the outcome of the first is unknown", async () => {
+    answerPostWith(jsonResponse({ message: "boom" }, 500));
+    renderDialog();
+    await search("Geralt");
+    await userEvent.click(await screen.findByRole("button", { name: "Створити «Geralt»" }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Створити «Geralt»" })).toBeDisabled();
+    expect(postCount()).toBe(1);
+  });
+
+  it("confirms nothing to a caller that went away before the create finished", async () => {
+    const held = deferredResponse();
+    const serve = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      (init?.method ?? "GET").toUpperCase() === "POST" ? held.promise : serve?.(input, init),
+    );
+    const { onConfirmed, unmount } = renderInlineDialog("Geralt");
+    await userEvent.click(await screen.findByRole("button", { name: "Створити «Geralt»" }));
+    await waitFor(() => expect(postCount()).toBe(1));
+
+    unmount();
+    held.resolve(jsonResponse(makeCharacterDetails({ id: "char-created" }), 201));
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(copy.toast.created));
+    expect(onConfirmed).not.toHaveBeenCalled();
   });
 });

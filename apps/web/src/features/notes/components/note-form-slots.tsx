@@ -1,20 +1,23 @@
 "use client";
 
-import type { NoteBookPreview, NoteEntityType, NoteView, Nullable } from "@app/shared";
+import type { NoteBookPreview, NoteEntityType, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import { FormFieldLabel } from "@/components/form-field-label";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { assertNever } from "@/lib/assert-never";
 
 import type { NoteBookRef, NoteEntityRef } from "../model/note-entity";
 import type { NoteFormControl, NoteFormErrors } from "../model/note-form-schema";
+import type { NoteLocation } from "../model/note-location";
 
 import {
+  BookNoteChapterField,
   BookNoteChoiceField,
   BookNoteLinkedEntity,
-  BookNoteLocationFields,
+  BookNotePageField,
   BookNotePickerField,
 } from "./book-note-form-adapter";
 import { NOTE_FORM_FIELD_IDS } from "./note-form-field-ids";
@@ -23,6 +26,13 @@ import {
   SeriesNotePickerField,
   SeriesNoteSavedLocationField,
 } from "./series-note-form-adapter";
+
+type NoteChapterSlotProps = {
+  bookId: Nullable<string>;
+  control: NoteFormControl;
+  entityType: NoteEntityType;
+  errors: NoteFormErrors;
+};
 
 type NoteEntitySlotProps = {
   bookChoices: Nullable<readonly NoteBookPreview[]>;
@@ -34,13 +44,23 @@ type NoteEntitySlotProps = {
 };
 
 type NoteLocationSlotProps = {
-  bookId: Nullable<string>;
   control: NoteFormControl;
   entityType: NoteEntityType;
   errors: NoteFormErrors;
-  note: NoteView | undefined;
   pageMax: number;
+  savedLocation: Nullable<NoteLocation>;
 };
+
+export function NoteChapterSlot({ bookId, control, entityType, errors }: NoteChapterSlotProps) {
+  switch (entityType) {
+    case "book":
+      return <BookNoteChapterField bookId={bookId} control={control} errors={errors} />;
+    case "series":
+      return null;
+    default:
+      return assertNever(entityType);
+  }
+}
 
 export function NoteEntitySlot({
   bookChoices,
@@ -70,12 +90,9 @@ export function NoteEntitySlot({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label id={NOTE_FORM_FIELD_IDS.entityLabel}>
-        {t(`entityLabel.${entityType}`)}{" "}
-        <span aria-hidden className="text-destructive">
-          *
-        </span>
-      </Label>
+      <FormFieldLabel id={NOTE_FORM_FIELD_IDS.entityLabel} requirement="required">
+        {t(`entityLabel.${entityType}`)}
+      </FormFieldLabel>
       {bookChoices === null ? (
         <NotePickerField
           control={control}
@@ -97,26 +114,18 @@ export function NoteEntitySlot({
 }
 
 export function NoteLocationSlot({
-  bookId,
   control,
   entityType,
   errors,
-  note,
   pageMax,
+  savedLocation,
 }: NoteLocationSlotProps) {
   switch (entityType) {
     case "book":
-      return (
-        <BookNoteLocationFields
-          bookId={bookId}
-          control={control}
-          errors={errors}
-          pageMax={pageMax}
-        />
-      );
+      return <BookNotePageField control={control} errors={errors} pageMax={pageMax} />;
     case "series":
-      return note === undefined ? null : (
-        <SeriesNoteSavedLocationField control={control} location={note} />
+      return savedLocation === null ? null : (
+        <SeriesNoteSavedLocationField control={control} location={savedLocation} />
       );
     default:
       return assertNever(entityType);

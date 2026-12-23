@@ -20,6 +20,7 @@ vi.mock("sonner", () => ({
 type Reply = Promise<Response> | Response;
 
 const form = messages.notes.form;
+const bookBranch = messages.common.form.branch.book;
 const copy = form.characters;
 const check = messages.common.selectionCheck;
 const addCopy = messages.characters.add;
@@ -56,6 +57,13 @@ function bookGroup(): HTMLElement {
 async function changeBook(title: string) {
   await userEvent.click(screen.getByRole("button", { name: form.bookPicker.change }));
   await pickBook(title);
+}
+
+async function changeBookAndConfirm(title: string) {
+  await changeBook(title);
+  const guard = await screen.findByRole("alertdialog", { name: bookBranch.title });
+  await userEvent.click(within(guard).getByRole("button", { name: bookBranch.confirm }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 }
 
 function checkRequests(bookId: string): string[][] {
@@ -108,12 +116,18 @@ function noteBodies(): unknown[] {
 }
 
 async function openCreation(name: string) {
+  await openDetails();
   await userEvent.click(screen.getByRole("button", { name: copy.add }));
   await userEvent.type(await screen.findByRole("combobox", { name: copy.search }), name);
   await userEvent.click(
     await screen.findByRole("option", { name: copy.create.replace("{name}", name) }),
   );
   return screen.findByRole("dialog", { name: addCopy.title });
+}
+
+async function openDetails() {
+  const trigger = screen.getByRole("button", { name: messages.common.form.additional });
+  if (trigger.getAttribute("aria-expanded") === "false") await userEvent.click(trigger);
 }
 
 function page(items: unknown[]): Response {
@@ -125,6 +139,7 @@ async function pickBook(title: string) {
 }
 
 async function pickCharacters(names: readonly string[]) {
+  await openDetails();
   await userEvent.click(screen.getByRole("button", { name: copy.add }));
   for (const name of names) {
     await userEvent.click(await screen.findByRole("option", { name }));
@@ -240,7 +255,7 @@ describe("NoteFormDialog characters after a book change", () => {
     await renderWithBook();
     await pickCharacters([PEOPLE.chani.name, PEOPLE.stilgar.name, PEOPLE.jessica.name]);
 
-    await changeBook(TITLES.b);
+    await changeBookAndConfirm(TITLES.b);
 
     expect(await screen.findByText(check.checking)).toBeInTheDocument();
     for (const { name } of [PEOPLE.chani, PEOPLE.stilgar, PEOPLE.jessica]) {
@@ -264,7 +279,7 @@ describe("NoteFormDialog characters after a book change", () => {
     await renderWithBook();
     await pickCharacters([PEOPLE.chani.name]);
 
-    await changeBook(TITLES.c);
+    await changeBookAndConfirm(TITLES.c);
 
     expect(await screen.findByText(check.dropped.all)).toBeInTheDocument();
     expect(chipNames()).toEqual([]);
@@ -275,7 +290,7 @@ describe("NoteFormDialog characters after a book change", () => {
     await renderWithBook();
     await pickCharacters([PEOPLE.chani.name]);
 
-    await changeBook(TITLES.b);
+    await changeBookAndConfirm(TITLES.b);
 
     expect(await screen.findByText(check.failed)).toBeInTheDocument();
     expect(screen.queryByText(PEOPLE.chani.name)).not.toBeInTheDocument();
@@ -300,8 +315,8 @@ describe("NoteFormDialog characters after a book change", () => {
     await renderWithBook();
     await pickCharacters([PEOPLE.chani.name, PEOPLE.stilgar.name]);
 
-    await changeBook(TITLES.b);
-    await changeBook(TITLES.c);
+    await changeBookAndConfirm(TITLES.b);
+    await changeBookAndConfirm(TITLES.c);
     await waitFor(() =>
       expect(checkRequests("book-c")).toEqual([[PEOPLE.chani.id, PEOPLE.stilgar.id]]),
     );
@@ -321,9 +336,9 @@ describe("NoteFormDialog characters after a book change", () => {
     await pickCharacters([PEOPLE.chani.name, PEOPLE.jessica.name]);
     await userEvent.click(screen.getByRole("button", { name: removeName(PEOPLE.chani.name) }));
 
-    await changeBook(TITLES.b);
+    await changeBookAndConfirm(TITLES.b);
     await waitFor(() => expect(saveButton()).toBeEnabled());
-    await changeBook(TITLES.a);
+    await changeBookAndConfirm(TITLES.a);
 
     await waitFor(() => expect(checkRequests("book-a")).toEqual([[PEOPLE.jessica.id]]));
     await waitFor(() =>
@@ -346,7 +361,7 @@ describe("NoteFormDialog with a selection deleted elsewhere", () => {
     await userEvent.click(saveButton());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(errors.entityGone.book);
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(errors.entityGone.book);
+    expect(toast.error).not.toHaveBeenCalled();
     expect(within(bookGroup()).getByText(TITLES.a)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: form.text })).toHaveValue(DRAFT);
 
@@ -357,19 +372,17 @@ describe("NoteFormDialog with a selection deleted elsewhere", () => {
     expect(noteBodies()).toHaveLength(2);
   });
 
-  it("does not blame the book chosen while the save of the previous one was failing", async () => {
+  it("keeps the book locked while its save is still running", async () => {
     const held = deferredResponse();
     await renderWithBook();
     respondToSave = () => held.promise;
 
     await userEvent.click(saveButton());
-    await changeBook(TITLES.b);
+    expect(screen.getByRole("button", { name: form.bookPicker.change })).toBeDisabled();
     held.resolve(rejection(404, NOTE_ERROR_CODES.bookNotFound));
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(messages.notes.toast.createError),
-    );
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(errors.entityGone.book);
+    expect(screen.getByRole("button", { name: form.bookPicker.change })).toBeEnabled();
   });
 
   it("says that a book the note is fixed to is gone", async () => {
@@ -400,7 +413,7 @@ describe("NoteFormDialog with a selection deleted elsewhere", () => {
 
     const message = `У цій книзі більше немає персонажа: ${PEOPLE.stilgar.name}. Нотатку не збережено.`;
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith(message);
+    expect(toast.error).not.toHaveBeenCalled();
     expect(chipNames()).toEqual([
       expect.stringContaining("Чані Кайнс"),
       expect.stringContaining(PEOPLE.stilgar.name),
@@ -419,9 +432,7 @@ describe("NoteFormDialog with a selection deleted elsewhere", () => {
 
     await userEvent.click(saveButton());
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(messages.notes.toast.createError),
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(messages.notes.toast.createError);
     expect(chipNames()).toEqual([expect.stringContaining(PEOPLE.chani.name)]);
   });
 
@@ -441,24 +452,35 @@ describe("NoteFormDialog with a selection deleted elsewhere", () => {
 });
 
 describe("NoteFormDialog guard before a book change", () => {
-  it("names only the filled page and keeps the whole draft when the book stays", async () => {
+  it("keeps the whole draft when the book stays", async () => {
     await renderWithBook();
     await pickCharacters([PEOPLE.chani.name]);
-    await userEvent.type(screen.getByLabelText(`${form.page} ${form.optional}`), "87");
+    await userEvent.type(screen.getByLabelText(form.page), "87");
 
     await changeBook(TITLES.b);
-    const guard = await screen.findByRole("alertdialog", { name: form.bookChange.title });
-    expect(guard).toHaveAccessibleDescription(form.bookChange.description.page);
-    await userEvent.click(within(guard).getByRole("button", { name: form.bookChange.cancel }));
+    const guard = await screen.findByRole("alertdialog", { name: bookBranch.title });
+    expect(guard).toHaveAccessibleDescription(bookBranch.description);
+    await userEvent.click(within(guard).getByRole("button", { name: bookBranch.cancel }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(screen.getByLabelText(`${form.page} ${form.optional}`)).toHaveValue(87);
+    expect(screen.getByLabelText(form.page)).toHaveValue(87);
     expect(bookGroup()).toHaveTextContent(TITLES.a);
     expect(chipNames()).toEqual([expect.stringContaining(PEOPLE.chani.name)]);
     expect(checkRequests("book-b")).toEqual([]);
   });
 
-  it("changes the book without asking when neither chapter nor page is filled", async () => {
+  it("clears the page and keeps the text once the change is confirmed", async () => {
+    await renderWithBook();
+    await userEvent.type(screen.getByLabelText(form.page), "87");
+
+    await changeBookAndConfirm(TITLES.b);
+
+    expect(bookGroup()).toHaveTextContent(TITLES.b);
+    expect(screen.getByLabelText(form.page)).toHaveValue(null);
+    expect(screen.getByRole("textbox", { name: form.text })).toHaveValue(DRAFT);
+  });
+
+  it("changes the book without asking when nothing depends on it", async () => {
     await renderWithBook();
 
     await changeBook(TITLES.b);
@@ -507,9 +529,9 @@ describe("NoteFormDialog creating a missing character", () => {
       await within(child).findByRole("button", { name: `Створити «${PEOPLE.leto.name}»` }),
     );
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(messages.characters.toast.createError),
-    );
+    expect(
+      await within(child).findByText(messages.characters.toast.createError),
+    ).toBeInTheDocument();
     expect(within(child).getByRole("textbox", { name: addCopy.searchLabel })).toHaveValue(
       PEOPLE.leto.name,
     );
@@ -517,6 +539,7 @@ describe("NoteFormDialog creating a missing character", () => {
 
   it("offers no create while the book has a matching character", async () => {
     await renderWithBook();
+    await openDetails();
     await userEvent.click(screen.getByRole("button", { name: copy.add }));
     await userEvent.type(await screen.findByRole("combobox", { name: copy.search }), "чані");
 

@@ -9,6 +9,7 @@ import {
   defaultReadingPage,
   hasReadingStatusChanges,
   initialReadingStatusValues,
+  isReadingStatusDraftDirty,
   readingFieldsFor,
   readingResetPlan,
   readingStatusChoice,
@@ -187,6 +188,21 @@ describe("buildReadingStatusPayload", () => {
     expect(payload).toMatchObject({ impression: null, rating: null });
   });
 
+  it("leaves an untouched page and rating out", () => {
+    const values: ReadingStatusFormValues = { ...editValues(READING), status: "paused" };
+
+    expect(buildReadingStatusPayload({ book: READING, values })).toEqual({
+      date: editValues(READING).date,
+      status: "paused",
+    });
+  });
+
+  it("sends page 0 when the reader clears a saved page", () => {
+    const values: ReadingStatusFormValues = { ...editValues(READING), currentPage: 0 };
+
+    expect(buildReadingStatusPayload({ book: READING, values }).currentPage).toBe(0);
+  });
+
   it("leaves the page out when it is 0", () => {
     const values: ReadingStatusFormValues = { ...editValues(WANTED), status: "reading" };
 
@@ -204,6 +220,15 @@ describe("hasReadingStatusChanges", () => {
     { book: READING, state: "reading" },
   ])("sees no change in the untouched form of a $state book", ({ book }) => {
     expect(hasReadingStatusChanges({ book, today: TODAY, values: editValues(book) })).toBe(false);
+  });
+
+  it("sees no change in an impression typed under a status that does not save it", () => {
+    const values = { ...editValues(PAUSED), impression: "Hidden draft" };
+
+    expect(hasReadingStatusChanges({ book: PAUSED, today: TODAY, values })).toBe(false);
+    expect(
+      isReadingStatusDraftDirty({ book: PAUSED, openedStatus: "paused", today: TODAY, values }),
+    ).toBe(true);
   });
 
   it("counts a checked page reset as a change", () => {

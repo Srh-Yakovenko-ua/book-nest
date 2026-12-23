@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LoanContactSelection } from "@/features/loans/model/loan-contact-selection";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { CreateBookFormOutput, CreateBookFormValues } from "../model/create-book-form";
 
+import { useBookFormValidation } from "../hooks/use-book-form-validation";
 import { pruneStatusPayload } from "../model/book-status-fields";
 import { bookViewToFormState } from "../model/book-view-to-form";
 import { createBookFormDefaults, CreateBookFormSchema } from "../model/create-book-form";
@@ -451,10 +452,20 @@ describe("OwnershipStatusSection contact creation", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(messages.loans.contactCreate.title);
     expect(screen.getByLabelText(messages.loans.contactCreate.name)).toHaveValue("Марта");
+
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: messages.common.form.cancel }),
+    );
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByLabelText(messages.books.loanInfo.fields.personName)).toHaveFocus(),
+    );
+    expect(screen.queryByText("Створити «Марта»")).not.toBeInTheDocument();
   });
 });
 
 function LoanContactHarness() {
+  const { resolver } = useBookFormValidation("create");
   const form = useForm<CreateBookFormValues, unknown, CreateBookFormOutput>({
     defaultValues: {
       ...createBookFormDefaults,
@@ -463,7 +474,7 @@ function LoanContactHarness() {
       title: "Книга",
     },
     mode: "onTouched",
-    resolver: zodResolver(CreateBookFormSchema),
+    resolver,
     reValidateMode: "onChange",
   });
   const [loanContact, setLoanContact] = useState<LoanContactSelection | null>(null);

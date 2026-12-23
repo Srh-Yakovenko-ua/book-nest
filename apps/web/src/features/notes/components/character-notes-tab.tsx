@@ -18,8 +18,8 @@ import { countEvidence } from "@/lib/content-state";
 
 import type { CharacterNotesToolbar } from "../model/character-notes-chrome";
 import type { NoteCharacterContext } from "../model/note-characters";
+import type { NoteFormTarget } from "../model/note-form-target";
 import type { CharacterNotesTabScope } from "../model/use-character-notes-tab-query";
-import type { NoteFormTarget } from "./note-form-dialog";
 
 import { useNotesArchiveList } from "../api/use-notes-archive-list";
 import { useNotesFacets } from "../api/use-notes-facets";

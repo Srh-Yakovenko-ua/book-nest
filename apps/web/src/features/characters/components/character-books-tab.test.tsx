@@ -914,4 +914,16 @@ describe("CharacterBooksTab adding a book", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: books.back })).toBeInTheDocument();
   });
+
+  it("asks for a book at the field when nothing is chosen and keeps the dialog", async () => {
+    servedAppearances = appearancesOf(1);
+    renderTab();
+    await userEvent.click(await screen.findByRole("button", { name: books.addAppearance.action }));
+    const dialog = await screen.findByRole("dialog", { name: books.addAppearance.title });
+    await within(dialog).findByRole("radio", { name: /Володарка озера/u });
+
+    await userEvent.click(within(dialog).getByRole("button", { name: books.addAppearance.submit }));
+
+    expect(await within(dialog).findByText(messages.common.form.required.book)).toBeInTheDocument();
+  });
 });

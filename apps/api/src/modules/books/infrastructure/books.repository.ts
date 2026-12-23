@@ -380,13 +380,13 @@ export type TrashedBookRow = Trashed<TrashedBookSelection>;
 
 export type UpdateActiveLoanData = {
   contact?: Nullable<string>;
-  expectedReturnDate: Nullable<Date>;
-  loanContactId: string;
-  loanDate: Nullable<Date>;
-  note: Nullable<string>;
+  expectedReturnDate?: Nullable<Date>;
+  loanContactId?: string;
+  loanDate?: Nullable<Date>;
+  note?: Nullable<string>;
   personName?: string;
-  remindBeforeDays: Nullable<number>;
-  remindToReturn: boolean;
+  remindBeforeDays?: Nullable<number>;
+  remindToReturn?: boolean;
 };
 
 export type UpdateBookData = {

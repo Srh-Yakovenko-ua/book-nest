@@ -40,6 +40,17 @@ export function useCancelScheduledBudgetStop() {
   });
 }
 
+export function useConfirmBookBudgets() {
+  const sync = useBudgetSync();
+
+  return async (isSaved: (overview: BookBudgetOverview) => boolean): Promise<boolean> => {
+    const overview = BookBudgetOverviewSchema.parse(await bookBudgetsControllerOverview());
+    if (!isSaved(overview)) return false;
+    sync(overview);
+    return true;
+  };
+}
+
 export function useSaveBookBudgets() {
   const sync = useBudgetSync();
 

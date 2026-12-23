@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookView, Currency, WantToBuyInput } from "@app/shared";
+import type { BookView, Nullable } from "@app/shared";
 
 import {
   MAX_STORE_LINKS_PER_BOOK,
@@ -9,20 +9,18 @@ import {
 } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useRef, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { z } from "zod";
 
-import { Button } from "@/components/ui/button";
+import { FormBanner } from "@/components/form-banner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { FormFieldLabel } from "@/components/form-field-label";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,20 +32,28 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import { applyMappedFieldErrors, isApiErrorCode } from "@/lib/api-errors";
 import {
   blockNegativeNumberKeys,
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
-import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 import { formatNumber } from "@/lib/format";
-import { ApiError } from "@/lib/http-client";
-import { isHttpsUrl } from "@/lib/is-https-url";
 
 import { useReadFreshBook } from "../api/use-book";
 import { useWantToBuy } from "../api/use-ownership";
-
-const CURRENCY_OPTIONS = ["UAH", "EUR", "USD"] as const satisfies readonly Currency[];
+import { STORE_SOURCE_CURRENCIES } from "../model/store-source";
+import { isRepeatUnsafe } from "../model/submission-repeat";
+import {
+  buildWantToBuyPayload,
+  buildWantToBuySchema,
+  EMPTY_WANT_TO_BUY_FORM,
+  isWantToBuyDirty,
+  type WantToBuyValues,
+} from "../model/want-to-buy-form";
 
 type WantToBuyBook = Pick<BookView, "id">;
 
@@ -58,171 +64,55 @@ type WantToBuyDialogProps = {
   open: boolean;
 };
 
-type WantToBuyMessages = {
-  price: string;
-  priceMax: string;
-  storeNameMax: string;
-  storeNameRequired: string;
-  storeRequiredForPrice: string;
-  storeUrl: string;
-  storeUrlMax: string;
-  storeUrlRequired: string;
-};
-
-type WantToBuyValues = {
-  currency: "" | Currency;
-  expectedPrice: string;
-  storeName: string;
-  storeUrl: string;
-};
-
 export function WantToBuyDialog({ book, onOpenChange, onSuccess, open }: WantToBuyDialogProps) {
-  const [isSaving, setIsSaving] = useState(false);
+  const t = useTranslations("books.details.ownership.buyDialog");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog onOpenChange={(next) => !isSaving && onOpenChange(next)} open={open}>
-      <DialogContent
-        aria-busy={isSaving}
-        className="sm:max-w-md"
-        onOpenAutoFocus={(event) => {
-          keepFocusInDialogWhileDisabled(event);
-          focusFirstDialogField(event);
-        }}
-      >
-        {open ? (
-          <WantToBuyForm
-            book={book}
-            onDone={() => onOpenChange(false)}
-            onPendingChange={setIsSaving}
-            onSaved={() => {
-              onSuccess?.();
-              onOpenChange(false);
-            }}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("wishlistDescription")}
+      size="standard"
+      title={t("title")}
+    >
+      <WantToBuyForm {...dialog.form} book={book} onSuccess={onSuccess} />
+    </FormDialogFrame>
   );
-}
-
-function buildPayload(values: WantToBuyValues): WantToBuyInput {
-  const storeName = values.storeName.trim();
-  const url = values.storeUrl.trim();
-  if (storeName.length === 0 || url.length === 0) {
-    return {};
-  }
-
-  const price = Number(values.expectedPrice);
-  const hasPrice = values.expectedPrice.trim().length > 0 && Number.isFinite(price);
-
-  return {
-    storeLink: {
-      currency: values.currency === "" ? null : values.currency,
-      price: hasPrice ? price : null,
-      storeName,
-      url,
-    },
-  };
-}
-
-function buildSchema(messages: WantToBuyMessages) {
-  return z
-    .object({
-      currency: z.enum(["", "UAH", "EUR", "USD"]),
-      expectedPrice: z
-        .string()
-        .refine(
-          (value) => value.trim().length === 0 || Number(value) > WISHLIST_INPUT_LIMITS.priceMin,
-          messages.price,
-        )
-        .refine(
-          (value) => value.trim().length === 0 || Number(value) <= WISHLIST_INPUT_LIMITS.priceMax,
-          messages.priceMax,
-        ),
-      storeName: z.string().max(WISHLIST_INPUT_LIMITS.storeNameMax, messages.storeNameMax),
-      storeUrl: z
-        .string()
-        .refine((value) => value.trim().length === 0 || isHttpsUrl(value.trim()), messages.storeUrl)
-        .refine(
-          (value) => value.trim().length <= WISHLIST_INPUT_LIMITS.storeUrlMax,
-          messages.storeUrlMax,
-        ),
-    })
-    .superRefine((values, context) => {
-      const storeName = values.storeName.trim();
-      const storeUrl = values.storeUrl.trim();
-      const hasPrice = values.expectedPrice.trim().length > 0;
-
-      if (storeUrl.length > 0 && storeName.length === 0) {
-        context.addIssue({
-          code: "custom",
-          message: messages.storeNameRequired,
-          path: ["storeName"],
-        });
-      }
-      if (storeName.length > 0 && storeUrl.length === 0) {
-        context.addIssue({
-          code: "custom",
-          message: messages.storeUrlRequired,
-          path: ["storeUrl"],
-        });
-      }
-      if (hasPrice && storeUrl.length === 0 && storeName.length === 0) {
-        context.addIssue({
-          code: "custom",
-          message: messages.storeRequiredForPrice,
-          path: ["storeUrl"],
-        });
-      }
-    });
-}
-
-function isStoreLinkLimitReached(error: unknown): boolean {
-  return error instanceof ApiError && error.code === STORE_LINK_ERROR_CODES.MAX_LINKS_REACHED;
-}
-
-function isWantedAs({
-  book,
-  payload,
-}: {
-  book: Pick<BookView, "ownershipStatus" | "purchaseInfo">;
-  payload: WantToBuyInput;
-}): boolean {
-  if (book.ownershipStatus !== "want_to_buy") return false;
-  return payload.storeLink == null || book.purchaseInfo?.storeUrl === payload.storeLink.url;
 }
 
 function WantToBuyForm({
   book,
+  onCancel,
   onDone,
-  onPendingChange,
-  onSaved,
-}: {
-  book: WantToBuyBook;
-  onDone: () => void;
-  onPendingChange: (isPending: boolean) => void;
-  onSaved: () => void;
-}) {
+  onDraftChange,
+  onSuccess,
+}: FormDialogControls & { book: WantToBuyBook; onSuccess?: () => void }) {
   const locale = useLocale();
   const t = useTranslations("books.details.ownership.buyDialog");
+  const tOwnership = useTranslations("books.details.ownership");
   const tErrors = useTranslations("books.details.ownership.errors");
-  const tActions = useTranslations("books.actions");
+  const tForm = useTranslations("common.form");
   const wantToBuy = useWantToBuy();
   const readFreshBook = useReadFreshBook();
-  const { isChecking, notice, submit } = useSubmissionOutcome();
-  const [serverError, setServerError] = useState<null | string>(null);
+  const outcome = useSubmissionOutcome();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [hasUnsavedLaterInput, setHasUnsavedLaterInput] = useState(false);
 
   const {
     control,
-    formState: { errors },
+    formState: { errors, submitCount },
     getValues,
     handleSubmit,
     register,
+    setError,
   } = useForm<WantToBuyValues>({
-    defaultValues: { currency: "", expectedPrice: "", storeName: "", storeUrl: "" },
+    defaultValues: EMPTY_WANT_TO_BUY_FORM,
     mode: "onTouched",
     resolver: zodResolver(
-      buildSchema({
+      buildWantToBuySchema({
+        currencyRequired: tForm("required.currency"),
+        html: tForm("errors.html"),
         price: tErrors("price"),
         priceMax: tErrors("priceMax", {
           max: formatNumber(WISHLIST_INPUT_LIMITS.priceMax, locale),
@@ -235,99 +125,144 @@ function WantToBuyForm({
         storeUrlRequired: tErrors("storeUrlRequired"),
       }),
     ),
+    shouldFocusError: false,
+  });
+  const [expectedPrice, storeName, storeUrl] = useWatch({
+    control,
+    name: ["expectedPrice", "storeName", "storeUrl"],
   });
 
-  const onSubmit = handleSubmit((values) => {
-    if (wantToBuy.isPending) return;
-    setServerError(null);
-    onPendingChange(true);
-    const payload = buildPayload(values);
-    void submit({
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: isWantToBuyDirty({ expectedPrice, storeName, storeUrl }),
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
+  });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: outcome.isBusy });
+
+  function explainRejection(error: unknown): Nullable<string> {
+    if (isApiErrorCode(error, STORE_LINK_ERROR_CODES.MAX_LINKS_REACHED)) {
+      return tErrors("maxLinks", { max: MAX_STORE_LINKS_PER_BOOK });
+    }
+    const { isFullyHandled } = applyMappedFieldErrors<WantToBuyValues>({
+      error,
+      form: { setError },
+      targetOf: ({ field }) => {
+        const message = tForm("errors.invalidValue");
+        switch (field) {
+          case "storeLink.currency":
+            return { message, path: "currency" };
+          case "storeLink.price":
+            return { message, path: "expectedPrice" };
+          case "storeLink.storeName":
+            return { message, path: "storeName" };
+          case "storeLink.url":
+            return { message, path: "storeUrl" };
+          default:
+            return null;
+        }
+      },
+    });
+    return isFullyHandled ? null : tErrors("generic");
+  }
+
+  function save(values: WantToBuyValues) {
+    const payload = buildWantToBuyPayload(values);
+    setFormError(null);
+    void outcome.submit({
       onRejected: ({ error, isMounted }) => {
-        const message = isStoreLinkLimitReached(error)
-          ? tErrors("maxLinks", { max: MAX_STORE_LINKS_PER_BOOK })
-          : tErrors("generic");
-        if (isMounted) setServerError(message);
-        else toast.error(message);
+        if (isMounted) setFormError(explainRejection(error));
+        else toast.error(tOwnership("toast.error"));
       },
       onSaved: ({ hasLaterInput, isMounted }) => {
-        if (isMounted && !hasLaterInput) onSaved();
+        if (!isMounted) {
+          toast.success(tOwnership("toast.updated"));
+          return;
+        }
+        if (hasLaterInput) {
+          setHasUnsavedLaterInput(true);
+          return;
+        }
+        onSuccess?.();
+        onDone();
       },
-      readInput: getValues,
-      verify: async () => isWantedAs({ book: await readFreshBook(book.id), payload }),
-      write: () =>
-        wantToBuy.mutateAsync({ id: book.id, payload }).finally(() => onPendingChange(false)),
+      readInput: () => getValues(),
+      verify: async () => (await readFreshBook(book.id)).ownershipStatus === "want_to_buy",
+      write: () => wantToBuy.mutateAsync({ id: book.id, payload }),
     });
-  });
+  }
 
   return (
-    <form className="flex flex-col gap-5" noValidate onSubmit={onSubmit}>
-      <DialogHeader>
-        <DialogTitle>{t("title")}</DialogTitle>
-        <DialogDescription>{t("wishlistDescription")}</DialogDescription>
-      </DialogHeader>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="buy-store-name">{t("storeName")}</Label>
-        <Input
-          aria-describedby={errors.storeName ? "buy-store-name-error" : undefined}
-          aria-invalid={errors.storeName !== undefined}
-          autoComplete="off"
-          className="h-10"
-          id="buy-store-name"
-          placeholder={t("storeNamePlaceholder")}
-          {...register("storeName")}
-        />
-        <FieldError error={errors.storeName} id="buy-store-name-error" />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="buy-store-url">{t("storeUrl")}</Label>
-        <Input
-          aria-describedby={errors.storeUrl ? "buy-store-url-error" : undefined}
-          aria-invalid={errors.storeUrl !== undefined}
-          autoComplete="off"
-          className="h-10"
-          id="buy-store-url"
-          inputMode="url"
-          placeholder={t("storeUrlPlaceholder")}
-          {...register("storeUrl")}
-        />
-        <FieldError error={errors.storeUrl} id="buy-store-url-error" />
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="flex flex-1 flex-col gap-2">
-          <Label htmlFor="buy-expected-price">{t("expectedPrice")}</Label>
+    <FormDialogForm
+      isBusy={outcome.isBusy}
+      onSubmit={(event) => void handleSubmit(save)(event)}
+      ref={formRef}
+    >
+      <FormDialogBody>
+        <div className="flex flex-col gap-2">
+          <FormFieldLabel htmlFor="buy-store-name" requirement="optional">
+            {t("storeName")}
+          </FormFieldLabel>
           <Input
-            aria-describedby={errors.expectedPrice ? "buy-expected-price-error" : undefined}
-            aria-invalid={errors.expectedPrice !== undefined}
+            aria-describedby={errors.storeName ? "buy-store-name-error" : undefined}
+            aria-invalid={errors.storeName !== undefined}
+            autoComplete="off"
             className="h-10"
-            id="buy-expected-price"
-            inputMode="decimal"
-            min={WISHLIST_INPUT_LIMITS.priceMin}
-            onKeyDown={blockNegativeNumberKeys}
-            onPaste={blockNegativeNumberPaste}
-            placeholder="0"
-            step="0.01"
-            type="number"
-            {...register("expectedPrice")}
+            id="buy-store-name"
+            placeholder={t("storeNamePlaceholder")}
+            {...register("storeName")}
           />
-          <FieldError error={errors.expectedPrice} id="buy-expected-price-error" />
+          <FieldError error={errors.storeName} id="buy-store-name-error" />
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor="buy-currency">{t("currency")}</Label>
-          <Controller
-            control={control}
-            name="currency"
-            render={({ field }) => (
-              <div className="w-full sm:w-28">
-                <Select
-                  onValueChange={field.onChange}
-                  value={field.value === "" ? undefined : field.value}
-                >
+          <FormFieldLabel htmlFor="buy-store-url" requirement="optional">
+            {t("storeUrl")}
+          </FormFieldLabel>
+          <Input
+            aria-describedby={errors.storeUrl ? "buy-store-url-error" : undefined}
+            aria-invalid={errors.storeUrl !== undefined}
+            autoComplete="off"
+            className="h-10"
+            id="buy-store-url"
+            inputMode="url"
+            placeholder={t("storeUrlPlaceholder")}
+            {...register("storeUrl")}
+          />
+          <FieldError error={errors.storeUrl} id="buy-store-url-error" />
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="flex flex-1 flex-col gap-2">
+            <FormFieldLabel htmlFor="buy-expected-price" requirement="optional">
+              {t("expectedPrice")}
+            </FormFieldLabel>
+            <Input
+              aria-describedby={errors.expectedPrice ? "buy-expected-price-error" : undefined}
+              aria-invalid={errors.expectedPrice !== undefined}
+              className="h-10"
+              id="buy-expected-price"
+              inputMode="decimal"
+              min={WISHLIST_INPUT_LIMITS.priceMin}
+              onKeyDown={blockNegativeNumberKeys}
+              onPaste={blockNegativeNumberPaste}
+              placeholder="0"
+              step="0.01"
+              type="number"
+              {...register("expectedPrice")}
+            />
+            <FieldError error={errors.expectedPrice} id="buy-expected-price-error" />
+          </div>
+
+          <div className="flex w-full flex-col gap-2 sm:w-32">
+            <Label htmlFor="buy-currency">{t("currency")}</Label>
+            <Controller
+              control={control}
+              name="currency"
+              render={({ field }) => (
+                <Select onValueChange={field.onChange} value={field.value}>
                   <SelectTrigger
+                    aria-describedby={errors.currency ? "buy-currency-error" : undefined}
+                    aria-invalid={errors.currency !== undefined}
                     className="h-10 w-full data-[size=default]:h-10"
                     id="buy-currency"
                     isClearable={field.value !== ""}
@@ -336,39 +271,31 @@ function WantToBuyForm({
                     <SelectValue placeholder={t("currencyPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {CURRENCY_OPTIONS.map((currency) => (
+                    {STORE_SOURCE_CURRENCIES.map((currency) => (
                       <SelectItem key={currency} value={currency}>
                         {currency}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-            )}
-          />
+              )}
+            />
+            <FieldError error={errors.currency} id="buy-currency-error" />
+          </div>
         </div>
-      </div>
 
-      {serverError === null ? null : (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {serverError}
-        </p>
-      )}
-
-      <UnknownOutcomeNotice state={notice} />
-
-      <DialogFooter>
-        <Button disabled={wantToBuy.isPending} onClick={onDone} type="button" variant="secondary">
-          {tActions("cancel")}
-        </Button>
-        <Button
-          disabled={wantToBuy.isPending || isChecking}
-          loading={wantToBuy.isPending}
-          type="submit"
-        >
-          {t("submit")}
-        </Button>
-      </DialogFooter>
-    </form>
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        {hasUnsavedLaterInput ? (
+          <FormBanner variant="success">{tForm("laterInput")}</FormBanner>
+        ) : null}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={hasUnsavedLaterInput || isRepeatUnsafe(outcome.notice)}
+        onCancel={onCancel}
+        submitLabel={t("submit")}
+      />
+    </FormDialogForm>
   );
 }

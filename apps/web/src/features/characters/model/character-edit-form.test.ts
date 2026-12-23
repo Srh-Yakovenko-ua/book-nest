@@ -15,11 +15,13 @@ import type { CharacterEditValues } from "./character-edit-form";
 import {
   buildCharacterEditSchema,
   emptyBookScopeValues,
+  isPatchSettled,
   isScopeDirty,
   maskedEditFields,
   toBookPatch,
   toBookUpdate,
   toCharacterEditValues,
+  toGlobalPatch,
   toGlobalUpdate,
   withSpeciesChange,
 } from "./character-edit-form";
@@ -886,5 +888,63 @@ describe("buildCharacterEditSchema aliases", () => {
     expect(result.success ? [] : result.error.issues).toEqual([
       expect.objectContaining({ message: "reserved-book", path: ["book", "aliases", 0, "name"] }),
     ]);
+  });
+});
+
+describe("narrow patches", () => {
+  const { book, global } = toCharacterEditValues({ bookId: "book-1", character, locale: "uk" });
+
+  it("is empty when nothing changed", () => {
+    expect(toBookPatch({ baseline: book, current: book, maskedFields: [] })).toEqual({});
+    expect(toGlobalPatch({ baseline: global, current: global, maskedFields: [] })).toEqual({});
+  });
+
+  it("sends a changed spoiler flag together with its value", () => {
+    const baseline = { ...book, description: "Мутант" };
+
+    expect(
+      toBookPatch({
+        baseline,
+        current: { ...baseline, descriptionIsSpoiler: true },
+        maskedFields: [],
+      }),
+    ).toEqual({ description: "Мутант", descriptionIsSpoiler: true });
+  });
+
+  it("clears a general text with null and leaves the rest out", () => {
+    expect(
+      toGlobalPatch({
+        baseline: { ...global, pronouns: "він" },
+        current: { ...global, pronouns: "" },
+        maskedFields: [],
+      }),
+    ).toEqual({ pronouns: null });
+  });
+
+  it("sends the gender with a changed custom text", () => {
+    const baseline = { ...global, customGender: "Інша", gender: "custom" } as const;
+
+    expect(
+      toGlobalPatch({
+        baseline,
+        current: { ...baseline, customGender: "Гендерфлюїдна" },
+        maskedFields: [],
+      }),
+    ).toEqual({ customGender: "Гендерфлюїдна", gender: "custom" });
+  });
+
+  it("never sends a masked value even when the form holds another one", () => {
+    expect(
+      toBookPatch({
+        baseline: book,
+        current: { ...book, speciesOverride: null },
+        maskedFields: ["speciesOverride"],
+      }),
+    ).toEqual({});
+  });
+
+  it("counts a patch as saved only when none of its keys still differ", () => {
+    expect(isPatchSettled({ patch: { name: "А" }, remaining: { pronouns: null } })).toBe(true);
+    expect(isPatchSettled({ patch: { name: "А" }, remaining: { name: "А" } })).toBe(false);
   });
 });

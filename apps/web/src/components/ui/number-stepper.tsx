@@ -9,11 +9,11 @@ import { blockNegativeNumberKeys } from "@/lib/block-negative-number-keys";
 import { cn } from "@/lib/utils";
 
 const stepperVariants = cva(
-  "inline-flex items-stretch overflow-hidden rounded-md border border-input bg-field transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 data-[disabled=true]:bg-secondary data-[disabled=true]:opacity-55",
+  "inline-flex items-stretch overflow-hidden rounded-md border border-input bg-field transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/20 data-[disabled=true]:bg-secondary data-[disabled=true]:opacity-55",
   {
     variants: {
       size: {
-        sm: "h-10",
+        sm: "h-10 max-sm:h-11",
         md: "h-12",
       },
     },
@@ -28,7 +28,7 @@ const stepperButtonVariants = cva(
   {
     variants: {
       size: {
-        sm: "w-[2.375rem]",
+        sm: "w-[2.375rem] max-sm:w-11",
         md: "w-11",
       },
     },
@@ -61,6 +61,7 @@ type NumberStepperProps = VariantProps<typeof stepperVariants> & {
   disabled?: boolean;
   id?: string;
   incrementLabel?: string;
+  invalid?: boolean;
   max?: number;
   min?: number;
   onValueChange: (value: number) => void;
@@ -81,6 +82,7 @@ function NumberStepper({
   disabled = false,
   id,
   incrementLabel,
+  invalid = false,
   max = Number.POSITIVE_INFINITY,
   min = Number.NEGATIVE_INFINITY,
   onValueChange,
@@ -128,6 +130,7 @@ function NumberStepper({
         </button>
         <input
           aria-describedby={describedBy}
+          aria-invalid={invalid || undefined}
           aria-label={ariaLabel}
           aria-valuemax={Number.isFinite(max) ? max : undefined}
           aria-valuemin={Number.isFinite(min) ? min : undefined}

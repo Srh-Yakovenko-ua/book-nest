@@ -10,7 +10,7 @@ const meta = {
     cooldownSeconds: 0,
     hint: "Не отримав(ла) лист? Перевір теку „Спам“ або спробуй інший e-mail.",
     lead: "Якщо такий акаунт існує, ми надіслали лист на reader@example.com.",
-    onResend: fn(),
+    onResend: fn(() => Promise.resolve(null)),
     resendPending: false,
     title: "Перевір свою пошту",
   },

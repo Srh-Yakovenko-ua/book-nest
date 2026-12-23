@@ -8,45 +8,55 @@ import type {
 } from "@app/shared";
 
 import {
+  collapseSpaces,
   normalizeName,
   PUBLISHER_LIMITS,
   PUBLISHER_NAME_ERROR_CODES,
-  PublisherCountryCodeSchema,
   PublisherFoundedYearSchema,
   PublisherWebsiteUrlSchema,
   TaxonomyNameSchema,
+  UpdatePublisherInputSchema,
 } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import { CountrySelect } from "@/components/country-select";
-import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
-import { Button } from "@/components/ui/button";
+import { FormBanner } from "@/components/form-banner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { FormFieldLabel } from "@/components/form-field-label";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { YearPicker } from "@/components/ui/year-picker";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import {
   distinctMatchedName,
   isReliableMatch,
   PUBLISHER_LOOKUP,
   usePublisherDuplicateCandidates,
 } from "@/features/books/api/use-publisher-duplicate-candidates";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { isApiErrorCode } from "@/lib/api-errors";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import {
+  applyMappedFieldErrors,
+  HTTP_STATUS,
+  isApiErrorCode,
+  isApiErrorStatus,
+} from "@/lib/api-errors";
+import { emptyToNull } from "@/lib/empty-to-null";
 
+import { readFreshPublisher } from "../api/read-fresh-publisher";
 import { useUpdatePublisher } from "../api/use-update-publisher";
 
 type EditPublisherDialogProps = {
@@ -63,6 +73,10 @@ type EditPublisherFormValues = {
   websiteUrl: string;
 };
 
+type PublisherField = keyof EditPublisherFormValues;
+
+const PUBLISHER_FIELDS = ["countryCode", "foundedYear", "name", "websiteUrl"] as const;
+
 type PublisherLookupState = {
   conflictingPublisher: Nullable<PublisherDuplicateCandidate>;
   lookupUnavailable: boolean;
@@ -75,68 +89,18 @@ export function EditPublisherDialog({
   open,
 }: EditPublisherDialogProps) {
   const t = useTranslations("publishers.details.editDialog");
-  const tDiscardChanges = useTranslations("common.discardChanges");
-  const updatePublisher = useUpdatePublisher(details.id);
-  const [dirty, setDirty] = useState(false);
-  const [discardOpen, setDiscardOpen] = useState(false);
-
-  function requestClose() {
-    if (updatePublisher.isPending) return;
-    if (dirty) {
-      setDiscardOpen(true);
-      return;
-    }
-    onOpenChange(false);
-  }
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <>
-      <Dialog
-        onOpenChange={(next) => {
-          if (next) {
-            onOpenChange(true);
-            return;
-          }
-          requestClose();
-        }}
-        open={open}
-      >
-        <DialogContent
-          className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
-          onCloseAutoFocus={onCloseAutoFocus}
-        >
-          <DialogHeader>
-            <DialogTitle>{t("title")}</DialogTitle>
-            <DialogDescription>{t("description")}</DialogDescription>
-          </DialogHeader>
-          {open ? (
-            <EditPublisherForm
-              details={details}
-              onCancel={requestClose}
-              onDirtyChange={setDirty}
-              onDone={() => {
-                setDirty(false);
-                onOpenChange(false);
-              }}
-              updatePublisher={updatePublisher}
-            />
-          ) : null}
-        </DialogContent>
-      </Dialog>
-      <DiscardChangesDialog
-        cancelLabel={tDiscardChanges("cancel")}
-        confirmLabel={tDiscardChanges("confirm")}
-        description={t("discardDescription")}
-        onConfirm={() => {
-          setDiscardOpen(false);
-          setDirty(false);
-          onOpenChange(false);
-        }}
-        onOpenChange={setDiscardOpen}
-        open={discardOpen}
-        title={t("discardTitle")}
-      />
-    </>
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      size="standard"
+      title={t("title")}
+    >
+      <EditPublisherForm {...dialog.form} details={details} />
+    </FormDialogFrame>
   );
 }
 
@@ -175,20 +139,19 @@ function DuplicateNotice({
 function EditPublisherForm({
   details,
   onCancel,
-  onDirtyChange,
   onDone,
-  updatePublisher,
-}: {
-  details: LibraryPublisherDetail;
-  onCancel: () => void;
-  onDirtyChange: (dirty: boolean) => void;
-  onDone: () => void;
-  updatePublisher: ReturnType<typeof useUpdatePublisher>;
-}) {
+  onDraftChange,
+}: FormDialogControls & { details: LibraryPublisherDetail }) {
   const t = useTranslations("publishers.details.editDialog");
   const tYearPicker = useTranslations("books.library.filters.yearPicker");
   const tToast = useTranslations("publishers.details.toast");
-  const [serverError, setServerError] = useState<Nullable<string>>(null);
+  const tForm = useTranslations("common.form");
+  const updatePublisher = useUpdatePublisher(details.id);
+  const outcome = useSubmissionOutcome();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [hasLaterInput, setHasLaterInput] = useState(false);
+  const [baseline, setBaseline] = useState(() => publisherFormValues(details));
 
   const formSchema = z.object({
     countryCode: z.string().nullable(),
@@ -211,191 +174,258 @@ function EditPublisherForm({
       ),
   });
 
+  const form = useForm<EditPublisherFormValues>({
+    defaultValues: baseline,
+    mode: "onTouched",
+    resolver: zodResolver(formSchema),
+    shouldFocusError: false,
+  });
   const {
     control,
-    formState: { dirtyFields, errors, isDirty },
+    formState: { errors, submitCount },
+    getValues,
     handleSubmit,
     register,
     setError,
-  } = useForm<EditPublisherFormValues>({
-    defaultValues: {
-      countryCode: details.countryCode,
-      foundedYear: details.foundedYear,
-      name: details.name,
-      websiteUrl: details.websiteUrl ?? "",
-    },
-    mode: "onTouched",
-    resolver: zodResolver(formSchema),
+  } = form;
+  const current = { ...baseline, ...useWatch({ control }) };
+  const isDirty = publisherChanges({ baseline, current }).length > 0;
+
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty,
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
   });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: outcome.isBusy });
 
-  useEffect(() => {
-    onDirtyChange(isDirty);
-  }, [isDirty, onDirtyChange]);
-
-  const nameValue = useWatch({ control, name: "name" }) ?? "";
   const { conflictingPublisher, lookupUnavailable } = useConflictingPublisher({
-    name: nameValue,
+    name: current.name,
     publisherId: details.id,
   });
-  const keepsOwnName = normalizeName(nameValue) === normalizeName(details.name);
+  const keepsOwnName = normalizeName(current.name) === normalizeName(baseline.name);
   const showLookupUnavailable = lookupUnavailable && conflictingPublisher === null && !keepsOwnName;
 
-  const onSubmit = handleSubmit((values) => {
-    setServerError(null);
-    const payload: UpdatePublisherInput = {
-      foundedYear: values.foundedYear,
-      websiteUrl:
-        values.websiteUrl.trim() === "" ? null : PublisherWebsiteUrlSchema.parse(values.websiteUrl),
-      ...(dirtyFields.countryCode === true
-        ? {
-            countryCode:
-              values.countryCode === null
-                ? null
-                : PublisherCountryCodeSchema.parse(values.countryCode),
-          }
-        : {}),
-      ...(dirtyFields.name === true ? { name: TaxonomyNameSchema.parse(values.name) } : {}),
-    };
-
-    updatePublisher.mutate(payload, {
-      onError: (error) => {
-        if (isApiErrorCode(error, PUBLISHER_NAME_ERROR_CODES.duplicateName)) {
-          setError("name", { message: t("duplicate") });
-          return;
+  function explainRejection(error: unknown) {
+    if (isApiErrorCode(error, PUBLISHER_NAME_ERROR_CODES.duplicateName)) {
+      setError("name", { message: t("duplicate"), type: "server" });
+      return;
+    }
+    if (isApiErrorStatus(error, HTTP_STATUS.notFound)) {
+      setFormError(tForm("errors.gone"));
+      return;
+    }
+    const { isFullyHandled } = applyMappedFieldErrors({
+      error,
+      form,
+      targetOf: ({ field }) => {
+        switch (field) {
+          case "countryCode":
+            return { message: tForm("errors.invalidValue"), path: field };
+          case "foundedYear":
+            return { message: t("invalidYear"), path: field };
+          case "name":
+            return { message: t("invalidName"), path: field };
+          case "websiteUrl":
+            return { message: t("invalidUrl"), path: field };
+          default:
+            return null;
         }
-        setServerError(t("genericError"));
-      },
-      onSuccess: () => {
-        toast.success(tToast("updated"));
-        onDone();
       },
     });
-  });
+    if (!isFullyHandled) setFormError(tForm("errors.fallback"));
+  }
+
+  function save(values: EditPublisherFormValues) {
+    const changes = publisherChanges({ baseline, current: values });
+    if (changes.length === 0) return;
+    setFormError(null);
+    setHasLaterInput(false);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) explainRejection(error);
+        else toast.error(t("genericError"));
+      },
+      onSaved: ({ hasLaterInput: isEditedSince, isMounted }) => {
+        toast.success(tToast("updated"));
+        if (!isMounted) return;
+        if (!isEditedSince) {
+          onDone();
+          return;
+        }
+        setBaseline(values);
+        setHasLaterInput(true);
+      },
+      readInput: () => getValues(),
+      verify: async () => {
+        const saved = publisherFormValues(await readFreshPublisher(details.id));
+        const remaining = publisherChanges({ baseline: saved, current: values });
+        return !changes.some((field) => remaining.includes(field));
+      },
+      write: () => updatePublisher.mutateAsync(toPublisherPatch({ changes, values })),
+    });
+  }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="edit-publisher-name">{t("name")}</Label>
-        <Input
-          aria-describedby={errors.name ? "edit-publisher-name-error" : undefined}
-          aria-invalid={errors.name !== undefined}
-          autoComplete="off"
-          className="h-10"
-          id="edit-publisher-name"
-          placeholder={t("namePlaceholder")}
-          {...register("name")}
-        />
-        <FieldError error={errors.name} id="edit-publisher-name-error" />
-        {errors.name === undefined ? (
-          <>
-            <DuplicateNotice
-              conflictingPublisher={conflictingPublisher}
-              keepsOwnName={keepsOwnName}
-            />
-            {showLookupUnavailable ? (
-              <p className="text-xs text-warning" role="status">
-                {t("lookupUnavailable")}
-              </p>
-            ) : null}
-          </>
-        ) : null}
-      </div>
+    <FormDialogForm
+      isBusy={outcome.isBusy}
+      onSubmit={(event) => void handleSubmit(save)(event)}
+      ref={formRef}
+    >
+      <FormDialogBody>
+        <div className="flex flex-col gap-2">
+          <FormFieldLabel htmlFor="edit-publisher-name" requirement="required">
+            {t("name")}
+          </FormFieldLabel>
+          <Input
+            aria-describedby={errors.name ? "edit-publisher-name-error" : undefined}
+            aria-invalid={errors.name !== undefined}
+            aria-required
+            autoComplete="off"
+            className="h-10"
+            id="edit-publisher-name"
+            placeholder={t("namePlaceholder")}
+            {...register("name")}
+          />
+          <FieldError error={errors.name} id="edit-publisher-name-error" />
+          {errors.name === undefined ? (
+            <>
+              <DuplicateNotice
+                conflictingPublisher={conflictingPublisher}
+                keepsOwnName={keepsOwnName}
+              />
+              {showLookupUnavailable ? (
+                <p className="text-xs text-warning" role="status">
+                  {t("lookupUnavailable")}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="edit-publisher-country">
-          {t("country")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
-        <Controller
-          control={control}
-          name="countryCode"
-          render={({ field }) => (
-            <CountrySelect
-              id="edit-publisher-country"
-              labels={{
-                clear: t("countryClear"),
-                empty: t("countryEmpty"),
-                placeholder: t("countryPlaceholder"),
-                search: t("countrySearch"),
-              }}
-              onChange={field.onChange}
-              value={field.value}
-            />
-          )}
-        />
-      </div>
+        <div className="flex flex-col gap-2">
+          <FormFieldLabel htmlFor="edit-publisher-country" requirement="optional">
+            {t("country")}
+          </FormFieldLabel>
+          <Controller
+            control={control}
+            name="countryCode"
+            render={({ field }) => (
+              <CountrySelect
+                id="edit-publisher-country"
+                labels={{
+                  clear: t("countryClear"),
+                  empty: t("countryEmpty"),
+                  placeholder: t("countryPlaceholder"),
+                  search: t("countrySearch"),
+                }}
+                onChange={field.onChange}
+                value={field.value}
+              />
+            )}
+          />
+        </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="edit-publisher-website">
-          {t("website")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
-        <Input
-          aria-describedby={errors.websiteUrl ? "edit-publisher-website-error" : undefined}
-          aria-invalid={errors.websiteUrl !== undefined}
-          autoComplete="off"
-          className="h-10"
-          id="edit-publisher-website"
-          inputMode="url"
-          maxLength={PUBLISHER_LIMITS.websiteUrlMax}
-          placeholder={t("websitePlaceholder")}
-          {...register("websiteUrl")}
-        />
-        <FieldError error={errors.websiteUrl} id="edit-publisher-website-error" />
-      </div>
+        <div className="flex flex-col gap-2">
+          <FormFieldLabel htmlFor="edit-publisher-website" requirement="optional">
+            {t("website")}
+          </FormFieldLabel>
+          <Input
+            aria-describedby={errors.websiteUrl ? "edit-publisher-website-error" : undefined}
+            aria-invalid={errors.websiteUrl !== undefined}
+            autoComplete="off"
+            className="h-10"
+            id="edit-publisher-website"
+            inputMode="url"
+            maxLength={PUBLISHER_LIMITS.websiteUrlMax}
+            placeholder={t("websitePlaceholder")}
+            {...register("websiteUrl")}
+          />
+          <FieldError error={errors.websiteUrl} id="edit-publisher-website-error" />
+        </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="edit-publisher-founded">
-          {t("foundedYear")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
-        <Controller
-          control={control}
-          name="foundedYear"
-          render={({ field }) => (
-            <YearPicker
-              ariaLabel={t("foundedYear")}
-              clearLabel={tYearPicker("clear")}
-              id="edit-publisher-founded"
-              invalid={errors.foundedYear !== undefined}
-              max={PUBLISHER_LIMITS.foundedYearMax}
-              min={PUBLISHER_LIMITS.foundedYearMin}
-              nextLabel={tYearPicker("next")}
-              onChange={field.onChange}
-              placeholder={t("foundedYearPlaceholder")}
-              prevLabel={tYearPicker("prev")}
-              value={field.value}
-            />
-          )}
-        />
-        <FieldError error={errors.foundedYear} id="edit-publisher-founded-error" />
-      </div>
+        <div className="flex flex-col gap-2">
+          <FormFieldLabel htmlFor="edit-publisher-founded" requirement="optional">
+            {t("foundedYear")}
+          </FormFieldLabel>
+          <Controller
+            control={control}
+            name="foundedYear"
+            render={({ field }) => (
+              <YearPicker
+                ariaLabel={t("foundedYear")}
+                clearLabel={tYearPicker("clear")}
+                id="edit-publisher-founded"
+                invalid={errors.foundedYear !== undefined}
+                max={PUBLISHER_LIMITS.foundedYearMax}
+                min={PUBLISHER_LIMITS.foundedYearMin}
+                nextLabel={tYearPicker("next")}
+                onChange={field.onChange}
+                placeholder={t("foundedYearPlaceholder")}
+                prevLabel={tYearPicker("prev")}
+                value={field.value}
+              />
+            )}
+          />
+          <FieldError error={errors.foundedYear} id="edit-publisher-founded-error" />
+        </div>
 
-      {serverError === null ? null : (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {serverError}
-        </p>
-      )}
-
-      <DialogFooter>
-        <Button
-          disabled={updatePublisher.isPending}
-          onClick={onCancel}
-          type="button"
-          variant="secondary"
-        >
-          {t("cancel")}
-        </Button>
-        <Button
-          disabled={updatePublisher.isPending}
-          loading={updatePublisher.isPending}
-          type="submit"
-        >
-          {t("submit")}
-        </Button>
-      </DialogFooter>
-    </form>
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        {hasLaterInput ? <FormBanner variant="success">{tForm("laterInput")}</FormBanner> : null}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        hint={isDirty ? undefined : tForm("noChanges")}
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={!isDirty}
+        onCancel={onCancel}
+        submitLabel={tForm("save")}
+      />
+    </FormDialogForm>
   );
+}
+
+function publisherChanges({
+  baseline,
+  current,
+}: {
+  baseline: EditPublisherFormValues;
+  current: EditPublisherFormValues;
+}): PublisherField[] {
+  const isChanged: Record<PublisherField, boolean> = {
+    countryCode: current.countryCode !== baseline.countryCode,
+    foundedYear: current.foundedYear !== baseline.foundedYear,
+    name: collapseSpaces(current.name) !== collapseSpaces(baseline.name),
+    websiteUrl: current.websiteUrl.trim() !== baseline.websiteUrl.trim(),
+  };
+  return PUBLISHER_FIELDS.filter((field) => isChanged[field]);
+}
+
+function publisherFormValues({
+  countryCode,
+  foundedYear,
+  name,
+  websiteUrl,
+}: Pick<
+  LibraryPublisherDetail,
+  "countryCode" | "foundedYear" | "name" | "websiteUrl"
+>): EditPublisherFormValues {
+  return { countryCode, foundedYear, name, websiteUrl: websiteUrl ?? "" };
+}
+
+function toPublisherPatch({
+  changes,
+  values,
+}: {
+  changes: readonly PublisherField[];
+  values: EditPublisherFormValues;
+}): UpdatePublisherInput {
+  const isSent = (field: PublisherField) => changes.includes(field);
+  return UpdatePublisherInputSchema.parse({
+    ...(isSent("countryCode") ? { countryCode: values.countryCode } : {}),
+    ...(isSent("foundedYear") ? { foundedYear: values.foundedYear } : {}),
+    ...(isSent("name") ? { name: values.name } : {}),
+    ...(isSent("websiteUrl") ? { websiteUrl: emptyToNull(values.websiteUrl) } : {}),
+  });
 }
 
 function useConflictingPublisher({

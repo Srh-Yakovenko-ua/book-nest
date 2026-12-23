@@ -15,6 +15,7 @@ const historyStateSchema = z.record(z.string(), z.unknown()).catch({});
 export type CloseGuardDraft = {
   isDirty: boolean;
   isPending: boolean;
+  isUnresolved?: boolean;
 };
 
 export const CLEAN_CLOSE_GUARD_DRAFT: CloseGuardDraft = { isDirty: false, isPending: false };
@@ -22,12 +23,14 @@ export const CLEAN_CLOSE_GUARD_DRAFT: CloseGuardDraft = { isDirty: false, isPend
 type CloseGuard = {
   close: () => void;
   discardDialog: {
+    isUnresolved: boolean;
     onCloseAutoFocus: (event: Event) => void;
     onConfirm: () => void;
     onOpenChange: (open: boolean) => void;
     open: boolean;
   };
   requestClose: () => void;
+  requestExit: (exit: () => void) => void;
 };
 
 type CloseGuardOptions = CloseGuardDraft & {
@@ -38,7 +41,7 @@ type CloseGuardOptions = CloseGuardDraft & {
   onLeave?: () => void;
 };
 
-type DiscardReason = "close" | "history";
+type DiscardReason = { exit: () => void; kind: "exit" } | { kind: "close" } | { kind: "history" };
 
 type Exit = Nullable<() => void>;
 
@@ -48,6 +51,7 @@ export function useCloseGuard({
   isDirty,
   isOpen,
   isPending,
+  isUnresolved = false,
   onClose,
   onLeave,
 }: CloseGuardOptions): CloseGuard {
@@ -57,7 +61,8 @@ export function useCloseGuard({
   const isSentinelCurrentRef = useRef(false);
   const isHistoryArmedRef = useRef(false);
   const exitAfterReleaseRef = useRef<Exit>(null);
-  const isGuarding = isOpen && isDirty;
+  const needsConfirmation = isDirty || isUnresolved;
+  const isGuarding = isOpen && (needsConfirmation || isPending);
 
   function openPrompt(reason: DiscardReason) {
     setDiscardReason(reason);
@@ -87,10 +92,30 @@ export function useCloseGuard({
     if (!waitsForHistoryRelease) exit?.();
   }
 
+  function exitOf(reason: Nullable<DiscardReason>): Exit {
+    switch (reason?.kind) {
+      case "exit":
+        return reason.exit;
+      case "history":
+        return () => window.history.back();
+      default:
+        return onLeave ?? null;
+    }
+  }
+
+  function requestLeave(reason: Exclude<DiscardReason, { kind: "history" }>) {
+    if (isPending) return;
+    if (needsConfirmation) {
+      openPrompt(reason);
+      return;
+    }
+    finishClose(exitOf(reason));
+  }
+
   const confirmHistoryLeave = useEffectEvent(() => {
     pushHistorySentinel();
     isSentinelCurrentRef.current = true;
-    if (!isPending) openPrompt("history");
+    if (!isPending) openPrompt({ kind: "history" });
   });
 
   useEffect(() => {
@@ -114,6 +139,7 @@ export function useCloseGuard({
       confirmHistoryLeave();
     }
 
+    const guardedPath = window.location.pathname;
     pushHistorySentinel();
     isSentinelCurrentRef.current = true;
     isHistoryArmedRef.current = true;
@@ -124,7 +150,10 @@ export function useCloseGuard({
       isHistoryArmedRef.current = false;
       const exit = exitAfterReleaseRef.current;
       exitAfterReleaseRef.current = null;
-      const isSentinelCurrent = isSentinelCurrentRef.current && hasHistorySentinel();
+      const isPageReplaced = window.location.pathname !== guardedPath;
+      if (isPageReplaced) forgetSentinelEntryKey();
+      const isSentinelCurrent =
+        !isPageReplaced && isSentinelCurrentRef.current && hasHistorySentinel();
       isSentinelCurrentRef.current = false;
 
       if (!isSentinelCurrent) {
@@ -140,10 +169,10 @@ export function useCloseGuard({
   return {
     close: () => finishClose(onLeave ?? null),
     discardDialog: {
+      isUnresolved,
       onCloseAutoFocus: returnFocusToDraft,
       onConfirm: () => {
-        const exit: Exit =
-          discardReason === "history" ? () => window.history.back() : (onLeave ?? null);
+        const exit = exitOf(discardReason);
         isDraftDiscardedRef.current = true;
         setDiscardReason(null);
         finishClose(exit);
@@ -153,14 +182,8 @@ export function useCloseGuard({
       },
       open: discardReason !== null,
     },
-    requestClose: () => {
-      if (isPending) return;
-      if (isDirty) {
-        openPrompt("close");
-        return;
-      }
-      finishClose(onLeave ?? null);
-    },
+    requestClose: () => requestLeave({ kind: "close" }),
+    requestExit: (exit) => requestLeave({ exit, kind: "exit" }),
   };
 }
 
@@ -174,9 +197,30 @@ export function useReleaseOrphanedHistorySentinel() {
   }, []);
 }
 
+export function useReportCloseGuardDraft(
+  onDraftChange: (draft: CloseGuardDraft) => void,
+  { isDirty, isPending, isUnresolved = false }: CloseGuardDraft,
+) {
+  const reportDraft = useEffectEvent(onDraftChange);
+
+  useEffect(() => {
+    reportDraft({ isDirty, isPending, isUnresolved });
+  }, [isDirty, isPending, isUnresolved]);
+
+  useEffect(() => () => reportDraft(CLEAN_CLOSE_GUARD_DRAFT), []);
+}
+
 function currentHistoryEntryKey(): Nullable<string> {
   if (!("navigation" in window)) return null;
   return window.navigation.currentEntry?.key ?? null;
+}
+
+function forgetSentinelEntryKey() {
+  try {
+    window.sessionStorage.removeItem(HISTORY_SENTINEL.entryKeyStorageKey);
+  } catch {
+    return;
+  }
 }
 
 function hasHistorySentinel(): boolean {

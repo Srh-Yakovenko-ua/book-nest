@@ -98,7 +98,7 @@ export const BelowSavedShowsClientError: Story = {
   play: async () => {
     const body = within(document.body);
     await userEvent.click(body.getByRole("button", { name: "Зменшити" }));
-    await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(body.getByRole("button", { name: "Зберегти зміни" }));
     await waitFor(() =>
       expect(body.getByText("Не можна зменшити прогрес нижче 220 стор.")).toBeVisible(),
     );
@@ -111,7 +111,7 @@ export const ServerErrorKeepsOpen: Story = {
   play: async () => {
     mockFetch(422, { message: "Сторінка більша за обсяг книги" });
     const body = within(document.body);
-    await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(body.getByRole("button", { name: "Зберегти зміни" }));
     await waitFor(() =>
       expect(body.getByText("Не вдалося зберегти. Спробуйте ще раз.")).toBeVisible(),
     );
@@ -140,7 +140,7 @@ export const SubmitSuccessCloses: Story = {
       }),
     );
     const body = within(document.body);
-    await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(body.getByRole("button", { name: "Зберегти зміни" }));
     await waitFor(() => expect(body.getByTestId("open-state")).toHaveTextContent("closed"));
   },
   render: () => <Harness book={readingBook()} />,

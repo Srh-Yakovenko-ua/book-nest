@@ -74,6 +74,22 @@ type PovUpdate = Pick<
   "isPovCharacter" | "isUnreliableNarrator" | "isUnreliableNarratorSpoiler" | "narratorType"
 >;
 
+const ATOMIC_PATCH_KEYS = {
+  book: [
+    ["appearanceNotes", "appearanceNotesIsSpoiler"],
+    ["description", "descriptionIsSpoiler"],
+    ["displayName", "displayNameIsSpoiler"],
+    ["isPovCharacter", "isUnreliableNarrator", "isUnreliableNarratorSpoiler", "narratorType"],
+    ["portraitIsSpoiler", "portraitMediaId"],
+    ["speciesOverrideId", "speciesOverrideIsSpoiler"],
+    ["status", "statusCustomText", "statusIsSpoiler"],
+  ],
+  global: [["customGender", "gender"]],
+} as const satisfies {
+  book: readonly (readonly (keyof UpdateBookCharacter)[])[];
+  global: readonly (readonly (keyof UpdateCharacter)[])[];
+};
+
 const MASKED_KEY_BY_PAYLOAD_KEY = {
   ...REVEAL_KEY_BY_SPOILER_FLAG,
   aliases: "bookAliases",
@@ -200,6 +216,16 @@ export function emptyBookScopeValues(): CharacterEditValues["book"] {
   };
 }
 
+export function isPatchSettled({
+  patch,
+  remaining,
+}: {
+  patch: object;
+  remaining: object;
+}): boolean {
+  return Object.keys(patch).every((key) => !Object.hasOwn(remaining, key));
+}
+
 export function isScopeDirty({
   baseline,
   current,
@@ -245,9 +271,11 @@ export function toBookPatch({
   current: CharacterEditValues["book"];
   maskedFields: readonly string[];
 }): UpdateBookCharacter {
-  const pov = toPovUpdate(current, maskedFields);
-  const povChanged = !isSamePayload(toPovUpdate(baseline, maskedFields), pov);
-  return { ...toBookProfileUpdate(current, maskedFields), ...(povChanged ? pov : {}) };
+  return changedPatch({
+    atomicKeys: ATOMIC_PATCH_KEYS.book,
+    baseline: toBookUpdate(baseline, maskedFields),
+    current: toBookUpdate(current, maskedFields),
+  });
 }
 
 export function toBookUpdate(
@@ -323,6 +351,22 @@ export function toCharacterEditValues({
       species: selectionFromRef(character.species, locale),
     },
   };
+}
+
+export function toGlobalPatch({
+  baseline,
+  current,
+  maskedFields,
+}: {
+  baseline: CharacterEditValues["global"];
+  current: CharacterEditValues["global"];
+  maskedFields: readonly string[];
+}): UpdateCharacter {
+  return changedPatch({
+    atomicKeys: ATOMIC_PATCH_KEYS.global,
+    baseline: toGlobalUpdate(baseline, maskedFields),
+    current: toGlobalUpdate(current, maskedFields),
+  });
 }
 
 export function toGlobalUpdate(
@@ -437,6 +481,28 @@ function bookScopeSchema(cappedText: CappedText, firstAppearancePage: FirstAppea
     statusCustomText: cappedText(CHARACTER_TEXT_MAX.shortText),
     statusIsSpoiler: z.boolean(),
   });
+}
+
+function changedPatch<T extends object>({
+  atomicKeys,
+  baseline,
+  current,
+}: {
+  atomicKeys: readonly (readonly string[])[];
+  baseline: T;
+  current: T;
+}): Partial<T> {
+  const baselineByKey = new Map<string, unknown>(Object.entries(baseline));
+  const changedKeys = Object.entries(current)
+    .filter(([key, value]) => !isSamePayload(baselineByKey.get(key), value))
+    .map(([key]) => key);
+  const sentKeys = new Set([
+    ...changedKeys,
+    ...atomicKeys.filter((group) => group.some((key) => changedKeys.includes(key))).flat(),
+  ]);
+  return Object.fromEntries(
+    Object.entries(current).filter(([key]) => sentKeys.has(key)),
+  ) as Partial<T>;
 }
 
 function firstAppearancePageSchema(messages: CharacterEditMessages, pageCeiling: BookPageCeiling) {

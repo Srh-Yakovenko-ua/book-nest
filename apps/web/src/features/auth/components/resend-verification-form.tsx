@@ -2,12 +2,16 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
+import { FormBanner } from "@/components/form-banner";
 import { Button } from "@/components/ui/button";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
 
 import { useResendVerification } from "../api/use-resend-verification";
-import { resolveServerError } from "../lib/auth-error-messages";
+import { useSubmitLock } from "../hooks/use-submit-lock";
+import { type AuthErrorKey, resolveServerError } from "../lib/auth-error-messages";
 import {
   ResendVerificationFormSchema,
   type ResendVerificationFormValues,
@@ -15,7 +19,6 @@ import {
 import { AuthFieldError } from "./auth-field-error";
 import { AuthHeading } from "./auth-heading";
 import { AuthTextField } from "./auth-text-field";
-import { FormBanner } from "./form-banner";
 
 type ResendVerificationFormProps = {
   defaultEmail?: string;
@@ -28,31 +31,45 @@ export function ResendVerificationForm({
 }: ResendVerificationFormProps) {
   const t = useTranslations("auth");
   const resend = useResendVerification();
+  const submitLock = useSubmitLock();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [formMessageKey, setFormMessageKey] = useState<AuthErrorKey | null>(null);
 
   const {
-    formState: { errors },
+    formState: { errors, submitCount },
     handleSubmit,
     register,
+    setError,
   } = useForm<ResendVerificationFormValues>({
     defaultValues: { email: defaultEmail },
     mode: "onTouched",
     resolver: zodResolver(ResendVerificationFormSchema),
     reValidateMode: "onChange",
+    shouldFocusError: false,
   });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: resend.isPending });
 
   const onSubmit = handleSubmit((values) => {
-    resend.mutate(values);
+    if (!submitLock.acquire()) return;
+    setFormMessageKey(null);
+    resend.mutate(values, {
+      onError: (error) => {
+        const resolved = resolveServerError({ error, fields: { email: "errors.emailInvalid" } });
+        for (const { field, key } of resolved.fieldErrors) {
+          setError(field, { message: key });
+        }
+        setFormMessageKey(resolved.formMessageKey);
+      },
+      onSettled: submitLock.release,
+    });
   });
 
   const pending = resend.isPending;
-  const formMessageKey = resend.isError
-    ? (resolveServerError(resend.error).formMessageKey ?? "errors.emailInvalid")
-    : null;
 
   const body = resend.isSuccess ? (
     <FormBanner variant="success">{t("resend.success")}</FormBanner>
   ) : (
-    <form noValidate onSubmit={onSubmit}>
+    <form noValidate onSubmit={onSubmit} ref={formRef}>
       {formMessageKey ? (
         <FormBanner className="mb-4" variant="error">
           {t(formMessageKey)}

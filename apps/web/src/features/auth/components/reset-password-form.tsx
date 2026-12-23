@@ -2,18 +2,20 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
+import { FormBanner } from "@/components/form-banner";
 import { Button } from "@/components/ui/button";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
 import { Link } from "@/i18n/navigation";
 
 import { useResetPassword } from "../api/use-reset-password";
-import { isInvalidToken } from "../lib/auth-error-messages";
+import { useSubmitLock } from "../hooks/use-submit-lock";
+import { type AuthErrorKey, isInvalidToken, resolveServerError } from "../lib/auth-error-messages";
 import { ResetPasswordFormSchema, type ResetPasswordFormValues } from "../model/form-schemas";
 import { AuthFieldError } from "./auth-field-error";
 import { AuthHeading } from "./auth-heading";
-import { FormBanner } from "./form-banner";
 import { PasswordChecklist } from "./password-checklist";
 import { PasswordField } from "./password-field";
 import { PasswordStrengthMeter } from "./password-strength-meter";
@@ -25,18 +27,24 @@ type ResetPasswordFormProps = {
 export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   const t = useTranslations("auth");
   const reset = useResetPassword();
+  const submitLock = useSubmitLock();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [formMessageKey, setFormMessageKey] = useState<AuthErrorKey | null>(null);
 
   const {
     control,
-    formState: { errors },
+    formState: { errors, submitCount },
     handleSubmit,
     register,
+    setError,
   } = useForm<ResetPasswordFormValues>({
     defaultValues: { confirmPassword: "", password: "" },
     mode: "onTouched",
     resolver: zodResolver(ResetPasswordFormSchema),
     reValidateMode: "onChange",
+    shouldFocusError: false,
   });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: reset.isPending });
 
   const password = useWatch({ control, defaultValue: "", name: "password" });
 
@@ -51,12 +59,26 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
   }, [token]);
 
   const onSubmit = handleSubmit((values) => {
+    if (!submitLock.acquire()) return;
+    setFormMessageKey(null);
     reset.mutate(
       { password: values.password, token },
       {
         onError: (error) => {
-          if (isInvalidToken(error)) setTokenInvalid(true);
+          if (isInvalidToken(error)) {
+            setTokenInvalid(true);
+            return;
+          }
+          const resolved = resolveServerError({
+            error,
+            fields: { password: "errors.passwordRequired" },
+          });
+          for (const { field, key } of resolved.fieldErrors) {
+            setError(field, { message: key });
+          }
+          setFormMessageKey(resolved.formMessageKey);
         },
+        onSettled: submitLock.release,
       },
     );
   });
@@ -99,7 +121,13 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
     <div className="flex flex-col">
       <AuthHeading subtitle={t("reset.subtitle")} title={t("reset.title")} />
 
-      <form noValidate onSubmit={onSubmit}>
+      {formMessageKey ? (
+        <FormBanner className="mb-5" variant="error">
+          {t(formMessageKey)}
+        </FormBanner>
+      ) : null}
+
+      <form noValidate onSubmit={onSubmit} ref={formRef}>
         <div className="mb-4">
           <label
             className="mb-2 flex items-center text-sm leading-tight font-semibold text-foreground"

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
-import { makeCustomListCard } from "../model/lists.fixtures";
+import { makeCustomListCard, makeCustomListDetail } from "../model/lists.fixtures";
 import { EditListDialog } from "./edit-list-dialog";
 
 vi.mock("sonner", () => ({
@@ -59,7 +59,7 @@ describe("EditListDialog", () => {
   it("keeps the save action disabled until something changes", () => {
     renderDialog();
 
-    expect(screen.getByRole("button", { name: "Зберегти" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
   });
 
   it("enables the save action after the name is edited", async () => {
@@ -67,7 +67,7 @@ describe("EditListDialog", () => {
 
     await userEvent.type(screen.getByLabelText("Назва списку"), " оновлене");
 
-    expect(screen.getByRole("button", { name: "Зберегти" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeEnabled();
   });
 
   it("keeps the save action disabled for a whitespace-only edit", async () => {
@@ -75,7 +75,7 @@ describe("EditListDialog", () => {
 
     await userEvent.type(screen.getByLabelText("Назва списку"), "   ");
 
-    expect(screen.getByRole("button", { name: "Зберегти" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
   });
 
   it("submits the edited values and confirms with a toast", async () => {
@@ -84,11 +84,11 @@ describe("EditListDialog", () => {
 
     await userEvent.clear(screen.getByLabelText("Назва списку"));
     await userEvent.type(screen.getByLabelText("Назва списку"), "Зимове читання");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(String(updateCall()?.[0])).toContain("/api/lists/list-9");
-    expect(JSON.parse(String(updateCall()?.[1].body))).toMatchObject({ name: "Зимове читання" });
+    expect(JSON.parse(String(updateCall()?.[1].body))).toEqual({ name: "Зимове читання" });
     expect(toast.success).toHaveBeenCalledWith("Список оновлено");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -97,13 +97,10 @@ describe("EditListDialog", () => {
     renderDialog({ id: "list-9" });
 
     await userEvent.clear(screen.getByRole("textbox", { name: "Опис" }));
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
-    expect(JSON.parse(String(updateCall()?.[1].body))).toEqual({
-      description: null,
-      name: "Осіннє читання",
-    });
+    expect(JSON.parse(String(updateCall()?.[1].body))).toEqual({ description: null });
   });
 
   it("surfaces a duplicate-name error when the server responds with a conflict", async () => {
@@ -113,9 +110,42 @@ describe("EditListDialog", () => {
 
     await userEvent.clear(screen.getByLabelText("Назва списку"));
     await userEvent.type(screen.getByLabelText("Назва списку"), "Дублікат");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     expect(await screen.findByText("Список із такою назвою вже існує")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("keeps what was typed after a lost answer that turns out to be saved", async () => {
+    const onOpenChange = vi.fn();
+    let isReadable = false;
+    fetchMock.mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (method === "GET" && isReadable) {
+        return Promise.resolve(
+          jsonResponse(
+            makeCustomListDetail({ description: "Затишні книги", name: "Зимове читання" }),
+          ),
+        );
+      }
+      return Promise.reject(new TypeError("Failed to fetch"));
+    });
+    renderDialog({}, onOpenChange);
+    const name = screen.getByLabelText("Назва списку");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Зимове читання");
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    const recheck = await screen.findByRole("button", { name: "Перевірити результат" });
+
+    await userEvent.type(name, " удвох");
+    isReadable = true;
+    await userEvent.click(recheck);
+
+    expect(
+      await screen.findByText("Попередні зміни збережено. Нові зміни ще не збережені."),
+    ).toBeInTheDocument();
+    expect(name).toHaveValue("Зимове читання удвох");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeEnabled();
   });
 });

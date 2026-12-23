@@ -7,6 +7,7 @@ import {
   TAG_NAME_MAX,
   TAG_NAME_MIN,
   TagColorSchema,
+  TagDescriptionSchema,
   TagTypeSchema,
 } from "@app/shared";
 import { z } from "zod";
@@ -14,6 +15,7 @@ import { z } from "zod";
 import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 
 export type TagFormMessages = {
+  descriptionHtml: string;
   descriptionTooLong: string;
   nameInvalidChars: string;
   nameRequired: string;
@@ -29,7 +31,15 @@ export function createTagFormSchema(messages: TagFormMessages) {
     description: z
       .string()
       .trim()
-      .pipe(z.string().max(TAG_DESCRIPTION_MAX, messages.descriptionTooLong)),
+      .pipe(z.string().max(TAG_DESCRIPTION_MAX, messages.descriptionTooLong))
+      .pipe(
+        z
+          .string()
+          .refine(
+            (value) => TagDescriptionSchema.safeParse(value).success,
+            messages.descriptionHtml,
+          ),
+      ),
     name: z
       .string()
       .transform(collapseSpaces)
@@ -47,6 +57,21 @@ export function createTagFormSchema(messages: TagFormMessages) {
 
 export function isDuplicateTagNameError(error: unknown): boolean {
   return isApiErrorStatus(error, HTTP_STATUS.conflict);
+}
+
+export function isTagFormChanged({
+  baseline,
+  current,
+}: {
+  baseline: TagFormValues;
+  current: TagFormValues;
+}): boolean {
+  return (
+    baseline.color !== current.color ||
+    baseline.type !== current.type ||
+    baseline.description.trim() !== current.description.trim() ||
+    collapseSpaces(baseline.name) !== collapseSpaces(current.name)
+  );
 }
 
 export function toTagUpdatePatch(

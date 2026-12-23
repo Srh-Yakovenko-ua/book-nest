@@ -1,17 +1,21 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
+
 import { NicknameSchema } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { startOfYear, subYears } from "date-fns";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 
+import { FormBanner } from "@/components/form-banner";
 import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
 import { Link } from "@/i18n/navigation";
 import { dateToIsoDay, isoDayToDate } from "@/lib/iso-day";
 import { cn } from "@/lib/utils";
@@ -19,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { useNicknameAvailability } from "../api/use-nickname-availability";
 import { useRegister } from "../api/use-register";
 import { useResendVerification } from "../api/use-resend-verification";
+import { useSubmitLock } from "../hooks/use-submit-lock";
 import { type AuthErrorKey, resolveServerError } from "../lib/auth-error-messages";
 import { suggestEmailDomain } from "../lib/email-suggestion";
 import { DEFAULT_RESEND_COOLDOWN_SECONDS } from "../lib/resend-cooldown";
@@ -28,7 +33,6 @@ import { AuthHeading } from "./auth-heading";
 import { AuthSocial } from "./auth-social";
 import { AuthTextField } from "./auth-text-field";
 import { EmailSentPanel } from "./email-sent-panel";
-import { FormBanner } from "./form-banner";
 import { PasswordChecklist } from "./password-checklist";
 import { PasswordField } from "./password-field";
 import { PasswordStrengthMeter } from "./password-strength-meter";
@@ -40,11 +44,14 @@ export function RegisterForm() {
   const t = useTranslations("auth");
   const register = useRegister();
   const resend = useResendVerification();
+  const submitLock = useSubmitLock();
+  const resendLock = useSubmitLock();
+  const formRef = useRef<HTMLFormElement>(null);
   const [formMessageKey, setFormMessageKey] = useState<AuthErrorKey | null>(null);
 
   const {
     control,
-    formState: { errors },
+    formState: { errors, submitCount },
     handleSubmit,
     register: field,
     setError,
@@ -54,7 +61,9 @@ export function RegisterForm() {
     mode: "onTouched",
     resolver: zodResolver(RegisterFormSchema),
     reValidateMode: "onChange",
+    shouldFocusError: false,
   });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: register.isPending });
 
   const password = useWatch({ control, defaultValue: "", name: "password" });
   const email = useWatch({ control, defaultValue: "", name: "email" });
@@ -64,28 +73,56 @@ export function RegisterForm() {
   const [{ defaultMonth, endMonth, startMonth }] = useState(birthDateBounds);
 
   const onSubmit = handleSubmit((values) => {
+    if (!submitLock.acquire()) return;
     setFormMessageKey(null);
     const { confirmPassword: _confirmPassword, terms: _terms, ...payload } = values;
 
     register.mutate(payload, {
       onError: (error) => {
-        const resolved = resolveServerError(error);
-        for (const fieldError of resolved.fieldErrors) {
-          setError(fieldError.field, { message: t(fieldError.key) });
+        const resolved = resolveServerError({
+          error,
+          fields: {
+            dateOfBirth: "errors.ageTooYoung",
+            email: "errors.emailTaken",
+            name: "errors.nameInvalid",
+            nickname: "errors.nicknameTaken",
+            password: "errors.passwordRequired",
+          },
+        });
+        for (const rejection of resolved.fieldErrors) {
+          setError(rejection.field, { message: rejection.key });
         }
         setFormMessageKey(resolved.formMessageKey);
       },
+      onSettled: submitLock.release,
     });
   });
 
+  async function resendLink(address: string): Promise<Nullable<number>> {
+    if (!resendLock.acquire()) return null;
+    try {
+      const result = await resend.mutateAsync({ email: address });
+      return result.cooldownSeconds ?? DEFAULT_RESEND_COOLDOWN_SECONDS;
+    } catch {
+      return null;
+    } finally {
+      resendLock.release();
+    }
+  }
+
   if (register.isSuccess) {
+    const resendMessageKey = resend.isError
+      ? resolveServerError({ error: resend.error, fields: {} }).formMessageKey
+      : null;
+
     return (
       <div className="flex flex-col">
         <EmailSentPanel
           cooldownSeconds={register.data.cooldownSeconds ?? DEFAULT_RESEND_COOLDOWN_SECONDS}
+          errorText={resendMessageKey === null ? undefined : t(resendMessageKey)}
           hint={t("register.checkInboxHint")}
           lead={t("register.verificationSent", { email: register.data.email })}
-          onResend={() => resend.mutate({ email: register.data.email })}
+          onResend={() => resendLink(register.data.email)}
           resendPending={resend.isPending}
           title={t("register.checkInbox")}
         />
@@ -105,7 +142,7 @@ export function RegisterForm() {
         </FormBanner>
       ) : null}
 
-      <form noValidate onSubmit={onSubmit}>
+      <form noValidate onSubmit={onSubmit} ref={formRef}>
         <div className="mb-4">
           <AuthTextField
             aria-describedby={errors.name ? "register-name-error" : undefined}

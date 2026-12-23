@@ -98,13 +98,18 @@ export function EventRelationEditor({
     if (!isFocusElsewhere) targetSearchRef.current?.focus();
   });
 
+  function explainFailure() {
+    toast.error(tToast("relationError"));
+    void detailQuery.refetch();
+  }
+
   function addRelation() {
     if (target === null || !canAdd || isAddInFlightRef.current) return;
     isAddInFlightRef.current = true;
     createRelation.mutate(
       { bookId, eventId, input: { relationType, targetEventId: target.id } },
       {
-        onError: () => toast.error(tToast("relationError")),
+        onError: explainFailure,
         onSettled: () => {
           isAddInFlightRef.current = false;
         },
@@ -122,7 +127,7 @@ export function EventRelationEditor({
     deleteRelation.mutate(
       { bookId, eventId, relationId: entry.id, targetEventId: entry.event.id },
       {
-        onError: () => toast.error(tToast("relationError")),
+        onError: explainFailure,
         onSuccess: () => toast.success(tToast("relationRemoved")),
       },
     );

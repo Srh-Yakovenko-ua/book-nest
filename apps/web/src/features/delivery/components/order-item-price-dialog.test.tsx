@@ -69,7 +69,7 @@ describe("OrderItemPriceDialog", () => {
 
     await userEvent.clear(priceInput);
     await userEvent.type(priceInput, "199");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(patchCall()).toBeDefined());
     const call = patchCall();
@@ -82,7 +82,7 @@ describe("OrderItemPriceDialog", () => {
     renderWithProviders(<OrderItemPriceDialog book={orderedBook} onOpenChange={vi.fn()} open />);
 
     await userEvent.clear(screen.getByLabelText("Вартість"));
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(patchCall()).toBeDefined());
     const call = patchCall();
@@ -96,10 +96,36 @@ describe("OrderItemPriceDialog", () => {
     const priceInput = screen.getByLabelText("Вартість");
     await userEvent.clear(priceInput);
     await userEvent.type(priceInput, "0");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Вартість має бути більшою за 0.");
     expect(patchCall()).toBeUndefined();
+  });
+
+  it("keeps saving off until the price differs and cancels an untouched dialog at once", async () => {
+    const onOpenChange = vi.fn();
+    renderWithProviders(
+      <OrderItemPriceDialog book={orderedBook} onOpenChange={onOpenChange} open />,
+    );
+
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(patchCall()).toBeUndefined();
+  });
+
+  it("asks before closing over a changed price", async () => {
+    const onOpenChange = vi.fn();
+    renderWithProviders(
+      <OrderItemPriceDialog book={orderedBook} onOpenChange={onOpenChange} open />,
+    );
+
+    await userEvent.type(screen.getByLabelText("Вартість"), "5");
+    await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("warns that the order total is about to be cleared when the flag is on", () => {

@@ -21,6 +21,7 @@ type UseCharacterDetailsArgs = CharacterDetailsQueryArgs & {
   enabled?: boolean;
   keepsPreviousData?: boolean;
   maskedFallback?: CharacterDetailsView;
+  refetchOnMount?: "always";
 };
 
 export function characterDetailsQueryOptions({
@@ -46,6 +47,7 @@ export function useCharacterDetails({
   enabled = true,
   keepsPreviousData = false,
   maskedFallback,
+  refetchOnMount,
   ...args
 }: UseCharacterDetailsArgs) {
   const options = characterDetailsQueryOptions(args);
@@ -59,6 +61,7 @@ export function useCharacterDetails({
       keepsVisibilityScope({ next: options.queryKey, previous: previousQuery.queryKey })
         ? previousData
         : maskedFallback,
+    ...(refetchOnMount === undefined ? {} : { refetchOnMount }),
   });
 }
 

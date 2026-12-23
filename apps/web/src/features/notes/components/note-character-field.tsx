@@ -8,13 +8,13 @@ import { Controller, useWatch } from "react-hook-form";
 
 import type { SelectionCheck } from "@/lib/selection-check";
 
+import { FormFieldLabel } from "@/components/form-field-label";
 import { SelectionCheckStatus } from "@/components/selection-check-status";
 import { FieldError } from "@/components/ui/field-error";
-import { Label } from "@/components/ui/label";
 
 import type { ConfirmedNoteCharacter } from "../hooks/use-note-book-context";
 import type { NoteCharacterOption } from "../model/note-characters";
-import type { NoteFormControl } from "../model/note-form-schema";
+import type { NoteFormControl, NoteFormErrors } from "../model/note-form-schema";
 
 import { useUnavailableCharactersMessage } from "../hooks/use-unavailable-characters-message";
 import { NoteCharacterPicker } from "./note-character-picker";
@@ -25,6 +25,7 @@ export function NoteCharacterField({
   bookId,
   check,
   control,
+  error,
   fixedCharacterId,
   onCharacterConfirmed,
   onRetryCheck,
@@ -32,20 +33,21 @@ export function NoteCharacterField({
   bookId: Nullable<string>;
   check: SelectionCheck;
   control: NoteFormControl;
+  error: NoteFormErrors["characters"];
   fixedCharacterId: Nullable<string>;
   onCharacterConfirmed: (character: ConfirmedNoteCharacter) => void;
   onRetryCheck: () => void;
 }) {
   const t = useTranslations("notes.form.characters");
-  const tForm = useTranslations("notes.form");
   const unavailableMessage = useUnavailableCharactersMessage();
   const isSettled = check.kind === "settled";
   const goneMessage = unavailableMessage(useWatch({ control, name: "characters" }));
+  const errorMessage = goneMessage ?? error?.message;
 
   return (
     <div
       aria-describedby={
-        goneMessage === null
+        errorMessage === undefined
           ? NOTE_FORM_FIELD_IDS.charactersHelp
           : `${NOTE_FORM_FIELD_IDS.charactersError} ${NOTE_FORM_FIELD_IDS.charactersHelp}`
       }
@@ -53,15 +55,12 @@ export function NoteCharacterField({
       className="flex flex-col gap-2"
       role="group"
     >
-      <Label className="flex-wrap" id={NOTE_FORM_FIELD_IDS.charactersLabel}>
+      <FormFieldLabel
+        id={NOTE_FORM_FIELD_IDS.charactersLabel}
+        requirement={fixedCharacterId === null ? "optional" : undefined}
+      >
         {t("label")}
-        {fixedCharacterId === null ? (
-          <>
-            {" "}
-            <span className="text-xs font-normal text-muted-foreground">{tForm("optional")}</span>
-          </>
-        ) : null}
-      </Label>
+      </FormFieldLabel>
       <Controller
         control={control}
         name="characters"
@@ -93,6 +92,7 @@ export function NoteCharacterField({
                 <NoteCharacterPicker
                   bookId={bookId}
                   disabled={!isSettled}
+                  isInvalid={errorMessage !== undefined}
                   onCharacterConfirmed={onCharacterConfirmed}
                   selection={{ isFull, selectedIds, toggle }}
                   triggerRef={field.ref}
@@ -107,10 +107,7 @@ export function NoteCharacterField({
           );
         }}
       />
-      <FieldError
-        error={{ message: goneMessage ?? undefined }}
-        id={NOTE_FORM_FIELD_IDS.charactersError}
-      />
+      <FieldError error={{ message: errorMessage }} id={NOTE_FORM_FIELD_IDS.charactersError} />
       <SelectionCheckStatus check={check} onRetry={onRetryCheck} />
       <p className="text-xs text-muted-foreground" id={NOTE_FORM_FIELD_IDS.charactersHelp}>
         {bookId === null ? t("pickBookFirst") : t("help")}

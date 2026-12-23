@@ -1,21 +1,25 @@
 "use client";
 
-import type { CharacterRelationshipDetailsView } from "@app/shared";
+import type { CharacterRelationshipDetailsView, Nullable } from "@app/shared";
 
 import { collapseSpaces } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { useForm, useWatch } from "react-hook-form";
 
-import { Button } from "@/components/ui/button";
+import type { RefetchErrorState } from "@/components/refetch-error-banner";
+import type { FormDialogControls } from "@/hooks/use-form-dialog";
+
+import { FormBanner } from "@/components/form-banner";
+import { FormDialogBody, FormDialogForm } from "@/components/form-dialog-frame";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { assertNever } from "@/lib/assert-never";
 
-import type {
-  RelationshipAuthoringSubject,
-  RelationshipDraftState,
-} from "../model/relationship-authoring";
+import type { RelationshipAuthoringSubject } from "../model/relationship-authoring";
 import type { RelationshipEditSaveHold } from "../model/relationship-edit-save-hold";
 import type {
   RelationshipFormInput,
@@ -32,6 +36,7 @@ import { toRelationshipEditParticipants } from "../model/relationship-edit-parti
 import { toRelationshipEditSaveHold } from "../model/relationship-edit-save-hold";
 import { focusFirstRelationshipControl } from "../model/relationship-editor-focus";
 import {
+  hasRelationshipEdgeChanges,
   relationshipEditDefaults,
   resolveRelationshipDirectionality,
   toRelationshipEdgeSignature,
@@ -53,7 +58,7 @@ import { RelationshipBookField } from "./relationship-book-field";
 import { RelationshipEditBookDetails } from "./relationship-edit-book-details";
 import { RelationshipEditParticipants } from "./relationship-edit-participants";
 import { RelationshipEditTypeSection } from "./relationship-edit-type-section";
-import { RelationshipEditorBody, RelationshipEditorFooter } from "./relationship-editor-shell";
+import { RelationshipEditorAction, RelationshipEditorFooter } from "./relationship-editor-shell";
 import { RelationshipFormRootError } from "./relationship-form-root-error";
 import { RelationshipPartialSaveNotice } from "./relationship-partial-save-notice";
 import { RelationshipRuleNotice } from "./relationship-rule-notice";
@@ -61,11 +66,10 @@ import { RelationshipRuleStatus } from "./relationship-rule-status";
 
 const EDIT_HIDDEN_FIELDS: ReadonlySet<string> = new Set(["directionality", "source", "target"]);
 
-type RelationshipEditFormProps = {
-  onCancel: () => void;
-  onDraftChange: (draft: RelationshipDraftState) => void;
+type RelationshipEditFormProps = Pick<FormDialogControls, "onCancel" | "onDraftChange"> & {
   onSaved: () => void;
   presetBookId?: string;
+  refetchError: Nullable<RefetchErrorState>;
   relationship: CharacterRelationshipDetailsView;
   subject: RelationshipAuthoringSubject;
 };
@@ -75,16 +79,21 @@ export function RelationshipEditForm({
   onDraftChange,
   onSaved,
   presetBookId,
+  refetchError,
   relationship,
   subject,
 }: RelationshipEditFormProps) {
   const t = useTranslations("relationships.editor");
+  const tForm = useTranslations("common.form");
   const messages = useRelationshipFormMessages();
   const toTypeLabel = useRelationshipCreateTypeLabel();
   const bookStep = toRelationshipEditBookStep({ ...subject, relationship });
   const [original] = useState(relationship);
   const [desiredSourceId, setDesiredSourceId] = useState(original.sourceCharacterId);
   const [isAdvancedOpen, setAdvancedOpen] = useState(false);
+  const [hasLaterInput, setLaterInput] = useState(false);
+  const [confirmed, setConfirmed] = useState<Nullable<CharacterRelationshipDetailsView>>(null);
+  const outcome = useSubmissionOutcome();
 
   const form = useForm<RelationshipFormInput, unknown, RelationshipFormValues>({
     defaultValues: relationshipEditDefaults({
@@ -111,9 +120,9 @@ export function RelationshipEditForm({
     handleSubmit,
     register,
   } = form;
-  const [category, type, customType, bookId] = useWatch({
+  const [category, type, customType, bookId, isCanonical, sourceLabel, targetLabel] = useWatch({
     control,
-    name: ["category", "type", "customType", "bookId"],
+    name: ["category", "type", "customType", "bookId", "isCanonical", "sourceLabel", "targetLabel"],
   });
   const edgeSignature = toRelationshipEdgeSignature({
     category,
@@ -122,48 +131,72 @@ export function RelationshipEditForm({
     type,
   });
   const editBookStep = useRelationshipEditBookStep({ bookId, step: bookStep });
-  const { statusRef: bookStatusRef, ...bookSections } = useRelationshipEditBookSections({ form });
+  const { statusRef: bookStatusRef, ...bookSections } = useRelationshipEditBookSections({
+    form,
+    isBusy: outcome.isBusy,
+  });
   const editBook = useRelationshipEditBookState({
     form,
     onBaselineChange: bookSections.resetSections,
-    relationship,
+    relationship: confirmed ?? original,
   });
   const isRoleChanged =
     desiredSourceId !== original.sourceCharacterId &&
     resolveRelationshipDirectionality({ directionality: original.directionality, type }) ===
       "directed";
   const hasDraftChanges =
-    editBook.hasChanges || isRoleChanged || hasRelationshipEditGeneralChanges(dirtyFields);
+    editBook.hasChanges ||
+    (confirmed === null
+      ? isRoleChanged || hasRelationshipEditGeneralChanges(dirtyFields)
+      : hasRelationshipEdgeChanges({
+          relationship: confirmed,
+          roles: {
+            firstLabelCharacterId: original.sourceCharacterId,
+            sourceCharacterId: desiredSourceId,
+          },
+          values: { category, customType, isCanonical, sourceLabel, targetLabel, type },
+        }));
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     focusFirstRelationshipControl(formRef.current);
   }, []);
 
-  useEffect(() => {
-    onDraftChange({ isDirty: hasDraftChanges, isPending: isSubmitting });
-  }, [hasDraftChanges, isSubmitting, onDraftChange]);
+  const isPending = isSubmitting || outcome.isBusy;
+
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: hasDraftChanges,
+    isPending,
+    isUnresolved: outcome.isUnresolved,
+  });
 
   const ruleFindings = useRelationshipRuleFindings(edgeSignature);
   const ruleReasonId = useId();
   const roleReasonId = useId();
+  const unchangedReasonId = useId();
   const reportSaveError = useRelationshipSaveErrorReporter({
     form,
-    mode: "edit",
     onGone: onSaved,
     onRuleFindings: ruleFindings.report,
     revealField: (field) => {
       if (EDIT_HIDDEN_FIELDS.has(field)) return false;
-      if (isRelationshipEditAdvancedField(field)) flushSync(() => setAdvancedOpen(true));
+      if (isRelationshipEditAdvancedField(field)) setAdvancedOpen(true);
       bookSections.revealField(field);
       return true;
     },
   });
   const editSave = useRelationshipEditSave({
     onEdgeSaved: ruleFindings.clear,
+    onLaterInput: (stored) => {
+      setLaterInput(true);
+      setConfirmed(stored);
+    },
     onSaved,
+    outcome,
+    readValues: () => form.getValues(),
     relationship: editBook.relationshipAfterRemovals,
     reportSaveError,
+    sourceCharacterId: desiredSourceId,
   });
   const { roleGroupRef, ...editType } = useRelationshipEditType({
     form,
@@ -198,20 +231,19 @@ export function RelationshipEditForm({
     ruleReasonId,
   });
 
-  const submit = handleSubmit(
-    (values) =>
-      editSave.save(values, {
-        confirmWarnings: ruleConfirmation?.isConfirmed === true,
-        roles: {
-          firstLabelCharacterId: original.sourceCharacterId,
-          sourceCharacterId: editType.sourceCharacterId,
-        },
-      }),
-    bookSections.openErrorSections,
-  );
+  const submit = handleSubmit((values) => {
+    setLaterInput(false);
+    return editSave.save(values, {
+      confirmWarnings: ruleConfirmation?.isConfirmed === true,
+      roles: {
+        firstLabelCharacterId: original.sourceCharacterId,
+        sourceCharacterId: editType.sourceCharacterId,
+      },
+    });
+  }, bookSections.openErrorSections);
 
   function requestSave() {
-    if (isSubmitting) return;
+    if (isPending) return;
     if (!hasDraftChanges && !editSave.isPartiallySaved) return;
     if (saveHold !== null) {
       focusSaveHold(saveHold);
@@ -236,17 +268,12 @@ export function RelationshipEditForm({
     }
   }
 
+  const isUnchanged = !hasDraftChanges && !editSave.isPartiallySaved;
+
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        requestSave();
-      }}
-      ref={formRef}
-    >
-      <RelationshipEditorBody>
+    <FormDialogForm isBusy={outcome.isBusy} onSubmit={requestSave} ref={formRef}>
+      <FormDialogBody>
+        <RefetchErrorBanner message={tForm("errors.refetch")} state={refetchError} />
         <RelationshipBookField
           control={control}
           error={errors.bookId}
@@ -300,7 +327,7 @@ export function RelationshipEditForm({
             }}
             control={control}
             errors={errors}
-            isSubmitting={isSubmitting}
+            isSubmitting={isPending}
             onRemoved={editBook.markRemoved}
             register={register}
             relationshipId={relationship.id}
@@ -309,32 +336,41 @@ export function RelationshipEditForm({
           />
         )}
         <RelationshipFormRootError message={errors.root?.server?.message} />
-      </RelationshipEditorBody>
-      {editSave.isPartiallySaved ? (
-        <div className="shrink-0 px-4 pb-3 sm:px-6">
-          <RelationshipPartialSaveNotice isPending={isSubmitting} onRetry={() => requestSave()} />
-        </div>
-      ) : null}
-      <RelationshipEditorFooter>
-        <Button
-          className="max-sm:min-h-11"
-          disabled={isSubmitting}
+        {hasLaterInput ? <FormBanner variant="success">{tForm("laterInput")}</FormBanner> : null}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <RelationshipEditorFooter
+        isBusy={isPending}
+        notice={
+          <>
+            {editSave.isPartiallySaved ? (
+              <RelationshipPartialSaveNotice isPending={isPending} onRetry={requestSave} />
+            ) : null}
+            {isUnchanged ? (
+              <p className="text-xs text-muted-foreground sm:text-right" id={unchangedReasonId}>
+                {tForm("noChanges")}
+              </p>
+            ) : null}
+          </>
+        }
+      >
+        <RelationshipEditorAction
+          disabled={isPending}
           onClick={onCancel}
           type="button"
           variant="secondary"
         >
-          {t("actions.cancel")}
-        </Button>
-        <Button
-          aria-describedby={saveHold?.reasonId}
+          {tForm("cancel")}
+        </RelationshipEditorAction>
+        <RelationshipEditorAction
+          aria-describedby={isUnchanged ? unchangedReasonId : saveHold?.reasonId}
           aria-disabled={saveHold === null ? undefined : true}
-          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:min-h-11"
-          disabled={isSubmitting || !hasDraftChanges}
-          loading={isSubmitting}
+          disabled={isPending || isUnchanged}
+          loading={isPending}
           type="submit"
         >
-          {t("actions.saveChanges")}
-        </Button>
+          {tForm("save")}
+        </RelationshipEditorAction>
         {saveHold?.kind === "role" ? (
           <span className="sr-only" id={roleReasonId}>
             {t("role.required")}
@@ -342,6 +378,6 @@ export function RelationshipEditForm({
         ) : null}
       </RelationshipEditorFooter>
       <RelationshipBookChangeDialog {...editBook.changeDialog} />
-    </form>
+    </FormDialogForm>
   );
 }

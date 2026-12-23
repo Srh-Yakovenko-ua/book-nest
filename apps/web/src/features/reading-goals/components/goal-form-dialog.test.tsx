@@ -4,7 +4,7 @@ import type { ReadingGoalView } from "@app/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode, RefObject } from "react";
 
-import { defaultUserProfileSettings } from "@app/shared";
+import { defaultUserProfileSettings, READING_GOAL_ERROR_CODES } from "@app/shared";
 import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -72,9 +72,7 @@ function deferredResponse() {
 }
 
 function expectOnlyTheGeneralRule(dialog: HTMLElement) {
-  const status = within(dialog).getByRole("status");
-  expect(status).toBeEmptyDOMElement();
-  expect(status).not.toHaveTextContent(FORM_COPY.explanation);
+  expect(shownStatuses(dialog)).toEqual([]);
   expect(within(dialog).getByText(FORM_COPY.explanation)).toBeVisible();
 }
 
@@ -119,6 +117,10 @@ function previewRequests(): URL[] {
   return requestedUrls().filter((url) => url.pathname === PREVIEW_PATH);
 }
 
+function previewStatus(dialog: HTMLElement) {
+  return within(dialog).getAllByRole("status")[0];
+}
+
 function quickPickLabels(dialog: HTMLElement, group: keyof typeof QUICK_PICK_GROUP) {
   return within(within(dialog).getByRole("group", { name: QUICK_PICK_GROUP[group] }))
     .getAllByRole("button")
@@ -127,6 +129,12 @@ function quickPickLabels(dialog: HTMLElement, group: keyof typeof QUICK_PICK_GRO
 
 function requestedUrls(): URL[] {
   return fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://localhost"));
+}
+
+function shownStatuses(dialog: HTMLElement) {
+  return within(dialog)
+    .queryAllByRole("status")
+    .filter((status) => status.childNodes.length > 0);
 }
 
 function updateBody(): unknown {
@@ -203,11 +211,13 @@ describe("GoalFormDialog validation", () => {
     await waitFor(() => expect(target).toHaveAccessibleDescription("У цілі лише 5 книг"));
     expect(target).toHaveAttribute("aria-invalid", "true");
     expect(within(dialog).queryByText("У цілі 5 книг")).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Зберегти" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
+
+    await waitFor(() => expect(target).toHaveFocus());
     expect(updateCall()).toBeUndefined();
   });
 
-  it("flags a target of zero books inline and keeps save locked", async () => {
+  it("flags a target of zero books inline and sends nothing", async () => {
     const dialog = openEditDialog(makeReadingGoalView({ targetCount: 3 }), 5);
     const target = within(dialog).getByLabelText("Прочитати книг");
 
@@ -218,7 +228,10 @@ describe("GoalFormDialog validation", () => {
       expect(target).toHaveAccessibleDescription(messages.goals.form.errors.targetMin),
     );
     expect(within(dialog).queryByText("У цілі 5 книг")).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Зберегти" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
+
+    await waitFor(() => expect(target).toHaveFocus());
+    expect(updateCall()).toBeUndefined();
   });
 
   it("shows a deadline the server rejected right next to its own field", async () => {
@@ -231,12 +244,12 @@ describe("GoalFormDialog validation", () => {
 
     await userEvent.click(within(dialog).getByRole("button", { name: "До дати, 20 серпня 2026" }));
     await userEvent.click(calendarDay("16"));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() =>
       expect(
         within(dialog).getByRole("button", { name: "До дати, 16 серпня 2026" }),
-      ).toHaveAccessibleDescription("Deadline must be after today"),
+      ).toHaveAccessibleDescription(FORM_COPY.errors.deadlinePast),
     );
     expect(updateBody()).toEqual({ deadline: "2026-08-16" });
   });
@@ -245,7 +258,7 @@ describe("GoalFormDialog validation", () => {
 describe("GoalFormDialog changes", () => {
   it("keeps save locked until something changes", async () => {
     const dialog = openEditDialog(makeReadingGoalView());
-    const save = within(dialog).getByRole("button", { name: "Зберегти" });
+    const save = within(dialog).getByRole("button", { name: messages.common.form.save });
 
     expect(save).toBeDisabled();
 
@@ -254,11 +267,50 @@ describe("GoalFormDialog changes", () => {
     expect(save).toBeEnabled();
   });
 
+  it("locks save and closes without a prompt once a changed target is typed back", async () => {
+    const dialog = openEditDialog(makeReadingGoalView({ targetCount: 8 }));
+    const target = within(dialog).getByLabelText("Прочитати книг");
+    const save = within(dialog).getByRole("button", { name: messages.common.form.save });
+
+    await userEvent.clear(target);
+    await userEvent.type(target, "6");
+    expect(save).toBeEnabled();
+    await userEvent.clear(target);
+    await userEvent.type(target, "8");
+
+    expect(save).toBeDisabled();
+    expect(within(dialog).getByText(messages.common.form.noChanges)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("explains that a goal of an unavailable list cannot become active again", async () => {
+    respondToUpdate = () =>
+      jsonResponse(
+        {
+          code: READING_GOAL_ERROR_CODES.sourceListInactive,
+          message: "The list of this goal is no longer active",
+        },
+        409,
+      );
+    const dialog = openEditDialog(makeReadingGoalView({ targetCount: 8 }));
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "5" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      FORM_COPY.errors.sourceInactive,
+    );
+    expect(within(dialog).getByLabelText("Прочитати книг")).toHaveValue(5);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it("sends only the name when only the name changed", async () => {
     const dialog = openEditDialog(makeReadingGoalView());
 
     await userEvent.type(within(dialog).getByLabelText(/Назва цілі/), "Осінній забіг");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(updateBody()).toEqual({ name: "Осінній забіг" });
@@ -270,7 +322,7 @@ describe("GoalFormDialog changes", () => {
     );
 
     await userEvent.type(within(dialog).getByLabelText(/Назва цілі/), "Зимовий забіг");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(updateBody()).toEqual({ name: "Зимовий забіг" });
@@ -283,7 +335,7 @@ describe("GoalFormDialog changes", () => {
     const dialog = openEditDialog(makeReadingGoalView({ name: "Осінній забіг" }));
 
     await userEvent.clear(within(dialog).getByLabelText(/Назва цілі/));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(updateBody()).toEqual({ name: null });
@@ -328,7 +380,7 @@ describe("GoalFormDialog target presets", () => {
       "true",
     );
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(updateBody()).toEqual({ targetCount: 5 });
@@ -355,7 +407,7 @@ describe("GoalFormDialog deadline shortcuts", () => {
       within(dialog).getByRole("button", { name: "До дати, 15 листопада 2026" }),
     ).toBeInTheDocument();
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(updateBody()).toEqual({ deadline: "2026-11-15" });
@@ -368,7 +420,7 @@ describe("GoalFormDialog deadline shortcuts", () => {
     expect(quickPickLabels(dialog, "deadline")).toEqual(["Через 3 місяці", "Кінець року"]);
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Кінець року" }));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(updateBody()).toEqual({ deadline: "2026-12-31" });
@@ -475,7 +527,7 @@ describe("GoalFormDialog creation preview", () => {
   it("counts the books finished today and promises nothing while the target is higher", async () => {
     respondToPreview = () => Promise.resolve(jsonResponse({ bookCount: 20, countedCount: 3 }));
     const dialog = openCreateDialog();
-    const status = within(dialog).getByRole("status");
+    const status = previewStatus(dialog);
 
     await waitFor(() => expect(status).toHaveTextContent(THREE_COUNTED_BOOKS));
     expect(status).not.toHaveTextContent(FORM_COPY.preview.completesNow);
@@ -484,7 +536,7 @@ describe("GoalFormDialog creation preview", () => {
   it("follows the target with the completion verdict without asking the server again", async () => {
     respondToPreview = () => Promise.resolve(jsonResponse({ bookCount: 20, countedCount: 3 }));
     const dialog = openCreateDialog();
-    const status = within(dialog).getByRole("status");
+    const status = previewStatus(dialog);
     const target = within(dialog).getByLabelText("Прочитати книг");
     await waitFor(() => expect(status).toHaveTextContent(THREE_COUNTED_BOOKS));
 
@@ -508,7 +560,7 @@ describe("GoalFormDialog creation preview", () => {
     respondToPreview = () => Promise.resolve(jsonResponse({ bookCount: 20, countedCount: count }));
     const dialog = openCreateDialog();
 
-    await waitFor(() => expect(within(dialog).getByRole("status")).toHaveTextContent(sentence));
+    await waitFor(() => expect(previewStatus(dialog)).toHaveTextContent(sentence));
   });
 
   it("adds nothing to the general rule when no book counts yet", async () => {
@@ -567,7 +619,7 @@ describe("GoalFormDialog creation preview", () => {
   it("shows no preview region while a goal is edited", () => {
     const dialog = openEditDialog(makeReadingGoalView());
 
-    expect(within(dialog).queryByRole("status")).not.toBeInTheDocument();
+    expect(shownStatuses(dialog)).toEqual([]);
   });
 });
 
@@ -654,7 +706,7 @@ describe("GoalFormDialog in the profile time zone", () => {
       within(dialog).getByRole("button", { name: "До дати, 20 листопада 2026" }),
     );
     await userEvent.click(calendarDay("16"));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(updateBody()).toEqual({ deadline: "2026-11-16" });

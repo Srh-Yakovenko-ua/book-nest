@@ -2,9 +2,10 @@ import "@testing-library/jest-dom/vitest";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
-import { makeTimelineView } from "../model/timeline.fixtures";
+import { makeTimelineListView, makeTimelineView } from "../model/timeline.fixtures";
 import { TimelineFormDialog } from "./timeline-form-dialog";
 
 vi.mock("sonner", () => ({
@@ -65,7 +66,7 @@ describe("TimelineFormDialog", () => {
     );
 
     await userEvent.type(screen.getByLabelText(/Назва лінії/), "Спогади");
-    await userEvent.click(screen.getByRole("button", { name: "Створити" }));
+    await userEvent.click(screen.getByRole("button", { name: "Створити лінію" }));
 
     await waitFor(() => expect(mutationBody("POST").colorKey).toBe("honey"));
     expect(mutationBody("POST").name).toBe("Спогади");
@@ -77,7 +78,7 @@ describe("TimelineFormDialog", () => {
 
     await userEvent.click(await screen.findByRole("radio", { name: "Лісовий" }));
     await userEvent.type(screen.getByLabelText(/Назва лінії/), "Паралельний сюжет");
-    await userEvent.click(screen.getByRole("button", { name: "Створити" }));
+    await userEvent.click(screen.getByRole("button", { name: "Створити лінію" }));
 
     await waitFor(() => expect(mutationBody("POST").colorKey).toBe("forest"));
   });
@@ -153,9 +154,54 @@ describe("TimelineFormDialog", () => {
     await userEvent.type(nameInput, "Нова назва");
     await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
-    await waitFor(() => expect(mutationBody("PATCH").name).toBe("Нова назва"));
-    expect(mutationBody("PATCH").colorKey).toBe("lavender");
+    await waitFor(() => expect(mutationBody("PATCH")).toEqual({ name: "Нова назва" }));
     await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+  });
+
+  it("does not offer to save an unchanged line and says why", async () => {
+    const timeline = makeTimelineView({ id: "line-9" });
+    mountDialog({ timeline, timelines: [timeline] });
+
+    const save = screen.getByRole("button", { name: messages.common.form.save });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(messages.common.form.noChanges);
+  });
+
+  it("closes after an unknown answer once the stored line matches the edit", async () => {
+    const timeline = makeTimelineView({ id: "line-9", name: "Стара назва" });
+    fetchMock.mockImplementation((_input, init) =>
+      Promise.resolve(
+        init?.method === "PATCH"
+          ? jsonResponse({ message: "boom" }, 500)
+          : jsonResponse(
+              makeTimelineListView({ timelines: [{ ...timeline, name: "Нова назва" }] }),
+            ),
+      ),
+    );
+    const props = mountDialog({ timeline, timelines: [timeline] });
+
+    const nameInput = screen.getByLabelText(/Назва лінії/);
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, "Нова назва");
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
+
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);
+  });
+
+  it("cannot be closed while the line is being saved", async () => {
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    const props = mountDialog();
+
+    await userEvent.type(screen.getByLabelText(/Назва лінії/), "Спогади");
+    await userEvent.click(screen.getByRole("button", { name: "Створити лінію" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: messages.common.close })).toBeDisabled(),
+    );
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 
   it("returns to the parent on cancel", async () => {
@@ -180,10 +226,10 @@ describe("TimelineFormDialog", () => {
     await userEvent.click(await screen.findByRole("radio", { name: "Небесний" }));
     await userEvent.type(screen.getByLabelText(/Назва лінії/), "Основна лінія");
     await userEvent.type(screen.getByLabelText(/Опис/), "Текст");
-    await userEvent.click(screen.getByRole("button", { name: "Створити" }));
+    await userEvent.click(screen.getByRole("button", { name: "Створити лінію" }));
 
     expect(await screen.findByText("Лінія з такою назвою вже існує")).toBeInTheDocument();
-    expect(screen.getByLabelText(/Назва лінії/)).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText(/Назва лінії/)).toHaveFocus());
     expect(screen.getByLabelText(/Назва лінії/)).toHaveValue("Основна лінія");
     expect(screen.getByLabelText(/Опис/)).toHaveValue("Текст");
     expect(screen.getByRole("radio", { name: "Небесний" })).toHaveAttribute("aria-checked", "true");
@@ -191,7 +237,7 @@ describe("TimelineFormDialog", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("keeps the values and toasts on a generic API error", async () => {
+  it("keeps the values and does not repeat a creation whose result is unknown", async () => {
     fetchMock.mockImplementation((_input, init) =>
       Promise.resolve(
         (init?.method ?? "GET").toUpperCase() === "POST"
@@ -203,14 +249,15 @@ describe("TimelineFormDialog", () => {
     const props = mountDialog();
 
     await userEvent.type(screen.getByLabelText(/Назва лінії/), "Спогади");
-    await userEvent.click(screen.getByRole("button", { name: "Створити" }));
+    await userEvent.click(screen.getByRole("button", { name: "Створити лінію" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Не вдалося змінити лінію"));
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Створити лінію" })).toBeDisabled();
     expect(screen.getByLabelText(/Назва лінії/)).toHaveValue("Спогади");
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it("toasts the generic error instead of a duplicate name on a 409 without the duplicate code", async () => {
+  it("shows the generic error instead of a duplicate name on a 409 without the duplicate code", async () => {
     fetchMock.mockImplementation((_input, init) =>
       Promise.resolve(
         (init?.method ?? "GET").toUpperCase() === "POST"
@@ -222,16 +269,16 @@ describe("TimelineFormDialog", () => {
     mountDialog();
 
     await userEvent.type(screen.getByLabelText(/Назва лінії/), "Спогади");
-    await userEvent.click(screen.getByRole("button", { name: "Створити" }));
+    await userEvent.click(screen.getByRole("button", { name: "Створити лінію" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Не вдалося змінити лінію"));
+    expect(await screen.findByText(messages.common.form.errors.fallback)).toBeInTheDocument();
     expect(screen.queryByText("Лінія з такою назвою вже існує")).not.toBeInTheDocument();
   });
 
   it("requires a name before submitting", async () => {
     mountDialog();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Створити" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Створити лінію" }));
 
     expect(await screen.findByText("Введи назву лінії")).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);

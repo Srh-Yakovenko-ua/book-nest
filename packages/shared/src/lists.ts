@@ -58,10 +58,17 @@ export const NewListInputSchema = z.object({
 
 export type NewListInput = z.infer<typeof NewListInputSchema>;
 
-export const UpdateListInputSchema = z.object({
-  description: ListDescriptionSchema.nullable().optional(),
-  name: ListNameSchema,
-});
+const EMPTY_LIST_UPDATE_MESSAGE = "Provide a name or a description to update";
+
+export const UpdateListInputSchema = z
+  .object({
+    description: ListDescriptionSchema.nullable().optional(),
+    name: ListNameSchema.optional(),
+  })
+  .refine((input) => input.name !== undefined || input.description !== undefined, {
+    error: EMPTY_LIST_UPDATE_MESSAGE,
+    path: ["name"],
+  });
 
 export type UpdateListInput = z.infer<typeof UpdateListInputSchema>;
 

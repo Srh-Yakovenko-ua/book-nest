@@ -25,6 +25,7 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
+const bookBranch = messages.common.form.branch.book;
 const bookPicker = messages.quotes.dialog.bookPicker;
 
 const PICKED_BOOK = makeBookView({
@@ -92,6 +93,11 @@ function booksPage(items: BookView[]): Response {
   });
 }
 
+async function changeToLongerBook() {
+  await userEvent.click(within(dialog()).getByRole("button", { name: "Змінити" }));
+  await userEvent.click(await screen.findByRole("radio", { name: "Дюна Френк Герберт" }));
+}
+
 function chapterInput(): HTMLElement {
   return screen.getByLabelText("Розділ");
 }
@@ -100,9 +106,10 @@ function dialog(): HTMLElement {
   return screen.getByRole("dialog");
 }
 
-function jsonResponse(body: unknown): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
+    status,
   });
 }
 
@@ -124,6 +131,11 @@ function libraryOverview(total: number) {
     topGenres: [],
     topTags: [],
   };
+}
+
+async function openDetails() {
+  const trigger = screen.getByRole("button", { name: messages.common.form.additional });
+  if (trigger.getAttribute("aria-expanded") === "false") await userEvent.click(trigger);
 }
 
 function pageInput(): HTMLElement {
@@ -189,13 +201,13 @@ describe("QuoteDialog create mode with the book picker", () => {
     await screen.findByRole("radio", { name: "Месія Дюни Френк Герберт" });
 
     await userEvent.type(screen.getByLabelText(/Текст цитати/), "Страх — убивця розуму.");
-    await userEvent.click(submitButton("Зберегти цитату"));
+    await userEvent.click(submitButton("Додати цитату"));
 
     expect(await within(dialog()).findByText("Оберіть книгу")).toBeInTheDocument();
     expect(writeRequests()).toHaveLength(0);
 
     await pickBook();
-    await waitFor(() => expect(submitButton("Зберегти цитату")).toBeEnabled());
+    await waitFor(() => expect(submitButton("Додати цитату")).toBeEnabled());
   });
 
   it("keeps focus in the form and moves it to the book field when the submit fails", async () => {
@@ -203,10 +215,10 @@ describe("QuoteDialog create mode with the book picker", () => {
     await screen.findByRole("radio", { name: "Месія Дюни Френк Герберт" });
 
     await userEvent.type(screen.getByLabelText(/Текст цитати/), "Страх — убивця розуму.");
-    await userEvent.click(submitButton("Зберегти цитату"));
+    await userEvent.click(submitButton("Додати цитату"));
 
     await within(dialog()).findByText("Оберіть книгу");
-    expect(submitButton("Зберегти цитату")).toBeEnabled();
+    expect(submitButton("Додати цитату")).toBeEnabled();
     expect(document.activeElement).toBe(
       screen.getByRole("textbox", { name: "Пошук за назвою або автором" }),
     );
@@ -228,7 +240,7 @@ describe("QuoteDialog create mode with the book picker", () => {
     await pickBook();
     await userEvent.type(screen.getByLabelText(/Текст цитати/), "Страх — убивця розуму.");
 
-    await userEvent.click(submitButton("Зберегти цитату"));
+    await userEvent.click(submitButton("Додати цитату"));
 
     await waitFor(() => expect(writeRequests()).toHaveLength(1));
     expect(writeRequests()).toEqual([{ method: "POST", url: "/api/books/picked-book/quotes" }]);
@@ -247,9 +259,10 @@ describe("QuoteDialog create mode with the book picker", () => {
     await pickBook();
     await userEvent.type(screen.getByLabelText(/Текст цитати/), "Страх — убивця розуму.");
 
+    await openDetails();
     await userEvent.type(chapterInput(), "пролог");
     await userEvent.click(await screen.findByRole("option", { name: "Пролог використано 2 рази" }));
-    await userEvent.click(submitButton("Зберегти цитату"));
+    await userEvent.click(submitButton("Додати цитату"));
 
     await waitFor(() => expect(writeRequests()).toHaveLength(1));
     expect(bodySentWith("POST")).toMatchObject({ chapter: "Пролог" });
@@ -262,20 +275,20 @@ describe("QuoteDialog create mode with the book picker", () => {
 
     await userEvent.type(screen.getByLabelText(/Текст цитати/), "Страх — убивця розуму.");
     await userEvent.type(pageInput(), "301");
-    await userEvent.click(submitButton("Зберегти цитату"));
+    await userEvent.click(submitButton("Додати цитату"));
 
     expect(await within(dialog()).findByText("У книзі лише 300 сторінок")).toBeInTheDocument();
     expect(writeRequests()).toHaveLength(0);
 
     await userEvent.clear(pageInput());
     await userEvent.type(pageInput(), "300");
-    await userEvent.click(submitButton("Зберегти цитату"));
+    await userEvent.click(submitButton("Додати цитату"));
 
     await waitFor(() => expect(writeRequests()).toHaveLength(1));
     expect(bodySentWith("POST")).toMatchObject({ page: 300 });
   });
 
-  it("drops the page error once a longer book is picked", async () => {
+  it("clears the page and its error once a change to a longer book is confirmed", async () => {
     renderCreate();
     await pickBook();
     await waitFor(() => expect(pageInput()).toHaveAttribute("max", "300"));
@@ -286,10 +299,71 @@ describe("QuoteDialog create mode with the book picker", () => {
 
     await userEvent.click(within(dialog()).getByRole("button", { name: "Змінити" }));
     await userEvent.click(await screen.findByRole("radio", { name: "Дюна Френк Герберт" }));
+    await userEvent.click(await screen.findByRole("button", { name: bookBranch.confirm }));
     await waitFor(() => expect(pageInput()).toHaveAttribute("max", "500"));
 
     expect(within(dialog()).queryByText("У книзі лише 300 сторінок")).not.toBeInTheDocument();
     expect(pageInput()).toHaveAttribute("aria-invalid", "false");
+    expect(pageInput()).toHaveValue(null);
+  });
+
+  it("keeps the book, chapter and page when the change of book is cancelled", async () => {
+    renderCreate();
+    await pickBook();
+    await userEvent.type(screen.getByLabelText(/Текст цитати/), "Страх");
+    await userEvent.type(pageInput(), "12");
+    await openDetails();
+    await userEvent.type(chapterInput(), "Епілог");
+
+    await changeToLongerBook();
+    await userEvent.click(await screen.findByRole("button", { name: bookBranch.cancel }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(pageInput()).toHaveValue(12);
+    expect(chapterInput()).toHaveValue("Епілог");
+    await userEvent.click(submitButton("Додати цитату"));
+    await waitFor(() =>
+      expect(writeRequests()).toEqual([{ method: "POST", url: "/api/books/picked-book/quotes" }]),
+    );
+  });
+
+  it("keeps the text when a change of book is confirmed", async () => {
+    renderCreate();
+    await pickBook();
+    await userEvent.type(screen.getByLabelText(/Текст цитати/), "Страх");
+    await userEvent.type(pageInput(), "12");
+
+    await changeToLongerBook();
+    await userEvent.click(await screen.findByRole("button", { name: bookBranch.confirm }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await userEvent.click(submitButton("Додати цитату"));
+
+    await waitFor(() => expect(writeRequests()).toHaveLength(1));
+    expect(writeRequests()[0]?.url).toBe("/api/books/longer-book/quotes");
+    expect(bodySentWith("POST")).toMatchObject({ chapter: null, page: null, text: "Страх" });
+  });
+
+  it("changes the book without asking when nothing depends on it", async () => {
+    renderCreate();
+    await pickBook();
+
+    await changeToLongerBook();
+
+    await waitFor(() => expect(pageInput()).toHaveAttribute("max", "500"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("opens the additional options when the server refuses the chapter", async () => {
+    respondToWrite = () =>
+      jsonResponse({ errorsMessages: [{ field: "chapter", message: "bad" }] }, 400);
+    renderCreate();
+    await pickBook();
+    await userEvent.type(screen.getByLabelText(/Текст цитати/), "Страх");
+    await userEvent.click(submitButton("Додати цитату"));
+
+    expect(await screen.findByText(messages.common.form.errors.invalidValue)).toBeInTheDocument();
+    expect(chapterInput()).toHaveAttribute("aria-invalid", "true");
+    expect(submitButton(messages.common.form.additional)).toHaveAttribute("aria-expanded", "true");
   });
 
   it("keeps the technical page limit when the picked book has no page count", async () => {
@@ -299,7 +373,7 @@ describe("QuoteDialog create mode with the book picker", () => {
 
     await userEvent.type(screen.getByLabelText(/Текст цитати/), "Страх — убивця розуму.");
     await userEvent.type(pageInput(), "10001");
-    await userEvent.click(submitButton("Зберегти цитату"));
+    await userEvent.click(submitButton("Додати цитату"));
 
     expect(
       await within(dialog()).findByText(/^Сторінка має бути не більшою за 10\s?000$/),
@@ -309,7 +383,7 @@ describe("QuoteDialog create mode with the book picker", () => {
 
     await userEvent.clear(pageInput());
     await userEvent.type(pageInput(), "10000");
-    await userEvent.click(submitButton("Зберегти цитату"));
+    await userEvent.click(submitButton("Додати цитату"));
 
     await waitFor(() => expect(writeRequests()).toHaveLength(1));
     expect(bodySentWith("POST")).toMatchObject({ page: 10000 });
@@ -398,6 +472,32 @@ describe("QuoteDialog edit mode", () => {
 
     await waitFor(() => expect(writeRequests()).toHaveLength(1));
     expect(bodySentWith("PATCH")).toMatchObject({ chapter: "Епілог" });
+  });
+
+  it("saves a new text without touching a saved page the book no longer has", async () => {
+    renderWithProviders(
+      <QuoteDialog
+        book={{ ...QUOTE_BOOK, id: PICKED_BOOK.id }}
+        mode="edit"
+        onOpenChange={vi.fn()}
+        open
+        quote={makeQuote({ bookId: PICKED_BOOK.id, page: 999 })}
+      />,
+    );
+    await waitFor(() => expect(pageInput()).toHaveAttribute("max", "300"));
+
+    await userEvent.type(screen.getByLabelText(/Текст цитати/), " Далі.");
+    await userEvent.click(submitButton("Зберегти зміни"));
+
+    await waitFor(() => expect(writeRequests()).toHaveLength(1));
+    expect(bodySentWith("PATCH")).toEqual({ text: `${QUOTE.text} Далі.` });
+  });
+
+  it("offers no save while nothing has changed", () => {
+    renderEdit();
+
+    expect(submitButton("Зберегти зміни")).toBeDisabled();
+    expect(screen.getByText(messages.common.form.noChanges)).toBeInTheDocument();
   });
 
   it("cannot be dismissed while the edit is saving and closes once it lands", async () => {

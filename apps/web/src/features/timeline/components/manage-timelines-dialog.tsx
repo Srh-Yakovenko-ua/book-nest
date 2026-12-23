@@ -7,17 +7,11 @@ import { useTranslations } from "next-intl";
 import { useRef } from "react";
 import { toast } from "sonner";
 
+import { FormDialogBody, FormDialogFrame } from "@/components/form-dialog-frame";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isApiErrorCode } from "@/lib/api-errors";
+import { classifyMutationError, isApiErrorCode } from "@/lib/api-errors";
 
 import type { TimelineProjection } from "../model/timeline-projection";
 
@@ -79,6 +73,7 @@ export function ManageTimelinesDialog({
       return;
     }
     toast.error(tToast("lineError"));
+    if (classifyMutationError(error).kind === "unknown") void timelinesQuery.refetch();
   }
 
   function moveTimeline({ direction, index }: MoveTimelineOptions) {
@@ -160,44 +155,41 @@ export function ManageTimelinesDialog({
           </Button>
         </div>
 
-        <div className="min-h-0 overflow-hidden rounded-lg border border-border">
-          <ul className="flex max-h-[60vh] min-h-0 flex-col divide-y divide-border overflow-x-hidden overflow-y-auto">
-            {orderedTimelines.map((timeline, index) => (
-              <ManageTimelineRow
-                canMoveDown={index < orderedTimelines.length - 1}
-                canMoveUp={index > 0}
-                isBusy={isBusy}
-                key={timeline.id}
-                onDelete={handleDelete}
-                onEdit={handleEdit}
-                onMakeDefault={makeDefault}
-                onMove={(direction) => moveTimeline({ direction, index })}
-                timeline={timeline}
-              />
-            ))}
-          </ul>
-        </div>
+        <ul className="flex shrink-0 flex-col divide-y divide-border overflow-hidden rounded-lg border border-border">
+          {orderedTimelines.map((timeline, index) => (
+            <ManageTimelineRow
+              canMoveDown={index < orderedTimelines.length - 1}
+              canMoveUp={index > 0}
+              isBusy={isBusy}
+              key={timeline.id}
+              onDelete={handleDelete}
+              onEdit={handleEdit}
+              onMakeDefault={makeDefault}
+              onMove={(direction) => moveTimeline({ direction, index })}
+              timeline={timeline}
+            />
+          ))}
+        </ul>
       </>
     );
   }
 
   return (
-    <Dialog
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
+    <FormDialogFrame
+      description={
+        <>
+          {t("description")}
+          <span className="mt-1 block text-xs">{t("autoSaveHint")}</span>
+        </>
+      }
+      isBusy={isBusy}
+      onRequestClose={onClose}
       open
+      size="wide"
+      title={t("title")}
     >
-      <DialogContent className="flex max-h-[92vh] flex-col sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
-          <p className="text-xs text-muted-foreground">{t("autoSaveHint")}</p>
-        </DialogHeader>
-
-        {renderBody()}
-      </DialogContent>
-    </Dialog>
+      <FormDialogBody>{renderBody()}</FormDialogBody>
+    </FormDialogFrame>
   );
 }
 

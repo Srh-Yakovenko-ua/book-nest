@@ -19,21 +19,20 @@ export function ManageOwnSpeciesButton({ onSpeciesChange }: ManageOwnSpeciesButt
   const [open, setOpen] = useState(false);
 
   return (
-    <ManageOwnSpeciesDialog
-      onChange={onSpeciesChange}
-      onOpenChange={setOpen}
-      open={open}
-      trigger={
-        <Button
-          className="h-auto self-start p-0 text-muted-foreground hover:text-foreground"
-          size="xs"
-          type="button"
-          variant="link"
-        >
-          <UiIcon name="settings" size={12} />
-          {t("open")}
-        </Button>
-      }
-    />
+    <>
+      <Button
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        className="h-auto self-start p-0 text-muted-foreground hover:text-foreground"
+        onClick={() => setOpen(true)}
+        size="xs"
+        type="button"
+        variant="link"
+      >
+        <UiIcon name="settings" size={12} />
+        {t("open")}
+      </Button>
+      <ManageOwnSpeciesDialog onChange={onSpeciesChange} onOpenChange={setOpen} open={open} />
+    </>
   );
 }

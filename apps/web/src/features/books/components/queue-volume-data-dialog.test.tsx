@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 
-import { makeBookView } from "./book-details.fixtures";
+import { makeBookDetailsView, makeBookView } from "./book-details.fixtures";
 import { QueueVolumeDataDialog } from "./queue-volume-data-dialog";
 
 vi.mock("sonner", () => ({
@@ -16,11 +16,13 @@ vi.mock("sonner", () => ({
 }));
 
 const copy = messages.readingQueue.volumeModal;
-const CANCEL_LABEL = messages.books.actions.cancel;
+const discard = messages.common.discardChanges;
+const form = messages.common.form;
 
 const BOOK_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const BOOK_B = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
 const BOOK_C = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3";
+const FRESH_UPDATED_AT = "2026-02-02T00:00:00.000Z";
 const [BELOW_CURRENT_PAGE_PREFIX = ""] = copy.errors.belowCurrentPage.split("{count");
 const SAVED_PARTIAL_TAIL = copy.savedPartial.split("}. ").at(-1) ?? "";
 
@@ -315,9 +317,9 @@ describe("QueueVolumeDataDialog", () => {
     await user.type(pagesInputFor("Єдина"), "320");
     await user.keyboard("{Escape}");
 
-    expect(await screen.findByText(copy.discard.title)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Так, вийти" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Продовжити редагування" })).toBeInTheDocument();
+    expect(await screen.findByText(discard.title)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: discard.confirm })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: discard.cancel })).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
@@ -329,9 +331,9 @@ describe("QueueVolumeDataDialog", () => {
     renderDialog([missingPagesItem(1, BOOK_A, "Єдина")], onOpenChange);
 
     await user.type(pagesInputFor("Єдина"), "320");
-    await user.click(screen.getByRole("button", { name: CANCEL_LABEL }));
+    await user.click(screen.getByRole("button", { name: form.cancel }));
 
-    expect(await screen.findByText(copy.discard.title)).toBeInTheDocument();
+    expect(await screen.findByText(discard.title)).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
@@ -342,21 +344,108 @@ describe("QueueVolumeDataDialog", () => {
 
     renderDialog([missingPagesItem(1, BOOK_A, "Єдина")], onOpenChange);
 
-    await user.click(screen.getByRole("button", { name: CANCEL_LABEL }));
+    await user.click(screen.getByRole("button", { name: form.cancel }));
 
-    expect(screen.queryByText(copy.discard.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(discard.title)).not.toBeInTheDocument();
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("refuses to submit when nothing was filled in", async () => {
-    const { fetchMock } = mockBulkFetch(() => Promise.resolve(jsonResponse(successResult())));
-    const user = userEvent.setup();
+  it("keeps the submit disabled until something is filled in", () => {
+    mockBulkFetch(() => Promise.resolve(jsonResponse(successResult())));
 
     renderDialog([missingPagesItem(1, BOOK_A, "Єдина")]);
 
+    expect(screen.getByRole("button", { name: copy.submit })).toBeDisabled();
+    expect(screen.getByText(form.noChanges)).toBeInTheDocument();
+  });
+
+  it("closes right away when a typed value was cleared again", async () => {
+    mockBulkFetch(() => Promise.resolve(jsonResponse(successResult())));
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    renderDialog([missingPagesItem(1, BOOK_A, "Єдина")], onOpenChange);
+
+    await user.type(pagesInputFor("Єдина"), "320");
+    await user.clear(pagesInputFor("Єдина"));
+    await user.click(screen.getByRole("button", { name: form.cancel }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("reads the current book of a stale row and resends the kept value only on the next save", async () => {
+    const answers = [
+      successResult({ failed: [{ bookId: BOOK_A, reason: "stale" }] }),
+      successResult({ updated: [BOOK_A] }),
+    ];
+    const { calls, fetchMock } = mockBulkFetch(() =>
+      Promise.resolve(jsonResponse(answers.shift() ?? successResult())),
+    );
+    const respondToBulk = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input, init) =>
+      String(input).endsWith(`/api/books/${BOOK_A}`)
+        ? Promise.resolve(
+            jsonResponse(
+              makeBookDetailsView({
+                id: BOOK_A,
+                pagesCount: 280,
+                title: "Застаріла",
+                updatedAt: FRESH_UPDATED_AT,
+              }),
+            ),
+          )
+        : (respondToBulk?.(input, init) ?? Promise.reject(new Error("no bulk mock"))),
+    );
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    renderDialog([missingPagesItem(1, BOOK_A, "Застаріла")], onOpenChange);
+
+    await user.type(pagesInputFor("Застаріла"), "320");
     await user.click(screen.getByRole("button", { name: copy.submit }));
 
-    expect(await screen.findByText(copy.errors.nothingToSave)).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Зараз збережено: 280/)).toBeInTheDocument();
+    expect(pagesInputFor("Застаріла")).toHaveValue(320);
+    expect(calls).toHaveLength(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: copy.submit }));
+
+    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(calls[1]).toEqual({
+      items: [
+        {
+          bookId: BOOK_A,
+          expectedUpdatedAt: FRESH_UPDATED_AT,
+          kind: "pages_count",
+          pagesCount: 320,
+        },
+      ],
+    });
+  });
+
+  it("keeps a failed row on screen even when the search leaves it out", async () => {
+    mockBulkFetch(() =>
+      Promise.resolve(
+        jsonResponse(successResult({ failed: [{ bookId: BOOK_A, reason: "stale" }] })),
+      ),
+    );
+    const user = userEvent.setup();
+    renderDialog([
+      missingPagesItem(1, BOOK_A, "Застаріла"),
+      ...Array.from({ length: 11 }, (_, index) =>
+        missingPagesItem(
+          index + 2,
+          `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb${String(index).padStart(2, "0")}`,
+          `Інша ${index}`,
+        ),
+      ),
+    ]);
+
+    await user.type(pagesInputFor("Застаріла"), "320");
+    await user.type(screen.getByRole("searchbox", { name: copy.searchLabel }), "Інша");
+    expect(rowOf("Застаріла")).toHaveClass("hidden");
+    await user.click(screen.getByRole("button", { name: copy.submit }));
+
+    await vi.waitFor(() => expect(rowOf("Застаріла")).not.toHaveClass("hidden"));
+    expect(rowOf("Застаріла")).toHaveTextContent(copy.failure.stale);
   });
 });

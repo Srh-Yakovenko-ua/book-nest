@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
+import { fireEvent, renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { useClearPreviousUserState } from "../hooks/use-clear-previous-user-state";
 import { useAuthStore } from "../model/auth-store";
@@ -76,6 +76,64 @@ describe("LoginForm", () => {
     expect(
       await within(screen.getByRole("alert")).findByText(auth.errors.tooManyAttempts),
     ).toBeInTheDocument();
+  });
+});
+
+describe("LoginForm rejection", () => {
+  function answerLogin(status: number, body: object) {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(status, body)));
+  }
+
+  async function submitCredentials() {
+    renderWithProviders(<LoginForm />);
+    await userEvent.type(screen.getByLabelText(auth.fields.email), "reader@example.com");
+    await userEvent.type(screen.getByLabelText(auth.fields.password), "Secret-123");
+    await userEvent.click(screen.getByRole("button", { name: auth.login.cta }));
+  }
+
+  it("shows one localized banner for a wrong password", async () => {
+    answerLogin(401, { message: "Invalid credentials" });
+
+    await submitCredentials();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(auth.errors.invalidCredentials);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("never claims the address is taken when the server refuses it", async () => {
+    answerLogin(400, { errorsMessages: [{ field: "email", message: "Invalid email" }] });
+
+    await submitCredentials();
+
+    expect(await screen.findByText(auth.errors.emailInvalid)).toBeInTheDocument();
+    expect(screen.queryByText(auth.errors.emailTaken)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(auth.fields.email)).toHaveFocus());
+  });
+
+  it("sends one request when the form is submitted twice at once", async () => {
+    let answer: () => void = () => undefined;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(jsonResponse(401, { message: "Invalid credentials" }));
+        }),
+    );
+    renderWithProviders(<LoginForm />);
+    await userEvent.type(screen.getByLabelText(auth.fields.email), "reader@example.com");
+    await userEvent.type(screen.getByLabelText(auth.fields.password), "Secret-123");
+    const form = screen.getByRole("button", { name: auth.login.cta }).closest("form");
+    if (form === null) throw new Error("Login form was not rendered");
+
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: auth.common.loading })).toBeDisabled(),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    answer();
+    expect(await screen.findByRole("alert")).toHaveTextContent(auth.errors.invalidCredentials);
   });
 });
 

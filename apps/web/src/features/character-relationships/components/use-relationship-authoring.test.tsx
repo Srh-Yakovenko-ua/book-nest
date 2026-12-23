@@ -378,7 +378,7 @@ describe("useRelationshipAuthoring edit boundary", () => {
     const editDialog = await screen.findByRole("dialog", { name: editor.editTitle });
 
     await userEvent.click(
-      await within(editDialog).findByRole("button", { name: editor.actions.cancel }),
+      await within(editDialog).findByRole("button", { name: messages.common.form.cancel }),
     );
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -393,7 +393,7 @@ describe("useRelationshipAuthoring editor return focus", () => {
     const editDialog = await screen.findByRole("dialog", { name: editor.editTitle });
 
     await userEvent.click(
-      await within(editDialog).findByRole("button", { name: editor.actions.cancel }),
+      await within(editDialog).findByRole("button", { name: messages.common.form.cancel }),
     );
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

@@ -10,7 +10,7 @@ import { makeStoreLink } from "@/features/books-to-buy/model/books-to-buy.fixtur
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
-import { makeBookView } from "./book-details.fixtures";
+import { makeBookDetailsView, makeBookView } from "./book-details.fixtures";
 import { MarkBoughtDialog } from "./mark-bought-dialog";
 
 const TODAY = new Date(2026, 7, 1, 9, 0, 0);
@@ -58,6 +58,7 @@ const RADIO_NAMES = {
 const fetchMock = vi.fn();
 
 let respondToStoreLinks: () => Response;
+let respondToBook: () => Response;
 let respondToMarkBought: () => Promise<Response> | Response;
 let profileTimeZone: string = defaultUserProfileSettings.timezone;
 
@@ -120,6 +121,7 @@ beforeEach(() => {
   vi.setSystemTime(TODAY);
   profileTimeZone = defaultUserProfileSettings.timezone;
   respondToStoreLinks = () => jsonResponse(trackedLinks);
+  respondToBook = () => jsonResponse(makeBookDetailsView({ id: book.id }));
   respondToMarkBought = () => jsonResponse(makeBookView({ ownershipStatus: "owned" }));
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
@@ -127,6 +129,8 @@ beforeEach(() => {
     const method = (init?.method ?? "GET").toUpperCase();
     if (url.includes(`/api/books/${book.id}/store-links`) && method === "GET")
       return Promise.resolve(respondToStoreLinks());
+    if (url.endsWith(`/api/books/${book.id}`) && method === "GET")
+      return Promise.resolve(respondToBook());
     if (url.includes("/api/books/purchase-stores")) return Promise.resolve(jsonResponse([]));
     if (url.includes("/api/profile/settings"))
       return Promise.resolve(
@@ -212,9 +216,10 @@ describe("MarkBoughtDialog source options", () => {
     respondToStoreLinks = () => jsonResponse({ message: "boom" }, 500);
     renderWithProviders(<MarkBoughtDialog book={book} onOpenChange={vi.fn()} open />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Не вдалося завантажити збережені магазини",
-    );
+    expect(
+      await screen.findByText("Не вдалося завантажити збережені магазини"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: messages.common.retry })).toBeEnabled();
     expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Магазин")).toBeInTheDocument();
   });
@@ -289,6 +294,145 @@ describe("MarkBoughtDialog payload", () => {
       purchasedAt: TODAY_ISO,
       storeName: "Книгарня біля дому",
     });
+  });
+});
+
+describe("MarkBoughtDialog saved purchase plan", () => {
+  const plannedBook = makeBookView({
+    ownershipStatus: "want_to_buy",
+    purchaseInfo: {
+      currency: "UAH",
+      expectedPrice: 250,
+      note: null,
+      purchasedAt: null,
+      storeName: "Stored shop",
+      storeUrl: null,
+    },
+  });
+
+  async function renderPlanned(onOpenChange = vi.fn()) {
+    respondToStoreLinks = () => jsonResponse({ bestOffer: null, storeLinks: [] });
+    renderWithProviders(<MarkBoughtDialog book={plannedBook} onOpenChange={onOpenChange} open />);
+    await screen.findByLabelText("Ціна");
+  }
+
+  it("leaves the untouched store and price out of the request", async () => {
+    await renderPlanned();
+
+    await submitDialog();
+
+    await waitFor(() => expect(markBoughtCall()).toBeDefined());
+    expect(markBoughtPayload()).toEqual({ purchasedAt: TODAY_ISO });
+  });
+
+  it("sends null for a cleared store and price without a lone currency", async () => {
+    await renderPlanned();
+
+    await userEvent.clear(priceInput());
+    await userEvent.clear(screen.getByLabelText("Магазин"));
+    await submitDialog();
+
+    await waitFor(() => expect(markBoughtCall()).toBeDefined());
+    expect(markBoughtPayload()).toEqual({
+      expectedPrice: null,
+      purchasedAt: TODAY_ISO,
+      storeName: null,
+    });
+  });
+
+  it("sends a new price together with its currency", async () => {
+    await renderPlanned();
+
+    await userEvent.clear(priceInput());
+    await userEvent.type(priceInput(), "300");
+    await submitDialog();
+
+    await waitFor(() => expect(markBoughtCall()).toBeDefined());
+    expect(markBoughtPayload()).toEqual({
+      currency: "UAH",
+      expectedPrice: 300,
+      purchasedAt: TODAY_ISO,
+    });
+  });
+
+  it("closes without a question once the price is put back", async () => {
+    const onOpenChange = vi.fn();
+    await renderPlanned(onOpenChange);
+
+    await userEvent.clear(priceInput());
+    await userEvent.type(priceInput(), "250");
+    await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("MarkBoughtDialog typed price", () => {
+  it("asks before another store replaces it", async () => {
+    await renderDialog();
+    await userEvent.clear(priceInput());
+    await userEvent.type(priceInput(), "380");
+
+    await userEvent.click(screen.getByRole("radio", { name: RADIO_NAMES.yakaboo }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.form.branch.cancel }),
+    );
+
+    expect(await screen.findByRole("radio", { name: RADIO_NAMES.readeat })).toBeChecked();
+    expect(priceInput()).toHaveValue(380);
+
+    await userEvent.click(screen.getByRole("radio", { name: RADIO_NAMES.yakaboo }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.form.branch.confirm }),
+    );
+
+    expect(priceInput()).toHaveValue(20);
+  });
+});
+
+describe("MarkBoughtDialog repeated submit", () => {
+  it("sends one request when the confirm is double-clicked", async () => {
+    respondToMarkBought = () => new Promise<Response>(() => undefined);
+    await renderDialog();
+
+    await userEvent.dblClick(screen.getByRole("button", { name: "Підтвердити" }));
+
+    expect(await screen.findByText(messages.common.form.saving)).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).includes("/ownership/mark-bought")),
+    ).toHaveLength(1);
+  });
+});
+
+describe("MarkBoughtDialog when the answer is lost", () => {
+  it("closes after one read that shows the purchase", async () => {
+    let detailReads = 0;
+    respondToMarkBought = () => Promise.reject(new TypeError("Failed to fetch"));
+    respondToBook = () => {
+      detailReads += 1;
+      return jsonResponse(
+        makeBookDetailsView({
+          id: book.id,
+          ownershipStatus: "owned",
+          purchaseInfo: {
+            currency: "UAH",
+            expectedPrice: 449,
+            note: null,
+            purchasedAt: TODAY_ISO,
+            storeName: "Readeat",
+            storeUrl: null,
+          },
+        }),
+      );
+    };
+    const onOpenChange = vi.fn();
+    await renderDialog(trackedLinks, onOpenChange);
+
+    await submitDialog();
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(detailReads).toBe(1);
   });
 });
 

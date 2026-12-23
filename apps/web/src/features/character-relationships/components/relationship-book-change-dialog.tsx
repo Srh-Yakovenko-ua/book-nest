@@ -2,18 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
-import { UiIcon } from "@/components/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
 
 type RelationshipBookChangeDialogProps = {
   onCancel: () => void;
@@ -31,25 +20,17 @@ export function RelationshipBookChangeDialog({
   const t = useTranslations("relationships.editor.book.changeConfirm");
 
   return (
-    <AlertDialog
+    <DiscardChangesDialog
+      cancelLabel={t("cancel")}
+      confirmLabel={t("confirm")}
+      description={t("description")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onConfirm={onConfirm}
       onOpenChange={(next) => {
         if (!next) onCancel();
       }}
       open={open}
-    >
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} size="sm">
-        <AlertDialogHeader>
-          <AlertDialogMedia>
-            <UiIcon name="book" size={24} />
-          </AlertDialogMedia>
-          <AlertDialogTitle>{t("title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("description")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{t("confirm")}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      title={t("title")}
+    />
   );
 }

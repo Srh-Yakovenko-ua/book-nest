@@ -102,7 +102,7 @@ export function QueuePositionField({
             aria-describedby={error ? `${errorId} ${idPrefix}-helper` : `${idPrefix}-helper`}
             aria-invalid={error !== undefined}
             aria-required
-            className="w-28"
+            className="h-10 w-28"
             disabled={disabled}
             id={positionId}
             inputMode="numeric"

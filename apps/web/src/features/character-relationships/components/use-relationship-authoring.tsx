@@ -33,7 +33,7 @@ import { RemoveRelationshipBookStateDialog } from "./remove-relationship-book-st
 export type RelationshipAuthoring = {
   actions: RelationshipAuthoringActions;
   dialogs: ReactNode;
-  editReturningFocusTo: (request: RelationshipEditRequest) => void;
+  editReturningFocusTo: (request: RelationshipReturningEditRequest) => void;
 };
 
 export type RelationshipAuthoringActions = {
@@ -57,13 +57,13 @@ type AuthoringDialog =
       relationshipId: string;
       session: number;
     }
-  | { kind: "editBoundary"; open: boolean; relationshipId: string; session: number }
+  | { kind: "editBoundary"; open: boolean; session: number; target: RelationshipEditTarget }
   | { kind: "editor"; open: boolean; session: number; target: RelationshipEditorTarget }
   | { kind: "removeBookState"; open: boolean; session: number; target: RemoveBookStateTarget };
 
 type AuthoringDialogRequest =
   | { kind: "delete"; options?: RelationshipDeleteOptions; relationshipId: string }
-  | { kind: "editBoundary"; relationshipId: string }
+  | { kind: "editBoundary"; target: RelationshipEditTarget }
   | { kind: "editor"; target: RelationshipEditorTarget }
   | { kind: "removeBookState"; target: RemoveBookStateTarget };
 
@@ -78,6 +78,13 @@ type ExistingNavigation = {
 };
 
 type RelationshipEditRequest = {
+  hasHiddenValues: boolean;
+  target: RelationshipEditTarget;
+};
+
+type RelationshipEditTarget = Extract<RelationshipEditorTarget, { mode: "edit" }>;
+
+type RelationshipReturningEditRequest = {
   hasHiddenValues: boolean;
   relationshipId: string;
   returnFocusTo: Nullable<HTMLElement>;
@@ -116,24 +123,28 @@ export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAu
     openEditor(target);
   }
 
-  function requestEdit({
-    hasHiddenValues,
-    relationshipId,
-    returnFocusTo,
-  }: RelationshipEditRequest) {
-    setEditorOpener(returnFocusTo);
+  function requestEdit({ hasHiddenValues, target }: RelationshipEditRequest) {
     if (!hasHiddenValues) {
-      openEditor({ mode: "edit", relationshipId });
+      openEditor(target);
       return;
     }
     isBoundaryConfirmedRef.current = false;
-    openDialog({ kind: "editBoundary", relationshipId });
+    openDialog({ kind: "editBoundary", target });
+  }
+
+  function editReturningFocusTo({
+    hasHiddenValues,
+    relationshipId,
+    returnFocusTo,
+  }: RelationshipReturningEditRequest) {
+    setEditorOpener(returnFocusTo);
+    requestEdit({ hasHiddenValues, target: { mode: "edit", relationshipId } });
   }
 
   function confirmEditBoundary() {
     if (dialog?.kind !== "editBoundary") return;
     isBoundaryConfirmedRef.current = true;
-    openEditor({ mode: "edit", relationshipId: dialog.relationshipId });
+    openEditor({ ...dialog.target, isBoundaryConfirmed: true });
   }
 
   function returnFocusAfterEditBoundary(event: Event) {
@@ -151,7 +162,10 @@ export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAu
   function openExisting({ action, onOpenDetails }: ExistingNavigation) {
     switch (action.kind) {
       case "addBookDetails":
-        openEditor({ bookId: action.bookId, mode: "edit", relationshipId: action.relationshipId });
+        requestEdit({
+          hasHiddenValues: action.hasHiddenValues,
+          target: { bookId: action.bookId, mode: "edit", relationshipId: action.relationshipId },
+        });
         return;
       case "editOwned":
         openEditor({ mode: "edit", relationshipId: action.relationshipId });
@@ -182,7 +196,7 @@ export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAu
       openEditorReturningFocus({ returnFocusTo: focusedElement(), target: { mode: "create" } }),
     onDelete: (relationshipId, options) => openDialog({ kind: "delete", options, relationshipId }),
     onEdit: (relationshipId, { hasHiddenValues, returnFocusTo }) =>
-      requestEdit({
+      editReturningFocusTo({
         hasHiddenValues,
         relationshipId,
         returnFocusTo: returnFocusTo ?? focusedElement(),
@@ -258,6 +272,6 @@ export function useRelationshipAuthoring(context: AuthoringArgs): RelationshipAu
   return {
     actions,
     dialogs: renderDialog(),
-    editReturningFocusTo: requestEdit,
+    editReturningFocusTo,
   };
 }

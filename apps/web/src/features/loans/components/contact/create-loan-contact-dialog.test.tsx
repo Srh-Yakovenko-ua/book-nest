@@ -4,13 +4,12 @@ import type { LoanContactView } from "@app/shared";
 import { LOAN_CONTACT_ERROR_CODES } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import type { LoanContactResolution } from "./create-loan-contact-form";
 
-import { CreateLoanContactStep } from "./create-loan-contact-step";
+import { CreateLoanContactDialog } from "./create-loan-contact-dialog";
 
 const CONTACT_ID = "22222222-2222-4222-8222-222222222222";
 
@@ -49,25 +48,21 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderStep(initialName = "Марта") {
-  const onBack = vi.fn();
-  const onCancel = vi.fn();
+function renderDialog() {
+  const onOpenChange = vi.fn();
   const onResolved = vi.fn<(resolution: LoanContactResolution) => void>();
 
   renderWithProviders(
-    <Dialog open>
-      <DialogContent>
-        <CreateLoanContactStep
-          initialName={initialName}
-          onBack={onBack}
-          onCancel={onCancel}
-          onResolved={onResolved}
-        />
-      </DialogContent>
-    </Dialog>,
+    <CreateLoanContactDialog
+      conflictAction="select"
+      initialName="Марта"
+      onOpenChange={onOpenChange}
+      onResolved={onResolved}
+      open
+    />,
   );
 
-  return { onBack, onCancel, onResolved };
+  return { onOpenChange, onResolved };
 }
 
 function restoreCall() {
@@ -99,36 +94,28 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("CreateLoanContactStep", () => {
+describe("CreateLoanContactDialog", () => {
   it("opens with the name the picker passed along", () => {
-    renderStep();
+    renderDialog();
 
-    expect(screen.getByRole("heading", { name: copy.title })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: copy.title })).toBeInTheDocument();
     expect(screen.getByLabelText(copy.name)).toHaveValue("Марта");
   });
 
-  it("goes back without creating anything", async () => {
-    const { onBack } = renderStep();
+  it("creates nothing when it is cancelled", async () => {
+    const { onOpenChange, onResolved } = renderDialog();
 
-    await userEvent.click(screen.getByRole("button", { name: copy.back }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
-    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onResolved).not.toHaveBeenCalled();
     expect(createCall()).toBeUndefined();
   });
 
-  it("closes the whole flow from cancel", async () => {
-    const { onBack, onCancel } = renderStep();
-
-    await userEvent.click(screen.getByRole("button", { name: copy.cancel }));
-
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(onBack).not.toHaveBeenCalled();
-  });
-
   it("sends the contact detail and reports the new contact back", async () => {
-    const { onResolved } = renderStep();
+    const { onResolved } = renderDialog();
 
-    await userEvent.type(screen.getByLabelText(/^Контакт/), "marta@example.com");
+    await userEvent.type(screen.getByLabelText(copy.contact), "marta@example.com");
     await userEvent.click(screen.getByRole("button", { name: copy.submit }));
 
     await waitFor(() => expect(createCall()).toBeDefined());
@@ -145,7 +132,7 @@ describe("CreateLoanContactStep", () => {
     respondToCreate = () =>
       jsonResponse({ code: LOAN_CONTACT_ERROR_CODES.duplicateName, message: "duplicate" }, 409);
     respondToLookup = () => jsonResponse(contactView());
-    const { onResolved } = renderStep();
+    const { onResolved } = renderDialog();
 
     await userEvent.click(screen.getByRole("button", { name: copy.submit }));
 
@@ -160,7 +147,7 @@ describe("CreateLoanContactStep", () => {
     respondToCreate = () =>
       jsonResponse({ code: LOAN_CONTACT_ERROR_CODES.archivedName, message: "archived" }, 409);
     respondToLookup = () => jsonResponse(contactView({ archivedAt: "2026-02-01T10:00:00.000Z" }));
-    const { onResolved } = renderStep();
+    const { onResolved } = renderDialog();
 
     await userEvent.click(screen.getByRole("button", { name: copy.submit }));
 
@@ -178,7 +165,7 @@ describe("CreateLoanContactStep", () => {
   it("falls back to a field error when no contact holds the conflicting name", async () => {
     respondToCreate = () =>
       jsonResponse({ code: LOAN_CONTACT_ERROR_CODES.duplicateName, message: "duplicate" }, 409);
-    const { onResolved } = renderStep();
+    const { onResolved } = renderDialog();
 
     await userEvent.click(screen.getByRole("button", { name: copy.submit }));
 

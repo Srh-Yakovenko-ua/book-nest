@@ -87,16 +87,19 @@ export class SocialLinkService {
       throw new BadRequestError("Add a username or a profile link");
     }
 
-    const resultingPlatform = input.platform ?? link.platform;
     const others = (await this.socialLinkRepository.listByUserId(userId)).filter(
       (existing) => existing.id !== linkId,
     );
 
-    if (resultingPlatform !== OTHER_PLATFORM && hasPlatform(others, resultingPlatform)) {
+    if (
+      input.platform !== undefined &&
+      input.platform !== OTHER_PLATFORM &&
+      hasPlatform(others, input.platform)
+    ) {
       throw new ConflictError("This platform is already linked");
     }
 
-    if (resultingUrl !== null && hasUrl(others, resultingUrl)) {
+    if (input.url !== undefined && input.url !== null && hasUrl(others, input.url)) {
       throw new ConflictError("This link is already added");
     }
 

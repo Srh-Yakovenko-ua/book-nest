@@ -364,6 +364,37 @@ describe("PATCH /api/lists/:listId", () => {
     expect(res.status).toBe(409);
   });
 
+  it("keeps both edits when two stale clients change different fields", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const listId = await createList({ description: "cozy", name: "Autumn reads", userId });
+    const patchList = (body: Record<string, unknown>): request.Test =>
+      request(app.getHttpServer())
+        .patch(`/api/lists/${listId}`)
+        .set("Authorization", `Bearer ${accessToken}`)
+        .send(body);
+
+    const renamed = await patchList({ name: "Winter reads" });
+    const described = await patchList({ description: "warm" });
+
+    expect(renamed.status).toBe(200);
+    expect(described.status).toBe(200);
+    expect(described.body).toMatchObject({ description: "warm", name: "Winter reads" });
+    const stored = await prisma.bookList.findUniqueOrThrow({ where: { id: listId } });
+    expect(stored).toMatchObject({ description: "warm", name: "Winter reads" });
+  });
+
+  it("returns 400 when the body changes nothing", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const listId = await createList({ name: "Autumn reads", userId });
+
+    const res = await request(app.getHttpServer())
+      .patch(`/api/lists/${listId}`)
+      .set("Authorization", `Bearer ${accessToken}`)
+      .send({});
+
+    expect(res.status).toBe(400);
+  });
+
   it("returns 404 for a list owned by another user", async () => {
     const owner = await context.registerVerifyAndLogin();
     const stranger = await context.registerVerifyAndLogin({

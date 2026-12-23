@@ -4,8 +4,9 @@ import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import { FormFieldLabel } from "@/components/form-field-label";
 import { UiIcon } from "@/components/icons";
-import { Label } from "@/components/ui/label";
+import { FieldError } from "@/components/ui/field-error";
 import {
   Select,
   SelectContent,
@@ -15,23 +16,27 @@ import {
 } from "@/components/ui/select";
 
 import type { CharacterFactBookChoice } from "../model/character-fact-books";
+import type { CharacterFactFormErrors } from "../model/character-fact-form-schema";
+
+export const CHARACTER_FACT_BOOK_FIELD_ID = "character-fact-book";
 
 const BOOK_FIELD = {
+  errorId: "character-fact-book-error",
   hintId: "character-fact-book-hint",
-  id: "character-fact-book",
+  id: CHARACTER_FACT_BOOK_FIELD_ID,
   unselected: "",
 } as const;
 
 type CharacterFactBookFieldProps = {
   books: CharacterFactBookChoice;
-  disabled: boolean;
+  error: CharacterFactFormErrors["bookId"];
   onChange: (bookId: string) => void;
   value: Nullable<string>;
 };
 
 export function CharacterFactBookField({
   books,
-  disabled,
+  error,
   onChange,
   value,
 }: CharacterFactBookFieldProps) {
@@ -50,15 +55,15 @@ export function CharacterFactBookField({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Label htmlFor={BOOK_FIELD.id}>
-        {t("book")}{" "}
-        <span aria-hidden="true" className="text-destructive">
-          *
-        </span>
-      </Label>
-      <Select disabled={disabled} onValueChange={onChange} value={value ?? BOOK_FIELD.unselected}>
+      <FormFieldLabel htmlFor={BOOK_FIELD.id} requirement="required">
+        {t("book")}
+      </FormFieldLabel>
+      <Select onValueChange={onChange} value={value ?? BOOK_FIELD.unselected}>
         <SelectTrigger
-          aria-describedby={BOOK_FIELD.hintId}
+          aria-describedby={
+            error === undefined ? BOOK_FIELD.hintId : `${BOOK_FIELD.errorId} ${BOOK_FIELD.hintId}`
+          }
+          aria-invalid={error !== undefined}
           aria-required
           className="w-full data-[size=default]:h-10"
           id={BOOK_FIELD.id}
@@ -73,6 +78,7 @@ export function CharacterFactBookField({
           ))}
         </SelectContent>
       </Select>
+      <FieldError error={error} id={BOOK_FIELD.errorId} />
       <p className="text-xs text-muted-foreground" id={BOOK_FIELD.hintId}>
         {t("bookHint")}
       </p>

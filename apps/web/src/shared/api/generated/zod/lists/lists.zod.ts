@@ -480,7 +480,7 @@ export const ListsControllerUpdateParams = zod.object({
 
 export const ListsControllerUpdateBody = zod.object({
   description: zod.string().nullish(),
-  name: zod.string(),
+  name: zod.string().optional(),
 });
 
 export const ListsControllerUpdateResponse = zod.object({

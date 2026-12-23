@@ -12,29 +12,29 @@ import { CHARACTER_ERROR_CODES, normalizeName } from "@app/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { milliseconds } from "date-fns";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
+import { FormBanner } from "@/components/form-banner";
+import { FormDialogBody, FormDialogFrame } from "@/components/form-dialog-frame";
 import { UiIcon } from "@/components/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useSpeciesLabel } from "@/features/species";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { useMountedRef } from "@/hooks/use-mounted-ref";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { isApiErrorCode } from "@/lib/api-errors";
 import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
+import { characterKeys } from "../api/character-keys";
 import { useBookCharacterLookup } from "../api/use-book-characters";
 import { useCharacterSuggestions } from "../api/use-character-suggestions";
+import { useConfirmCharacterInBook } from "../api/use-confirm-character-in-book";
 import { useCreateCharacterInBook } from "../api/use-create-character-in-book";
 import { duplicateCandidatesQueryOptions } from "../api/use-duplicate-candidates";
 import {
@@ -47,7 +47,7 @@ import { DuplicateCharacterSuggestion } from "./duplicate-character-suggestion";
 const PICKER = {
   inBookLimit: 5,
   skeletonCount: 2,
-  viewport: "h-64 overflow-y-auto pr-1 sm:h-72",
+  viewport: "min-h-64 sm:min-h-72",
 } as const;
 
 type AddCharacterCompletion =
@@ -94,38 +94,24 @@ export function AddCharacterDialog({
   ...completion
 }: AddCharacterDialogProps) {
   const t = useTranslations("characters.add");
-  const tCommon = useTranslations("common");
-  const [isSaving, setSaving] = useState(false);
-  const isLocked = completion.inlineSelection !== undefined && isSaving;
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (next || !isLocked) onOpenChange(next);
-      }}
-      open={open}
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      size="extended"
+      title={t("title")}
     >
-      <DialogContent
-        className="sm:max-w-lg"
-        closeLabel={tCommon("close")}
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
-        </DialogHeader>
-
-        {open ? (
-          <AddCharacterPicker
-            book={book}
-            bookContext={bookContext}
-            completion={completion}
-            onClose={() => onOpenChange(false)}
-            onSavingChange={setSaving}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      <AddCharacterPicker
+        {...dialog.form}
+        book={book}
+        bookContext={bookContext}
+        completion={completion}
+        key={book.id}
+      />
+    </FormDialogFrame>
   );
 }
 
@@ -133,14 +119,13 @@ function AddCharacterPicker({
   book,
   bookContext,
   completion,
-  onClose,
-  onSavingChange,
-}: {
+  onCancel,
+  onDone,
+  onDraftChange,
+}: FormDialogControls & {
   book: BookView;
   bookContext: BookCharacterSummaryQuery;
   completion: AddCharacterCompletion;
-  onClose: () => void;
-  onSavingChange: (isSaving: boolean) => void;
 }) {
   const t = useTranslations("characters.add");
   const tDuplicate = useTranslations("characters.duplicate");
@@ -150,12 +135,17 @@ function AddCharacterPicker({
 
   const queryClient = useQueryClient();
   const createInBook = useCreateCharacterInBook();
+  const confirmInBook = useConfirmCharacterInBook();
+  const outcome = useSubmissionOutcome();
   const mountedRef = useMountedRef();
+  const isCheckingRef = useRef(false);
   const { inlineSelection } = completion;
 
   const [query, setQuery] = useState(inlineSelection?.initialName ?? "");
   const [warning, setWarning] = useState<Nullable<DuplicateWarning>>(null);
   const [pendingIntent, setPendingIntent] = useState<Nullable<CreateIntent>>(null);
+  const [isCheckingDuplicates, setCheckingDuplicates] = useState(false);
+  const [formError, setFormError] = useState<Nullable<string>>(null);
 
   const inBook = useBookCharacterLookup({
     bookContext,
@@ -176,7 +166,9 @@ function AddCharacterPicker({
   const hasLookupError = inBook.isError || suggestions.isError;
   const hasNoMatch = !isLoading && !hasLookupError && shownCandidateIds.size === 0;
   const activeWarning = warning !== null && warning.query === query ? warning : null;
-  const isBusy = pendingIntent !== null || createInBook.isPending;
+  const isBusy = isCheckingDuplicates || outcome.isBusy;
+  const isWriteBlocked = isBusy || outcome.isUnresolved;
+  const busyIntent = isBusy ? pendingIntent : null;
   const hasExactInBook =
     inlineSelection !== undefined &&
     inBookMatches.some((character) =>
@@ -189,13 +181,20 @@ function AddCharacterPicker({
     !hasExactInBook &&
     (inlineSelection === undefined || (!isLoading && !hasLookupError));
 
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: false,
+    isPending: isBusy,
+    isUnresolved: outcome.isUnresolved,
+  });
+
   function changeQuery(next: string) {
     setWarning(null);
+    setFormError(null);
     setQuery(next);
   }
 
   function openInBook(characterId: string) {
-    onClose();
+    onDone();
     if (completion.inlineSelection === undefined) {
       completion.onOpenDetails(characterId);
       return;
@@ -211,69 +210,111 @@ function AddCharacterPicker({
     linkCharacter(characterId);
   }
 
+  function refreshLookups() {
+    void queryClient.invalidateQueries({ queryKey: characterKeys.bookRosterFiniteScope(book.id) });
+    void queryClient.invalidateQueries({ queryKey: characterKeys.suggestionsScope(book.id) });
+  }
+
   function createCharacter(intent: CreateIntent) {
-    onSavingChange(true);
-    createInBook.mutate(
-      { bookId: book.id, input: toCreateNewCharacterInBook(query) },
-      {
-        onError: () => {
-          setPendingIntent(null);
-          toast.error(tToast("createError"));
-        },
-        onSettled: () => onSavingChange(false),
-        onSuccess: (character) => {
-          onClose();
-          if (completion.inlineSelection !== undefined) {
-            completion.inlineSelection.onConfirmed({
-              characterId: character.id,
-              origin: "created",
-            });
-            return;
-          }
-          const { onOpenEdit } = completion;
-          if (intent === "details") {
-            onOpenEdit(character.id);
-            return;
-          }
-          toast.success(tToast("created"), {
-            action: { label: tToast("fillProfile"), onClick: () => onOpenEdit(character.id) },
-            duration: milliseconds({ seconds: 8 }),
-          });
-        },
+    setFormError(null);
+    setPendingIntent(intent);
+    void outcome.submit({
+      onRejected: ({ isMounted }) => {
+        if (isMounted) setFormError(tToast("createError"));
+        else toast.error(tToast("createError"));
       },
-    );
+      onSaved: ({ isMounted, result }) => {
+        if (result !== undefined) finishCreate({ characterId: result.id, intent, isMounted });
+      },
+      verify: null,
+      write: async () => {
+        try {
+          return await createInBook.mutateAsync({
+            bookId: book.id,
+            input: toCreateNewCharacterInBook(query),
+          });
+        } catch (error) {
+          if (mountedRef.current) refreshLookups();
+          throw error;
+        }
+      },
+    });
+  }
+
+  function finishCreate({
+    characterId,
+    intent,
+    isMounted,
+  }: {
+    characterId: string;
+    intent: CreateIntent;
+    isMounted: boolean;
+  }) {
+    if (!isMounted) {
+      toast.success(tToast("created"));
+      return;
+    }
+    onDone();
+    if (completion.inlineSelection !== undefined) {
+      completion.inlineSelection.onConfirmed({ characterId, origin: "created" });
+      return;
+    }
+    const { onOpenEdit } = completion;
+    if (intent === "details") {
+      onOpenEdit(characterId);
+      return;
+    }
+    toast.success(tToast("created"), {
+      action: { label: tToast("fillProfile"), onClick: () => onOpenEdit(characterId) },
+      duration: milliseconds({ seconds: 8 }),
+    });
   }
 
   function linkCharacter(characterId: string) {
-    onSavingChange(true);
-    createInBook.mutate(
-      { bookId: book.id, input: toLinkExistingCharacterInBook(characterId) },
-      {
-        onError: (error) => {
-          if (
-            inlineSelection !== undefined &&
-            isApiErrorCode(error, CHARACTER_ERROR_CODES.alreadyLinkedToBook)
-          ) {
-            openInBook(characterId);
-            return;
-          }
+    setFormError(null);
+    setPendingIntent(null);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (!isMounted) {
           toast.error(t("linkError"));
-        },
-        onSettled: () => onSavingChange(false),
-        onSuccess: () => {
-          if (inlineSelection === undefined) {
-            toast.success(tToast("created"));
-            onClose();
-            return;
-          }
-          onClose();
-          inlineSelection.onConfirmed({ characterId, origin: "linked" });
-        },
+          return;
+        }
+        if (!isApiErrorCode(error, CHARACTER_ERROR_CODES.alreadyLinkedToBook)) {
+          setFormError(t("linkError"));
+          return;
+        }
+        if (inlineSelection !== undefined) {
+          openInBook(characterId);
+          return;
+        }
+        setFormError(t("exactInBook"));
+        refreshLookups();
       },
-    );
+      onSaved: ({ isMounted }) => {
+        if (inlineSelection === undefined || !isMounted) toast.success(tToast("linked"));
+        if (!isMounted) return;
+        onDone();
+        inlineSelection?.onConfirmed({ characterId, origin: "linked" });
+      },
+      verify: () => confirmInBook({ bookId: book.id, characterId }),
+      write: () =>
+        createInBook.mutateAsync({
+          bookId: book.id,
+          input: toLinkExistingCharacterInBook(characterId),
+        }),
+    });
+  }
+
+  function endDuplicateCheck() {
+    isCheckingRef.current = false;
+    setCheckingDuplicates(false);
   }
 
   async function requestCreate(intent: CreateIntent) {
+    if (isCheckingRef.current) return;
+    isCheckingRef.current = true;
+    setCheckingDuplicates(true);
+    setFormError(null);
     setPendingIntent(intent);
     const scope = captureSession();
     try {
@@ -284,6 +325,7 @@ function AddCharacterPicker({
         }),
         staleTime: 0,
       });
+      endDuplicateCheck();
       if (!mountedRef.current || !isCurrentSession(scope)) return;
 
       if (candidates.length === 0) {
@@ -291,143 +333,152 @@ function AddCharacterPicker({
         return;
       }
 
-      setPendingIntent(null);
       setWarning({
         intent,
         query,
         unmatched: candidates.filter((candidate) => !shownCandidateIds.has(candidate.id)),
       });
     } catch {
-      setPendingIntent(null);
-      if (isCurrentSession(scope)) toast.error(tDuplicate("checkFailed"));
+      endDuplicateCheck();
+      if (mountedRef.current && isCurrentSession(scope)) setFormError(tDuplicate("checkFailed"));
     }
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {inlineSelection === undefined ? null : (
-        <p className="text-sm text-muted-foreground">{inlineSelection.notice}</p>
-      )}
-      <DebouncedSearchInput
-        clearLabel={t("searchClear")}
-        label={t("searchLabel")}
-        onClear={() => changeQuery("")}
-        onSearch={changeQuery}
-        placeholder={t("searchPlaceholder")}
-        value={query}
-      />
+    <div aria-busy={isBusy} className="flex min-h-0 flex-1 flex-col cramped:flex-none">
+      <fieldset className="contents" disabled={isBusy} role="presentation">
+        <FormDialogBody>
+          {inlineSelection === undefined ? null : (
+            <p className="text-sm text-muted-foreground">{inlineSelection.notice}</p>
+          )}
+          <DebouncedSearchInput
+            clearLabel={t("searchClear")}
+            label={t("searchLabel")}
+            onClear={() => changeQuery("")}
+            onSearch={changeQuery}
+            placeholder={t("searchPlaceholder")}
+            value={query}
+          />
 
-      <div className={PICKER.viewport}>
-        {query === "" ? (
-          <p className="text-sm text-muted-foreground">{t("searchHint")}</p>
-        ) : (
-          <div className="flex flex-col gap-4">
-            {isLoading ? (
-              <div aria-busy className="flex flex-col gap-2" role="status">
-                <span className="sr-only">{tStates("loading")}</span>
-                {Array.from({ length: PICKER.skeletonCount }, (_, index) => (
-                  <Skeleton className="h-14 w-full rounded-lg" key={index} />
-                ))}
-              </div>
-            ) : null}
+          <div className={PICKER.viewport}>
+            {query === "" ? (
+              <p className="text-sm text-muted-foreground">{t("searchHint")}</p>
+            ) : (
+              <div className="flex flex-col gap-4">
+                {isLoading ? (
+                  <div aria-busy className="flex flex-col gap-2" role="status">
+                    <span className="sr-only">{tStates("loading")}</span>
+                    {Array.from({ length: PICKER.skeletonCount }, (_, index) => (
+                      <Skeleton className="h-14 w-full rounded-lg" key={index} />
+                    ))}
+                  </div>
+                ) : null}
 
-            {hasLookupError ? (
-              <p className="text-sm text-error">{tStates("errorDescription")}</p>
-            ) : null}
+                {hasLookupError ? (
+                  <p className="text-sm text-error">{tStates("errorDescription")}</p>
+                ) : null}
 
-            {activeWarning === null ? null : (
-              <DuplicateCharacterSuggestion
-                candidates={activeWarning.unmatched}
-                isCreating={createInBook.isPending}
-                onCreateAnyway={() => createCharacter(activeWarning.intent)}
-                onReview={reviewCandidate}
-                reviewLabel={inlineSelection === undefined ? undefined : t("select")}
-              />
-            )}
-
-            {inBookMatches.length > 0 ? (
-              <CandidateSection title={t("inBookTitle")}>
-                {inBookMatches.map((character) => (
-                  <CandidateRow
-                    actionLabel={inlineSelection === undefined ? t("open") : t("select")}
-                    avatarUrl={(character.portrait ?? character.avatar)?.urls.thumb ?? null}
-                    disabled={inlineSelection !== undefined && isBusy}
-                    key={character.id}
-                    name={rosterDisplayName(character)}
-                    onAction={() => openInBook(character.characterId)}
-                    variant="secondary"
+                {activeWarning === null || outcome.isUnresolved ? null : (
+                  <DuplicateCharacterSuggestion
+                    candidates={activeWarning.unmatched}
+                    isCreating={isBusy}
+                    onCreateAnyway={() => createCharacter(activeWarning.intent)}
+                    onReview={reviewCandidate}
+                    reviewLabel={inlineSelection === undefined ? undefined : t("select")}
                   />
-                ))}
-              </CandidateSection>
-            ) : null}
+                )}
 
-            {reusable.length > 0 ? (
-              <CandidateSection title={t("reusableTitle")}>
-                {reusable.map((candidate) => (
-                  <CandidateRow
-                    actionLabel={t("link")}
-                    avatarUrl={candidate.avatar?.urls.thumb ?? null}
-                    disabled={isBusy}
-                    hint={speciesLabel(candidate.species)}
-                    key={candidate.id}
-                    name={candidate.name}
-                    onAction={() => linkCharacter(candidate.id)}
-                  />
-                ))}
-              </CandidateSection>
-            ) : null}
+                {inBookMatches.length > 0 ? (
+                  <CandidateSection title={t("inBookTitle")}>
+                    {inBookMatches.map((character) => (
+                      <CandidateRow
+                        actionLabel={inlineSelection === undefined ? t("open") : t("select")}
+                        avatarUrl={(character.portrait ?? character.avatar)?.urls.thumb ?? null}
+                        disabled={isBusy}
+                        key={character.id}
+                        name={rosterDisplayName(character)}
+                        onAction={() => openInBook(character.characterId)}
+                        variant="secondary"
+                      />
+                    ))}
+                  </CandidateSection>
+                ) : null}
 
-            {hasNoMatch ? <p className="text-sm text-muted-foreground">{t("noMatch")}</p> : null}
+                {reusable.length > 0 ? (
+                  <CandidateSection title={t("reusableTitle")}>
+                    {reusable.map((candidate) => (
+                      <CandidateRow
+                        actionLabel={t("link")}
+                        avatarUrl={candidate.avatar?.urls.thumb ?? null}
+                        disabled={isWriteBlocked}
+                        hint={speciesLabel(candidate.species)}
+                        key={candidate.id}
+                        name={candidate.name}
+                        onAction={() => linkCharacter(candidate.id)}
+                      />
+                    ))}
+                  </CandidateSection>
+                ) : null}
 
-            {hasExactInBook ? (
-              <p className="text-sm text-muted-foreground" role="status">
-                {t("exactInBook")}
-              </p>
-            ) : null}
+                {hasNoMatch ? (
+                  <p className="text-sm text-muted-foreground">{t("noMatch")}</p>
+                ) : null}
 
-            {canCreate ? (
-              <div className="flex flex-col gap-2">
-                <Button
-                  className="w-full justify-start"
-                  disabled={isBusy}
-                  loading={pendingIntent === "quick"}
-                  onClick={() => void requestCreate("quick")}
-                  type="button"
-                  variant="secondary"
-                >
-                  <UiIcon name="plus" size={16} />
-                  {t("createNew", { name: query })}
-                </Button>
-                {inlineSelection === undefined ? (
-                  <Button
-                    className="w-full justify-start"
-                    disabled={isBusy}
-                    loading={pendingIntent === "details"}
-                    onClick={() => void requestCreate("details")}
-                    type="button"
-                    variant="ghost"
-                  >
-                    <UiIcon name="edit" size={16} />
-                    {t("createWithProfile")}
-                    <UiIcon className="ml-auto" name="arrow-right" size={16} />
-                  </Button>
+                {hasExactInBook ? (
+                  <p className="text-sm text-muted-foreground" role="status">
+                    {t("exactInBook")}
+                  </p>
+                ) : null}
+
+                {canCreate ? (
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      className="w-full justify-start"
+                      disabled={isWriteBlocked}
+                      loading={busyIntent === "quick"}
+                      onClick={() => void requestCreate("quick")}
+                      type="button"
+                      variant="secondary"
+                    >
+                      <UiIcon name="plus" size={16} />
+                      {t("createNew", { name: query })}
+                    </Button>
+                    {inlineSelection === undefined ? (
+                      <Button
+                        className="w-full justify-start"
+                        disabled={isWriteBlocked}
+                        loading={busyIntent === "details"}
+                        onClick={() => void requestCreate("details")}
+                        type="button"
+                        variant="ghost"
+                      >
+                        <UiIcon name="edit" size={16} />
+                        {t("createWithProfile")}
+                        <UiIcon className="ml-auto" name="arrow-right" size={16} />
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
-            ) : null}
+            )}
           </div>
-        )}
-      </div>
 
-      <DialogFooter>
+          {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+          <UnknownOutcomeNotice state={outcome.notice} />
+        </FormDialogBody>
+      </fieldset>
+
+      <div className="flex shrink-0 border-t border-border px-4 py-3 safe-bottom sm:justify-end sm:px-6">
         <Button
-          disabled={inlineSelection !== undefined && createInBook.isPending}
-          onClick={onClose}
+          className="min-h-11 grow sm:min-h-10 sm:grow-0"
+          disabled={isBusy}
+          onClick={onCancel}
           type="button"
           variant="secondary"
         >
           {t("cancel")}
         </Button>
-      </DialogFooter>
+      </div>
     </div>
   );
 }

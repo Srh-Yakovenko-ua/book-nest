@@ -236,12 +236,16 @@ describe("ListGoalCard creation", () => {
     expect(target).toHaveAccessibleDescription("У списку 12 книг");
   });
 
-  it("keeps the submit locked until a deadline is chosen", async () => {
+  it("asks for the deadline at its field instead of creating a goal without one", async () => {
     renderCard();
 
     const dialog = await openCreateDialog();
 
-    expect(within(dialog).getByRole("button", { name: "Створити ціль" })).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Створити ціль" }));
+
+    const deadline = within(dialog).getByRole("button", { name: "До дати" });
+    await waitFor(() => expect(deadline).toHaveAccessibleDescription("Заповніть це поле"));
+    await waitFor(() => expect(deadline).toHaveFocus());
     expect(createCall()).toBeUndefined();
   });
 
@@ -294,8 +298,8 @@ describe("ListGoalCard creation", () => {
     await userEvent.click(calendarDay("20"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Створити ціль" }));
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Для цього списку вже є активна ціль"),
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Для цього списку вже є активна ціль.",
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });

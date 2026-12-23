@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registerAuthBridge } from "@/lib/auth-bridge";
 import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeStoreLink, makeWishlistBook } from "../model/books-to-buy.fixtures";
@@ -537,8 +538,35 @@ describe("StoreLinkManageDialog", () => {
 
     renderDialog();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Не вдалося завантажити збережені магазини",
+    expect(
+      await screen.findByText("Не вдалося завантажити збережені магазини"),
+    ).toBeInTheDocument();
+
+    failStoreLinks = false;
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect(await screen.findByRole("list", { name: "Магазини та ціни" })).toBeInTheDocument();
+  });
+
+  it("asks before going back drops typed text and keeps it when cancelled", async () => {
+    renderDialog();
+    await userEvent.click(await screen.findByRole("button", { name: "Додати посилання" }));
+    await userEvent.type(await screen.findByLabelText("Посилання"), "https://new.example.com/a");
+
+    await userEvent.click(screen.getByRole("button", { name: "Назад" }));
+
+    expect(await screen.findByText(messages.common.discardChanges.title)).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", { name: messages.common.discardChanges.cancel }),
     );
+    expect(screen.getByLabelText("Посилання")).toHaveValue("https://new.example.com/a");
+
+    await userEvent.click(screen.getByRole("button", { name: "Назад" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.discardChanges.confirm }),
+    );
+
+    expect(await screen.findByRole("list", { name: "Магазини та ціни" })).toBeInTheDocument();
+    expect(requestOf("POST")).toBeUndefined();
   });
 });

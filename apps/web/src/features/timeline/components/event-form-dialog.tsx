@@ -7,10 +7,15 @@ import type {
   TimelineRelationType,
   TimelineView,
 } from "@app/shared";
-import type { FormEvent, ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 import type { FieldError as RhfFieldError } from "react-hook-form";
 
-import { TIMELINE_EVENT_TYPES, TIMELINE_IMPORTANCE_LEVELS } from "@app/shared";
+import {
+  TIMELINE_ERROR_CODES,
+  TIMELINE_EVENT_INPUT_LIMITS,
+  TIMELINE_EVENT_TYPES,
+  TIMELINE_IMPORTANCE_LEVELS,
+} from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -18,27 +23,18 @@ import { flushSync } from "react-dom";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
+import { FormBanner } from "@/components/form-banner";
+import {
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { FormFieldLabel } from "@/components/form-field-label";
 import { UiIcon } from "@/components/icons";
 import { SuggestionCombobox } from "@/components/suggestion-combobox";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip-group";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field-error";
 import { FormSectionCard } from "@/components/ui/form-section-card";
 import { Input } from "@/components/ui/input";
@@ -52,32 +48,38 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useBookChapters } from "@/features/books/api/use-book-chapters";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import {
+  applyMappedFieldErrors,
+  HTTP_STATUS,
+  isApiErrorCode,
+  isApiErrorStatus,
+} from "@/lib/api-errors";
 import {
   blockNegativeNumberKeys,
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
+import { isPatchSaved } from "@/lib/is-patch-saved";
 
 import type { TimelineEditorGuard } from "../model/editor-target-guard";
 import type { EventFormMessages, EventFormValues } from "../model/event-form-schema";
 
 import { useCreateEventRelation } from "../api/use-create-event-relation";
 import { useCreateTimelineEvent } from "../api/use-create-timeline-event";
-import { useTimelineEvent } from "../api/use-timeline-event";
+import { readTimelineEvent, useTimelineEvent } from "../api/use-timeline-event";
 import { useTimelineLocations } from "../api/use-timeline-locations";
 import { useUpdateTimelineEvent } from "../api/use-update-timeline-event";
 import { markerStyle } from "../model/color-key";
 import {
   buildEventFormSchema,
-  EVENT_CHAPTER_MAX,
-  EVENT_DESCRIPTION_MAX,
-  EVENT_LOCATION_MAX,
-  EVENT_PERSONAL_NOTE_MAX,
-  EVENT_STORY_TIME_MAX,
-  EVENT_SUMMARY_MAX,
-  EVENT_TITLE_MAX,
   eventFormDefaults,
   eventFormNextInBatch,
+  eventFormPatch,
   eventFormValuesToInput,
 } from "../model/event-form-schema";
 import { eventTypeMeta } from "../model/event-type-meta";
@@ -88,9 +90,28 @@ import { ResolvedByField } from "./resolved-by-field";
 
 const THREAD_CHIP_VALUES = ["none", "open", "resolved"] as const;
 
-const EVENT_MARKER_WARNING_ID = "event-marker-warning";
+const EVENT_FORM_IDS = {
+  markerWarning: "event-marker-warning",
+  resolvedByError: "event-resolved-by-error",
+  resolvedByLabel: "event-resolved-by-label",
+  timelineError: "event-timeline-error",
+} as const;
 
-const RESOLVED_BY_LABEL_ID = "event-resolved-by-label";
+const EVENT_SECTION_FIELDS = {
+  details: ["description", "location", "personalNote"],
+  place: ["chapter", "page", "storyTime"],
+  thread: ["resolvedByEventId", "threadStatus"],
+} as const satisfies Record<string, readonly (keyof EventFormValues)[]>;
+
+const EVENT_TEXT_FIELDS = [
+  "chapter",
+  "description",
+  "location",
+  "personalNote",
+  "storyTime",
+  "summary",
+  "title",
+] as const satisfies readonly (keyof EventFormValues)[];
 
 type EventFormDialogProps = {
   bookId: string;
@@ -104,20 +125,9 @@ type EventFormDialogProps = {
   timelines: TimelineView[];
 };
 
-type EventFormProps = {
-  bookId: string;
-  createEvent: ReturnType<typeof useCreateTimelineEvent>;
-  createTimelineId: Nullable<string>;
-  dirtyRef: RefObject<boolean>;
-  editorGuard: TimelineEditorGuard;
-  event?: TimelineEventView;
-  onRequestClose: () => void;
-  onSaved: () => void;
-  pagesCount: Nullable<number>;
-  readingPosition: Nullable<TimelineReadingPosition>;
-  timelines: TimelineView[];
-  updateEvent: ReturnType<typeof useUpdateTimelineEvent>;
-};
+type EventFormProps = FormDialogControls & Omit<EventFormDialogProps, "onOpenChange" | "open">;
+
+type EventSubmitIntent = "another" | "close";
 
 type RelationTargetDraft = {
   isRejected: boolean;
@@ -139,101 +149,47 @@ export function EventFormDialog({
   timelines,
 }: EventFormDialogProps) {
   const t = useTranslations("timeline.form");
-  const tCommon = useTranslations("common");
   const tRoot = useTranslations("timeline");
   const isEdit = event !== undefined;
-  const dirtyRef = useRef(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const createEvent = useCreateTimelineEvent();
-  const updateEvent = useUpdateTimelineEvent();
-  const isPending = createEvent.isPending || updateEvent.isPending;
-
-  function requestClose() {
-    if (isPending) return;
-    if (dirtyRef.current) {
-      setConfirmOpen(true);
-      return;
-    }
-    onOpenChange(false);
-  }
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) requestClose();
-        }}
-        open={open}
-      >
-        <DialogContent
-          className="flex h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[86vh] sm:max-w-2xl"
-          closeLabel={tCommon("close")}
-        >
-          <DialogHeader className="shrink-0 border-b border-border px-5 py-4 pr-14 sm:px-6">
-            <DialogTitle>{isEdit ? tRoot("editEvent") : tRoot("newEvent")}</DialogTitle>
-            <DialogDescription>
-              {isEdit ? t("editDescription") : t("createDescription")}
-            </DialogDescription>
-          </DialogHeader>
-          {open ? (
-            <EventForm
-              bookId={bookId}
-              createEvent={createEvent}
-              createTimelineId={createTimelineId}
-              dirtyRef={dirtyRef}
-              editorGuard={editorGuard}
-              event={event}
-              onRequestClose={requestClose}
-              onSaved={() => onOpenChange(false)}
-              pagesCount={pagesCount}
-              readingPosition={readingPosition}
-              timelines={timelines}
-              updateEvent={updateEvent}
-            />
-          ) : null}
-        </DialogContent>
-      </Dialog>
-
-      <AlertDialog onOpenChange={setConfirmOpen} open={confirmOpen}>
-        <AlertDialogContent size="sm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("dirtyCloseTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("dirtyCloseDescription")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("dirtyCloseCancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(clickEvent) => {
-                clickEvent.preventDefault();
-                setConfirmOpen(false);
-                onOpenChange(false);
-              }}
-              variant="destructive"
-            >
-              {t("dirtyCloseConfirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+    <FormDialogFrame
+      {...dialog.frame}
+      description={isEdit ? t("editDescription") : t("createDescription")}
+      size="long"
+      title={isEdit ? tRoot("editEvent") : tRoot("newEvent")}
+    >
+      {open ? (
+        <EventForm
+          {...dialog.form}
+          bookId={bookId}
+          createTimelineId={createTimelineId}
+          editorGuard={editorGuard}
+          event={event}
+          pagesCount={pagesCount}
+          readingPosition={readingPosition}
+          timelines={timelines}
+        />
+      ) : null}
+    </FormDialogFrame>
   );
 }
 
 function EventForm({
   bookId,
-  createEvent,
   createTimelineId,
-  dirtyRef,
   editorGuard,
   event,
-  onRequestClose,
-  onSaved,
+  onCancel,
+  onDone,
+  onDraftChange,
   pagesCount,
   readingPosition,
   timelines,
-  updateEvent,
 }: EventFormProps) {
   const t = useTranslations("timeline.form");
+  const tForm = useTranslations("common.form");
   const tRoot = useTranslations("timeline");
   const tErrors = useTranslations("timeline.errors");
   const tToast = useTranslations("timeline.toast");
@@ -241,48 +197,60 @@ function EventForm({
   const lineLabel = useTimelineLineLabel();
 
   const isEdit = event !== undefined;
+  const createEvent = useCreateTimelineEvent();
+  const updateEvent = useUpdateTimelineEvent();
+  const outcome = useSubmissionOutcome();
+  const formRef = useRef<HTMLFormElement>(null);
+  const shouldFocusTitleRef = useRef(false);
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [hasLaterInput, setLaterInput] = useState(false);
   const detailQuery = useTimelineEvent(isEdit ? event.id : null, null);
 
   const messages: EventFormMessages = {
-    chapterTooLong: tErrors("tooLong", { max: EVENT_CHAPTER_MAX }),
-    descriptionTooLong: tErrors("tooLong", { max: EVENT_DESCRIPTION_MAX }),
-    locationTooLong: tErrors("tooLong", { max: EVENT_LOCATION_MAX }),
+    chapterTooLong: tErrors("tooLong", { max: TIMELINE_EVENT_INPUT_LIMITS.chapterMax }),
+    descriptionTooLong: tErrors("tooLong", { max: TIMELINE_EVENT_INPUT_LIMITS.descriptionMax }),
+    locationTooLong: tErrors("tooLong", { max: TIMELINE_EVENT_INPUT_LIMITS.locationMax }),
     pageExceedsBook: tErrors("pageExceedsBook", { max: pagesCount ?? 0 }),
     pageNotPositive: tErrors("pageNotPositive"),
-    personalNoteTooLong: tErrors("tooLong", { max: EVENT_PERSONAL_NOTE_MAX }),
-    storyTimeTooLong: tErrors("tooLong", { max: EVENT_STORY_TIME_MAX }),
-    summaryTooLong: tErrors("tooLong", { max: EVENT_SUMMARY_MAX }),
+    pageNotWhole: tForm("errors.wholeNumber"),
+    personalNoteTooLong: tErrors("tooLong", { max: TIMELINE_EVENT_INPUT_LIMITS.personalNoteMax }),
+    storyTimeTooLong: tErrors("tooLong", { max: TIMELINE_EVENT_INPUT_LIMITS.storyTimeMax }),
+    summaryTooLong: tErrors("tooLong", { max: TIMELINE_EVENT_INPUT_LIMITS.summaryMax }),
     titleEmpty: tErrors("titleEmpty"),
-    titleTooLong: tErrors("tooLong", { max: EVENT_TITLE_MAX }),
+    titleTooLong: tErrors("tooLong", { max: TIMELINE_EVENT_INPUT_LIMITS.titleMax }),
   };
 
-  const defaultValues = isEdit
-    ? eventFormDefaults({ event, timelineId: event.timelineId })
-    : eventFormDefaults({ readingPosition, timelineId: createTimelineId });
+  const [baseline, setBaseline] = useState(() =>
+    isEdit
+      ? eventFormDefaults({ event, timelineId: event.timelineId })
+      : eventFormDefaults({ readingPosition, timelineId: createTimelineId }),
+  );
 
+  const form = useForm<EventFormValues>({
+    defaultValues: baseline,
+    mode: "onTouched",
+    resolver: zodResolver(
+      buildEventFormSchema({ messages, pagesCount, savedPage: event?.pageNumber ?? null }),
+    ),
+    shouldFocusError: false,
+  });
   const {
     control,
-    formState: { errors, isDirty },
-    handleSubmit,
+    formState: { errors, isDirty: isNewEventDirty, submitCount },
     register,
-    reset,
     setFocus,
     setValue,
-  } = useForm<EventFormValues>({
-    defaultValues,
-    mode: "onTouched",
-    resolver: zodResolver(buildEventFormSchema({ messages, pagesCount })),
-  });
+  } = form;
+  const current = { ...baseline, ...useWatch({ control }) };
+  const { chapter, description, location, page, personalNote, storyTime, summary, threadStatus } =
+    current;
 
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>(() => ({
     details:
-      defaultValues.location !== "" ||
-      defaultValues.description !== "" ||
-      defaultValues.personalNote !== "",
-    place:
-      defaultValues.chapter !== "" || defaultValues.page !== null || defaultValues.storyTime !== "",
+      baseline.location !== "" || baseline.description !== "" || baseline.personalNote !== "",
+    place: baseline.chapter !== "" || baseline.page !== null || baseline.storyTime !== "",
     relations: false,
-    thread: defaultValues.threadStatus !== null,
+    thread: baseline.threadStatus !== null,
   }));
 
   const chaptersQuery = useBookChapters(bookId, { enabled: openSections.place });
@@ -302,35 +270,25 @@ function EventForm({
     isRelationAdded !== true
       ? relationDraft
       : null;
-  const hasUnsavedInput = isDirty || pendingRelation !== null;
+  const isDirty = isEdit ? eventFormPatch({ baseline, current }) !== null : isNewEventDirty;
+  const isUnchangedEdit = isEdit && !isDirty && pendingRelation === null;
+  const isSubmitBlocked = createRelation.isPending || (!isEdit && outcome.isUnresolved);
+
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: isDirty || pendingRelation !== null,
+    isPending: outcome.isBusy || createRelation.isPending,
+    isUnresolved: outcome.isUnresolved,
+  });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: outcome.isBusy });
 
   useEffect(() => {
-    dirtyRef.current = hasUnsavedInput;
-  }, [dirtyRef, hasUnsavedInput]);
-
-  useEffect(() => {
+    if (!shouldFocusTitleRef.current || outcome.isBusy) return;
+    shouldFocusTitleRef.current = false;
     setFocus("title");
-  }, [setFocus]);
-
-  const [chapter, description, location, page, personalNote, storyTime, summary, threadStatus] =
-    useWatch({
-      control,
-      name: [
-        "chapter",
-        "description",
-        "location",
-        "page",
-        "personalNote",
-        "storyTime",
-        "summary",
-        "threadStatus",
-      ],
-    });
-
-  const isPending = createEvent.isPending || updateEvent.isPending;
+  });
 
   function toggleSection(key: SectionKey) {
-    setOpenSections((current) => ({ ...current, [key]: !current[key] }));
+    setOpenSections((opened) => ({ ...opened, [key]: !opened[key] }));
   }
 
   const placeSummary = joinSummary([
@@ -345,66 +303,129 @@ function EventForm({
   ]);
   const threadSummary = t(`threadChip.${threadStatus ?? "none"}`);
 
-  const onSubmit = handleSubmit((values, submitEvent) => {
-    const input = eventFormValuesToInput(values);
-    const addAnother =
-      submitEvent?.nativeEvent instanceof SubmitEvent &&
-      submitEvent.nativeEvent.submitter?.getAttribute("data-intent") === "again";
+  function openInvalidSections() {
+    const invalid = {
+      details: hasInvalidField(EVENT_SECTION_FIELDS.details),
+      place: hasInvalidField(EVENT_SECTION_FIELDS.place),
+      thread: hasInvalidField(EVENT_SECTION_FIELDS.thread),
+    };
+    setOpenSections((opened) => ({
+      details: opened.details || invalid.details,
+      place: opened.place || invalid.place,
+      relations: opened.relations,
+      thread: opened.thread || invalid.thread,
+    }));
+  }
 
-    if (event !== undefined) {
-      updateEvent.mutate(
-        { bookId, eventId: event.id, input },
-        {
-          onError: () => toast.error(tToast("updateError")),
-          onSuccess: () => {
-            toast.success(tToast("updated"));
-            onSaved();
-          },
-        },
-      );
-      return;
+  function hasInvalidField(fields: readonly (keyof EventFormValues)[]): boolean {
+    return fields.some((field) => form.getFieldState(field).invalid);
+  }
+
+  function explainRejection(error: unknown): Nullable<string> {
+    if (isApiErrorCode(error, TIMELINE_ERROR_CODES.pageExceedsBook)) {
+      form.setError("page", { message: tForm("errors.invalidValue"), type: "server" });
+      return null;
     }
-
-    createEvent.mutate(
-      { bookId, input },
-      {
-        onError: () => toast.error(tToast("createError")),
-        onSuccess: () => {
-          toast.success(tToast("created"));
-          if (addAnother) {
-            const nextValues = eventFormNextInBatch(values);
-            reset(nextValues);
-            setOpenSections({
-              details: nextValues.location.trim() !== "",
-              place: true,
-              relations: false,
-              thread: false,
-            });
-            setFocus("title");
-            return;
-          }
-          onSaved();
-        },
+    if (isApiErrorCode(error, TIMELINE_ERROR_CODES.invalidResolvedBy)) {
+      form.setError("resolvedByEventId", { message: tForm("errors.gone"), type: "server" });
+      return null;
+    }
+    if (event === undefined && isMissingTimelineError(error)) {
+      form.setError("timelineId", { message: tForm("errors.gone"), type: "server" });
+      return null;
+    }
+    if (isApiErrorStatus(error, HTTP_STATUS.notFound)) return tForm("errors.gone");
+    const { isFullyHandled } = applyMappedFieldErrors({
+      error,
+      form,
+      targetOf: ({ field }) => {
+        const path =
+          field === "pageNumber" ? "page" : EVENT_TEXT_FIELDS.find((name) => name === field);
+        return path === undefined ? null : { message: tForm("errors.invalidValue"), path };
       },
-    );
-  });
+    });
+    return isFullyHandled ? null : tForm("errors.fallback");
+  }
 
-  function submitForm(submitEvent: FormEvent<HTMLFormElement>) {
-    if (pendingRelation === null) {
-      void onSubmit(submitEvent);
+  function reportRejection(error: unknown) {
+    setFormError(explainRejection(error));
+    openInvalidSections();
+  }
+
+  function startNextEvent(values: EventFormValues) {
+    const nextValues = eventFormNextInBatch(values);
+    form.reset(nextValues);
+    setOpenSections({
+      details: nextValues.location.trim() !== "",
+      place: true,
+      relations: false,
+      thread: false,
+    });
+    shouldFocusTitleRef.current = true;
+  }
+
+  function create({ intent, values }: { intent: EventSubmitIntent; values: EventFormValues }) {
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) reportRejection(error);
+        else toast.error(tToast("createError"));
+      },
+      onSaved: ({ isMounted }) => {
+        toast.success(tToast("created"));
+        if (!isMounted) return;
+        if (intent === "another") startNextEvent(values);
+        else onDone();
+      },
+      verify: null,
+      write: () => createEvent.mutateAsync({ bookId, input: eventFormValuesToInput(values) }),
+    });
+  }
+
+  function update({ eventId, values }: { eventId: string; values: EventFormValues }) {
+    const patch = eventFormPatch({ baseline, current: values });
+    if (patch === null) return;
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) reportRejection(error);
+        else toast.error(tToast("updateError"));
+      },
+      onSaved: ({ hasLaterInput: isEditedSince, isMounted }) => {
+        toast.success(tToast("updated"));
+        if (!isMounted) return;
+        if (!isEditedSince) {
+          onDone();
+          return;
+        }
+        setBaseline(values);
+        setLaterInput(true);
+      },
+      readInput: () => form.getValues(),
+      verify: async () =>
+        isPatchSaved({ patch, record: await readTimelineEvent({ eventId, projection: null }) }),
+      write: () => updateEvent.mutateAsync({ bookId, eventId, input: patch }),
+    });
+  }
+
+  function submitForm(intent: EventSubmitIntent) {
+    if (pendingRelation !== null) {
+      flushSync(() => {
+        setRelationDraft({ ...pendingRelation, isRejected: true });
+        setOpenSections((opened) => ({ ...opened, relations: true }));
+      });
+      relationAddRef.current?.focus();
       return;
     }
-    submitEvent.preventDefault();
-    flushSync(() => {
-      setRelationDraft({ ...pendingRelation, isRejected: true });
-      setOpenSections((current) => ({ ...current, relations: true }));
-    });
-    relationAddRef.current?.focus();
+    void form.handleSubmit((values) => {
+      setFormError(null);
+      setLaterInput(false);
+      if (event === undefined) create({ intent, values });
+      else update({ eventId: event.id, values });
+    }, openInvalidSections)();
   }
 
   return (
-    <form className="flex min-h-0 flex-1 flex-col" noValidate onSubmit={submitForm}>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 sm:px-6">
+    <FormDialogForm isBusy={outcome.isBusy} onSubmit={() => submitForm("close")} ref={formRef}>
+      <FormDialogBody>
         <FormSectionCard
           headingLevel={3}
           icon="info"
@@ -412,12 +433,9 @@ function EventForm({
           title={t("sections.basics.title")}
         >
           <div className="flex flex-col gap-2">
-            <Label htmlFor="event-title">
-              {t("titleLabel")}{" "}
-              <span aria-hidden className="text-destructive">
-                *
-              </span>
-            </Label>
+            <FormFieldLabel htmlFor="event-title" requirement="required">
+              {t("titleLabel")}
+            </FormFieldLabel>
             <Input
               aria-describedby={errors.title ? "event-title-error" : undefined}
               aria-invalid={errors.title !== undefined}
@@ -425,7 +443,7 @@ function EventForm({
               autoComplete="off"
               className="h-10"
               id="event-title"
-              maxLength={EVENT_TITLE_MAX}
+              maxLength={TIMELINE_EVENT_INPUT_LIMITS.titleMax}
               placeholder={t("titlePlaceholder")}
               {...register("title")}
             />
@@ -437,7 +455,7 @@ function EventForm({
             error={errors.summary}
             id="event-summary"
             label={t("summaryLabel")}
-            max={EVENT_SUMMARY_MAX}
+            max={TIMELINE_EVENT_INPUT_LIMITS.summaryMax}
           >
             <Textarea
               aria-describedby={
@@ -448,7 +466,7 @@ function EventForm({
               aria-invalid={errors.summary !== undefined}
               className="min-h-16"
               id="event-summary"
-              maxLength={EVENT_SUMMARY_MAX}
+              maxLength={TIMELINE_EVENT_INPUT_LIMITS.summaryMax}
               placeholder={t("summaryPlaceholder")}
               rows={3}
               {...register("summary")}
@@ -477,6 +495,10 @@ function EventForm({
                 render={({ field }) => (
                   <Select onValueChange={field.onChange} value={field.value ?? undefined}>
                     <SelectTrigger
+                      aria-describedby={
+                        errors.timelineId ? EVENT_FORM_IDS.timelineError : undefined
+                      }
+                      aria-invalid={errors.timelineId !== undefined}
                       className="h-10 w-full data-[size=default]:h-10"
                       id="event-timeline"
                     >
@@ -497,6 +519,7 @@ function EventForm({
                   </Select>
                 )}
               />
+              <FieldError error={errors.timelineId} id={EVENT_FORM_IDS.timelineError} />
             </div>
           )}
 
@@ -593,7 +616,7 @@ function EventForm({
                     describedBy={errors.chapter ? "event-chapter-error" : undefined}
                     id="event-chapter"
                     invalid={errors.chapter !== undefined}
-                    maxLength={EVENT_CHAPTER_MAX}
+                    maxLength={TIMELINE_EVENT_INPUT_LIMITS.chapterMax}
                     onChange={field.onChange}
                     options={chaptersQuery.data ?? []}
                     placeholder={t("chapterPlaceholder")}
@@ -642,7 +665,7 @@ function EventForm({
           {page === null ? (
             <div
               className="flex gap-2 rounded-lg border border-border bg-secondary/30 px-3 py-2.5"
-              id={EVENT_MARKER_WARNING_ID}
+              id={EVENT_FORM_IDS.markerWarning}
             >
               <UiIcon aria-hidden className="mt-0.5 shrink-0 text-icon" name="info" size={14} />
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -660,7 +683,7 @@ function EventForm({
               autoComplete="off"
               className="h-10"
               id="event-story-time"
-              maxLength={EVENT_STORY_TIME_MAX}
+              maxLength={TIMELINE_EVENT_INPUT_LIMITS.storyTimeMax}
               placeholder={t("storyTimePlaceholder")}
               {...register("storyTime")}
             />
@@ -689,7 +712,7 @@ function EventForm({
                   describedBy={errors.location ? "event-location-error" : undefined}
                   id="event-location"
                   invalid={errors.location !== undefined}
-                  maxLength={EVENT_LOCATION_MAX}
+                  maxLength={TIMELINE_EVENT_INPUT_LIMITS.locationMax}
                   onChange={field.onChange}
                   options={locationsQuery.data ?? []}
                   placeholder={t("locationPlaceholder")}
@@ -705,7 +728,7 @@ function EventForm({
             error={errors.description}
             id="event-description"
             label={t("descriptionLabel")}
-            max={EVENT_DESCRIPTION_MAX}
+            max={TIMELINE_EVENT_INPUT_LIMITS.descriptionMax}
           >
             <Textarea
               aria-describedby={
@@ -716,7 +739,7 @@ function EventForm({
               aria-invalid={errors.description !== undefined}
               className="min-h-28"
               id="event-description"
-              maxLength={EVENT_DESCRIPTION_MAX}
+              maxLength={TIMELINE_EVENT_INPUT_LIMITS.descriptionMax}
               placeholder={t("descriptionPlaceholder")}
               rows={5}
               {...register("description")}
@@ -728,7 +751,7 @@ function EventForm({
             error={errors.personalNote}
             id="event-personal-note"
             label={t("personalNoteLabel")}
-            max={EVENT_PERSONAL_NOTE_MAX}
+            max={TIMELINE_EVENT_INPUT_LIMITS.personalNoteMax}
           >
             <Textarea
               aria-describedby={
@@ -739,7 +762,7 @@ function EventForm({
               aria-invalid={errors.personalNote !== undefined}
               className="min-h-20"
               id="event-personal-note"
-              maxLength={EVENT_PERSONAL_NOTE_MAX}
+              maxLength={TIMELINE_EVENT_INPUT_LIMITS.personalNoteMax}
               placeholder={t("personalNotePlaceholder")}
               rows={4}
               {...register("personalNote")}
@@ -783,25 +806,38 @@ function EventForm({
           />
 
           {threadStatus === "resolved" ? (
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-foreground" id={RESOLVED_BY_LABEL_ID}>
-                {tRoot("thread.resolvedBy")}
-              </span>
-              <Controller
-                control={control}
-                name="resolvedByEventId"
-                render={({ field }) => (
-                  <ResolvedByField
-                    bookId={bookId}
-                    guard={editorGuard}
-                    initialPreview={detailQuery.data?.resolvedBy ?? null}
-                    labelledBy={RESOLVED_BY_LABEL_ID}
-                    onChange={field.onChange}
-                    selfEventId={event?.id ?? null}
-                    value={field.value}
-                  />
-                )}
-              />
+            <div aria-invalid={errors.resolvedByEventId !== undefined}>
+              <div
+                aria-describedby={
+                  errors.resolvedByEventId ? EVENT_FORM_IDS.resolvedByError : undefined
+                }
+                aria-labelledby={EVENT_FORM_IDS.resolvedByLabel}
+                className="flex flex-col gap-2"
+                role="group"
+              >
+                <span
+                  className="text-sm font-medium text-foreground"
+                  id={EVENT_FORM_IDS.resolvedByLabel}
+                >
+                  {tRoot("thread.resolvedBy")}
+                </span>
+                <Controller
+                  control={control}
+                  name="resolvedByEventId"
+                  render={({ field }) => (
+                    <ResolvedByField
+                      bookId={bookId}
+                      guard={editorGuard}
+                      initialPreview={detailQuery.data?.resolvedBy ?? null}
+                      labelledBy={EVENT_FORM_IDS.resolvedByLabel}
+                      onChange={field.onChange}
+                      selfEventId={event?.id ?? null}
+                      value={field.value}
+                    />
+                  )}
+                />
+                <FieldError error={errors.resolvedByEventId} id={EVENT_FORM_IDS.resolvedByError} />
+              </div>
             </div>
           ) : null}
         </FormSectionCard>
@@ -835,24 +871,31 @@ function EventForm({
             />
           </FormSectionCard>
         ) : null}
-      </div>
+      </FormDialogBody>
 
-      <div className="flex shrink-0 flex-col-reverse gap-2.5 border-t border-border px-5 py-4 sm:flex-row sm:justify-between sm:px-6">
-        <Button disabled={isPending} onClick={onRequestClose} type="button" variant="secondary">
-          {t("cancel")}
-        </Button>
-        <div className="flex flex-col-reverse gap-2.5 sm:flex-row">
-          {isEdit ? null : (
-            <Button data-intent="again" disabled={isPending} type="submit" variant="outline">
-              {t("saveAndAddAnother")}
-            </Button>
-          )}
-          <Button data-intent="close" disabled={isPending} loading={isPending} type="submit">
-            {isEdit ? t("saveChanges") : t("saveEvent")}
+      <FormDialogFooter
+        hint={isUnchangedEdit ? tForm("noChanges") : undefined}
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={isUnchangedEdit || isSubmitBlocked}
+        onCancel={onCancel}
+        submitLabel={isEdit ? tForm("save") : t("saveEvent")}
+      >
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        {hasLaterInput ? <FormBanner variant="success">{tForm("laterInput")}</FormBanner> : null}
+        <UnknownOutcomeNotice state={outcome.notice} />
+        {isEdit ? null : (
+          <Button
+            className="h-auto min-h-11 whitespace-normal sm:min-h-10 sm:self-end"
+            disabled={isSubmitBlocked}
+            onClick={() => submitForm("another")}
+            type="button"
+            variant="outline"
+          >
+            {t("saveAndAddAnother")}
           </Button>
-        </div>
-      </div>
-    </form>
+        )}
+      </FormDialogFooter>
+    </FormDialogForm>
   );
 }
 
@@ -887,6 +930,13 @@ function FieldWithCounter({
   );
 }
 
+function isMissingTimelineError(error: unknown): boolean {
+  return (
+    isApiErrorCode(error, TIMELINE_ERROR_CODES.invalidTargetTimeline) ||
+    isApiErrorCode(error, TIMELINE_ERROR_CODES.timelineNotFound)
+  );
+}
+
 function joinSummary(parts: readonly string[]): string | undefined {
   const filled = parts.filter((part) => part !== "");
   return filled.length === 0 ? undefined : filled.join(" · ");
@@ -901,7 +951,7 @@ function pageDescribedBy({
 }): string | undefined {
   const ids = [
     hasError ? "event-page-error" : null,
-    hasMarkerWarning ? EVENT_MARKER_WARNING_ID : null,
+    hasMarkerWarning ? EVENT_FORM_IDS.markerWarning : null,
   ].filter((id) => id !== null);
   return ids.length === 0 ? undefined : ids.join(" ");
 }

@@ -22,13 +22,9 @@ export type RelationshipAuthoringSubject = {
   scope: RelationshipScope;
 };
 
-export type RelationshipDraftState = {
-  isDirty: boolean;
-  isPending: boolean;
-};
-
 export type RelationshipEditorTarget =
-  { bookId?: string; mode: "edit"; relationshipId: string } | { mode: "create" };
+  | { bookId?: string; isBoundaryConfirmed?: boolean; mode: "edit"; relationshipId: string }
+  | { mode: "create" };
 
 export function toRelationshipAuthoringSubject(
   context: RelationshipAuthoringContext,

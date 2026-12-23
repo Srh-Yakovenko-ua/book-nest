@@ -4,6 +4,7 @@ import { NOTE_INPUT_LIMITS } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { Controller, useWatch } from "react-hook-form";
 
+import { FormFieldLabel } from "@/components/form-field-label";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,10 +78,9 @@ export function NoteCategoryFields({ control, errors, register }: NoteFieldsProp
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Label className="flex-wrap" htmlFor={NOTE_FORM_FIELD_IDS.category}>
-          {t("category")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
+        <FormFieldLabel htmlFor={NOTE_FORM_FIELD_IDS.category} requirement="optional">
+          {t("category")}
+        </FormFieldLabel>
         <Controller
           control={control}
           name="category"
@@ -109,10 +109,9 @@ export function NoteCategoryFields({ control, errors, register }: NoteFieldsProp
 
       {category === NOTE_CUSTOM_CATEGORY ? (
         <div className="flex flex-col gap-2">
-          <Label className="flex-wrap" htmlFor={NOTE_FORM_FIELD_IDS.customCategory}>
-            {t("customCategory")}{" "}
-            <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-          </Label>
+          <FormFieldLabel htmlFor={NOTE_FORM_FIELD_IDS.customCategory} requirement="optional">
+            {t("customCategory")}
+          </FormFieldLabel>
           <Input
             aria-describedby={
               errors.customCategory ? NOTE_FORM_FIELD_IDS.customCategoryError : undefined
@@ -178,12 +177,9 @@ export function NoteTextField({ control, errors, register }: NoteFieldsProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={NOTE_FORM_FIELD_IDS.text}>
-        {t("text")}{" "}
-        <span aria-hidden="true" className="text-destructive">
-          *
-        </span>
-      </Label>
+      <FormFieldLabel htmlFor={NOTE_FORM_FIELD_IDS.text} requirement="required">
+        {t("text")}
+      </FormFieldLabel>
       <Textarea
         aria-describedby={
           errors.text
@@ -215,10 +211,9 @@ export function NoteTitleField({ errors, register }: Omit<NoteFieldsProps, "cont
 
   return (
     <div className="flex flex-col gap-2">
-      <Label className="flex-wrap" htmlFor={NOTE_FORM_FIELD_IDS.title}>
-        {t("title")}{" "}
-        <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-      </Label>
+      <FormFieldLabel htmlFor={NOTE_FORM_FIELD_IDS.title} requirement="optional">
+        {t("title")}
+      </FormFieldLabel>
       <Input
         aria-describedby={errors.title ? NOTE_FORM_FIELD_IDS.titleError : undefined}
         aria-invalid={errors.title !== undefined}

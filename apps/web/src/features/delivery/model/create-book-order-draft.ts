@@ -30,6 +30,7 @@ export type CreateBookOrderDraftAction =
   | OrderFieldChanged
   | PickerSelectionApplied
   | PickerSelectionChanged
+  | PickerSelectionDiscarded
   | ShipmentAdded
   | ShipmentBookToggled
   | ShipmentChanged
@@ -89,6 +90,8 @@ type OrderFieldChanged = {
 type PickerSelectionApplied = { type: "pickerSelectionApplied" };
 
 type PickerSelectionChanged = { books: BookView[]; type: "pickerSelectionChanged" };
+
+type PickerSelectionDiscarded = { type: "pickerSelectionDiscarded" };
 
 type ShipmentAdded = { shipmentId: string; type: "shipmentAdded" };
 
@@ -167,6 +170,8 @@ export function createBookOrderDraftReducer(
       return applyPickerSelection(draft);
     case "pickerSelectionChanged":
       return { ...draft, pickerSelection: action.books };
+    case "pickerSelectionDiscarded":
+      return { ...draft, pickerSelection: [] };
     case "shipmentAdded":
       return { ...draft, shipments: [...draft.shipments, inTransitShipment(action.shipmentId)] };
     case "shipmentBookToggled":
@@ -225,7 +230,7 @@ export function hasCompleteItemPrices(books: OrderBookDraft[]): boolean {
 
 export function hasCreateBookOrderInput(draft: CreateBookOrderDraft): boolean {
   const orderChanged = ORDER_DRAFT_FIELDS.some(
-    (field) => draft.order[field] !== EMPTY_ORDER[field],
+    (field) => String(draft.order[field]).trim() !== String(EMPTY_ORDER[field]),
   );
 
   return (
@@ -235,6 +240,42 @@ export function hasCreateBookOrderInput(draft: CreateBookOrderDraft): boolean {
     draft.shipping !== EMPTY_CREATE_BOOK_ORDER_DRAFT.shipping ||
     draft.financialMode !== EMPTY_CREATE_BOOK_ORDER_DRAFT.financialMode
   );
+}
+
+export function hasMoneyInput({
+  books,
+  order,
+}: Pick<CreateBookOrderDraft, "books" | "order">): boolean {
+  return (
+    hasText([order.deliveryPrice, order.discount, order.totalAmount]) || hasItemPriceInput(books)
+  );
+}
+
+export function hasShipmentInput(shipments: ShipmentDraft[]): boolean {
+  const isDistributed = shipments.length > 1 && shipments.some(({ bookIds }) => bookIds.length > 0);
+  return (
+    isDistributed ||
+    shipments.some((shipment) =>
+      hasText([
+        shipment.deliveryService,
+        shipment.expectedDeliveryDate,
+        shipment.note,
+        shipment.pickupUntil,
+        shipment.trackingNumber,
+        shipment.trackingUrl,
+      ]),
+    )
+  );
+}
+
+export function losesInputInMode({
+  draft: { books, order },
+  mode,
+}: {
+  draft: Pick<CreateBookOrderDraft, "books" | "order">;
+  mode: FinancialMode;
+}): boolean {
+  return mode === "items" ? hasText([order.totalAmount]) : hasItemPriceInput(books);
 }
 
 export function optionalNumber(value: string): null | number {
@@ -318,7 +359,7 @@ function applyPickerSelection(draft: CreateBookOrderDraft): CreateBookOrderDraft
     shipmentLayout(draft) === "simple"
       ? withPrimaryShipmentBooks(draft.shipments, selectedIds)
       : withSelectedBooksOnly(draft.shipments, new Set(selectedIds));
-  return { ...replaceBooks(draft, books), shipments };
+  return { ...replaceBooks(draft, books), pickerSelection: [], shipments };
 }
 
 function changeFinancialMode(
@@ -346,6 +387,14 @@ function enableShipping(draft: CreateBookOrderDraft, shipmentId: string): Create
       ? draft.shipments
       : [{ ...inTransitShipment(shipmentId), bookIds: draft.books.map(({ book }) => book.id) }];
   return { ...draft, shipments, shipping: "yes" };
+}
+
+function hasItemPriceInput(books: OrderBookDraft[]): boolean {
+  return hasText(books.map(({ price }) => price));
+}
+
+function hasText(values: string[]): boolean {
+  return values.some((value) => value.trim() !== "");
 }
 
 function inTransitShipment(id: string): ShipmentDraft {

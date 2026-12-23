@@ -405,8 +405,10 @@ export const ReceiveDeliveryInputSchema = z.object({
 
 export type ReceiveDeliveryInput = z.infer<typeof ReceiveDeliveryInputSchema>;
 
-const RETURN_BEFORE_LOAN_MESSAGE = "Expected return cannot be before the loan date";
-const REMINDER_NEEDS_RETURN_DATE_MESSAGE = "Select a return date for the reminder";
+export const LOAN_SCHEDULE_MESSAGES = {
+  reminderNeedsReturnDate: "Select a return date for the reminder",
+  returnBeforeLoan: "Expected return cannot be before the loan date",
+} as const;
 
 export const LOAN_QUICK_ACTIONS = {
   extendDays: [7, 14],
@@ -458,7 +460,7 @@ const LoanInfoFieldsSchema = z.object({
 });
 
 export const LoanInfoInputSchema = LoanInfoFieldsSchema.refine(isReturnNotBeforeLoan, {
-  error: RETURN_BEFORE_LOAN_MESSAGE,
+  error: LOAN_SCHEDULE_MESSAGES.returnBeforeLoan,
   path: ["expectedReturnDate"],
 }).optional();
 
@@ -475,7 +477,7 @@ export const CreateLoanInputSchema = z
     remindToReturn: z.boolean().optional(),
   })
   .refine(isReturnNotBeforeLoan, {
-    error: RETURN_BEFORE_LOAN_MESSAGE,
+    error: LOAN_SCHEDULE_MESSAGES.returnBeforeLoan,
     path: ["expectedReturnDate"],
   })
   .refine(hasLoanPersonIdentity, {
@@ -487,12 +489,14 @@ export const CreateLoanInputSchema = z
       value.remindToReturn !== true ||
       (value.expectedReturnDate !== undefined && value.expectedReturnDate !== null),
     {
-      error: REMINDER_NEEDS_RETURN_DATE_MESSAGE,
+      error: LOAN_SCHEDULE_MESSAGES.reminderNeedsReturnDate,
       path: ["expectedReturnDate"],
     },
   );
 
 export type CreateLoanInput = z.infer<typeof CreateLoanInputSchema>;
+
+const EMPTY_LOAN_UPDATE_MESSAGE = "Provide at least one loan field to update";
 
 export const UpdateLoanInputSchema = z
   .object({
@@ -503,23 +507,18 @@ export const UpdateLoanInputSchema = z
     personName: OwnershipPersonNameSchema.optional(),
     remindToReturn: z.boolean().optional(),
   })
-  .refine(isReturnNotBeforeLoan, {
-    error: RETURN_BEFORE_LOAN_MESSAGE,
-    path: ["expectedReturnDate"],
-  })
-  .refine(hasLoanPersonIdentity, {
-    error: LOAN_PERSON_REQUIRED_MESSAGE,
+  .refine((input) => Object.values(input).some((fieldValue) => fieldValue !== undefined), {
+    error: EMPTY_LOAN_UPDATE_MESSAGE,
     path: ["personName"],
   })
-  .refine(
-    (value) =>
-      value.remindToReturn !== true ||
-      (value.expectedReturnDate !== undefined && value.expectedReturnDate !== null),
-    {
-      error: REMINDER_NEEDS_RETURN_DATE_MESSAGE,
-      path: ["expectedReturnDate"],
-    },
-  );
+  .refine(isReturnNotBeforeLoan, {
+    error: LOAN_SCHEDULE_MESSAGES.returnBeforeLoan,
+    path: ["expectedReturnDate"],
+  })
+  .refine((value) => value.remindToReturn !== true || value.expectedReturnDate !== null, {
+    error: LOAN_SCHEDULE_MESSAGES.reminderNeedsReturnDate,
+    path: ["expectedReturnDate"],
+  });
 
 export type UpdateLoanInput = z.infer<typeof UpdateLoanInputSchema>;
 
@@ -536,7 +535,7 @@ export const CreateLoansBatchInputSchema = z
     remindToReturn: z.boolean().optional(),
   })
   .refine(isReturnNotBeforeLoan, {
-    error: RETURN_BEFORE_LOAN_MESSAGE,
+    error: LOAN_SCHEDULE_MESSAGES.returnBeforeLoan,
     path: ["expectedReturnDate"],
   })
   .refine(
@@ -544,7 +543,7 @@ export const CreateLoansBatchInputSchema = z
       value.remindToReturn !== true ||
       (value.expectedReturnDate !== undefined && value.expectedReturnDate !== null),
     {
-      error: REMINDER_NEEDS_RETURN_DATE_MESSAGE,
+      error: LOAN_SCHEDULE_MESSAGES.reminderNeedsReturnDate,
       path: ["expectedReturnDate"],
     },
   );

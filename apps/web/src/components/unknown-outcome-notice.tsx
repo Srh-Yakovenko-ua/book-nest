@@ -33,6 +33,12 @@ export function UnknownOutcomeNotice({ children, state }: UnknownOutcomeNoticePr
     if (kind === undefined || region === null) return;
     focusWhenNothingFocused(region);
     if (region === document.activeElement) region.scrollIntoView({ block: "nearest" });
+    if (kind === "checking") return;
+    queueMicrotask(() => {
+      if (!isFocusParkedAround(region)) return;
+      region.focus();
+      region.scrollIntoView({ block: "nearest" });
+    });
   }, [kind]);
 
   return (
@@ -76,5 +82,14 @@ export function UnknownOutcomeNotice({ children, state }: UnknownOutcomeNoticePr
         </>
       ) : null}
     </div>
+  );
+}
+
+function isFocusParkedAround(region: HTMLElement): boolean {
+  const { activeElement } = document;
+  return (
+    activeElement !== null &&
+    activeElement.matches("[role='dialog']") &&
+    activeElement.contains(region)
   );
 }

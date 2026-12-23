@@ -15,7 +15,12 @@ import type {
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-import { SpeciesNameInputSchema, SpeciesOptionViewSchema } from "@app/shared";
+import {
+  MEDIA_MAX_UPLOAD_BYTES,
+  MEDIA_MAX_UPLOAD_MB,
+  SpeciesNameInputSchema,
+  SpeciesOptionViewSchema,
+} from "@app/shared";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -241,6 +246,7 @@ beforeEach(() => {
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("createImageBitmap", () => Promise.resolve({ close: vi.fn() }));
 });
 
 afterEach(() => {
@@ -327,15 +333,16 @@ describe("CharacterEditPage scope orchestration", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the edit when the book update fails", async () => {
-    bookPatchStatus = 500;
+  it("keeps the edit and explains the refusal when the book update is rejected", async () => {
+    bookPatchStatus = 400;
     renderEdit();
 
     await screen.findByDisplayValue("Опис у книзі");
     await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
-    await waitFor(() => expect(patchCount()).toBe(1));
+    expect(await screen.findByText(messages.characters.form.errors.generic)).toBeInTheDocument();
+    expect(patchCount()).toBe(1);
     expect(screen.getByRole("textbox", { name: /^Дані в цій книзі/ })).toHaveValue(
       "Опис у книзі ще трохи",
     );
@@ -352,7 +359,9 @@ describe("CharacterEditPage leaving a dirty form", () => {
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
 
     expect(await screen.findByText("Відхилити зміни?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Так, вийти" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: messages.common.discardChanges.confirm }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Продовжити редагування" })).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });
@@ -773,7 +782,7 @@ describe("CharacterEditPage inheritance", () => {
     ).toBeInTheDocument();
   });
 
-  it("sends a saved book name that equals the main name unchanged when another book field is saved", async () => {
+  it("leaves a saved book name that equals the main name out of a save of another book field", async () => {
     serveBookValues({ displayName: "Ґеральт" });
     renderEdit();
 
@@ -782,7 +791,10 @@ describe("CharacterEditPage inheritance", () => {
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(bookPatchBody()).toBeDefined());
-    expect(bookPatchBody()).toHaveProperty("displayName", "Ґеральт");
+    expect(bookPatchBody()).toEqual({
+      description: "Опис у книзі ще трохи",
+      descriptionIsSpoiler: false,
+    });
   });
 
   it("resets a saved book name and its spoiler mark in the form only, until the form is saved", async () => {
@@ -1048,7 +1060,7 @@ describe("CharacterEditPage inheritance", () => {
       );
       await userEvent.click(await screen.findByRole("menuitem", { name: "Перейменувати" }));
       await typeOver(within(dialog).getByRole("textbox", { name: "Нова назва" }), "Мутантка");
-      await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти зміни" }));
       expect(await within(dialog).findByText("Мутантка")).toBeInTheDocument();
       await userEvent.keyboard("{Escape}");
 
@@ -1057,7 +1069,7 @@ describe("CharacterEditPage inheritance", () => {
       expect(screen.getByRole("switch", { name: SPOILER_FLAG.speciesOverride })).toBeChecked();
     });
 
-    it("returns the book species to the main one and clears its spoiler mark once its own species is deleted", async () => {
+    it("returns the book species to the main one once its own species is deleted and leaves it out of the next save", async () => {
       serveBookValues({ speciesOverride: SPECIES_REFS.mutant, speciesOverrideIsSpoiler: true });
       renderEdit();
 
@@ -1084,9 +1096,9 @@ describe("CharacterEditPage inheritance", () => {
       await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
       await waitFor(() => expect(bookPatchBody()).toBeDefined());
-      expect(bookPatchBody()).toMatchObject({
-        speciesOverrideId: null,
-        speciesOverrideIsSpoiler: false,
+      expect(bookPatchBody()).toEqual({
+        description: "Опис у книзі ще трохи",
+        descriptionIsSpoiler: false,
       });
     });
   });
@@ -2271,8 +2283,8 @@ describe("CharacterEditPage aliases", () => {
       expect(within(globalAliases()).getByText("0 / 30")).toBeInTheDocument();
     });
 
-    it("still undoes a book removal when the book update fails", async () => {
-      bookPatchStatus = 500;
+    it("still undoes a book removal when the book update is rejected", async () => {
+      bookPatchStatus = 400;
       serveAliases([{ bookId: "book-1", name: "Різник", type: "other" }]);
       renderEdit();
 
@@ -2280,8 +2292,8 @@ describe("CharacterEditPage aliases", () => {
       await removeAlias(bookAliases(), "Різник");
       const restore = lastUndo();
       await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
-      await waitFor(() => expect(patchCount()).toBe(1));
-      await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+      await screen.findByText(messages.characters.form.errors.generic);
+      expect(patchCount()).toBe(1);
 
       undo(restore);
 
@@ -2496,7 +2508,9 @@ describe("CharacterEditPage aliases", () => {
       await userEvent.type(await openAliasEditor(globalAliases()), "Білий Вовк");
       await userEvent.click(pageCancelButton());
       const dialog = await screen.findByRole("alertdialog", { name: "Відхилити зміни?" });
-      await userEvent.click(within(dialog).getByRole("button", { name: "Так, вийти" }));
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: messages.common.discardChanges.confirm }),
+      );
 
       await waitFor(() => expect(push).toHaveBeenCalledWith("/characters/char-1"));
       expect(unloadIsWarned()).toBe(false);
@@ -4145,7 +4159,7 @@ describe("CharacterEditPage status", () => {
     expect(statusCombobox()).toHaveValue("Інше");
   });
 
-  it("keeps a legacy custom status without text when an unrelated book field is saved", async () => {
+  it("leaves a legacy custom status without text out of a save of an unrelated book field", async () => {
     servedCharacter = servedWithBookStatus("other", null);
     renderEdit();
 
@@ -4154,10 +4168,9 @@ describe("CharacterEditPage status", () => {
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(bookPatchBody()).toBeDefined());
-    expect(bookPatchBody()).toMatchObject({
+    expect(bookPatchBody()).toEqual({
       description: "Опис у книзі ще трохи",
-      status: "other",
-      statusCustomText: null,
+      descriptionIsSpoiler: false,
     });
   });
 
@@ -4387,7 +4400,7 @@ describe("CharacterEditPage pronouns", () => {
     expect(pronounsCombobox()).toHaveValue("ксе/їх");
   });
 
-  it("shows legacy pronouns as they are and sends them unchanged when another field is saved", async () => {
+  it("shows legacy pronouns as they are and leaves them out of a save of another field", async () => {
     servedCharacter = { ...character, pronouns: "Він (у другій книзі — вона)" };
     renderEdit("");
 
@@ -4397,7 +4410,7 @@ describe("CharacterEditPage pronouns", () => {
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(globalPatchBody()).toBeDefined());
-    expect(globalPatchBody()).toMatchObject({ pronouns: "Він (у другій книзі — вона)" });
+    expect(globalPatchBody()).toEqual({ name: "Ґеральт із Рівії" });
   });
 });
 
@@ -4464,7 +4477,7 @@ describe("CharacterEditPage spoiler collections round trip", () => {
     });
   }
 
-  it("sends the revealed spoiler role back untouched when another book field changes", async () => {
+  it("sends no unchanged roles and aliases when another book field changes", async () => {
     serveWithHiddenFields({ appearanceHiddenFields: [], characterHiddenFields: [] });
     renderEdit();
 
@@ -4473,24 +4486,10 @@ describe("CharacterEditPage spoiler collections round trip", () => {
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(bookPatchBody()).toBeDefined());
-    expect(bookPatchBody()).toHaveProperty("roles", [
-      { customRole: null, isSpoiler: false, position: 0, roleType: "protagonist" },
-      { customRole: null, isSpoiler: true, position: 1, roleType: "love_interest" },
-    ]);
-  });
-
-  it("sends the revealed spoiler alias of the book back untouched when another book field changes", async () => {
-    serveWithHiddenFields({ appearanceHiddenFields: [], characterHiddenFields: [] });
-    renderEdit();
-
-    await screen.findByDisplayValue("Опис у книзі");
-    await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
-    await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
-
-    await waitFor(() => expect(bookPatchBody()).toBeDefined());
-    expect(bookPatchBody()).toHaveProperty("aliases", [
-      { isSpoiler: true, name: "Різник із Блавікену", position: 0, type: "title" },
-    ]);
+    expect(bookPatchBody()).toEqual({
+      description: "Опис у книзі ще трохи",
+      descriptionIsSpoiler: false,
+    });
   });
 
   it("sends no roles and no aliases for the book while the server masks them", async () => {
@@ -4530,18 +4529,19 @@ describe("CharacterEditPage spoiler collections round trip", () => {
     expect(body).toHaveProperty("name", "Ґеральт із Рівії");
   });
 
-  it("keeps sending the book aliases while only the global aliases are masked", async () => {
+  it("edits the book aliases and never sends the global ones while only the global aliases are masked", async () => {
     serveWithHiddenFields({ appearanceHiddenFields: [], characterHiddenFields: ["globalAliases"] });
     renderEdit();
 
     await screen.findByDisplayValue("Опис у книзі");
-    await userEvent.type(screen.getByRole("textbox", { name: /^Дані в цій книзі/ }), " ще трохи");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Прибрати ім’я «Різник із Блавікену»" }),
+    );
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(bookPatchBody()).toBeDefined());
-    expect(bookPatchBody()).toHaveProperty("aliases", [
-      { isSpoiler: true, name: "Різник із Блавікену", position: 0, type: "title" },
-    ]);
+    expect(bookPatchBody()).toEqual({ aliases: [] });
+    expect(globalPatchBody()).toBeUndefined();
   });
 
   it("M16 asks the book reader view for every spoiler field once the boundary is confirmed", async () => {
@@ -4575,7 +4575,7 @@ describe("CharacterEditPage spoiler collections round trip", () => {
     ]);
   });
 
-  it("keeps every spoiler value of the book when an unrelated book field is saved", async () => {
+  it("sends no spoiler value of the book when an unrelated book field is saved", async () => {
     servedCharacter = makeCharacterDetails({
       aliases,
       appearances: [makeBookCharacterView({ bookId: "book-1", ...filledSpoilerValues(), roles })],
@@ -4591,24 +4591,10 @@ describe("CharacterEditPage spoiler collections round trip", () => {
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(bookPatchBody()).toBeDefined());
-    expect(bookPatchBody()).toMatchObject({
-      ...ALL_SPOILER_FLAGS_ON,
-      aliases: [{ isSpoiler: true, name: "Різник із Блавікену", position: 0, type: "title" }],
-      appearanceNotes: "Шрам через ліве око",
-      description: "Мутант, що полює на чудовиськ",
-      displayName: "Вовк із Рівії",
-      firstAppearanceNote: "Корчма в Блавікені",
-      portraitMediaId: savedPortrait.id,
-      roles: [
-        { customRole: null, isSpoiler: false, position: 0, roleType: "protagonist" },
-        { customRole: null, isSpoiler: true, position: 1, roleType: "love_interest" },
-      ],
-      speciesOverrideId: SPECIES_REFS.mutant.id,
-      status: "dead",
-    });
+    expect(bookPatchBody()).toEqual({ firstAppearanceNote: "Корчма в Блавікені" });
   });
 
-  it("keeps the spoiler global alias when an unrelated global field is saved", async () => {
+  it("sends no global alias when an unrelated global field is saved", async () => {
     serveWithHiddenFields({ appearanceHiddenFields: [], characterHiddenFields: [] });
     renderEdit("");
 
@@ -4616,9 +4602,7 @@ describe("CharacterEditPage spoiler collections round trip", () => {
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(globalPatchBody()).toBeDefined());
-    expect(globalPatchBody()).toHaveProperty("aliases", [
-      { isSpoiler: true, name: "Білий Вовк", position: 0, type: "title" },
-    ]);
+    expect(globalPatchBody()).toEqual({ name: "Ґеральт із Рівії" });
   });
 });
 
@@ -4716,7 +4700,7 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
     expect(screen.getAllByText("Спочатку заповніть поле")).toHaveLength(6);
   });
 
-  it("saves a stale flag over an empty value as off", async () => {
+  it("leaves a stale flag over an untouched empty value out of the save", async () => {
     serveBookValues({
       ...ALL_SPOILER_FLAGS_ON,
       appearanceNotes: null,
@@ -4735,14 +4719,7 @@ describe("CharacterEditPage spoiler switches follow their values", () => {
     await userEvent.click(screen.getByRole("button", { name: /Зберегти/ }));
 
     await waitFor(() => expect(bookPatchBody()).toBeDefined());
-    expect(bookPatchBody()).toMatchObject({
-      appearanceNotesIsSpoiler: false,
-      descriptionIsSpoiler: false,
-      displayNameIsSpoiler: false,
-      portraitIsSpoiler: false,
-      speciesOverrideIsSpoiler: false,
-      statusIsSpoiler: false,
-    });
+    expect(bookPatchBody()).toEqual({ firstAppearanceNote: "Корчма" });
   });
 
   it("enables the status switch for an unknown status and disables it for an unset one", async () => {
@@ -4886,7 +4863,7 @@ describe("CharacterEditPage leaving through an in-app link", () => {
     await editNameThenFollowAppLink();
 
     expect(
-      await screen.findByRole("alertdialog", { name: editCopy.discardTitle }),
+      await screen.findByRole("alertdialog", { name: discardChanges.title }),
     ).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });
@@ -4895,7 +4872,7 @@ describe("CharacterEditPage leaving through an in-app link", () => {
     renderEditBesideAppLink();
 
     await editNameThenFollowAppLink();
-    const prompt = await screen.findByRole("alertdialog", { name: editCopy.discardTitle });
+    const prompt = await screen.findByRole("alertdialog", { name: discardChanges.title });
     await userEvent.click(within(prompt).getByRole("button", { name: discardChanges.confirm }));
 
     await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/books", { locale: "uk" }));
@@ -4905,7 +4882,7 @@ describe("CharacterEditPage leaving through an in-app link", () => {
     renderEditBesideAppLink();
 
     await editNameThenFollowAppLink();
-    const linkPrompt = await screen.findByRole("alertdialog", { name: editCopy.discardTitle });
+    const linkPrompt = await screen.findByRole("alertdialog", { name: discardChanges.title });
     await userEvent.click(within(linkPrompt).getByRole("button", { name: discardChanges.cancel }));
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -4913,7 +4890,7 @@ describe("CharacterEditPage leaving through an in-app link", () => {
     expect(push).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole("button", { name: editCopy.cancel }));
-    const cancelPrompt = await screen.findByRole("alertdialog", { name: editCopy.discardTitle });
+    const cancelPrompt = await screen.findByRole("alertdialog", { name: discardChanges.title });
     await userEvent.click(
       within(cancelPrompt).getByRole("button", { name: discardChanges.confirm }),
     );
@@ -4929,5 +4906,208 @@ describe("CharacterEditPage leaving through an in-app link", () => {
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("CharacterEditPage saving only what changed", () => {
+  const formCopy = messages.common.form;
+
+  function nameField(): HTMLElement {
+    return screen.getByRole("textbox", { name: /Ім’я/ });
+  }
+
+  function saveButton(): HTMLElement {
+    return screen.getByRole("button", { name: formCopy.save });
+  }
+
+  function answerPatchWith(body: unknown, status: number) {
+    const pageFetch = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      (init?.method ?? "GET").toUpperCase() === "PATCH"
+        ? Promise.resolve(jsonResponse(body, status))
+        : pageFetch?.(input, init),
+    );
+  }
+
+  it("says why Save is disabled and disables it again once the edit is reverted", async () => {
+    renderEdit("");
+    await screen.findByDisplayValue("Ґеральт");
+    expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription(formCopy.noChanges);
+
+    await userEvent.type(nameField(), "а");
+    expect(saveButton()).toBeEnabled();
+    expect(screen.queryByText(formCopy.noChanges)).not.toBeInTheDocument();
+
+    await userEvent.type(nameField(), "{Backspace}");
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("clears a text with null and sends its spoiler flag with it", async () => {
+    renderEdit();
+    await userEvent.clear(await screen.findByDisplayValue("Опис у книзі"));
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(bookPatchBody()).toBeDefined());
+    expect(bookPatchBody()).toEqual({ description: null, descriptionIsSpoiler: false });
+  });
+
+  it("keeps the typed name over a refetch and never sends the value that came with it", async () => {
+    const { queryClient } = renderEdit("");
+    await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
+
+    servedCharacter = { ...character, name: "Інше ім’я", pronouns: "він" };
+    await act(() => queryClient.invalidateQueries({ queryKey: characterKeys.ownerEdit("char-1") }));
+
+    expect(await screen.findByDisplayValue("Ґеральт із Рівії")).toBe(nameField());
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(globalPatchBody()).toBeDefined());
+    expect(globalPatchBody()).toEqual({ name: "Ґеральт із Рівії" });
+  });
+
+  it("puts a server field error at its field in the interface language", async () => {
+    answerPatchWith({ errorsMessages: [{ field: "name", message: "Name is reserved" }] }, 400);
+    renderEdit("");
+    await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
+    await userEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(nameField()).toHaveAccessibleDescription(
+        expect.stringContaining(formCopy.errors.invalidValue),
+      ),
+    );
+    expect(screen.queryByText("Name is reserved")).not.toBeInTheDocument();
+    expect(nameField()).toHaveValue("Ґеральт із Рівії");
+  });
+
+  it("finishes a save whose answer was lost once the record shows it", async () => {
+    bookPatchStatus = 500;
+    renderEdit();
+    await userEvent.type(await screen.findByDisplayValue("Опис у книзі"), " ще трохи");
+    servedCharacter = {
+      ...character,
+      appearances: character.appearances.map((appearance) => ({
+        ...appearance,
+        description: "Опис у книзі ще трохи",
+      })),
+    };
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(patchCount()).toBe(1);
+    expect(toastMock.success).toHaveBeenCalledWith(messages.characters.toast.updated);
+  });
+
+  it("keeps the draft and offers a check when a lost answer cannot be confirmed", async () => {
+    bookPatchStatus = 500;
+    renderEdit();
+    await userEvent.type(await screen.findByDisplayValue("Опис у книзі"), " ще трохи");
+    await userEvent.click(saveButton());
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: messages.common.outcome.check })).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Опис у книзі ще трохи")).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("sends one update on a double submit", async () => {
+    renderEdit("");
+    const name = await screen.findByDisplayValue("Ґеральт");
+    await userEvent.type(name, " із Рівії");
+    await userEvent.dblClick(saveButton());
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(patchCount()).toBe(1);
+  });
+});
+
+describe("CharacterEditPage image failures", () => {
+  const media = messages.common.form.media;
+  const retryLabel = messages.characters.states.retry;
+
+  beforeEach(() => {
+    vi.stubGlobal("Image", LoadedImage);
+  });
+
+  function dropOnAvatar(file: File) {
+    fireEvent.drop(within(mainAvatarGroup()).getByRole("button", { name: "Додати" }), {
+      dataTransfer: { files: [file] },
+    });
+  }
+
+  it("blocks saving and leaving while an image is uploading and says why", async () => {
+    const finishUpload = holdImageUpload();
+    renderEdit("");
+    await userEvent.type(await screen.findByDisplayValue("Ґеральт"), " із Рівії");
+    await chooseImageFile(mainAvatarGroup());
+
+    const save = screen.getByRole("button", { name: messages.common.form.save });
+    await waitFor(() =>
+      expect(save).toHaveAccessibleDescription(messages.common.form.waitForUpload),
+    );
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("button", { name: messages.characters.edit.cancel })).toBeDisabled();
+
+    finishUpload();
+    await waitFor(() => expect(save).toBeEnabled());
+  });
+
+  it("keeps the picked file after a network failure and uploads it again on retry", async () => {
+    const answers = [jsonResponse({ message: "boom" }, 503), jsonResponse(uploadedPortrait, 201)];
+    serveMediaUpload(() => Promise.resolve(answers.shift() ?? jsonResponse({}, 500)));
+    renderEdit("");
+    await screen.findByDisplayValue("Ґеральт");
+    await chooseImageFile(mainAvatarGroup());
+
+    expect(await within(mainAvatarGroup()).findByText(media.network)).toBeInTheDocument();
+    await userEvent.click(within(mainAvatarGroup()).getByRole("button", { name: retryLabel }));
+
+    expect(await within(mainAvatarGroup()).findByRole("img", { name: "Ґеральт" })).toHaveAttribute(
+      "src",
+      uploadedPortrait.urls.card,
+    );
+    expect(mediaUploadCount()).toBe(2);
+    expect(within(mainAvatarGroup()).queryByText(media.network)).not.toBeInTheDocument();
+  });
+
+  it("keeps the saved avatar in place when a replacement fails", async () => {
+    serveCharacterImages({ avatar: globalAvatar });
+    serveMediaUpload(() => Promise.resolve(jsonResponse({ message: "boom" }, 503)));
+    renderEdit("");
+    await screen.findByDisplayValue("Ґеральт");
+    await chooseImageFile(mainAvatarGroup(), "Замінити");
+
+    await within(mainAvatarGroup()).findByText(media.network);
+    expect(within(mainAvatarGroup()).getByRole("img", { name: "Ґеральт" })).toHaveAttribute(
+      "src",
+      globalAvatar.urls.card,
+    );
+    expect(screen.getByRole("button", { name: messages.common.form.save })).toBeDisabled();
+  });
+
+  it("names a wrong type, an oversized file and a broken image differently and uploads none", async () => {
+    renderEdit("");
+    await screen.findByDisplayValue("Ґеральт");
+
+    dropOnAvatar(new File(["text"], "notes.txt", { type: "text/plain" }));
+    expect(await within(mainAvatarGroup()).findByText(media.type)).toBeInTheDocument();
+
+    const oversized = imageFile();
+    Object.defineProperty(oversized, "size", { value: MEDIA_MAX_UPLOAD_BYTES + 1 });
+    dropOnAvatar(oversized);
+    expect(
+      await within(mainAvatarGroup()).findByText(
+        media.size.replace("{max}", String(MEDIA_MAX_UPLOAD_MB)),
+      ),
+    ).toBeInTheDocument();
+
+    vi.stubGlobal("createImageBitmap", () => Promise.reject(new Error("broken image")));
+    dropOnAvatar(imageFile());
+    expect(await within(mainAvatarGroup()).findByText(media.decode)).toBeInTheDocument();
+    expect(
+      within(mainAvatarGroup()).queryByRole("button", { name: retryLabel }),
+    ).not.toBeInTheDocument();
+    expect(mediaUploadCount()).toBe(0);
   });
 });

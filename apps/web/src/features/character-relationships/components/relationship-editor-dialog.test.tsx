@@ -65,7 +65,7 @@ async function changeDraft() {
 }
 
 async function findDiscardPrompt(): Promise<HTMLElement> {
-  return screen.findByRole("alertdialog", { name: editor.discard.title });
+  return screen.findByRole("alertdialog", { name: messages.common.discardChanges.title });
 }
 
 function renderEditor() {
@@ -130,7 +130,7 @@ describe("RelationshipEditorDialog unsaved draft guard", () => {
   it("closes an untouched draft straight away", async () => {
     const { onClose } = renderEditor();
 
-    await userEvent.click(screen.getByRole("button", { name: editor.actions.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
     expect(onClose).toHaveBeenCalledOnce();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -140,9 +140,11 @@ describe("RelationshipEditorDialog unsaved draft guard", () => {
     const { onClose } = renderEditor();
 
     await changeDraft();
-    await userEvent.click(screen.getByRole("button", { name: editor.actions.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
-    expect(await findDiscardPrompt()).toHaveAccessibleDescription(editor.discard.description);
+    expect(await findDiscardPrompt()).toHaveAccessibleDescription(
+      messages.common.discardChanges.description,
+    );
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -160,7 +162,7 @@ describe("RelationshipEditorDialog unsaved draft guard", () => {
     const { onClose } = renderEditor();
 
     await changeDraft();
-    await userEvent.click(screen.getByRole("button", { name: editor.actions.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
     await userEvent.click(
       within(await findDiscardPrompt()).getByRole("button", { name: discardChanges.cancel }),
     );
@@ -174,7 +176,7 @@ describe("RelationshipEditorDialog unsaved draft guard", () => {
     const { onClose } = renderEditor();
 
     await changeDraft();
-    await userEvent.click(screen.getByRole("button", { name: editor.actions.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
     await userEvent.click(
       within(await findDiscardPrompt()).getByRole("button", { name: discardChanges.confirm }),
     );
@@ -233,15 +235,15 @@ describe("RelationshipEditorDialog close button", () => {
 
     const dialog = await screen.findByRole("dialog", { name: editor.createTitle });
 
-    expect(within(dialog).getByRole("button", { name: editor.actions.close })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: messages.common.close })).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
   });
 });
 
 describe("RelationshipEditorDialog focus return", () => {
   it.each([
-    { button: editor.actions.cancel, case: "Cancel" },
-    { button: editor.actions.close, case: "the close button" },
+    { button: messages.common.form.cancel, case: "Cancel" },
+    { button: messages.common.close, case: "the close button" },
   ])("returns focus to the opener after $case on a clean draft", async ({ button }) => {
     renderWithProviders(<AuthoringPanel />);
     const trigger = screen.getByRole("button", { name: copy.toolbar.create });

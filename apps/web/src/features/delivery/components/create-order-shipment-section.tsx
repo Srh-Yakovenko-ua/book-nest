@@ -10,17 +10,30 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Textarea } from "@/components/ui/textarea";
+import { FieldError } from "@/components/ui/field-error";
 import { DeliveryServiceAutocomplete } from "@/features/books/components/delivery-service-autocomplete";
 
 import type { ShipmentDraft } from "../model/create-book-order-draft";
 
-import { Field, LabeledDateField, TextField } from "./create-order-form-parts";
+import {
+  DRAFT_ERROR_KEY,
+  type DraftErrors,
+  type ShipmentErrorField,
+} from "../model/create-order-issues";
+import {
+  Field,
+  fieldErrorId,
+  invalidProps,
+  LabeledDateField,
+  NoteField,
+  TextField,
+} from "./order-dialog-parts";
 
 export function CreateOrderShipmentSection({
   assignedIds,
   books,
   canRemove,
+  errors,
   index,
   onRemove,
   onToggleBook,
@@ -31,6 +44,7 @@ export function CreateOrderShipmentSection({
   assignedIds: ReadonlySet<string>;
   books: BookView[];
   canRemove?: boolean;
+  errors: DraftErrors;
   index: number;
   onRemove: () => void;
   onToggleBook: (bookId: string) => void;
@@ -39,12 +53,32 @@ export function CreateOrderShipmentSection({
   showBooks: boolean;
 }) {
   const t = useTranslations("delivery.createOrder.shipments");
-  const [additionalOpen, setAdditionalOpen] = useState(false);
+  const [additionalOpen, setAdditionalOpen] = useState(
+    [shipment.note, shipment.pickupUntil, shipment.trackingUrl].some((value) => value !== ""),
+  );
   const [bookSelectionOpen, setBookSelectionOpen] = useState(false);
   const shipmentBooks = books.filter((book) => shipment.bookIds.includes(book.id));
   const selectableBooks = books.filter(
     (book) => shipment.bookIds.includes(book.id) || !assignedIds.has(book.id),
   );
+  const booksField = fieldOf("bookIds");
+  const serviceField = fieldOf("deliveryService");
+  const noteField = fieldOf("note");
+  const pickupUntilField = fieldOf("pickupUntil");
+  const trackingUrlField = fieldOf("trackingUrl");
+  const hasAdditionalError = [noteField, pickupUntilField, trackingUrlField].some(
+    ({ error }) => error !== undefined,
+  );
+
+  if (hasAdditionalError && !additionalOpen) setAdditionalOpen(true);
+
+  function fieldOf(field: ShipmentErrorField) {
+    return {
+      error: errors[DRAFT_ERROR_KEY.shipment({ field, shipmentId: shipment.id })],
+      id: `shipment-${field}-${shipment.id}`,
+    };
+  }
+
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-border bg-secondary/30 p-4">
       <div className="flex items-center justify-between gap-3">
@@ -61,6 +95,7 @@ export function CreateOrderShipmentSection({
             aria-label={t("remove", { number: index + 1 })}
             onClick={onRemove}
             size="icon-sm"
+            type="button"
             variant="ghost"
           >
             <UiIcon name="trash" size={16} />
@@ -68,10 +103,11 @@ export function CreateOrderShipmentSection({
         ) : null}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t("service")} optional>
+        <Field {...serviceField} label={t("service")} required={false}>
           <DeliveryServiceAutocomplete
-            id={`shipment-service-${shipment.id}`}
-            invalid={false}
+            describedBy={invalidProps(serviceField)["aria-describedby"]}
+            id={serviceField.id}
+            invalid={serviceField.error !== undefined}
             label={t("service")}
             onChange={(deliveryService) => onUpdate({ deliveryService })}
             placeholder={t("servicePlaceholder")}
@@ -79,18 +115,17 @@ export function CreateOrderShipmentSection({
           />
         </Field>
         <TextField
+          {...fieldOf("trackingNumber")}
           label={t("trackingNumber")}
           onChange={(trackingNumber) => onUpdate({ trackingNumber })}
-          optional
           value={shipment.trackingNumber}
         />
         <LabeledDateField
+          {...fieldOf("expectedDeliveryDate")}
           allowFuture
           disablePast
-          id={`shipment-expected-date-${shipment.id}`}
           label={t("expectedDate")}
           onChange={(expectedDeliveryDate) => onUpdate({ expectedDeliveryDate })}
-          optional
           value={shipment.expectedDeliveryDate}
         />
         <Collapsible
@@ -108,27 +143,26 @@ export function CreateOrderShipmentSection({
           </CollapsibleTrigger>
           <CollapsibleContent className="flex flex-col gap-4">
             <LabeledDateField
+              {...pickupUntilField}
               allowFuture
               disablePast
-              id={`shipment-pickup-until-${shipment.id}`}
               label={t("pickupUntil")}
               onChange={(pickupUntil) => onUpdate({ pickupUntil })}
-              optional
               value={shipment.pickupUntil}
             />
             <TextField
+              {...trackingUrlField}
               label={t("trackingUrl")}
               onChange={(trackingUrl) => onUpdate({ trackingUrl })}
-              optional
               type="url"
               value={shipment.trackingUrl}
             />
-            <Field label={t("note")} optional>
-              <Textarea
-                onChange={(event) => onUpdate({ note: event.target.value })}
-                value={shipment.note}
-              />
-            </Field>
+            <NoteField
+              {...noteField}
+              label={t("note")}
+              onChange={(note) => onUpdate({ note })}
+              value={shipment.note}
+            />
           </CollapsibleContent>
         </Collapsible>
       </div>
@@ -140,6 +174,7 @@ export function CreateOrderShipmentSection({
               {selectableBooks.map((book) => (
                 <label className="flex cursor-pointer items-center gap-2" key={book.id}>
                   <Checkbox
+                    {...invalidProps(booksField)}
                     checked={shipment.bookIds.includes(book.id)}
                     onCheckedChange={() => onToggleBook(book.id)}
                   />
@@ -147,7 +182,12 @@ export function CreateOrderShipmentSection({
                 </label>
               ))}
             </div>
-            <Button className="self-end" onClick={() => setBookSelectionOpen(false)} size="sm">
+            <Button
+              className="self-end"
+              onClick={() => setBookSelectionOpen(false)}
+              size="sm"
+              type="button"
+            >
               {t("doneSelectingBooks")}
             </Button>
           </fieldset>
@@ -168,6 +208,7 @@ export function CreateOrderShipmentSection({
               className="self-end"
               onClick={() => setBookSelectionOpen(true)}
               size="sm"
+              type="button"
               variant="outline"
             >
               <UiIcon name="edit" size={14} />
@@ -181,10 +222,12 @@ export function CreateOrderShipmentSection({
               <p className="text-xs text-muted-foreground">{t("emptyShipmentHint")}</p>
             </div>
             <Button
+              {...invalidProps(booksField)}
               className="self-end"
               disabled={selectableBooks.length === 0}
               onClick={() => setBookSelectionOpen(true)}
               size="sm"
+              type="button"
               variant="outline"
             >
               <UiIcon name="plus" size={14} />
@@ -192,6 +235,9 @@ export function CreateOrderShipmentSection({
             </Button>
           </div>
         )
+      ) : null}
+      {showBooks ? (
+        <FieldError error={{ message: booksField.error }} id={fieldErrorId(booksField.id)} />
       ) : null}
     </section>
   );

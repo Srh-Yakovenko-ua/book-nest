@@ -124,6 +124,37 @@ describe("BookMultiSelectPicker states", () => {
     expect(await screen.findByRole("checkbox", { name: /^Дюна/ })).toBeInTheDocument();
   });
 
+  it("retries only the page that failed and keeps the books chosen before it", async () => {
+    let hasFailedPage = false;
+    answerBooks = (url) => {
+      if (url.searchParams.get("pageNumber") !== "2") {
+        return booksResponse({ items: [DUNE], page: 1, pagesCount: 2 });
+      }
+      if (!hasFailedPage) {
+        hasFailedPage = true;
+        return new Response("{}", { status: 400 });
+      }
+      return booksResponse({ items: [EMMA], page: 2, pagesCount: 2 });
+    };
+    renderWithProviders(<Host />);
+    await userEvent.click(await screen.findByRole("checkbox", { name: /^Дюна/ }));
+
+    await userEvent.click(screen.getByRole("button", { name: copy.loadMore }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(pickerCopy.loadMoreError);
+    expect(selection()).toBe("book-dune");
+    fetchMock.mockClear();
+
+    await userEvent.click(screen.getByRole("button", { name: pickerCopy.retry }));
+
+    expect(await screen.findByRole("checkbox", { name: /^Емма/ })).toBeInTheDocument();
+    expect(selection()).toBe("book-dune");
+    expect(
+      fetchMock.mock.calls.map(([input]) =>
+        new URL(String(input), "http://localhost").searchParams.get("pageNumber"),
+      ),
+    ).toEqual(["2"]);
+  });
+
   it("clears a search without matches from the empty state", async () => {
     answerBooks = (url) =>
       booksResponse({

@@ -349,7 +349,10 @@ export class BookCharactersService {
       );
 
       await this.charactersRepository.updateBookCharacter(
-        { bookCharacterId: bookCharacter.id, data: buildBookCharacterUpdateData(input) },
+        {
+          bookCharacterId: bookCharacter.id,
+          data: buildBookCharacterUpdateData({ input, stored: bookCharacter }),
+        },
         tx,
       );
 

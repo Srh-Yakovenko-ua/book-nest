@@ -1,6 +1,10 @@
+export { discardUploadedMedia, useStagedMedia } from "./api/use-staged-media";
 export { useUploadMedia } from "./api/use-upload-media";
 export { ImageViewerDialog } from "./components/image-viewer-dialog";
 export { cropImagePreview } from "./lib/crop-preview";
 export { mediaDownloadName } from "./lib/download-filename";
+export { hasOpenDialog } from "./lib/has-open-dialog";
 export { ACCEPT_ATTR, ACCEPTED_IMAGE_TYPES, COVER_ASPECT } from "./lib/image-accept";
+export { type ImageUploadError, imageUploadErrorOf } from "./lib/image-upload-error";
+export { isDecodableImage } from "./lib/is-decodable-image";
 export { isHeicCandidate, normalizeImageFile } from "./lib/normalize-image-file";

@@ -494,7 +494,7 @@ describe("TagsView", () => {
       expect(preview.style.color).toBe("var(--tag-sky-foreground)");
     });
 
-    it("keeps the dialog open with a form-level error on an unexpected failure", async () => {
+    it("keeps the dialog open and blocks a repeat when the result is unknown", async () => {
       mockTagsApi({ "POST /api/tags": failure(500) });
       renderTags();
 
@@ -503,7 +503,11 @@ describe("TagsView", () => {
       await userEvent.type(within(dialog).getByLabelText("Назва тегу"), "new tag");
       await userEvent.click(within(dialog).getByRole("button", { name: "Додати тег" }));
 
-      expect(await within(dialog).findByText("Не вдалося створити тег")).toBeInTheDocument();
+      expect(
+        await within(dialog).findByText(messages.common.outcome.unresolved),
+      ).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Додати тег" })).toBeDisabled();
+      expect(requestsTo("POST /api/tags")).toHaveLength(1);
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
@@ -533,7 +537,7 @@ describe("TagsView", () => {
 
       await openTagAction("slow burn", "Редагувати");
       const dialog = await screen.findByRole("dialog");
-      const save = within(dialog).getByRole("button", { name: "Зберегти" });
+      const save = within(dialog).getByRole("button", { name: "Зберегти зміни" });
       expect(save).toBeDisabled();
 
       await userEvent.clear(within(dialog).getByLabelText(/Опис/));
@@ -547,7 +551,7 @@ describe("TagsView", () => {
       });
     });
 
-    it("maps a duplicate name to the name field and closes on cancel without a confirm", async () => {
+    it("maps a duplicate name to the name field and asks before discarding it", async () => {
       mockTagsApi({ "PATCH /api/tags/tag-slow-burn": failure(409) });
       renderTags();
 
@@ -556,14 +560,16 @@ describe("TagsView", () => {
       const name = within(dialog).getByLabelText("Назва тегу");
       await userEvent.clear(name);
       await userEvent.type(name, "cozy");
-      await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти зміни" }));
 
       expect(await within(dialog).findByText("Такий тег уже існує")).toBeInTheDocument();
 
       await userEvent.click(within(dialog).getByRole("button", { name: "Скасувати" }));
 
+      const discard = await screen.findByRole("alertdialog", { name: "Відхилити зміни?" });
+      await userEvent.click(within(discard).getByRole("button", { name: "Відхилити зміни" }));
+
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
 
     it("stays open on Escape while the edit is saving and closes once it is saved", async () => {
@@ -573,7 +579,7 @@ describe("TagsView", () => {
 
       await openTagAction("slow burn", "Редагувати");
       const dialog = await screen.findByRole("dialog", { name: "Редагувати тег" });
-      const save = within(dialog).getByRole("button", { name: "Зберегти" });
+      const save = within(dialog).getByRole("button", { name: "Зберегти зміни" });
       await userEvent.clear(within(dialog).getByLabelText(/Опис/));
       await userEvent.type(within(dialog).getByLabelText(/Опис/), "Новий опис");
       await userEvent.click(save);
@@ -1863,7 +1869,7 @@ describe("TagsView mutations refresh the page", () => {
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByLabelText(/Опис/), " і ще");
 
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(aggregateRequestCounts()).toEqual([2, 2, 2]));

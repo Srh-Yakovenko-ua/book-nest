@@ -68,6 +68,13 @@ export function computeSectionComplete(
   return fields.some((field) => isFilled(field, valuesByName[field.name]));
 }
 
+export function hasSectionError(
+  errors: FieldErrors<CreateBookFormValues>,
+  names: readonly (keyof CreateBookFormValues)[],
+): boolean {
+  return names.some((name) => errors[name] !== undefined);
+}
+
 function isChangedFromDefault(value: unknown, defaultValue: unknown): boolean {
   if (Array.isArray(value) && Array.isArray(defaultValue)) {
     return !sameSet(value, defaultValue);

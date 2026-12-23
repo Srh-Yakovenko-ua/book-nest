@@ -4,7 +4,7 @@ import type { Nullable, QuoteCreateIntentStatus, QuoteView } from "@app/shared";
 
 import { QUOTE_CREATE_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { FeedbackSession } from "@/lib/recovery-feedback";
@@ -44,10 +44,12 @@ type SubmissionRun = {
 export function useQuoteSubmission({
   createQuote,
   onCreated,
+  onRejected,
   readDraft,
 }: {
   createQuote: ReturnType<typeof useCreateQuote>;
   onCreated: () => void;
+  onRejected: (error: unknown) => void;
   readDraft: () => Nullable<QuoteDraft>;
 }) {
   const t = useTranslations("quotes.dialog");
@@ -55,7 +57,7 @@ export function useQuoteSubmission({
   const checkQuoteIntent = useCheckQuoteIntent();
   const mountedRef = useMountedRef();
   const [outcome, setOutcome] = useState<Nullable<QuoteSubmissionOutcome>>(null);
-  const [isRejected, setIsRejected] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   function finishCreated({ created, session }: { created?: QuoteView; session: FeedbackSession }) {
     if (!isFeedbackSessionCurrent(session)) return;
@@ -74,10 +76,10 @@ export function useQuoteSubmission({
     toast.success(t("addSuccess"));
   }
 
-  function finishRejected(session: FeedbackSession) {
+  function finishRejected({ error, session }: { error: unknown; session: FeedbackSession }) {
     if (!isFeedbackSessionCurrent(session)) return;
     if (mountedRef.current) {
-      setIsRejected(true);
+      onRejected(error);
       return;
     }
     toast.error(t("errors.generic"));
@@ -149,28 +151,29 @@ export function useQuoteSubmission({
           finishUnconfirmed(run.session, unresolved({ replay: "blocked", submission }));
           return;
         }
-        finishRejected(run.session);
+        finishRejected({ error, session: run.session });
         return;
       case QUOTE_CREATE_ERROR_CODES.intentUnavailable:
         finishUnconfirmed(run.session, { kind: "unavailable", submission });
         return;
       default:
-        finishRejected(run.session);
+        finishRejected({ error, session: run.session });
     }
   }
 
   async function submit(draft: QuoteDraft) {
     const resubmission = quoteResubmission({ draft, outcome });
-    if (createQuote.isPending || resubmission === "blocked") return;
+    if (isSubmittingRef.current || createQuote.isPending || resubmission === "blocked") return;
+    isSubmittingRef.current = true;
     const isReplay = resubmission === "replay" && outcome !== null;
     const session = captureFeedbackSession();
-    setIsRejected(false);
     setOutcome(null);
     await send(
       isReplay
         ? { kind: "replay", session, submission: outcome.submission }
         : { kind: "first", session, submission: startQuoteSubmission(draft) },
     );
+    isSubmittingRef.current = false;
   }
 
   async function send({ kind, ...run }: SubmissionAttempt): Promise<void> {
@@ -199,7 +202,7 @@ export function useQuoteSubmission({
     void check({ session: captureFeedbackSession(), submission: outcome.submission });
   }
 
-  return { isRejected, outcome, recheck, submit };
+  return { outcome, recheck, submit };
 }
 
 function unresolved({

@@ -1,10 +1,31 @@
 import { describe, expect, it } from "vitest";
 
+import { Prisma } from "../../../generated/prisma/client.js";
 import { computeOwnershipChange } from "./ownership-transition.js";
 
 const DATE = "2026-02-01";
 const PARSED_DATE = new Date("2026-02-01T00:00:00.000Z");
 const NOW = new Date("2026-02-01T09:15:00.000Z");
+const STORED_PURCHASE = { currency: "UAH", expectedPrice: new Prisma.Decimal("299.99") };
+
+type MarkBoughtTransition = Extract<
+  Parameters<typeof computeOwnershipChange>[0],
+  { kind: "mark-bought" }
+>;
+
+function markBought(
+  fields: MarkBoughtTransition["fields"],
+  storedPurchase: MarkBoughtTransition["storedPurchase"] = STORED_PURCHASE,
+) {
+  return computeOwnershipChange({
+    current: "want_to_buy",
+    date: DATE,
+    fields,
+    kind: "mark-bought",
+    now: NOW,
+    storedPurchase,
+  }).purchaseInfo;
+}
 
 describe("computeOwnershipChange mark-owned", () => {
   it("sets the ownership status to owned and deletes any purchase row", () => {
@@ -48,6 +69,7 @@ describe("computeOwnershipChange mark-bought", () => {
       fields: {},
       kind: "mark-bought",
       now: NOW,
+      storedPurchase: null,
     });
 
     expect(patch).toEqual({
@@ -63,6 +85,7 @@ describe("computeOwnershipChange mark-bought", () => {
       fields: { currency: "UAH", expectedPrice: 249.5, storeName: "Yakaboo" },
       kind: "mark-bought",
       now: NOW,
+      storedPurchase: null,
     });
 
     expect(patch.purchaseInfo).toEqual({
@@ -80,6 +103,7 @@ describe("computeOwnershipChange mark-bought", () => {
       fields: { currency: null, expectedPrice: null, storeName: null },
       kind: "mark-bought",
       now: NOW,
+      storedPurchase: null,
     });
 
     expect(patch.purchaseInfo).toEqual({
@@ -97,9 +121,57 @@ describe("computeOwnershipChange mark-bought", () => {
       fields: { currency: "EUR" },
       kind: "mark-bought",
       now: NOW,
+      storedPurchase: null,
     });
 
     expect(patch.purchaseInfo).toEqual({ currency: "EUR", purchasedAt: PARSED_DATE });
+  });
+});
+
+describe("computeOwnershipChange mark-bought over a stored purchase", () => {
+  it("leaves every omitted field out of the write", () => {
+    expect(markBought({})).toStrictEqual({ purchasedAt: PARSED_DATE });
+  });
+
+  it("keeps the stored currency when only the price changes", () => {
+    expect(markBought({ expectedPrice: 180.5 })).toStrictEqual({
+      expectedPrice: 180.5,
+      purchasedAt: PARSED_DATE,
+    });
+  });
+
+  it("writes a zero price as a price instead of clearing it", () => {
+    expect(markBought({ currency: "EUR", expectedPrice: 0 })).toStrictEqual({
+      currency: "EUR",
+      expectedPrice: 0,
+      purchasedAt: PARSED_DATE,
+    });
+  });
+
+  it("clears the currency together with the price", () => {
+    const cleared = { currency: null, expectedPrice: null, purchasedAt: PARSED_DATE };
+
+    expect(markBought({ expectedPrice: null })).toStrictEqual(cleared);
+    expect(markBought({ currency: "EUR", expectedPrice: null })).toStrictEqual(cleared);
+  });
+
+  it("does not re-denominate the stored amount when the currency arrives alone", () => {
+    expect(markBought({ currency: "EUR" })).toStrictEqual({ purchasedAt: PARSED_DATE });
+    expect(markBought({ currency: null })).toStrictEqual({ purchasedAt: PARSED_DATE });
+  });
+
+  it("accepts a lone currency when the stored amount has none yet", () => {
+    expect(markBought({ currency: "UAH" }, { ...STORED_PURCHASE, currency: null })).toStrictEqual({
+      currency: "UAH",
+      purchasedAt: PARSED_DATE,
+    });
+  });
+
+  it("clears only the store name on an explicit null", () => {
+    expect(markBought({ storeName: null })).toStrictEqual({
+      purchasedAt: PARSED_DATE,
+      storeName: null,
+    });
   });
 });
 

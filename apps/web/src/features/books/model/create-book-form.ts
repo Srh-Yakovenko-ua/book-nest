@@ -1,20 +1,23 @@
 import {
   type BookAuthorReference,
   CreateBookInputSchema,
-  NewSeriesInputSchema,
   type Nullable,
   type SeriesPublisherRef,
+  type UpdateBookInput,
   UpdateBookInputSchema,
 } from "@app/shared";
 import { z } from "zod";
 
-import { validateQueuePriority } from "./queue-priority";
+import { ownershipUsesDelivery } from "./book-status-fields";
+import { type QueuePriorityFields, validateQueuePriority } from "./queue-priority";
 
-export { CreateBookInputSchema, NewSeriesInputSchema, UpdateBookInputSchema };
+export { CreateBookInputSchema, UpdateBookInputSchema };
 
-export const CreateBookFormSchema = CreateBookInputSchema.superRefine(validateQueuePriority);
+const DELIVERY_CURRENCY_REQUIRED_MESSAGE = "delivery-currency-required";
 
-export const UpdateBookFormSchema = UpdateBookInputSchema.superRefine(validateQueuePriority);
+export const CreateBookFormSchema = CreateBookInputSchema.superRefine(validateBookForm);
+
+export const UpdateBookFormSchema = UpdateBookInputSchema.superRefine(validateBookForm);
 
 export type AuthorSelection =
   { id: string; kind: "catalog"; name: string } | { kind: "custom"; name: string };
@@ -93,3 +96,25 @@ export const createBookFormDefaults = {
   tags: [],
   title: "",
 } satisfies Partial<CreateBookFormValues>;
+
+function validateBookForm(
+  value: Pick<UpdateBookInput, "deliveryInfo" | "ownershipStatus"> & QueuePriorityFields,
+  context: z.core.$RefinementCtx,
+): void {
+  validateQueuePriority(value, context);
+  validateDeliveryCurrency(value, context);
+}
+
+function validateDeliveryCurrency(
+  { deliveryInfo, ownershipStatus }: Pick<UpdateBookInput, "deliveryInfo" | "ownershipStatus">,
+  context: z.core.$RefinementCtx,
+): void {
+  if (ownershipStatus === undefined || !ownershipUsesDelivery(ownershipStatus)) return;
+  const hasPrice = deliveryInfo?.price !== undefined && deliveryInfo.price !== null;
+  if (!hasPrice || deliveryInfo.currency !== undefined) return;
+  context.addIssue({
+    code: "custom",
+    message: DELIVERY_CURRENCY_REQUIRED_MESSAGE,
+    path: ["deliveryInfo", "currency"],
+  });
+}

@@ -6,24 +6,19 @@ import type { RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
-import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
+import { FormDialogFrame } from "@/components/form-dialog-frame";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useCloseGuard } from "@/hooks/use-close-guard";
+  CLEAN_CLOSE_GUARD_DRAFT,
+  type CloseGuardDraft,
+  useCloseGuard,
+} from "@/hooks/use-close-guard";
 
 import type { RelationshipDetailsOpener } from "../model/relationship-adapter";
 import type {
   RelationshipAuthoringContext,
-  RelationshipDraftState,
   RelationshipEditorTarget,
 } from "../model/relationship-authoring";
 import type {
-  RelationshipExistingAction,
   RelationshipExistingActionHandler,
   RelationshipExistingNavigation,
 } from "../model/relationship-existing-action";
@@ -33,14 +28,6 @@ import { focusFirstRelationshipControl } from "../model/relationship-editor-focu
 import { focusedElement } from "../model/relationship-return-focus";
 import { RelationshipCreateForm } from "./relationship-create-form";
 import { RelationshipEditContent } from "./relationship-edit-content";
-
-const CLEAN_DRAFT: RelationshipDraftState = { isDirty: false, isPending: false };
-
-const EDITOR_LAYOUT = {
-  content:
-    "flex h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:h-auto sm:max-h-[90dvh] sm:max-w-2xl",
-  header: "min-w-0 shrink-0 border-b border-border py-3 pr-14 pl-4 text-left sm:pl-6",
-} as const;
 
 export type RelationshipEditorDialogProps = RelationshipAuthoringContext & {
   fallbackFocusRef?: RefObject<Nullable<HTMLElement>>;
@@ -66,11 +53,8 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
   } = props;
   const subject = toRelationshipAuthoringSubject(props);
   const t = useTranslations("relationships.editor");
-  const tDiscardChanges = useTranslations("common.discardChanges");
-  const [draft, setDraft] = useState<RelationshipDraftState>(CLEAN_DRAFT);
-  const [existingAfterDiscard, setExistingAfterDiscard] =
-    useState<Nullable<RelationshipExistingAction>>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState<CloseGuardDraft>(CLEAN_CLOSE_GUARD_DRAFT);
+  const contentRef = useRef<Nullable<HTMLDivElement>>(null);
   const isEdit = target.mode === "edit";
 
   function focusDraft() {
@@ -78,16 +62,11 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
   }
 
   const guard = useCloseGuard({
+    ...draft,
     focusFallback: focusDraft,
     guardHistory: true,
-    isDirty: draft.isDirty,
     isOpen: open,
-    isPending: draft.isPending,
     onClose,
-    onLeave:
-      existingAfterDiscard === null || onOpenExisting === undefined
-        ? undefined
-        : () => onOpenExisting(existingAfterDiscard),
   });
 
   function returnFocusToOpener(event: Event) {
@@ -108,68 +87,46 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
             onOpenExisting(action);
             return;
           }
-          setExistingAfterDiscard(action);
-          guard.requestClose();
+          guard.requestExit(() => onOpenExisting(action));
         };
 
   return (
-    <>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) guard.requestClose();
-        }}
-        open={open}
-      >
-        <DialogContent
-          className={EDITOR_LAYOUT.content}
-          closeLabel={t("actions.close")}
-          onCloseAutoFocus={returnFocusToOpener}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            focusDraft();
-          }}
-          ref={contentRef}
-        >
-          <DialogHeader className={EDITOR_LAYOUT.header}>
-            <DialogTitle>{isEdit ? t("editTitle") : t("createTitle")}</DialogTitle>
-            <DialogDescription>
-              {isEdit ? t("editDescription") : t("createDescription")}
-            </DialogDescription>
-          </DialogHeader>
-          {target.mode === "create" ? (
-            <RelationshipCreateForm
-              onCancel={guard.requestClose}
-              onDraftChange={setDraft}
-              onManageCreated={onManageCreated}
-              onOpenDetails={onOpenDetails}
-              onOpenExisting={openExisting}
-              onSaved={onClose}
-              subject={subject}
-            />
-          ) : (
-            <RelationshipEditContent
-              onCancel={guard.requestClose}
-              onDraftChange={setDraft}
-              onSaved={onClose}
-              presetBookId={target.bookId}
-              relationshipId={target.relationshipId}
-              subject={subject}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <DiscardChangesDialog
-        cancelLabel={tDiscardChanges("cancel")}
-        confirmLabel={tDiscardChanges("confirm")}
-        description={t("discard.description")}
-        title={t("discard.title")}
-        {...guard.discardDialog}
-        onOpenChange={(isPromptOpen) => {
-          guard.discardDialog.onOpenChange(isPromptOpen);
-          if (!isPromptOpen) setExistingAfterDiscard(null);
-        }}
-      />
-    </>
+    <FormDialogFrame
+      contentRef={contentRef}
+      description={isEdit ? t("editDescription") : t("createDescription")}
+      discardDialog={guard.discardDialog}
+      initialFocus={(event) => {
+        event.preventDefault();
+        focusDraft();
+      }}
+      isBusy={draft.isPending}
+      onCloseAutoFocus={returnFocusToOpener}
+      onRequestClose={guard.requestClose}
+      open={open}
+      size="long"
+      title={isEdit ? t("editTitle") : t("createTitle")}
+    >
+      {target.mode === "create" ? (
+        <RelationshipCreateForm
+          onCancel={guard.requestClose}
+          onDraftChange={setDraft}
+          onManageCreated={onManageCreated}
+          onOpenDetails={onOpenDetails}
+          onOpenExisting={openExisting}
+          onSaved={onClose}
+          subject={subject}
+        />
+      ) : (
+        <RelationshipEditContent
+          isBoundaryConfirmed={target.isBoundaryConfirmed === true}
+          onCancel={guard.requestClose}
+          onDraftChange={setDraft}
+          onSaved={onClose}
+          presetBookId={target.bookId}
+          relationshipId={target.relationshipId}
+          subject={subject}
+        />
+      )}
+    </FormDialogFrame>
   );
 }

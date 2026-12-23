@@ -7,21 +7,18 @@ import { Command as CommandPrimitive } from "cmdk";
 import { useTranslations } from "next-intl";
 import { type KeyboardEvent, useRef, useState } from "react";
 
-import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
+import {
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
 import { UiIcon } from "@/components/icons";
 import { PickerRetryItem } from "@/components/picker-status";
-import { Button } from "@/components/ui/button";
 import { CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { useCloseGuard } from "@/hooks/use-close-guard";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { hasHighlightedOption, pressButtonOnEnter } from "@/lib/command-keys";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
@@ -45,7 +42,28 @@ type BookTagsDialogProps = {
 
 export function BookTagsDialog({ bookCount, onConfirm, onOpenChange, open }: BookTagsDialogProps) {
   const t = useTranslations("books.library.tagsDialog");
-  const tCommon = useTranslations("common");
+  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
+
+  return (
+    <FormDialogFrame
+      {...frame}
+      description={`${t("description", { count: bookCount })} ${t("limitNote", { max: BOOK_TAGS_MAX })}`}
+      initialFocus={focusDialogContent}
+      size="standard"
+      title={t("title")}
+    >
+      <BookTagsForm {...form} onConfirm={onConfirm} />
+    </FormDialogFrame>
+  );
+}
+
+function BookTagsForm({
+  onCancel,
+  onConfirm,
+  onDone,
+  onDraftChange,
+}: FormDialogControls & Pick<BookTagsDialogProps, "onConfirm">) {
+  const t = useTranslations("books.library.tagsDialog");
   const tClass = useTranslations("books.classification");
   const [tags, setTags] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
@@ -54,7 +72,7 @@ export function BookTagsDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
   const [pickedTerm, setPickedTerm] = useState("");
   const [error, setError] = useState<Nullable<string>>(null);
   const [isBrowsing, setIsBrowsing] = useState(false);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const isRunningRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -67,17 +85,8 @@ export function BookTagsDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
     onLoadMore: lookup.fetchNextPage,
   });
   const isUncommitted = term !== "" && term !== pickedTerm;
-  const canConfirm = (tags.length > 0 || isUncommitted) && !isSubmitting;
-  const guard = useCloseGuard({
-    focusFallback: () => contentRef.current?.focus(),
-    isDirty: tags.length > 0 || isUncommitted,
-    isOpen: open,
-    isPending: isSubmitting,
-    onClose: () => {
-      reset();
-      onOpenChange(false);
-    },
-  });
+
+  useReportCloseGuardDraft(onDraftChange, { isDirty: tags.length > 0, isPending: isSubmitting });
 
   function addTag(name: string) {
     if (isAtMax) return;
@@ -137,52 +146,31 @@ export function BookTagsDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
     }
   }
 
-  function reset() {
-    setTags([]);
-    setDraft("");
-    setPickedTerm("");
-    setError(null);
-  }
-
   async function handleConfirm() {
+    if (isRunningRef.current) return;
     if (isUncommitted) {
       setError(tClass("tagsUncommitted"));
       inputRef.current?.focus();
       return;
     }
+    if (tags.length === 0) return;
+    isRunningRef.current = true;
     setError(null);
     setIsSubmitting(true);
     try {
       await onConfirm(tags);
-      guard.close();
+      onDone();
     } catch (failure) {
       if (isTagLimitError(failure)) setError(tClass("tagsLimitReached", { max: BOOK_TAGS_MAX }));
     } finally {
+      isRunningRef.current = false;
       setIsSubmitting(false);
     }
   }
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next) guard.requestClose();
-      }}
-      open={open}
-    >
-      <DialogContent
-        aria-busy={isSubmitting}
-        className="sm:max-w-md"
-        closeLabel={tCommon("close")}
-        onOpenAutoFocus={focusDialogContent}
-        ref={contentRef}
-      >
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>
-            {t("description", { count: bookCount })} {t("limitNote", { max: BOOK_TAGS_MAX })}
-          </DialogDescription>
-        </DialogHeader>
-
+    <FormDialogForm isBusy={isSubmitting} onSubmit={() => void handleConfirm()}>
+      <FormDialogBody>
         <CommandPrimitive
           className="flex flex-col gap-2"
           label={tClass("tags")}
@@ -301,23 +289,14 @@ export function BookTagsDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
             </p>
           )}
         </CommandPrimitive>
-
-        <DialogFooter>
-          <Button disabled={isSubmitting} onClick={guard.requestClose} variant="secondary">
-            {t("cancel")}
-          </Button>
-          <Button
-            disabled={!canConfirm}
-            loading={isSubmitting}
-            onClick={() => void handleConfirm()}
-          >
-            {t("confirm")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-
-      <DiscardChangesDialog {...guard.discardDialog} />
-    </Dialog>
+      </FormDialogBody>
+      <FormDialogFooter
+        isBusy={isSubmitting}
+        isSubmitDisabled={tags.length === 0 && !isUncommitted}
+        onCancel={onCancel}
+        submitLabel={t("confirm")}
+      />
+    </FormDialogForm>
   );
 }
 

@@ -21,7 +21,11 @@ import { rethrowUniqueConstraintAs } from "../../../core/prisma-errors.js";
 import { MediaService } from "../../media/index.js";
 import { toCustomListCard } from "../domain/custom-list-card.mapper.js";
 import { toListsSummary } from "../domain/lists-summary.js";
-import { type BookListCard, ListsRepository } from "../infrastructure/lists.repository.js";
+import {
+  type BookListCard,
+  ListsRepository,
+  type UpdateBookListData,
+} from "../infrastructure/lists.repository.js";
 
 const LIST_NAME_TAKEN_MESSAGE = "List with this name already exists";
 const LIST_NOT_FOUND_MESSAGE = "List not found";
@@ -241,19 +245,19 @@ export class ListsService {
       throw new NotFoundError(LIST_NOT_FOUND_MESSAGE);
     }
 
-    const normalizedName = normalizeName(input.name);
-    await this.assertNameAvailable({ excludeId: listId, normalizedName, userId });
+    const data: UpdateBookListData = {};
+    if (input.name !== undefined) {
+      const normalizedName = normalizeName(input.name);
+      await this.assertNameAvailable({ excludeId: listId, normalizedName, userId });
+      data.name = input.name;
+      data.normalizedName = normalizedName;
+    }
+    if (input.description !== undefined) {
+      data.description = input.description;
+    }
 
     try {
-      const updated = await this.listsRepository.updateOwned({
-        data: {
-          description: input.description,
-          name: input.name,
-          normalizedName,
-        },
-        id: listId,
-        userId,
-      });
+      const updated = await this.listsRepository.updateOwned({ data, id: listId, userId });
       return this.toCard(updated);
     } catch (error) {
       rethrowUniqueConstraintAs({

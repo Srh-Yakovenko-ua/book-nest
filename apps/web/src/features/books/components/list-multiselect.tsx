@@ -23,6 +23,7 @@ import { LookupStatus } from "./lookup-status";
 const SEARCH_DEBOUNCE_MS = 250;
 
 type ListMultiselectProps = {
+  describedBy?: string;
   disabled?: boolean;
   drafts: ListDraft[];
   id: string;
@@ -30,7 +31,14 @@ type ListMultiselectProps = {
   onChange: (next: { listIds: string[]; newLists: ListDraft[] }) => void;
 };
 
-export function ListMultiselect({ disabled, drafts, id, listIds, onChange }: ListMultiselectProps) {
+export function ListMultiselect({
+  describedBy,
+  disabled,
+  drafts,
+  id,
+  listIds,
+  onChange,
+}: ListMultiselectProps) {
   const t = useTranslations("books.organization");
   const tCommon = useTranslations("common");
   const tUnavailable = useTranslations("common.filters.unavailable");
@@ -82,6 +90,7 @@ export function ListMultiselect({ disabled, drafts, id, listIds, onChange }: Lis
 
   return (
     <Multiselect
+      aria-describedby={describedBy}
       disabled={disabled}
       id={id}
       limitHint={isAtMax ? tCommon("picker.limitReached", { limit: BOOK_LIST_IDS_MAX }) : undefined}

@@ -9,5 +9,5 @@
 export interface UpdateListInputDto {
   /** @nullable */
   description?: string | null;
-  name: string;
+  name?: string;
 }

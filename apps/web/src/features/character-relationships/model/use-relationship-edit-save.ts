@@ -3,16 +3,17 @@
 import type { CharacterRelationshipDetailsView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { SessionScope } from "@/lib/auth-bridge";
+import type { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 
 import { assertCurrentSession, captureSession, isCurrentSession } from "@/lib/auth-bridge";
 
 import type { RelationshipEditRoles } from "./relationship-form-input";
 import type { RelationshipFormValues } from "./relationship-form-schema";
 
+import { readEditableRelationship } from "../api/use-relationship-editable";
 import { useUpdateRelationship } from "../api/use-update-relationship";
 import { useUpsertRelationshipBookState } from "../api/use-upsert-relationship-book-state";
 import {
@@ -21,16 +22,15 @@ import {
 } from "./relationship-form-input";
 import { toRelationshipSaveError } from "./relationship-save-error";
 
-type EdgeSaveResult =
-  | { edge: CharacterRelationshipDetailsView; kind: "saved" }
-  | { kind: "failed" }
-  | { kind: "untouched" };
-
 type RelationshipEditSaveOptions = {
   onEdgeSaved: () => void;
+  onLaterInput: (confirmed: Nullable<CharacterRelationshipDetailsView>) => void;
   onSaved: () => void;
+  outcome: ReturnType<typeof useSubmissionOutcome>;
+  readValues: () => unknown;
   relationship: CharacterRelationshipDetailsView;
   reportSaveError: (error: unknown) => void;
+  sourceCharacterId: string;
 };
 
 type SaveOptions = {
@@ -40,72 +40,90 @@ type SaveOptions = {
 
 export function useRelationshipEditSave({
   onEdgeSaved,
+  onLaterInput,
   onSaved,
+  outcome,
+  readValues,
   relationship,
   reportSaveError,
+  sourceCharacterId,
 }: RelationshipEditSaveOptions) {
   const tToast = useTranslations("relationships.toast");
   const updateRelationship = useUpdateRelationship();
   const upsertBookState = useUpsertRelationshipBookState();
   const [savedEdge, setSavedEdge] = useState<Nullable<CharacterRelationshipDetailsView>>(null);
+  const latestSourceRef = useRef(sourceCharacterId);
 
-  async function saveEdge({
-    confirmWarnings,
-    roles,
-    scope,
-    values,
-  }: SaveOptions & {
-    scope: SessionScope;
-    values: RelationshipFormValues;
-  }): Promise<EdgeSaveResult> {
-    try {
-      const update = toUpdateRelationshipInput({
+  useEffect(() => {
+    latestSourceRef.current = sourceCharacterId;
+  }, [sourceCharacterId]);
+
+  async function save(values: RelationshipFormValues, { confirmWarnings, roles }: SaveOptions) {
+    let edge = savedEdge;
+    let confirmed: Nullable<CharacterRelationshipDetailsView> = null;
+
+    async function saveEdge() {
+      const input = toUpdateRelationshipInput({
         confirmWarnings,
-        relationship: savedEdge ?? relationship,
+        relationship: edge ?? relationship,
         roles,
         values,
       });
-      if (update === null) {
-        return savedEdge === null ? { kind: "untouched" } : { edge: savedEdge, kind: "saved" };
-      }
-      const edge = await updateRelationship.mutateAsync({
-        input: update,
-        relationshipId: relationship.id,
-      });
+      if (input === null) return;
+      const scope = captureSession();
+      edge = await updateRelationship.mutateAsync({ input, relationshipId: relationship.id });
       assertCurrentSession(scope);
       onEdgeSaved();
-      return { edge, kind: "saved" };
-    } catch (error) {
-      if (isCurrentSession(scope)) reportSaveError(error);
-      return { kind: "failed" };
     }
-  }
 
-  function reportBookStateError({ edgeSave, error }: { edgeSave: EdgeSaveResult; error: unknown }) {
-    if (edgeSave.kind !== "saved") {
-      reportSaveError(error);
-      return;
-    }
-    setSavedEdge(edgeSave.edge);
-    if (toRelationshipSaveError(error).kind !== "unknown") reportSaveError(error);
-  }
-
-  async function save(values: RelationshipFormValues, { confirmWarnings, roles }: SaveOptions) {
-    const scope = captureSession();
-    const edgeSave = await saveEdge({ confirmWarnings, roles, scope, values });
-    if (edgeSave.kind === "failed") return;
-    try {
-      const bookStateChange = toRelationshipBookStateChange({ relationship, values });
-      if (bookStateChange !== null) {
-        await upsertBookState.mutateAsync({ ...bookStateChange, relationshipId: relationship.id });
-        assertCurrentSession(scope);
+    async function saveBookState() {
+      const change = toRelationshipBookStateChange({ relationship, values });
+      if (change === null) return;
+      const scope = captureSession();
+      try {
+        await upsertBookState.mutateAsync({ ...change, relationshipId: relationship.id });
+      } catch (error) {
+        if (isCurrentSession(scope)) setSavedEdge(edge);
+        throw error;
       }
-    } catch (error) {
-      if (isCurrentSession(scope)) reportBookStateError({ edgeSave, error });
-      return;
     }
-    toast.success(tToast("updated"));
-    onSaved();
+
+    async function isSaved() {
+      const stored = await readEditableRelationship({ relationshipId: relationship.id });
+      confirmed = stored;
+      return (
+        toUpdateRelationshipInput({ confirmWarnings, relationship: stored, roles, values }) ===
+          null && toRelationshipBookStateChange({ relationship: stored, values }) === null
+      );
+    }
+
+    await outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (!isMounted) {
+          toast.error(tToast("updateError"));
+          return;
+        }
+        const isExplainedByPartialSave =
+          edge !== null && toRelationshipSaveError(error).kind === "unknown";
+        if (!isExplainedByPartialSave) reportSaveError(error);
+      },
+      onSaved: ({ hasLaterInput, isMounted }) => {
+        toast.success(tToast("updated"));
+        if (!isMounted) return;
+        if (!hasLaterInput) {
+          onSaved();
+          return;
+        }
+        setSavedEdge(null);
+        onLaterInput(confirmed);
+      },
+      readInput: () => [readValues(), latestSourceRef.current],
+      verify: isSaved,
+      write: async () => {
+        await saveEdge();
+        await saveBookState();
+      },
+    });
   }
 
   return {

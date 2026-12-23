@@ -130,31 +130,33 @@ export class BookOrderService {
       }
 
       const patch = toOrderPatch(input);
-      const isFree = input.isFree ?? order.isFree;
-      if (isFree) {
-        await this.bookOrderItemsRepository.clearPricesForOrder({ orderId, userId }, tx);
-      }
-      const itemPrices = isFree
-        ? []
-        : order.items.map((item) => (item.price === null ? null : item.price.toNumber()));
-      const hasCompleteBreakdown =
-        itemPrices.length > 0 && itemPrices.every((price) => price !== null);
-      const financials = validatedFinancials({
-        currency: input.currency ?? toCurrency(order.currency),
-        deliveryPrice: isFree ? null : patched(input.deliveryPrice, order.deliveryPrice),
-        discount: isFree ? null : patched(input.discount, order.discount),
-        isFree,
-        itemPrices,
-        totalAmount:
-          isFree || hasCompleteBreakdown ? null : patched(input.totalAmount, order.totalAmount),
-      });
-      patch.totalAmount = financials.effectiveTotalAmount;
-      if (isFree) {
-        patch.deliveryPrice = null;
-        patch.discount = null;
+      if (touchesFinancials(input)) {
+        const isFree = input.isFree ?? order.isFree;
+        if (isFree) {
+          await this.bookOrderItemsRepository.clearPricesForOrder({ orderId, userId }, tx);
+        }
+        const itemPrices = isFree
+          ? []
+          : order.items.map((item) => (item.price === null ? null : item.price.toNumber()));
+        const hasCompleteBreakdown =
+          itemPrices.length > 0 && itemPrices.every((price) => price !== null);
+        const financials = validatedFinancials({
+          currency: input.currency ?? toCurrency(order.currency),
+          deliveryPrice: isFree ? null : patched(input.deliveryPrice, order.deliveryPrice),
+          discount: isFree ? null : patched(input.discount, order.discount),
+          isFree,
+          itemPrices,
+          totalAmount:
+            isFree || hasCompleteBreakdown ? null : patched(input.totalAmount, order.totalAmount),
+        });
+        patch.totalAmount = financials.effectiveTotalAmount;
+        if (isFree) {
+          patch.deliveryPrice = null;
+          patch.discount = null;
+        }
       }
       assertShipmentsExpectedAfter({
-        orderDate: patch.orderDate ?? order.orderDate,
+        orderDate: patch.orderDate === undefined ? order.orderDate : patch.orderDate,
         shipments: order.shipments,
       });
 
@@ -301,6 +303,16 @@ function toOrderPatch(input: UpdateBookOrderInput): BookOrderPatch {
     ...(input.storeName === undefined ? {} : { storeName: input.storeName }),
     ...(input.totalAmount === undefined ? {} : { totalAmount: input.totalAmount }),
   };
+}
+
+function touchesFinancials(input: UpdateBookOrderInput): boolean {
+  return (
+    input.currency !== undefined ||
+    input.deliveryPrice !== undefined ||
+    input.discount !== undefined ||
+    input.isFree !== undefined ||
+    input.totalAmount !== undefined
+  );
 }
 
 function validatedFinancials(input: Parameters<typeof validateOrderInvariant>[0]) {

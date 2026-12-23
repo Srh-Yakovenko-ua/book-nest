@@ -396,6 +396,22 @@ describe("BookOrderService.update", () => {
     expect(orders.updateOwned).not.toHaveBeenCalled();
   });
 
+  it("changes only the note of an order whose stored amounts would not pass today", async () => {
+    const { items, orders, service } = buildService({
+      orders: {
+        findOwnedById: vi.fn().mockResolvedValue({ ...emptyOrderRow, currency: null }),
+      },
+    });
+
+    await service.update({ input: { note: "Call first" }, orderId: ORDER_ID, userId: USER });
+
+    expect(orders.updateOwned).toHaveBeenCalledWith(
+      { data: { note: "Call first" }, orderId: ORDER_ID, userId: USER },
+      TX,
+    );
+    expect(items.clearPricesForOrder).not.toHaveBeenCalled();
+  });
+
   it("rejects a discount that would make the recalculated total negative", async () => {
     const { orders, service } = buildService({
       orders: {
@@ -450,11 +466,29 @@ describe("BookOrderService.update", () => {
         data: {
           orderDate: new Date("2026-08-05T00:00:00.000Z"),
           storeName: "Other store",
-          totalAmount: 500,
         },
         orderId: ORDER_ID,
         userId: USER,
       },
+      TX,
+    );
+  });
+
+  it("does not hold parcels to the stored order date once that date is cleared", async () => {
+    const { orders, service } = buildService({
+      orders: {
+        findOwnedById: vi.fn().mockResolvedValue({
+          ...emptyOrderRow,
+          orderDate: new Date("2026-08-10T00:00:00.000Z"),
+          shipments: [{ expectedDeliveryDate: new Date("2026-08-05T00:00:00.000Z") }],
+        }),
+      },
+    });
+
+    await service.update({ input: { orderDate: null }, orderId: ORDER_ID, userId: USER });
+
+    expect(orders.updateOwned).toHaveBeenCalledWith(
+      { data: { orderDate: null }, orderId: ORDER_ID, userId: USER },
       TX,
     );
   });

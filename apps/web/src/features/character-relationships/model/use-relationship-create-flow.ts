@@ -7,7 +7,6 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 
 import type {
@@ -52,6 +51,7 @@ type UseRelationshipCreateFlowArgs = {
   bookContextKind: RelationshipCreateBookContextKind;
   directionality: RelationshipDirectionality;
   form: UseFormReturn<RelationshipFormInput, unknown, RelationshipFormValues>;
+  isBusy: boolean;
   onRuleFindings: (findings: readonly RelationshipRuleFinding[]) => void;
   orientation: CreateOrientation;
 };
@@ -60,6 +60,7 @@ export function useRelationshipCreateFlow({
   bookContextKind,
   directionality,
   form,
+  isBusy,
   onRuleFindings,
   orientation,
 }: UseRelationshipCreateFlowArgs) {
@@ -76,7 +77,7 @@ export function useRelationshipCreateFlow({
 
   useEffect(() => {
     const target = pendingFocus.current;
-    if (target === null) return;
+    if (target === null || isBusy) return;
     pendingFocus.current = null;
     switch (target.kind) {
       case "field":
@@ -164,10 +165,6 @@ export function useRelationshipCreateFlow({
         return;
       case "gone":
       case "unknown":
-        if (classifyMutationError(error).kind === "unknown") {
-          toast.warning(tToast("saveUnconfirmed"));
-          return;
-        }
         toast.error(tToast("createError"));
         return;
       case "invalid":

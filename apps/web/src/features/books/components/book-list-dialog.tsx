@@ -3,19 +3,17 @@
 import { useTranslations } from "next-intl";
 import { useId, useRef, useState } from "react";
 
-import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
+import {
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { useCloseGuard } from "@/hooks/use-close-guard";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
 
 import type { ListDraft } from "../model/book-organization-fields";
@@ -33,9 +31,30 @@ type BookListDialogProps = {
 
 export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: BookListDialogProps) {
   const t = useTranslations("books.library.listDialog");
-  const tCommon = useTranslations("common");
+  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
+
+  return (
+    <FormDialogFrame
+      {...frame}
+      description={t("description", { count: bookCount })}
+      initialFocus={focusDialogContent}
+      size="standard"
+      title={t("title")}
+    >
+      <BookListForm {...form} onConfirm={onConfirm} />
+    </FormDialogFrame>
+  );
+}
+
+function BookListForm({
+  onCancel,
+  onConfirm,
+  onDone,
+  onDraftChange,
+}: FormDialogControls & Pick<BookListDialogProps, "onConfirm">) {
+  const t = useTranslations("books.library.listDialog");
   const listFieldId = useId();
-  const contentRef = useRef<HTMLDivElement>(null);
+  const isRunningRef = useRef(false);
   const [listIds, setListIds] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<ListDraft[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,55 +62,29 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
 
   const atMax = listIds.length + drafts.length >= BOOK_LIST_IDS_MAX;
   const atDraftsMax = drafts.length >= BOOK_NEW_LISTS_MAX;
-  const canConfirm = (listIds.length > 0 || drafts.length > 0) && !isSubmitting;
-  const guard = useCloseGuard({
-    focusFallback: () => contentRef.current?.focus(),
-    isDirty: listIds.length > 0 || drafts.length > 0,
-    isOpen: open,
-    isPending: isSubmitting,
-    onClose: () => {
-      reset();
-      onOpenChange(false);
-    },
-  });
+  const hasSelection = listIds.length > 0 || drafts.length > 0;
 
-  function reset() {
-    setListIds([]);
-    setDrafts([]);
-  }
+  useReportCloseGuardDraft(onDraftChange, { isDirty: hasSelection, isPending: isSubmitting });
 
   async function handleConfirm() {
+    if (!hasSelection || isRunningRef.current) return;
+    isRunningRef.current = true;
     setIsSubmitting(true);
     try {
       await onConfirm({ listIds, newLists: drafts });
-      guard.close();
+      onDone();
     } catch {
       return;
     } finally {
+      isRunningRef.current = false;
       setIsSubmitting(false);
     }
   }
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next) guard.requestClose();
-      }}
-      open={open}
-    >
-      <DialogContent
-        aria-busy={isSubmitting}
-        className="sm:max-w-md"
-        closeLabel={tCommon("close")}
-        onOpenAutoFocus={focusDialogContent}
-        ref={contentRef}
-      >
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description", { count: bookCount })}</DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-col gap-3">
+    <>
+      <FormDialogForm isBusy={isSubmitting} onSubmit={() => void handleConfirm()}>
+        <FormDialogBody>
           <Label htmlFor={listFieldId}>{t("listsLabel")}</Label>
           <ListMultiselect
             disabled={isSubmitting}
@@ -115,29 +108,25 @@ export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: Boo
             <UiIcon name="plus" size={16} />
             {t("createList")}
           </Button>
-        </div>
-
-        <DialogFooter>
-          <Button disabled={isSubmitting} onClick={guard.requestClose} variant="secondary">
-            {t("cancel")}
-          </Button>
-          <Button
-            disabled={!canConfirm}
-            loading={isSubmitting}
-            onClick={() => void handleConfirm()}
-          >
-            {t("confirm")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-
-      <DiscardChangesDialog {...guard.discardDialog} />
+        </FormDialogBody>
+        <FormDialogFooter
+          isBusy={isSubmitting}
+          isSubmitDisabled={!hasSelection}
+          onCancel={onCancel}
+          submitLabel={t("confirm")}
+        />
+      </FormDialogForm>
 
       <CreateListDialog
+        commitsWith="selection"
+        drafts={drafts}
         onConfirm={(draft) => setDrafts((current) => [...current, draft])}
         onOpenChange={setCreateOpen}
+        onSelectExisting={({ id }) =>
+          setListIds((current) => (current.includes(id) ? current : [...current, id]))
+        }
         open={createOpen}
       />
-    </Dialog>
+    </>
   );
 }

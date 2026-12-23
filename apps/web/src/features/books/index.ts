@@ -1,4 +1,4 @@
-export { useBook } from "./api/use-book";
+export { useBook, useReadFreshBook } from "./api/use-book";
 export { useToggleFavorite } from "./api/use-book-actions";
 export { useBookFacets } from "./api/use-book-facets";
 export { useBookFilterFacets } from "./api/use-book-filter-facets";
@@ -9,7 +9,6 @@ export { useMarkOwned, useRemoveFromWishlist } from "./api/use-ownership";
 export { useSelectedTagsLookup } from "./api/use-tags-search";
 export { useUnreadBookSave } from "./api/use-unread-book-save";
 export { useFreshBookEdit } from "./api/use-update-book";
-export { AuthorsField, useAuthorsFieldFocus } from "./components/authors-field";
 export { BookDetails } from "./components/book-details";
 export { BookFormDraftCleanup } from "./components/book-form-draft-cleanup";
 export { BookListMembershipDialog } from "./components/book-list-membership-dialog";
@@ -41,11 +40,10 @@ export {
   ReadingStatusFilterField,
 } from "./components/filters/status-filter-fields";
 export { FormSection } from "./components/form-section";
-export { GenresField } from "./components/genres-field";
 export { LibraryTagFilter } from "./components/library-tag-filter";
 export { MarkBoughtForm } from "./components/mark-bought-form";
 export { ReadingQueueView } from "./components/reading-queue-view";
-export { SeriesStatusChips } from "./components/series-status-chips";
+export { SeriesForm, type SeriesFormApi } from "./components/series-form";
 export {
   SingleBookQueueDialog,
   SingleBookReadingDialog,
@@ -54,7 +52,6 @@ export { StartReadingDialog } from "./components/start-reading-dialog";
 export { StoreSourceFields } from "./components/store-source-fields";
 export { UpdateReadingProgressDialog } from "./components/update-reading-progress-dialog";
 export { useDeliveryErrorText } from "./hooks/use-delivery-error-text";
-export { BOOK_GENRES_MAX } from "./model/book-classification-fields";
 export {
   BOOK_CREATE_PATH,
   bookCreateHref,
@@ -68,13 +65,23 @@ export {
   type ReadingFormIntent,
   type ReadingIntent,
 } from "./model/book-reading-action";
-export { type AuthorSelection, authorSelectionToReference } from "./model/create-book-form";
+export { isDeliverySaved } from "./model/delivery-form";
 export { type LibraryBook, type LibraryBookLabels, toLibraryBook } from "./model/library-book";
 export { LIBRARY_PUBLISHER_PRESENCE_MISSING, libraryQueryParsers } from "./model/library-query";
 export {
+  newSeriesFormDefaults,
+  seriesFormDefaults,
+  seriesFormPatch,
+  type SeriesFormValues,
+  toNewSeriesInput,
+} from "./model/series-form";
+export {
   buildStoreSourceSchema,
+  hasTypedStorePrice,
   resolveStoreName,
   resolveStorePrice,
   type StoreSourceValue,
   toStoreSourceDefaults,
+  toStoreSourcePrice,
 } from "./model/store-source";
+export { isRepeatUnsafe } from "./model/submission-repeat";

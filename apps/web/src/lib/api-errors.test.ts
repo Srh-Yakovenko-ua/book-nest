@@ -2,14 +2,7 @@ import { PUBLISHER_NAME_ERROR_CODES, TIMELINE_ERROR_CODES } from "@app/shared";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import {
-  classifyMutationError,
-  getErrorMessage,
-  HTTP_STATUS,
-  isApiErrorCode,
-  isApiErrorStatus,
-} from "./api-errors";
-import { SessionSupersededError } from "./auth-bridge";
+import { classifyMutationError, HTTP_STATUS, isApiErrorCode, isApiErrorStatus } from "./api-errors";
 import { ApiError, RequestTimeoutError } from "./http-client";
 
 const duplicateNameError = new ApiError(
@@ -121,14 +114,5 @@ describe("a mutation cut off by its deadline", () => {
     const error = new RequestTimeoutError();
 
     expect(classifyMutationError(error)).toEqual({ error, kind: "unknown" });
-  });
-});
-
-describe("getErrorMessage", () => {
-  it.each([
-    { error: new RequestTimeoutError(), kind: "a timeout" },
-    { error: new SessionSupersededError(), kind: "an ended session" },
-  ])("uses the caller's own text for $kind", ({ error }) => {
-    expect(getErrorMessage(error, "Could not save")).toBe("Could not save");
   });
 });

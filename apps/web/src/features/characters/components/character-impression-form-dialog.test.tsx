@@ -45,7 +45,7 @@ const fields = {
 const CLOSE_WAYS = [
   { close: () => userEvent.keyboard("{Escape}"), name: "Escape" },
   {
-    close: () => userEvent.click(screen.getByRole("button", { name: copy.form.cancel })),
+    close: () => userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel })),
     name: "Cancel",
   },
 ];
@@ -150,7 +150,9 @@ describe("CharacterImpressionFormDialog create form", () => {
     expect(dialog).toHaveAccessibleDescription(copy.form.description);
     expect(within(dialog).getByText(scene.character.name)).toBeInTheDocument();
     expect(within(dialog).getByText(scene.appearance.book.title)).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: copy.form.cancel })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: messages.common.form.cancel }),
+    ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: copy.form.submitCreate }),
     ).toBeInTheDocument();
@@ -182,10 +184,13 @@ describe("CharacterImpressionFormDialog create form", () => {
 });
 
 describe("CharacterImpressionFormDialog validation", () => {
-  it("keeps Save disabled while the impression is empty", async () => {
+  it("asks for the text when an empty impression is submitted", async () => {
     await openCreateForm();
 
-    expect(fields.submit()).toBeDisabled();
+    await userEvent.click(fields.submit());
+
+    expect(await screen.findByText(copy.form.errors.textRequired)).toBeInTheDocument();
+    expect(sentPatches()).toEqual([]);
   });
 
   it("treats an impression of spaces only as missing", async () => {
@@ -194,7 +199,8 @@ describe("CharacterImpressionFormDialog validation", () => {
     await userEvent.type(fields.text(), "   ");
 
     expect(await screen.findByText(copy.form.errors.textRequired)).toBeInTheDocument();
-    expect(fields.submit()).toBeDisabled();
+    await userEvent.click(fields.submit());
+    expect(sentPatches()).toEqual([]);
   });
 
   it("accepts an impression of exactly 5000 characters", async () => {
@@ -206,13 +212,14 @@ describe("CharacterImpressionFormDialog validation", () => {
     expect(screen.queryByText(copy.tooLong)).not.toBeInTheDocument();
   });
 
-  it("names the limit and blocks Save at 5001 characters", async () => {
+  it("names the limit and sends nothing at 5001 characters", async () => {
     await openCreateForm();
 
     await pasteImpression("я".repeat(5001));
 
     expect(await screen.findByText(copy.tooLong)).toBeInTheDocument();
-    expect(fields.submit()).toBeDisabled();
+    await userEvent.click(fields.submit());
+    expect(sentPatches()).toEqual([]);
   });
 
   it("keeps every pasted character past the limit", async () => {
@@ -303,15 +310,51 @@ describe("CharacterImpressionFormDialog saving", () => {
     expect(sentPatches()).toHaveLength(1);
   });
 
-  it("keeps the form open with the draft when the save fails", async () => {
+  it("keeps the form open with the draft when the save is refused", async () => {
+    answerPatches(() => Promise.resolve(jsonResponse({ message: "boom" }, 422)));
+    await openCreateForm();
+    await userEvent.type(fields.text(), "Чесний.");
+
+    await userEvent.click(fields.submit());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(copy.toast.createError);
+    expect(screen.getByRole("dialog", { name: copy.form.createTitle })).toBeInTheDocument();
+    expect(fields.text()).toHaveValue("Чесний.");
+    expect(toastMock.success).not.toHaveBeenCalled();
+  });
+
+  it("finishes as an ordinary save once a lost answer is read back as saved", async () => {
+    const saved = makeCharacterDetails({
+      appearances: [
+        makeBookCharacterView({
+          personalImpression: "Чесний.",
+          personalImpressionIsSpoiler: false,
+        }),
+      ],
+    });
+    fetchMock.mockImplementation((_input, init) =>
+      init?.method === "PATCH"
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : Promise.resolve(jsonResponse(saved)),
+    );
+    await openCreateForm();
+    await userEvent.type(fields.text(), "Чесний.");
+
+    await userEvent.click(fields.submit());
+
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith(copy.toast.created));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sentPatches()).toHaveLength(1);
+  });
+
+  it("keeps the draft and says the result is unknown when it cannot be read back", async () => {
     answerPatches(() => Promise.resolve(jsonResponse({ message: "boom" }, 500)));
     await openCreateForm();
     await userEvent.type(fields.text(), "Чесний.");
 
     await userEvent.click(fields.submit());
 
-    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(copy.toast.createError));
-    expect(screen.getByRole("dialog", { name: copy.form.createTitle })).toBeInTheDocument();
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
     expect(fields.text()).toHaveValue("Чесний.");
     expect(toastMock.success).not.toHaveBeenCalled();
   });
