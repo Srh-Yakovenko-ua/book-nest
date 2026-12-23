@@ -139,6 +139,29 @@ describe("CreateBookFormSchema queue priority validation", () => {
   });
 });
 
+describe("CreateBookFormSchema delivery price", () => {
+  function issuePathsFor(deliveryInfo: CreateBookFormValues["deliveryInfo"]) {
+    const result = CreateBookFormSchema.safeParse({
+      authors: [{ name: "Автор" }],
+      deliveryInfo,
+      ownershipStatus: "in_transit",
+      title: "Книга",
+    });
+    return result.error?.issues.map((issue) => issue.path.join(".")) ?? [];
+  }
+
+  it("asks for a currency once a price is entered without one", () => {
+    expect(issuePathsFor({ price: 350 })).toEqual(["deliveryInfo.currency"]);
+  });
+
+  it.each([
+    { deliveryInfo: { currency: "UAH", price: 350 } as const, label: "a price with a currency" },
+    { deliveryInfo: { price: null }, label: "no price" },
+  ])("accepts $label", ({ deliveryInfo }) => {
+    expect(issuePathsFor(deliveryInfo)).toEqual([]);
+  });
+});
+
 describe("UpdateBookFormSchema queue priority validation", () => {
   it("rejects the other reason without custom text", () => {
     const result = UpdateBookFormSchema.safeParse({

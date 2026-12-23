@@ -161,7 +161,7 @@ describe("BookDetails quotes badge", () => {
     await userEvent.click(screen.getByRole("button", { name: "Додати цитату" }));
     const dialog = await screen.findByRole("dialog", { name: "Додати цитату" });
     await userEvent.type(within(dialog).getByLabelText(/Текст цитати/), "Нова цитата.");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Зберегти цитату" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Додати цитату" }));
 
     expect(await quotesTabNamed(3)).toBeInTheDocument();
     expect(await screen.findByText("Нова цитата.")).toBeInTheDocument();

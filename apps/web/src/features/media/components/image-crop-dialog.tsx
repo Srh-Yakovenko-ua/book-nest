@@ -1,11 +1,10 @@
 "use client";
 
-import type { MediaCrop } from "@app/shared";
+import type { MediaCrop, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
 import Cropper, { type Area } from "react-easy-crop";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 
 type ImageCropDialogProps = {
@@ -48,10 +48,15 @@ export function ImageCropDialog({
   open,
 }: ImageCropDialogProps) {
   const t = useTranslations("books.cover.crop");
+  const tCommon = useTranslations("common");
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent
+        className="sm:max-w-md"
+        closeLabel={tCommon("close")}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>
@@ -76,12 +81,14 @@ export function ImageCropDialog({
 
 function CoverCropEditor({ aspect, file, onCancel, onConfirm }: CoverCropEditorProps) {
   const t = useTranslations("books.cover.crop");
+  const tMedia = useTranslations("common.form.media");
   const zoomId = useId();
 
-  const [imageSrc, setImageSrc] = useState<null | string>(null);
+  const [imageSrc, setImageSrc] = useState<Nullable<string>>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
-  const [area, setArea] = useState<Area | null>(null);
+  const [area, setArea] = useState<Nullable<Area>>(null);
+  const [isBroken, setBroken] = useState(false);
 
   useEffect(() => {
     const reader = new FileReader();
@@ -90,13 +97,10 @@ function CoverCropEditor({ aspect, file, onCancel, onConfirm }: CoverCropEditorP
         setImageSrc(reader.result);
       }
     });
-    reader.addEventListener("error", () => {
-      toast.error(t("error"));
-      onCancel();
-    });
+    reader.addEventListener("error", () => setBroken(true));
     reader.readAsDataURL(file);
     return () => reader.abort();
-  }, [file, onCancel, t]);
+  }, [file]);
 
   function handleConfirm() {
     if (area === null) return;
@@ -106,6 +110,19 @@ function CoverCropEditor({ aspect, file, onCancel, onConfirm }: CoverCropEditorP
       x: Math.round(area.x),
       y: Math.round(area.y),
     });
+  }
+
+  if (isBroken) {
+    return (
+      <>
+        <FieldError error={{ message: tMedia("decode") }} />
+        <DialogFooter>
+          <Button onClick={onCancel} type="button" variant="secondary">
+            {t("cancel")}
+          </Button>
+        </DialogFooter>
+      </>
+    );
   }
 
   return (
@@ -119,6 +136,7 @@ function CoverCropEditor({ aspect, file, onCancel, onConfirm }: CoverCropEditorP
             image={imageSrc}
             keyboardStep={KEYBOARD_PAN_STEP}
             maxZoom={ZOOM_MAX}
+            mediaProps={{ onError: () => setBroken(true) }}
             minZoom={ZOOM_MIN}
             onCropChange={setCrop}
             onCropComplete={(_, areaPixels) => setArea(areaPixels)}

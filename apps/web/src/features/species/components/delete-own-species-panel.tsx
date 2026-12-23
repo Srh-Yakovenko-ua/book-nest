@@ -7,9 +7,9 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 
+import { FormDialogBody } from "@/components/form-dialog-frame";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
 import { assertNever } from "@/lib/assert-never";
@@ -20,6 +20,7 @@ import { useDeleteSpecies } from "../api/use-delete-species";
 import { useSpeciesDeletionPreview } from "../api/use-species-deletion-preview";
 import { toSpeciesFailure } from "../model/species-failure";
 import { ClampedSpeciesName } from "./clamped-species-name";
+import { OwnSpeciesPanelFooter } from "./own-species-panel-footer";
 import { SpeciesFailureMessage } from "./species-failure-message";
 
 const SPECIES_TRASH_HREF = { all: "/trash", characters: "/trash?type=character" } as const;
@@ -75,25 +76,26 @@ export function DeleteOwnSpeciesPanel({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div
-        aria-live="polite"
-        className="-m-1 flex min-w-0 flex-col gap-4 rounded-xl p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        ref={outcomeRef}
-        tabIndex={-1}
-      >
-        <DeleteOutcomeMessage
-          name={species.name}
-          onRetry={() => void preview.refetch()}
-          outcome={outcome}
-        />
-      </div>
+    <>
+      <FormDialogBody>
+        <div
+          aria-live="polite"
+          className="-m-1 flex min-w-0 flex-col gap-4 rounded-xl p-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          ref={outcomeRef}
+          tabIndex={-1}
+        >
+          <DeleteOutcomeMessage
+            name={species.name}
+            onRetry={() => void preview.refetch()}
+            outcome={outcome}
+          />
+        </div>
 
-      {failure === null || failure.kind === "inUse" ? null : (
-        <SpeciesFailureMessage failure={failure} />
-      )}
-
-      <DialogFooter>
+        {failure === null || failure.kind === "inUse" ? null : (
+          <SpeciesFailureMessage failure={failure} />
+        )}
+      </FormDialogBody>
+      <OwnSpeciesPanelFooter>
         <Button disabled={busy} onClick={onBack} type="button" variant="secondary">
           {outcome.kind === "confirm" ? t("cancel") : t("back")}
         </Button>
@@ -121,8 +123,8 @@ export function DeleteOwnSpeciesPanel({
             {t("confirm")}
           </Button>
         ) : null}
-      </DialogFooter>
-    </div>
+      </OwnSpeciesPanelFooter>
+    </>
   );
 }
 

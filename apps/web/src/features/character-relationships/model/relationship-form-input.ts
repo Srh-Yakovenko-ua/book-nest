@@ -36,10 +36,21 @@ type RelationshipBookStateChange = {
   input: UpsertRelationshipBookState;
 };
 
+type RelationshipEdgeComparison = {
+  relationship: CharacterRelationshipDetailsView;
+  roles: RelationshipEditRoles;
+  values: RelationshipEdgeValues;
+};
+
 type RelationshipEdgeSignatureSource = Pick<
   RelationshipFormInput,
   "category" | "customType" | "type"
 > & { sourceCharacterId: string };
+
+type RelationshipEdgeValues = Pick<
+  RelationshipFormInput,
+  "category" | "customType" | "isCanonical" | "sourceLabel" | "targetLabel" | "type"
+>;
 
 type RelationshipLabelPair = readonly [Nullable<string>, Nullable<string>];
 
@@ -52,6 +63,24 @@ export function findRelationshipBookState({
 }): Nullable<CharacterRelationshipBookStateView> {
   if (bookId === null) return null;
   return relationship.bookStates.find((state) => state.bookId === bookId) ?? null;
+}
+
+export function hasRelationshipEdgeChanges({
+  relationship,
+  roles,
+  values,
+}: RelationshipEdgeComparison): boolean {
+  const changes = toEdgeChanges({
+    relationship,
+    roles,
+    values: {
+      ...values,
+      customType: values.customType.trim(),
+      sourceLabel: values.sourceLabel.trim(),
+      targetLabel: values.targetLabel.trim(),
+    },
+  });
+  return Object.keys(changes).length > 0;
 }
 
 export function relationshipBookStateDefaults(
@@ -182,20 +211,7 @@ export function toUpdateRelationshipInput({
   roles: RelationshipEditRoles;
   values: RelationshipFormValues;
 }): Nullable<UpdateCharacterRelationship> {
-  const customType = values.type === "custom" ? values.customType : null;
-  const labels = toLabelChanges({ relationship, roles, values });
-  const isSourceSent =
-    roles.sourceCharacterId !== relationship.sourceCharacterId || Object.keys(labels).length > 0;
-  const isTypeChanged =
-    values.category !== relationship.category ||
-    values.type !== relationship.type ||
-    customType !== relationship.customType;
-  const changes = {
-    ...(isTypeChanged ? { category: values.category, customType, type: values.type } : {}),
-    ...(values.isCanonical === relationship.isCanonical ? {} : { isCanonical: values.isCanonical }),
-    ...(isSourceSent ? { sourceCharacterId: roles.sourceCharacterId } : {}),
-    ...labels,
-  };
+  const changes = toEdgeChanges({ relationship, roles, values });
   if (Object.keys(changes).length === 0) return null;
   return UpdateCharacterRelationshipSchema.parse({ ...changes, confirmWarnings });
 }
@@ -204,15 +220,28 @@ function toAudioText(seconds: Nullable<number>): string {
   return seconds === null ? "" : formatAudioPosition(seconds);
 }
 
+function toEdgeChanges({ relationship, roles, values }: RelationshipEdgeComparison) {
+  const customType = values.type === "custom" ? values.customType : null;
+  const labels = toLabelChanges({ relationship, roles, values });
+  const isSourceSent =
+    roles.sourceCharacterId !== relationship.sourceCharacterId || Object.keys(labels).length > 0;
+  const isTypeChanged =
+    values.category !== relationship.category ||
+    values.type !== relationship.type ||
+    customType !== relationship.customType;
+  return {
+    ...(isTypeChanged ? { category: values.category, customType, type: values.type } : {}),
+    ...(values.isCanonical === relationship.isCanonical ? {} : { isCanonical: values.isCanonical }),
+    ...(isSourceSent ? { sourceCharacterId: roles.sourceCharacterId } : {}),
+    ...labels,
+  };
+}
+
 function toLabelChanges({
   relationship,
   roles,
   values,
-}: {
-  relationship: CharacterRelationshipDetailsView;
-  roles: RelationshipEditRoles;
-  values: RelationshipFormValues;
-}): Pick<UpdateCharacterRelationship, "sourceLabel" | "targetLabel"> {
+}: RelationshipEdgeComparison): Pick<UpdateCharacterRelationship, "sourceLabel" | "targetLabel"> {
   const [sourceLabel, targetLabel] = toSourceFirst({
     isSourceFirst: roles.sourceCharacterId === roles.firstLabelCharacterId,
     labels: [emptyToNull(values.sourceLabel), emptyToNull(values.targetLabel)],

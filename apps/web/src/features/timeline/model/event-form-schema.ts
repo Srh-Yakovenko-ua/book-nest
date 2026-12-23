@@ -3,9 +3,11 @@ import type {
   Nullable,
   TimelineEventView,
   TimelineReadingPosition,
+  UpdateTimelineEventInput,
 } from "@app/shared";
 
 import {
+  TIMELINE_EVENT_INPUT_LIMITS,
   TIMELINE_EVENT_PAGE_MAX,
   TimelineEventTypeSchema,
   TimelineImportanceSchema,
@@ -16,20 +18,13 @@ import { z } from "zod";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 import { emptyToNull } from "@/lib/empty-to-null";
 
-export const EVENT_TITLE_MAX = 150;
-export const EVENT_SUMMARY_MAX = 300;
-export const EVENT_DESCRIPTION_MAX = 5000;
-export const EVENT_CHAPTER_MAX = 100;
-export const EVENT_LOCATION_MAX = 200;
-export const EVENT_STORY_TIME_MAX = 100;
-export const EVENT_PERSONAL_NOTE_MAX = 3000;
-
 export type EventFormMessages = {
   chapterTooLong: string;
   descriptionTooLong: string;
   locationTooLong: string;
   pageExceedsBook: string;
   pageNotPositive: string;
+  pageNotWhole: string;
   personalNoteTooLong: string;
   storyTimeTooLong: string;
   summaryTooLong: string;
@@ -42,6 +37,7 @@ export type EventFormValues = z.infer<ReturnType<typeof buildEventFormSchema>>;
 type BuildEventFormSchemaOptions = {
   messages: EventFormMessages;
   pagesCount: Nullable<number>;
+  savedPage?: Nullable<number>;
 };
 
 type EventFormDefaultsOptions = {
@@ -50,41 +46,57 @@ type EventFormDefaultsOptions = {
   timelineId: Nullable<string>;
 };
 
-export function buildEventFormSchema({ messages, pagesCount }: BuildEventFormSchemaOptions) {
+export function buildEventFormSchema({
+  messages,
+  pagesCount,
+  savedPage = null,
+}: BuildEventFormSchemaOptions) {
   const pageCeiling = bookPageCeiling({ pagesCount, technicalMax: TIMELINE_EVENT_PAGE_MAX });
   const pageMessage =
     pageCeiling.source === "book" ? messages.pageExceedsBook : messages.pageNotPositive;
 
   return z.object({
-    chapter: z.string().trim().max(EVENT_CHAPTER_MAX, { error: messages.chapterTooLong }),
+    chapter: z
+      .string()
+      .trim()
+      .max(TIMELINE_EVENT_INPUT_LIMITS.chapterMax, { error: messages.chapterTooLong }),
     description: z
       .string()
       .trim()
-      .max(EVENT_DESCRIPTION_MAX, { error: messages.descriptionTooLong }),
+      .max(TIMELINE_EVENT_INPUT_LIMITS.descriptionMax, { error: messages.descriptionTooLong }),
     eventType: TimelineEventTypeSchema,
     importance: TimelineImportanceSchema,
     isSpoiler: z.boolean(),
-    location: z.string().trim().max(EVENT_LOCATION_MAX, { error: messages.locationTooLong }),
+    location: z
+      .string()
+      .trim()
+      .max(TIMELINE_EVENT_INPUT_LIMITS.locationMax, { error: messages.locationTooLong }),
     page: z
       .number()
-      .int()
+      .int({ error: messages.pageNotWhole })
       .positive({ error: messages.pageNotPositive })
-      .max(pageCeiling.max, { error: pageMessage })
+      .refine((page) => page <= pageCeiling.max || page === savedPage, { error: pageMessage })
       .nullable(),
     personalNote: z
       .string()
       .trim()
-      .max(EVENT_PERSONAL_NOTE_MAX, { error: messages.personalNoteTooLong }),
+      .max(TIMELINE_EVENT_INPUT_LIMITS.personalNoteMax, { error: messages.personalNoteTooLong }),
     resolvedByEventId: z.string().nullable(),
-    storyTime: z.string().trim().max(EVENT_STORY_TIME_MAX, { error: messages.storyTimeTooLong }),
-    summary: z.string().trim().max(EVENT_SUMMARY_MAX, { error: messages.summaryTooLong }),
+    storyTime: z
+      .string()
+      .trim()
+      .max(TIMELINE_EVENT_INPUT_LIMITS.storyTimeMax, { error: messages.storyTimeTooLong }),
+    summary: z
+      .string()
+      .trim()
+      .max(TIMELINE_EVENT_INPUT_LIMITS.summaryMax, { error: messages.summaryTooLong }),
     threadStatus: TimelineThreadStatusSchema.nullable(),
     timelineId: z.string().nullable(),
     title: z
       .string()
       .trim()
       .min(1, { error: messages.titleEmpty })
-      .max(EVENT_TITLE_MAX, { error: messages.titleTooLong }),
+      .max(TIMELINE_EVENT_INPUT_LIMITS.titleMax, { error: messages.titleTooLong }),
   });
 }
 
@@ -141,6 +153,35 @@ export function eventFormNextInBatch(values: EventFormValues): EventFormValues {
     page: values.page,
     storyTime: values.storyTime,
   };
+}
+
+export function eventFormPatch({
+  baseline,
+  current,
+}: {
+  baseline: EventFormValues;
+  current: EventFormValues;
+}): Nullable<UpdateTimelineEventInput> {
+  const saved = eventFormValuesToInput(baseline);
+  const next = eventFormValuesToInput(current);
+  const patch: UpdateTimelineEventInput = {
+    ...(next.chapter === saved.chapter ? {} : { chapter: next.chapter }),
+    ...(next.description === saved.description ? {} : { description: next.description }),
+    ...(next.eventType === saved.eventType ? {} : { eventType: next.eventType }),
+    ...(next.importance === saved.importance ? {} : { importance: next.importance }),
+    ...(next.isSpoiler === saved.isSpoiler ? {} : { isSpoiler: next.isSpoiler }),
+    ...(next.location === saved.location ? {} : { location: next.location }),
+    ...(next.pageNumber === saved.pageNumber ? {} : { pageNumber: next.pageNumber }),
+    ...(next.personalNote === saved.personalNote ? {} : { personalNote: next.personalNote }),
+    ...(next.resolvedByEventId === saved.resolvedByEventId
+      ? {}
+      : { resolvedByEventId: next.resolvedByEventId }),
+    ...(next.storyTime === saved.storyTime ? {} : { storyTime: next.storyTime }),
+    ...(next.summary === saved.summary ? {} : { summary: next.summary }),
+    ...(next.threadStatus === saved.threadStatus ? {} : { threadStatus: next.threadStatus }),
+    ...(next.title === saved.title ? {} : { title: next.title }),
+  };
+  return Object.keys(patch).length === 0 ? null : patch;
 }
 
 export function eventFormValuesToInput(values: EventFormValues): CreateTimelineEventInput {

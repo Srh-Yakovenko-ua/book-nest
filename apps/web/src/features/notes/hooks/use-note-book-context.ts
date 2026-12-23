@@ -21,14 +21,13 @@ import { settledSelection, UNCHANGED_SELECTION } from "@/lib/selection-check";
 import type { NoteCharacterOption } from "../model/note-characters";
 import type { NoteBookRef } from "../model/note-entity";
 import type { NoteFormInput, NoteFormValues } from "../model/note-form-schema";
-import type { FilledNoteLocation } from "../model/note-location-draft";
 
 import {
   keepRosterCharacters,
   markUnavailableCharacters,
   noteCharacterOptionFromRoster,
 } from "../model/note-characters";
-import { filledNoteLocation } from "../model/note-location-draft";
+import { losesDetailsOnBookChange } from "../model/note-form-schema";
 
 export type ConfirmedNoteCharacter = {
   bookId: string;
@@ -36,8 +35,6 @@ export type ConfirmedNoteCharacter = {
   origin: "created" | "existing" | "linked";
   session: FeedbackSession;
 };
-
-type HeldBookChange = { entity: NoteBookRef; location: FilledNoteLocation };
 
 type UseNoteBookContextArgs = {
   fixedCharacterId: Nullable<string>;
@@ -51,8 +48,7 @@ export function useNoteBookContext({ fixedCharacterId, form }: UseNoteBookContex
   const readSelectedCharacters = useReadSelectedBookCharacters();
   const mountedRef = useMountedRef();
   const contextVersionRef = useRef(0);
-  const [heldChange, setHeldChange] = useState<Nullable<HeldBookChange>>(null);
-  const [isAskingToChange, setAskingToChange] = useState(false);
+  const [heldBook, setHeldBook] = useState<Nullable<NoteBookRef>>(null);
   const [characterCheck, setCharacterCheck] = useState<SelectionCheck>(UNCHANGED_SELECTION);
   const [isAttaching, setAttaching] = useState(false);
 
@@ -83,13 +79,11 @@ export function useNoteBookContext({ fixedCharacterId, form }: UseNoteBookContex
       writeBook(entity);
       return;
     }
-    const location = filledNoteLocation(getValues());
-    if (location === null) {
-      applyBookChange(entity);
+    if (losesDetailsOnBookChange({ fixedCharacterId, values: getValues() })) {
+      setHeldBook(entity);
       return;
     }
-    setHeldChange({ entity, location });
-    setAskingToChange(true);
+    applyBookChange(entity);
   }
 
   async function revalidateCharacters() {
@@ -185,13 +179,12 @@ export function useNoteBookContext({ fixedCharacterId, form }: UseNoteBookContex
   return {
     attachCharacter,
     bookChangeGuard: {
-      location: heldChange?.location ?? null,
       onConfirm: () => {
-        if (heldChange !== null) applyBookChange(heldChange.entity);
-        setAskingToChange(false);
+        if (heldBook !== null) applyBookChange(heldBook);
+        setHeldBook(null);
       },
-      onKeep: () => setAskingToChange(false),
-      open: isAskingToChange,
+      onKeep: () => setHeldBook(null),
+      open: heldBook !== null,
     },
     characterCheck,
     isUnsettled: isAttaching || characterCheck.kind !== "settled",

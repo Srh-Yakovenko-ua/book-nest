@@ -6,11 +6,11 @@ import { NOTE_INPUT_LIMITS } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { Controller } from "react-hook-form";
 
+import { FormFieldLabel } from "@/components/form-field-label";
 import { PickerNoEntities } from "@/components/picker-no-entities";
 import { SuggestionCombobox } from "@/components/suggestion-combobox";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -33,6 +33,44 @@ import type { NoteFormControl, NoteFormErrors } from "../model/note-form-schema"
 import { bookSelectOptionFromPreview, noteEntityRefFromBook } from "../model/note-entity-options";
 import { NOTES_ENTITY_START_HREF } from "../model/notes-archive-config";
 import { NOTE_FORM_FIELD_IDS } from "./note-form-field-ids";
+
+export function BookNoteChapterField({
+  bookId,
+  control,
+  errors,
+}: {
+  bookId: Nullable<string>;
+  control: NoteFormControl;
+  errors: NoteFormErrors;
+}) {
+  const t = useTranslations("notes.form");
+  const chaptersQuery = useBookChapters(bookId, { enabled: true });
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <FormFieldLabel htmlFor={NOTE_FORM_FIELD_IDS.chapter} requirement="optional">
+        {t("chapter")}
+      </FormFieldLabel>
+      <Controller
+        control={control}
+        name="chapter"
+        render={({ field }) => (
+          <SuggestionCombobox
+            describedBy={errors.chapter ? NOTE_FORM_FIELD_IDS.chapterError : undefined}
+            id={NOTE_FORM_FIELD_IDS.chapter}
+            invalid={errors.chapter !== undefined}
+            maxLength={NOTE_INPUT_LIMITS.chapterMax}
+            onChange={field.onChange}
+            options={chaptersQuery.data ?? []}
+            placeholder={t("chapterPlaceholder")}
+            value={field.value}
+          />
+        )}
+      />
+      <FieldError error={errors.chapter} id={NOTE_FORM_FIELD_IDS.chapterError} />
+    </div>
+  );
+}
 
 export function BookNoteChoiceField({
   books,
@@ -90,80 +128,50 @@ export function BookNoteLinkedEntity({ book }: { book: NoteBookPreview }) {
   return <BookSingleSelectValue book={bookSelectOptionFromPreview(book)} className="py-1.5" />;
 }
 
-export function BookNoteLocationFields({
-  bookId,
+export function BookNotePageField({
   control,
   errors,
   pageMax,
 }: {
-  bookId: Nullable<string>;
   control: NoteFormControl;
   errors: NoteFormErrors;
   pageMax: number;
 }) {
   const t = useTranslations("notes.form");
-  const chaptersQuery = useBookChapters(bookId, { enabled: true });
 
   return (
-    <div className="flex flex-col gap-3.5 sm:flex-row sm:gap-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <Label className="flex-wrap" htmlFor={NOTE_FORM_FIELD_IDS.chapter}>
-          {t("chapter")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
-        <Controller
-          control={control}
-          name="chapter"
-          render={({ field }) => (
-            <SuggestionCombobox
-              describedBy={errors.chapter ? NOTE_FORM_FIELD_IDS.chapterError : undefined}
-              id={NOTE_FORM_FIELD_IDS.chapter}
-              invalid={errors.chapter !== undefined}
-              maxLength={NOTE_INPUT_LIMITS.chapterMax}
-              onChange={field.onChange}
-              options={chaptersQuery.data ?? []}
-              placeholder={t("chapterPlaceholder")}
-              value={field.value}
-            />
-          )}
-        />
-        <FieldError error={errors.chapter} id={NOTE_FORM_FIELD_IDS.chapterError} />
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-2 sm:w-44">
-        <Label className="flex-wrap" htmlFor={NOTE_FORM_FIELD_IDS.page}>
-          {t("page")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
-        <Controller
-          control={control}
-          name="page"
-          render={({ field }) => (
-            <Input
-              aria-describedby={errors.page ? NOTE_FORM_FIELD_IDS.pageError : undefined}
-              aria-invalid={errors.page !== undefined}
-              autoComplete="off"
-              className="h-10"
-              id={NOTE_FORM_FIELD_IDS.page}
-              inputMode="numeric"
-              max={pageMax}
-              min={1}
-              onBlur={field.onBlur}
-              onChange={(event) =>
-                field.onChange(event.target.value === "" ? null : Number(event.target.value))
-              }
-              onKeyDown={blockNegativeNumberKeys}
-              onPaste={blockNegativeNumberPaste}
-              placeholder={t("pagePlaceholder")}
-              ref={field.ref}
-              step={1}
-              type="number"
-              value={field.value ?? ""}
-            />
-          )}
-        />
-        <FieldError error={errors.page} id={NOTE_FORM_FIELD_IDS.pageError} />
-      </div>
+    <div className="flex min-w-0 flex-col gap-2 sm:w-44">
+      <FormFieldLabel htmlFor={NOTE_FORM_FIELD_IDS.page} requirement="optional">
+        {t("page")}
+      </FormFieldLabel>
+      <Controller
+        control={control}
+        name="page"
+        render={({ field }) => (
+          <Input
+            aria-describedby={errors.page ? NOTE_FORM_FIELD_IDS.pageError : undefined}
+            aria-invalid={errors.page !== undefined}
+            autoComplete="off"
+            className="h-10"
+            id={NOTE_FORM_FIELD_IDS.page}
+            inputMode="numeric"
+            max={pageMax}
+            min={1}
+            onBlur={field.onBlur}
+            onChange={(event) =>
+              field.onChange(event.target.value === "" ? null : Number(event.target.value))
+            }
+            onKeyDown={blockNegativeNumberKeys}
+            onPaste={blockNegativeNumberPaste}
+            placeholder={t("pagePlaceholder")}
+            ref={field.ref}
+            step={1}
+            type="number"
+            value={field.value ?? ""}
+          />
+        )}
+      />
+      <FieldError error={errors.page} id={NOTE_FORM_FIELD_IDS.pageError} />
     </div>
   );
 }

@@ -136,7 +136,7 @@ describe("ManageTimelinesDialog", () => {
 
     await userEvent.click(
       within(screen.getByRole("dialog", { name: "Керування лініями" })).getByRole("button", {
-        name: "Close",
+        name: "Закрити",
       }),
     );
     expect(props.onClose).toHaveBeenCalled();
@@ -282,7 +282,7 @@ describe("ManageTimelinesDialog", () => {
     const props = mountDialog();
 
     const dialog = await screen.findByRole("dialog", { name: "Керування лініями" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Закрити" }));
 
     expect(props.onClose).toHaveBeenCalled();
   });
@@ -312,11 +312,13 @@ describe("ManageTimelinesDialog with a pending line mutation", () => {
     expect(screen.getByRole("button", { name: "Перемістити «Флешбеки» нижче" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Нова часова лінія" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Дії лінії «Флешбеки»" })).toBeEnabled();
-    expect(
-      within(screen.getByRole("dialog", { name: "Керування лініями" })).getByRole("button", {
-        name: "Close",
-      }),
-    ).toBeEnabled();
+    const close = within(screen.getByRole("dialog", { name: "Керування лініями" })).getByRole(
+      "button",
+      { name: "Закрити" },
+    );
+    expect(close).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(props.onClose).not.toHaveBeenCalled();
 
     const menu = await openRowMenu("Флешбеки");
     for (const name of ["Редагувати", "Зробити основною", "Видалити лінію"]) {

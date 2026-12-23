@@ -6,7 +6,6 @@ import type { UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
-import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 
 import type {
@@ -17,11 +16,10 @@ import type {
 
 import { toRelationshipSaveError } from "./relationship-save-error";
 
-export const RELATIONSHIP_FORM_ROOT_ERROR = "root.server";
+const RELATIONSHIP_FORM_ROOT_ERROR = "root.server";
 
 type RelationshipSaveErrorReporterOptions = {
   form: UseFormReturn<RelationshipFormInput, unknown, RelationshipFormValues>;
-  mode: "create" | "edit";
   onGone: () => void;
   onRuleFindings: (findings: readonly RelationshipRuleFinding[]) => void;
   revealField: (field: RelationshipFormField) => boolean;
@@ -29,7 +27,6 @@ type RelationshipSaveErrorReporterOptions = {
 
 export function useRelationshipSaveErrorReporter({
   form,
-  mode,
   onGone,
   onRuleFindings,
   revealField,
@@ -42,10 +39,8 @@ export function useRelationshipSaveErrorReporter({
       form.setError(RELATIONSHIP_FORM_ROOT_ERROR, { message });
       return;
     }
-    form.setError(field, { message }, { shouldFocus: true });
+    form.setError(field, { message });
   }
-
-  const saveFailedMessage = tToast(mode === "create" ? "createError" : "updateError");
 
   return function reportSaveError(error: unknown) {
     const saveError = toRelationshipSaveError(error);
@@ -55,10 +50,6 @@ export function useRelationshipSaveErrorReporter({
         showFieldError({ field: saveError.field, message: t(saveError.reason) });
         return;
       case "gone":
-        if (mode === "create") {
-          toast.error(saveFailedMessage);
-          return;
-        }
         toast.error(tToast("gone"));
         onGone();
         return;
@@ -72,11 +63,7 @@ export function useRelationshipSaveErrorReporter({
         onRuleFindings(saveError.findings);
         return;
       case "unknown":
-        if (classifyMutationError(error).kind === "unknown") {
-          toast.warning(tToast("saveUnconfirmed"));
-          return;
-        }
-        toast.error(saveFailedMessage);
+        toast.error(tToast("updateError"));
         return;
       default:
         assertNever(saveError);

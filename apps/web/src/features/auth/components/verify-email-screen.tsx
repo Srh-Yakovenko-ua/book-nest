@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
+import { FormBanner } from "@/components/form-banner";
 import { Illustration } from "@/components/illustration";
 import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,6 @@ import { useRouter } from "@/i18n/navigation";
 import { useVerifyEmail } from "../api/use-verify-email";
 import { safeInternalPath } from "../lib/safe-redirect";
 import { AuthHeading } from "./auth-heading";
-import { FormBanner } from "./form-banner";
 import { ResendVerificationForm } from "./resend-verification-form";
 
 type VerifyEmailScreenProps = {

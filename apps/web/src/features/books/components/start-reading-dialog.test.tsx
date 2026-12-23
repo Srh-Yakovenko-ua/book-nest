@@ -101,7 +101,7 @@ describe("StartReadingDialog", () => {
     const onOpenChange = vi.fn();
     renderDialog(onOpenChange);
 
-    await userEvent.click(screen.getByRole("button", { name: copy.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(startRequest()).toBeUndefined();
@@ -114,10 +114,10 @@ describe("StartReadingDialog", () => {
 
     await userEvent.click(screen.getByRole("button", { name: copy.confirm }));
     await waitFor(() => expect(startRequest()).toBeDefined());
-    await waitFor(() => expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true"));
+    expect(await screen.findByText(messages.common.form.saving)).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
 
-    expect(screen.getByRole("button", { name: copy.cancel })).toBeDisabled();
+    expect(screen.getByRole("button", { name: messages.common.form.cancel })).toBeDisabled();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
@@ -131,6 +131,21 @@ describe("StartReadingDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: copy.confirm }));
 
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("does not take a book still waiting in the queue as started", async () => {
+    startResponse = () => Promise.reject(new TypeError("Failed to fetch"));
+    bookResponse = () =>
+      jsonResponse(
+        makeBookDetailsView({ id: "book-1", isInReadingQueue: true, readingStatus: "reading" }),
+      );
+    const onOpenChange = vi.fn();
+    renderDialog(onOpenChange);
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirm }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it("holds back a second start while the first one is being checked", async () => {

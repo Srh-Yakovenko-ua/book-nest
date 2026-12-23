@@ -1,13 +1,12 @@
 "use client";
 
-import type { MediaCrop } from "@app/shared";
+import type { MediaCrop, Nullable } from "@app/shared";
 
 import { MEDIA_MAX_UPLOAD_BYTES, MEDIA_MAX_UPLOAD_MB } from "@app/shared";
 import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { type RefObject, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { UiIcon } from "@/components/icons";
 import { Spinner } from "@/components/spinner";
@@ -23,16 +22,21 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { FieldError } from "@/components/ui/field-error";
 import { Upload } from "@/components/ui/upload";
 import {
   ACCEPT_ATTR,
   ACCEPTED_IMAGE_TYPES,
   COVER_ASPECT,
   cropImagePreview,
+  hasOpenDialog,
+  type ImageUploadError,
+  isDecodableImage,
   isHeicCandidate,
   mediaDownloadName,
   normalizeImageFile,
 } from "@/features/media";
+import { useMountedRef } from "@/hooks/use-mounted-ref";
 import { cn } from "@/lib/utils";
 
 import type { CoverState } from "../model/cover-state";
@@ -50,21 +54,29 @@ const ImageViewerDialog = dynamic(
   { ssr: false },
 );
 
+const COVER_ERROR_ID = "book-cover-error";
+
 type CoverFieldProps = {
   disabled?: boolean;
   hadInitialCover: boolean;
   onChange: (next: CoverState) => void;
+  onPendingChange?: (isPending: boolean) => void;
   state: CoverState;
+  uploadError?: Nullable<ImageUploadError>;
 };
 
 export function CoverField({
   disabled = false,
   hadInitialCover,
   onChange,
+  onPendingChange,
   state,
+  uploadError = null,
 }: CoverFieldProps) {
   const t = useTranslations("books.cover");
   const tBooks = useTranslations("books");
+  const tMedia = useTranslations("common.form.media");
+  const mountedRef = useMountedRef();
   const containerRef = useRef<HTMLDivElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -72,12 +84,23 @@ export function CoverField({
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
+  const [isPreparing, setIsPreparing] = useState(false);
+  const [pickError, setPickError] = useState<Nullable<ImageUploadError>>(null);
   const [pendingViewerAction, setPendingViewerAction] = useState<"delete" | null>(null);
   const [coverLoaded, setCoverLoaded] = useState(false);
 
   const previewSrc = coverPreviewSrc(state);
   const fullSrc = coverFullSrc(state);
   const hasCover = state.kind === "selected" || state.kind === "existing";
+  const error = pickError ?? uploadError;
+  const errorId = error === null ? undefined : COVER_ERROR_ID;
+  const isPending = isPreparing || pendingFile !== null;
+  const isLocked = disabled || isPreparing;
+  const reportPending = useEffectEvent((next: boolean) => onPendingChange?.(next));
+
+  useEffect(() => {
+    reportPending(isPending);
+  }, [isPending]);
 
   const viewerCaption =
     state.kind === "existing"
@@ -103,27 +126,35 @@ export function CoverField({
   }
 
   async function pickFile(file: File | undefined) {
-    if (file === undefined) return;
+    if (file === undefined || isPending) return;
+    setPickError(null);
     if (file.size > MEDIA_MAX_UPLOAD_BYTES) {
-      toast.error(t("errors.size", { max: MEDIA_MAX_UPLOAD_MB }));
+      setPickError("size");
       return;
     }
 
-    const converting = isHeicCandidate(file);
-    if (converting) setIsConverting(true);
+    setIsPreparing(true);
+    setIsConverting(isHeicCandidate(file));
 
     let normalized: File;
+    let isDecodable: boolean;
     try {
       normalized = await normalizeImageFile(file);
+      isDecodable = await isDecodableImage(normalized);
     } catch {
-      toast.error(t("errors.heic"));
+      setPickError("decode");
       return;
     } finally {
-      if (converting) setIsConverting(false);
+      setIsPreparing(false);
+      setIsConverting(false);
     }
 
     if (!ACCEPTED_IMAGE_TYPES.includes(normalized.type)) {
-      toast.error(t("errors.type"));
+      setPickError("type");
+      return;
+    }
+    if (!isDecodable) {
+      setPickError("decode");
       return;
     }
 
@@ -133,10 +164,23 @@ export function CoverField({
 
   async function handleCropped({ crop, file }: { crop: MediaCrop; file: File }) {
     setPendingFile(null);
-    onChange({ crop, file, kind: "selected", previewUrl: await previewUrlFor({ crop, file }) });
+    setIsPreparing(true);
+    const previewUrl = await previewUrlFor({ crop, file });
+    if (!mountedRef.current) {
+      URL.revokeObjectURL(previewUrl);
+      return;
+    }
+    setIsPreparing(false);
+    onChange({ crop, file, kind: "selected", previewUrl });
+  }
+
+  function pickDroppedFile(files: File[]) {
+    if (hasOpenDialog()) return;
+    void pickFile(files[0]);
   }
 
   function handleRemoveClick() {
+    setPickError(null);
     if (hadInitialCover) {
       captureOpener(openerRef);
       setRemoveConfirmOpen(true);
@@ -206,7 +250,9 @@ export function CoverField({
             </button>
             <div className="flex flex-col gap-2 self-center">
               <Button
-                disabled={disabled || isConverting}
+                aria-describedby={errorId}
+                aria-invalid={error !== null}
+                disabled={isLocked}
                 onClick={() => replaceInputRef.current?.click()}
                 size="sm"
                 type="button"
@@ -216,7 +262,7 @@ export function CoverField({
                 {t("replace")}
               </Button>
               <Button
-                disabled={disabled || isConverting}
+                disabled={isLocked}
                 onClick={handleRemoveClick}
                 size="sm"
                 type="button"
@@ -231,7 +277,7 @@ export function CoverField({
           <Upload
             accept={ACCEPT_ATTR}
             browseLabel={t("upload.browse")}
-            disabled={disabled || isConverting}
+            disabled={isLocked}
             files={[]}
             hint={
               <>
@@ -250,11 +296,18 @@ export function CoverField({
                 width={500}
               />
             }
-            onFilesChange={(files) => void pickFile(files[0])}
+            onFilesChange={pickDroppedFile}
             title={t("upload.title")}
           />
         )}
       </div>
+
+      <FieldError
+        error={
+          error === null ? undefined : { message: tMedia(error, { max: MEDIA_MAX_UPLOAD_MB }) }
+        }
+        id={COVER_ERROR_ID}
+      />
 
       {isConverting && (
         <p

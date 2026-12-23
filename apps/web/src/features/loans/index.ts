@@ -1,11 +1,17 @@
 export { useReturnLoan } from "./api/use-loan-actions";
 export { CreateLoanContactDialog } from "./components/contact/create-loan-contact-dialog";
-export { CreateLoanContactStep } from "./components/contact/create-loan-contact-step";
 export { LoanContactsView } from "./components/contact/loan-contacts-view";
 export { LoanHistoryView } from "./components/history/loan-history-view";
+export { LoanContactField } from "./components/loan-contact-field";
 export { LoanContactPicker } from "./components/loan-contact-picker";
+export { LoanTermsFields } from "./components/loan-terms-fields";
 export { LoansView } from "./components/loans-view";
 export type { LoanContactSelection } from "./model/loan-contact-selection";
 export { toLoanErrorKey } from "./model/loan-error";
+export { carriesLoanTerms, newLoanValues, toLoanPatch, toLoanTerms } from "./model/loan-form";
+export type { LoanFormValues } from "./model/loan-form";
 export { LOAN_PAGES } from "./model/loan-pages";
 export { loansQueryParsers } from "./model/loans-query";
+export { useLoanForm } from "./model/use-loan-form";
+export type { LoanFormApi } from "./model/use-loan-form";
+export { useLoanRejection } from "./model/use-loan-rejection";

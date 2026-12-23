@@ -20,6 +20,14 @@ type UpdateBookCharacterVariables = {
   input: UpdateBookCharacter;
 };
 
+export function bookCharacterChangeOf(
+  input: UpdateBookCharacter,
+): "renamedInBook" | "updatedInBook" {
+  return NOTE_VISIBLE_BOOK_CHARACTER_FIELDS.some((field) => input[field] !== undefined)
+    ? "renamedInBook"
+    : "updatedInBook";
+}
+
 export function useUpdateBookCharacter() {
   const queryClient = useQueryClient();
 
@@ -33,12 +41,9 @@ export function useUpdateBookCharacter() {
         await bookCharactersControllerUpdateInBook(bookId, characterId, input),
       ),
     onSuccess: (_character, { bookId, input }) => {
-      const touchesNoteCharacters = NOTE_VISIBLE_BOOK_CHARACTER_FIELDS.some(
-        (field) => input[field] !== undefined,
-      );
       void characterChangeEffects.charactersChanged(queryClient, {
         bookId,
-        change: touchesNoteCharacters ? "renamedInBook" : "updatedInBook",
+        change: bookCharacterChangeOf(input),
       });
     },
   });

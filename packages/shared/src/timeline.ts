@@ -16,18 +16,23 @@ import {
 } from "./palette.js";
 import { TRASH_PAGE_SIZE_DEFAULT, TrashDeletionResultSchema } from "./trash.js";
 
-const TIMELINE_NAME_MIN = 1;
-const TIMELINE_NAME_MAX = 100;
-const TIMELINE_DESCRIPTION_MAX = 500;
+export const TIMELINE_INPUT_LIMITS = {
+  descriptionMax: 500,
+  nameMax: 100,
+  nameMin: 1,
+} as const;
 
-const EVENT_TITLE_MIN = 1;
-const EVENT_TITLE_MAX = 150;
-const EVENT_SUMMARY_MAX = 300;
-const EVENT_DESCRIPTION_MAX = 5000;
-const EVENT_CHAPTER_MAX = 100;
-const EVENT_LOCATION_MAX = 200;
-const EVENT_STORY_TIME_MAX = 100;
-const EVENT_PERSONAL_NOTE_MAX = 3000;
+export const TIMELINE_EVENT_INPUT_LIMITS = {
+  chapterMax: 100,
+  descriptionMax: 5000,
+  locationMax: 200,
+  personalNoteMax: 3000,
+  storyTimeMax: 100,
+  summaryMax: 300,
+  titleMax: 150,
+  titleMin: 1,
+} as const;
+
 const EVENT_SEARCH_MAX = 100;
 const EVENTS_DEFAULT_PAGE_SIZE = 50;
 
@@ -132,16 +137,21 @@ const multiEnumQuery = <ItemSchema extends z.ZodType>(item: ItemSchema) =>
 
 export const CreateTimelineInputSchema = z.object({
   colorKey: TimelineColorKeySchema.optional(),
-  description: z.string().trim().max(TIMELINE_DESCRIPTION_MAX).nullish(),
-  name: z.string().trim().min(TIMELINE_NAME_MIN).max(TIMELINE_NAME_MAX),
+  description: z.string().trim().max(TIMELINE_INPUT_LIMITS.descriptionMax).nullish(),
+  name: z.string().trim().min(TIMELINE_INPUT_LIMITS.nameMin).max(TIMELINE_INPUT_LIMITS.nameMax),
 });
 
 export type CreateTimelineInput = z.infer<typeof CreateTimelineInputSchema>;
 
 export const UpdateTimelineInputSchema = z.object({
   colorKey: TimelineColorKeySchema.optional(),
-  description: z.string().trim().max(TIMELINE_DESCRIPTION_MAX).nullish(),
-  name: z.string().trim().min(TIMELINE_NAME_MIN).max(TIMELINE_NAME_MAX).optional(),
+  description: z.string().trim().max(TIMELINE_INPUT_LIMITS.descriptionMax).nullish(),
+  name: z
+    .string()
+    .trim()
+    .min(TIMELINE_INPUT_LIMITS.nameMin)
+    .max(TIMELINE_INPUT_LIMITS.nameMax)
+    .optional(),
 });
 
 export type UpdateTimelineInput = z.infer<typeof UpdateTimelineInputSchema>;
@@ -181,38 +191,47 @@ export const TimelineImpactChangedDetailsSchema = z.object({
 export type TimelineImpactChangedDetails = z.infer<typeof TimelineImpactChangedDetailsSchema>;
 
 export const CreateTimelineEventInputSchema = z.object({
-  chapter: z.string().trim().max(EVENT_CHAPTER_MAX).nullish(),
-  description: z.string().trim().max(EVENT_DESCRIPTION_MAX).nullish(),
+  chapter: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.chapterMax).nullish(),
+  description: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.descriptionMax).nullish(),
   eventType: TimelineEventTypeSchema.default("main"),
   importance: TimelineImportanceSchema.default("medium"),
   isSpoiler: z.boolean().default(false),
-  location: z.string().trim().max(EVENT_LOCATION_MAX).nullish(),
+  location: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.locationMax).nullish(),
   pageNumber: z.coerce.number().int().positive().max(TIMELINE_EVENT_PAGE_MAX).nullish(),
-  personalNote: z.string().trim().max(EVENT_PERSONAL_NOTE_MAX).nullish(),
+  personalNote: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.personalNoteMax).nullish(),
   resolvedByEventId: z.string().uuid().nullish(),
-  storyTime: z.string().trim().max(EVENT_STORY_TIME_MAX).nullish(),
-  summary: z.string().trim().max(EVENT_SUMMARY_MAX).nullish(),
+  storyTime: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.storyTimeMax).nullish(),
+  summary: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.summaryMax).nullish(),
   threadStatus: TimelineThreadStatusSchema.nullish(),
   timelineId: z.string().uuid().optional(),
-  title: z.string().trim().min(EVENT_TITLE_MIN).max(EVENT_TITLE_MAX),
+  title: z
+    .string()
+    .trim()
+    .min(TIMELINE_EVENT_INPUT_LIMITS.titleMin)
+    .max(TIMELINE_EVENT_INPUT_LIMITS.titleMax),
 });
 
 export type CreateTimelineEventInput = z.infer<typeof CreateTimelineEventInputSchema>;
 
 export const UpdateTimelineEventInputSchema = z.object({
-  chapter: z.string().trim().max(EVENT_CHAPTER_MAX).nullish(),
-  description: z.string().trim().max(EVENT_DESCRIPTION_MAX).nullish(),
+  chapter: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.chapterMax).nullish(),
+  description: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.descriptionMax).nullish(),
   eventType: TimelineEventTypeSchema.optional(),
   importance: TimelineImportanceSchema.optional(),
   isSpoiler: z.boolean().optional(),
-  location: z.string().trim().max(EVENT_LOCATION_MAX).nullish(),
+  location: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.locationMax).nullish(),
   pageNumber: z.coerce.number().int().positive().max(TIMELINE_EVENT_PAGE_MAX).nullish(),
-  personalNote: z.string().trim().max(EVENT_PERSONAL_NOTE_MAX).nullish(),
+  personalNote: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.personalNoteMax).nullish(),
   resolvedByEventId: z.string().uuid().nullish(),
-  storyTime: z.string().trim().max(EVENT_STORY_TIME_MAX).nullish(),
-  summary: z.string().trim().max(EVENT_SUMMARY_MAX).nullish(),
+  storyTime: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.storyTimeMax).nullish(),
+  summary: z.string().trim().max(TIMELINE_EVENT_INPUT_LIMITS.summaryMax).nullish(),
   threadStatus: TimelineThreadStatusSchema.nullish(),
-  title: z.string().trim().min(EVENT_TITLE_MIN).max(EVENT_TITLE_MAX).optional(),
+  title: z
+    .string()
+    .trim()
+    .min(TIMELINE_EVENT_INPUT_LIMITS.titleMin)
+    .max(TIMELINE_EVENT_INPUT_LIMITS.titleMax)
+    .optional(),
 });
 
 export type UpdateTimelineEventInput = z.infer<typeof UpdateTimelineEventInputSchema>;

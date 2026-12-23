@@ -361,6 +361,33 @@ describe("ListsService.update", () => {
     ).rejects.toBeInstanceOf(ConflictError);
     expect(repository.updateOwned).not.toHaveBeenCalled();
   });
+
+  it.each([{ description: "warm" }, { description: "" }, { description: null }])(
+    "writes only the description and skips the name check when the name is omitted: $description",
+    async (input) => {
+      const { repository, service } = buildService();
+      repository.findOwnedById.mockResolvedValue(list());
+      repository.findByNormalized.mockResolvedValue(list({ id: OTHER_LIST_ID }));
+      repository.updateOwned.mockResolvedValue(card(input));
+
+      await service.update({ input, listId: LIST_ID, userId: USER_ID });
+
+      expect(repository.findByNormalized).not.toHaveBeenCalled();
+      const [write] = repository.updateOwned.mock.calls[0] as [{ data: object }];
+      expect(write.data).toStrictEqual(input);
+    },
+  );
+
+  it("writes only the name columns when the description is omitted", async () => {
+    const { repository, service } = buildService();
+    repository.findOwnedById.mockResolvedValue(list({ description: "cozy" }));
+    repository.updateOwned.mockResolvedValue(card({ name: "Winter reads" }));
+
+    await service.update({ input: { name: "Winter reads" }, listId: LIST_ID, userId: USER_ID });
+
+    const [write] = repository.updateOwned.mock.calls[0] as [{ data: object }];
+    expect(write.data).toStrictEqual({ name: "Winter reads", normalizedName: "winter reads" });
+  });
 });
 
 describe("ListsService.duplicate", () => {

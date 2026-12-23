@@ -54,7 +54,7 @@ const appearances = {
 
 const form = {
   spoiler: () => screen.getByRole("switch", { name: copy.form.spoiler }),
-  submit: () => screen.getByRole("button", { name: copy.form.submitEdit }),
+  submit: () => screen.getByRole("button", { name: messages.common.form.save }),
   text: () => screen.getByRole("textbox", { name: copy.form.label }),
 };
 
@@ -202,19 +202,19 @@ describe("CharacterImpressionSection with an impression", () => {
 
   it.each([
     {
-      body: { personalImpression: scene.savedText, personalImpressionIsSpoiler: true },
+      body: { personalImpressionIsSpoiler: true },
       change: "only the spoiler flag",
       edit: () => userEvent.click(form.spoiler()),
     },
     {
-      body: { personalImpression: "Насправді добрий.", personalImpressionIsSpoiler: false },
+      body: { personalImpression: "Насправді добрий." },
       change: "the text",
       edit: async () => {
         await userEvent.clear(form.text());
         await userEvent.type(form.text(), "  Насправді добрий.  ");
       },
     },
-  ])("saves $change with exactly the impression fields", async ({ body, edit }) => {
+  ])("sends $change and nothing else", async ({ body, edit }) => {
     showSection(appearances.filled(false));
     await openEditForm();
     await edit();

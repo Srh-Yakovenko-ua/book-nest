@@ -10,6 +10,7 @@ import type {
 import { LOAN_ERROR_CODES, OwnershipStatusSchema, ownershipStatusUsesLoan } from "@app/shared";
 import { Injectable } from "@nestjs/common";
 
+import type { Prisma } from "../../../generated/prisma/client.js";
 import type { BookLoanModel } from "../../../generated/prisma/models.js";
 import type { LoanCreateRule } from "../domain/loan-create-rules.js";
 import type { GuardedChangeOutcome } from "../infrastructure/books.repository.js";
@@ -115,13 +116,9 @@ export class BookLoanService {
   }
 
   async editLoan(userId: string, bookId: string, input: UpdateLoanInput): Promise<BookView> {
-    const book = await this.booksRepository.findOwnedByIdOrThrow(userId, bookId);
-    const active = book.loans[0];
-    if (active === undefined) {
-      throw new NotFoundError(LOAN_NOT_FOUND_MESSAGE, { code: LOAN_ERROR_CODES.loanNotFound });
-    }
-
     await this.transactionRunner.run(async (client) => {
+      await this.booksRepository.lockActiveOwnedBooks({ bookIds: [bookId], userId }, client);
+      const active = await this.loadActiveLoanOrThrow({ bookId, userId }, client);
       const loanContact = await this.loanContactResolver.resolve(
         {
           attached: active,
@@ -131,12 +128,7 @@ export class BookLoanService {
         },
         client,
       );
-      const data = buildLoanEditData({
-        existingLoanDate: active.loanDate,
-        existingRemindBeforeDays: active.remindBeforeDays,
-        input,
-        loanContact,
-      });
+      const data = buildLoanEditData({ existing: active, input, loanContact });
 
       await this.booksRepository.updateActiveLoan(userId, bookId, data, client);
     });
@@ -145,7 +137,7 @@ export class BookLoanService {
   }
 
   async extendLoan(userId: string, bookId: string, input: ExtendLoanInput): Promise<BookView> {
-    const active = await this.loadActiveLoanOrThrow(userId, bookId);
+    const active = await this.loadActiveLoanOrThrow({ bookId, userId });
     if (active.expectedReturnDate === null) {
       throw new ConflictError(EXTEND_REQUIRES_RETURN_DATE_MESSAGE, {
         code: LOAN_ERROR_CODES.extendRequiresReturnDate,
@@ -199,7 +191,7 @@ export class BookLoanService {
     bookId: string,
     input: SetLoanReminderInput,
   ): Promise<BookView> {
-    const active = await this.loadActiveLoanOrThrow(userId, bookId);
+    const active = await this.loadActiveLoanOrThrow({ bookId, userId });
     if (input.remindBeforeDays !== null && active.expectedReturnDate === null) {
       throw new ConflictError(REMINDER_REQUIRES_RETURN_DATE_MESSAGE, {
         code: LOAN_ERROR_CODES.reminderRequiresReturnDate,
@@ -218,8 +210,11 @@ export class BookLoanService {
     return this.viewAssembler.loadView({ bookId, userId });
   }
 
-  private async loadActiveLoanOrThrow(userId: string, bookId: string): Promise<BookLoanModel> {
-    const book = await this.booksRepository.findOwnedByIdOrThrow(userId, bookId);
+  private async loadActiveLoanOrThrow(
+    { bookId, userId }: { bookId: string; userId: string },
+    client?: Prisma.TransactionClient,
+  ): Promise<BookLoanModel> {
+    const book = await this.booksRepository.findOwnedByIdOrThrow(userId, bookId, client);
     const active = book.loans[0];
     if (active === undefined) {
       throw new NotFoundError(LOAN_NOT_FOUND_MESSAGE, { code: LOAN_ERROR_CODES.loanNotFound });

@@ -18,9 +18,9 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { loopTabWhileNestedLayerPausesRadixTrap } from "@/lib/loop-tab-while-nested-layer-pauses-trap";
 
 import { FilterTrigger } from "./filter-trigger";
-import { loopTabWhileNestedLayerPausesRadixTrap } from "./loop-tab-while-nested-layer-pauses-trap";
 
 const FILTER_SHEET_ACTION_CLASS = "h-11 px-4 max-sm:flex-1 sm:h-10";
 

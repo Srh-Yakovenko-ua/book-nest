@@ -20,6 +20,7 @@ const CONTACT_IDS = {
 
 const contactCreate = messages.loans.contactCreate;
 const loanCopy = messages.books.details.loan;
+const saveName = messages.common.form.save;
 
 const fetchMock = vi.fn();
 
@@ -56,11 +57,19 @@ function contactView(overrides: Partial<LoanContactListItemView> = {}): LoanCont
 }
 
 function editCall() {
-  return fetchMock.mock.calls.find(
+  return editCalls()[0] as [string, RequestInit] | undefined;
+}
+
+function editCalls() {
+  return fetchMock.mock.calls.filter(
     ([url, init]) =>
       String(url).includes(`/api/books/${BOOK_ID}/loan`) &&
       (init?.method ?? "GET").toUpperCase() === "PATCH",
-  ) as [string, RequestInit] | undefined;
+  );
+}
+
+function editPayload(): unknown {
+  return JSON.parse(String(editCall()?.[1].body));
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -97,6 +106,13 @@ function loanItem(): LoanListItemView {
   };
 }
 
+async function openNewContact() {
+  await userEvent.click(screen.getByRole("button", { name: messages.loans.contactPicker.clear }));
+  await userEvent.type(contactPicker(), "Марта");
+  await userEvent.click(await screen.findByText("Створити «Марта»"));
+  return screen.findByRole("dialog", { name: contactCreate.title });
+}
+
 function renderDialog(loan: LoanListItemView = loanItem()) {
   const onOpenChange = vi.fn();
   renderWithProviders(<EditLoanDialog loan={loan} onOpenChange={onOpenChange} open />);
@@ -131,17 +147,52 @@ afterEach(() => {
 });
 
 describe("EditLoanDialog", () => {
-  it("keeps the contact saved on the loan when only the dates change", async () => {
+  it("offers nothing to save until a value differs from the stored loan", async () => {
     renderDialog();
+    const note = screen.getByLabelText(loanCopy.fields.note);
 
     expect(contactPicker()).toHaveValue("Оля");
+    expect(screen.getByRole("button", { name: saveName })).toBeDisabled();
+    await userEvent.type(note, "x");
+    expect(screen.getByRole("button", { name: saveName })).toBeEnabled();
+    await userEvent.type(note, "{Backspace}");
+    expect(screen.getByRole("button", { name: saveName })).toBeDisabled();
+  });
 
-    await userEvent.click(screen.getByRole("button", { name: messages.books.details.loan.submit }));
+  it("sends only the field that changed", async () => {
+    const { onOpenChange } = renderDialog();
+
+    await userEvent.type(screen.getByLabelText(loanCopy.fields.note), "поверне у травні");
+    await userEvent.click(screen.getByRole("button", { name: saveName }));
 
     await waitFor(() => expect(editCall()).toBeDefined());
-    const payload = JSON.parse(String(editCall()?.[1].body));
-    expect(payload).toMatchObject({ loanContactId: CONTACT_IDS.olya });
-    expect(payload).not.toHaveProperty("personName");
+    expect(editPayload()).toEqual({ note: "поверне у травні" });
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("edits a stored note longer than the old form limit", async () => {
+    const stored = "а".repeat(400);
+    renderDialog({ ...loanItem(), note: stored });
+
+    await userEvent.type(screen.getByLabelText(loanCopy.fields.note), "!");
+    await userEvent.click(screen.getByRole("button", { name: saveName }));
+
+    await waitFor(() => expect(editCall()).toBeDefined());
+    expect(editPayload()).toEqual({ note: `${stored}!` });
+  });
+
+  it("sends one request when the edit is submitted twice", async () => {
+    const answered = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "PATCH" ? new Promise<Response>(() => undefined) : answered?.(input, init),
+    );
+    renderDialog();
+    await userEvent.type(screen.getByLabelText(loanCopy.fields.note), "x");
+
+    await userEvent.dblClick(screen.getByRole("button", { name: saveName }));
+
+    await waitFor(() => expect(editCall()).toBeDefined());
+    expect(editCalls()).toHaveLength(1);
   });
 
   it("offers no field for editing the contact detail of the person", () => {
@@ -150,70 +201,43 @@ describe("EditLoanDialog", () => {
     expect(screen.queryByLabelText("Контакт")).not.toBeInTheDocument();
   });
 
-  it("sends no contact detail with the loan edit", async () => {
-    renderDialog();
-
-    await userEvent.click(screen.getByRole("button", { name: messages.books.details.loan.submit }));
-
-    await waitFor(() => expect(editCall()).toBeDefined());
-    expect(JSON.parse(String(editCall()?.[1].body))).not.toHaveProperty("contact");
-  });
-
-  it("creates a contact inside the edit dialog instead of opening a second one", async () => {
+  it("creates a contact over the edit and keeps the values already typed", async () => {
     searchResults = [];
     renderDialog();
-
     await userEvent.type(screen.getByLabelText(loanCopy.fields.note), "поверне у травні");
-    await userEvent.click(screen.getByRole("button", { name: messages.loans.contactPicker.clear }));
-    await userEvent.type(contactPicker(), "Марта");
-    await userEvent.click(await screen.findByText("Створити «Марта»"));
+    const child = await openNewContact();
 
-    expect(await screen.findByRole("heading", { name: contactCreate.title })).toBeInTheDocument();
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    await userEvent.click(within(child).getByRole("button", { name: contactCreate.submit }));
 
-    await userEvent.click(screen.getByRole("button", { name: contactCreate.submit }));
-
-    expect(await screen.findByLabelText(loanCopy.fields.note)).toHaveValue("поверне у травні");
+    await waitFor(() => expect(child).not.toBeInTheDocument());
+    expect(editCall()).toBeUndefined();
     expect(contactPicker()).toHaveValue("Марта");
-
-    await userEvent.click(screen.getByRole("button", { name: loanCopy.submit }));
+    await userEvent.click(screen.getByRole("button", { name: saveName }));
 
     await waitFor(() => expect(editCall()).toBeDefined());
-    expect(JSON.parse(String(editCall()?.[1].body))).toMatchObject({
+    expect(editPayload()).toEqual({
       loanContactId: CONTACT_IDS.marta,
       note: "поверне у травні",
     });
   });
 
-  it("asks before the contact step cancel drops the cleared contact", async () => {
+  it("cancels only the new contact and still guards the edited loan", async () => {
     searchResults = [];
     const { onOpenChange } = renderDialog();
+    const child = await openNewContact();
 
-    await userEvent.click(screen.getByRole("button", { name: messages.loans.contactPicker.clear }));
-    await userEvent.type(contactPicker(), "Марта");
-    await userEvent.click(await screen.findByText("Створити «Марта»"));
-    await userEvent.click(await screen.findByRole("button", { name: contactCreate.cancel }));
-
-    expect(
-      await screen.findByRole("alertdialog", { name: messages.common.discardChanges.title }),
-    ).toBeInTheDocument();
+    await userEvent.click(within(child).getByRole("button", { name: messages.common.form.cancel }));
+    await waitFor(() => expect(child).not.toBeInTheDocument());
     expect(onOpenChange).not.toHaveBeenCalled();
-  });
 
-  it("closes the whole edit flow once the contact step cancel is confirmed", async () => {
-    searchResults = [];
-    const { onOpenChange } = renderDialog();
-
-    await userEvent.click(screen.getByRole("button", { name: messages.loans.contactPicker.clear }));
-    await userEvent.type(contactPicker(), "Марта");
-    await userEvent.click(await screen.findByText("Створити «Марта»"));
-    await userEvent.click(await screen.findByRole("button", { name: contactCreate.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
+    const prompt = await screen.findByRole("alertdialog", {
+      name: messages.common.discardChanges.title,
+    });
+    expect(onOpenChange).not.toHaveBeenCalled();
     await userEvent.click(
-      within(
-        await screen.findByRole("alertdialog", { name: messages.common.discardChanges.title }),
-      ).getByRole("button", { name: messages.common.discardChanges.confirm }),
+      within(prompt).getByRole("button", { name: messages.common.discardChanges.confirm }),
     );
-
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -222,12 +246,10 @@ describe("EditLoanDialog", () => {
 
     await userEvent.click(contactPicker());
     await userEvent.click(await screen.findByText("Ігор"));
-    await userEvent.click(screen.getByRole("button", { name: messages.books.details.loan.submit }));
+    await userEvent.click(screen.getByRole("button", { name: saveName }));
 
     await waitFor(() => expect(editCall()).toBeDefined());
-    expect(JSON.parse(String(editCall()?.[1].body))).toMatchObject({
-      loanContactId: CONTACT_IDS.ihor,
-    });
+    expect(editPayload()).toEqual({ loanContactId: CONTACT_IDS.ihor });
   });
 });
 
@@ -242,21 +264,41 @@ describe("EditLoanDialog return date", () => {
     });
 
     await userEvent.type(screen.getByLabelText(loanCopy.fields.note), "remind on Sunday");
-    await userEvent.click(screen.getByRole("button", { name: loanCopy.submit }));
+    await userEvent.click(screen.getByRole("button", { name: saveName }));
 
     await waitFor(() => expect(editCall()).toBeDefined());
-    expect(JSON.parse(String(editCall()?.[1].body))).toMatchObject({
-      expectedReturnDate: yesterday,
-      loanDate: null,
-      note: "remind on Sunday",
-    });
+    expect(editPayload()).toEqual({ note: "remind on Sunday" });
     expect(screen.queryByText(loanCopy.errors.returnBeforeLoan)).not.toBeInTheDocument();
+  });
+
+  it("asks for a return date while the reminder is on and drops both once it is off", async () => {
+    renderDialog({ ...loanItem(), remindBeforeDays: 1, remindToReturn: true });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: `${loanCopy.fields.returnDate}, 1 лютого 2026` }),
+    );
+    const calendar = await screen.findByRole("grid");
+    await userEvent.click(within(calendar).getByRole("button", { name: /\D1-е лютого 2026/ }));
+    await userEvent.click(screen.getByRole("button", { name: saveName }));
+
+    expect(await screen.findByText(loanCopy.errors.reminderNeedsDate)).toBeInTheDocument();
+    expect(editCall()).toBeUndefined();
+
+    await userEvent.click(screen.getByRole("switch"));
+    await waitFor(() =>
+      expect(screen.queryByText(loanCopy.errors.reminderNeedsDate)).not.toBeInTheDocument(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: saveName }));
+
+    await waitFor(() => expect(editCall()).toBeDefined());
+    expect(editPayload()).toEqual({ expectedReturnDate: null, remindToReturn: false });
   });
 
   it("refuses a return date earlier than the loan date", async () => {
     renderDialog({ ...loanItem(), expectedReturnDate: "2026-01-04", loanDate: "2026-01-05" });
 
-    await userEvent.click(screen.getByRole("button", { name: loanCopy.submit }));
+    await userEvent.type(screen.getByLabelText(loanCopy.fields.note), "x");
+    await userEvent.click(screen.getByRole("button", { name: saveName }));
 
     expect(await screen.findByText(loanCopy.errors.returnBeforeLoan)).toBeInTheDocument();
     expect(editCall()).toBeUndefined();

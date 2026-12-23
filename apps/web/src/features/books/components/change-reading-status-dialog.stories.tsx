@@ -69,7 +69,7 @@ export const DisabledWhenUnchanged: Story = {
       expect(body.getByRole("heading", { name: "Змінити статус читання" })).toBeVisible(),
     );
     await expect(body.getByRole("radio", { name: "Читаю" })).toBeChecked();
-    await expect(body.getByRole("button", { name: "Зберегти" })).toBeDisabled();
+    await expect(body.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
   },
   render: () => <Harness book={readingBook()} />,
 };
@@ -79,7 +79,7 @@ export const SelectPausedRevealsNote: Story = {
     const body = within(document.body);
     await userEvent.click(body.getByRole("radio", { name: "Призупинено" }));
     await waitFor(() => expect(body.getByRole("textbox", { name: "Нотатка" })).toBeVisible());
-    await expect(body.getByRole("button", { name: "Зберегти" })).toBeEnabled();
+    await expect(body.getByRole("button", { name: "Зберегти зміни" })).toBeEnabled();
   },
   render: () => <Harness book={readingBook()} />,
 };
@@ -147,7 +147,7 @@ export const SubmitSuccessCloses: Story = {
     mockFetch(200, readingBook({ readingStatus: "paused" }));
     const body = within(document.body);
     await userEvent.click(body.getByRole("radio", { name: "Призупинено" }));
-    await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(body.getByRole("button", { name: "Зберегти зміни" }));
     await waitFor(() => expect(body.getByTestId("open-state")).toHaveTextContent("closed"));
   },
   render: () => <Harness book={readingBook()} />,

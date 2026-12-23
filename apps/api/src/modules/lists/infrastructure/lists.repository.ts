@@ -47,8 +47,8 @@ export type TrashedListRow = Trashed<TrashedListSelection>;
 
 export type UpdateBookListData = {
   description?: Nullable<string>;
-  name: string;
-  normalizedName: string;
+  name?: string;
+  normalizedName?: string;
 };
 
 type TrashedListSelection = Prisma.BookListGetPayload<{ select: typeof trashedListSelect }>;

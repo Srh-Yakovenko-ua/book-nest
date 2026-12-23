@@ -10,6 +10,7 @@ import {
   useWatch,
 } from "react-hook-form";
 
+import { FormFieldLabel } from "@/components/form-field-label";
 import { TagChip } from "@/components/tag-chip";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
@@ -49,10 +50,13 @@ export function TagFormFields({ control, errors, idPrefix, register }: TagFormFi
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${idPrefix}-name`}>{t("name")}</Label>
+        <FormFieldLabel htmlFor={`${idPrefix}-name`} requirement="required">
+          {t("name")}
+        </FormFieldLabel>
         <Input
           aria-describedby={errors.name ? `${idPrefix}-name-error` : undefined}
           aria-invalid={errors.name !== undefined}
+          aria-required
           autoComplete="off"
           className="h-10"
           id={`${idPrefix}-name`}
@@ -114,10 +118,9 @@ export function TagFormFields({ control, errors, idPrefix, register }: TagFormFi
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${idPrefix}-description`}>
-          {t("description")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
+        <FormFieldLabel htmlFor={`${idPrefix}-description`} requirement="optional">
+          {t("description")}
+        </FormFieldLabel>
         <Textarea
           aria-describedby={
             errors.description

@@ -313,6 +313,7 @@ const SERVER_REPLIES = {
     message: "A character cannot be related to itself",
   },
   serverError: { message: "Internal server error" },
+  tooManyRequests: { message: "Too many requests" },
 } as const;
 
 const STANDARD_CATALOG = {
@@ -510,7 +511,7 @@ function customDirection(name: string): HTMLElement {
 }
 
 function discardPrompt(): Promise<HTMLElement> {
-  return screen.findByRole("alertdialog", { name: editor.discard.title });
+  return screen.findByRole("alertdialog", { name: messages.common.discardChanges.title });
 }
 
 function duplicateNotice(): HTMLElement {
@@ -2394,26 +2395,26 @@ describe("RelationshipEditorDialog create: save errors", () => {
     expect(screen.queryByRole("region", { name: ruleCopy.warning.title })).not.toBeInTheDocument();
   });
 
-  it("R27 keeps everything entered when the save fails", async () => {
+  it("R27 keeps everything entered and sends nothing again when the save result is unknown", async () => {
     queueCreateReplies(jsonResponse(SERVER_REPLIES.serverError, 500));
     const { onClose } = renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
     await enterDetails();
     await userEvent.click(createButton());
-    await waitFor(() => expect(createBodies()).toHaveLength(1));
-    await waitFor(() => expect(createButton()).toBeEnabled());
 
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(createButton()).toBeDisabled();
+    expect(createBodies()).toHaveLength(1);
     expect(descriptionField()).toHaveValue(CREATE_DESCRIPTION);
     expect(combobox(editor.participants.target)).toHaveTextContent(CIRI.name);
-    expect(toast.warning).toHaveBeenCalledWith(copy.toast.saveUnconfirmed);
     expect(toast.success).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: editor.createTitle })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("R27 R42 sends the same relationship again when the author retries a failed save", async () => {
-    queueCreateReplies(jsonResponse(SERVER_REPLIES.serverError, 500));
+  it("R27 R42 sends the same relationship again when the author retries a refused save", async () => {
+    queueCreateReplies(jsonResponse(SERVER_REPLIES.tooManyRequests, 429));
     const { onClose } = renderCreate(CREATE_CONTEXTS.book);
 
     await chooseGuardianship();
@@ -2858,6 +2859,126 @@ describe("RelationshipEditorDialog create: existing relationships of the pair", 
     expect(await screen.findByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
     expect(await screen.findByText(editor.book.noState)).toBeInTheDocument();
     expect(combobox(editor.book.label)).toHaveTextContent(SECOND_BOOK.title);
+  });
+
+  it("asks before the editor when the existing relationship holds a hidden description", async () => {
+    queuePairReplies(
+      jsonResponse(
+        makeRelationshipPage([
+          makeRelationshipListItem({
+            bookSummaries: [
+              makeRelationshipBookState({ description: null, descriptionHidden: true }),
+            ],
+            effectiveState: null,
+            relationship: makeRelationshipEdge({ id: EXISTING_IDS.conflict }),
+          }),
+        ]),
+      ),
+    );
+    await renderCreateFromAuthoring(CREATE_CONTEXTS.globalCharacter);
+
+    await chooseBook(SECOND_BOOK.title);
+    await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+    await pickType(CREATE_TYPES.guardianship);
+    await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
+    await userEvent.click(
+      await within(await findDuplicateNotice()).findByRole("button", {
+        name: editor.existing.actions.addBookDetails,
+      }),
+    );
+
+    const boundary = await screen.findByRole("alertdialog", {
+      name: messages.common.spoiler.editBoundary.title,
+    });
+    expect(screen.queryByRole("dialog", { name: editor.editTitle })).not.toBeInTheDocument();
+    expect(
+      getRequests().some((url) => url.pathname.endsWith(`/${EXISTING_IDS.conflict}/edit`)),
+    ).toBe(false);
+
+    await userEvent.click(
+      within(boundary).getByRole("button", { name: messages.common.spoiler.editBoundary.confirm }),
+    );
+
+    expect(await screen.findByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
+  });
+
+  describe("when the reader's list left out saved details of the chosen book", () => {
+    const boundaryCopy = messages.common.spoiler.editBoundary;
+    const savedDescription = "Цірі стає відьмачкою.";
+
+    async function openSavedDetails({ isDescriptionHidden }: { isDescriptionHidden: boolean }) {
+      respondToEditable(
+        makeEditableRelationship({
+          bookStates: [
+            makeEditableBookState({
+              bookId: SECOND_BOOK.id,
+              description: savedDescription,
+              relationshipId: EXISTING_IDS.conflict,
+            }),
+          ],
+          id: EXISTING_IDS.conflict,
+        }),
+      );
+      queuePairReplies(
+        pairReplyOf(
+          makeRelationshipListItem({
+            bookSummaries: isDescriptionHidden
+              ? [makeRelationshipBookState({ description: null, descriptionHidden: true })]
+              : [],
+            effectiveState: null,
+            relationship: makeRelationshipEdge({ id: EXISTING_IDS.conflict }),
+          }),
+        ),
+      );
+      await renderCreateFromAuthoring(CREATE_CONTEXTS.globalCharacter);
+      await chooseBook(SECOND_BOOK.title);
+      await pickParticipant({ name: CIRI.name, slot: editor.participants.target });
+      await pickType(CREATE_TYPES.guardianship);
+      await pickRole({ name: GERALT.name, question: CREATE_QUESTIONS.guardianship });
+      await userEvent.click(
+        await within(await findDuplicateNotice()).findByRole("button", {
+          name: editor.existing.actions.addBookDetails,
+        }),
+      );
+      return screen.findByRole("alertdialog", { name: boundaryCopy.title });
+    }
+
+    it("asks inside the editor and shows nothing of the record before the answer", async () => {
+      const boundary = await openSavedDetails({ isDescriptionHidden: false });
+
+      expect(document.body).not.toHaveTextContent(editor.state.summaryHasDescription);
+      expect(document.body).not.toHaveTextContent(savedDescription);
+      expect(document.body).not.toHaveTextContent(editor.book.detailsTitle);
+
+      await userEvent.click(within(boundary).getByRole("button", { name: boundaryCopy.confirm }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await openSection("state");
+
+      expect(descriptionField()).toHaveValue(savedDescription);
+    });
+
+    it("closes the editor when the reader declines", async () => {
+      const boundary = await openSavedDetails({ isDescriptionHidden: false });
+
+      await userEvent.click(
+        within(boundary).getByRole("button", { name: messages.common.confirmation.cancel }),
+      );
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: copy.toolbar.create })).toHaveFocus(),
+      );
+    });
+
+    it("does not ask again after the prompt before the editor was confirmed", async () => {
+      const boundary = await openSavedDetails({ isDescriptionHidden: true });
+
+      await userEvent.click(within(boundary).getByRole("button", { name: boundaryCopy.confirm }));
+
+      expect(await screen.findByText(editor.book.detailsTitle)).toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
   });
 
   it("E2.4 R25 offers to open the one relationship the server reports as a duplicate", async () => {

@@ -61,7 +61,8 @@ export const DuplicateShowsInlineError: Story = {
   play: async () => {
     mockFetch(409, { message: "duplicate" });
     const body = within(document.body);
-    await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
+    await userEvent.type(body.getByLabelText("Назва"), "!");
+    await userEvent.click(body.getByRole("button", { name: "Зберегти зміни" }));
     await waitFor(() =>
       expect(body.getByText("Видавництво з такою назвою вже існує")).toBeVisible(),
     );
@@ -72,7 +73,8 @@ export const SubmitSuccessCloses: Story = {
   play: async () => {
     mockFetch(200, makePublisherDetail({ isCustom: true, name: "Vivat" }));
     const body = within(document.body);
-    await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
+    await userEvent.type(body.getByLabelText("Назва"), "!");
+    await userEvent.click(body.getByRole("button", { name: "Зберегти зміни" }));
     await waitFor(() =>
       expect(body.queryByRole("heading", { name: "Редагувати видавництво" })).toBeNull(),
     );

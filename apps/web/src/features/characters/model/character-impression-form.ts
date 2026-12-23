@@ -73,8 +73,28 @@ export function characterImpressionFormTargetOf(
   };
 }
 
+export function characterImpressionPatch({
+  baseline,
+  current,
+}: {
+  baseline: CharacterImpressionFormInput;
+  current: CharacterImpressionFormInput;
+}): Nullable<CharacterImpressionInput> {
+  const saved = toCharacterImpressionInput(baseline);
+  const next = toCharacterImpressionInput(current);
+  const patch: CharacterImpressionInput = {
+    ...(next.personalImpression === saved.personalImpression
+      ? {}
+      : { personalImpression: next.personalImpression }),
+    ...(next.personalImpressionIsSpoiler === saved.personalImpressionIsSpoiler
+      ? {}
+      : { personalImpressionIsSpoiler: next.personalImpressionIsSpoiler }),
+  };
+  return Object.keys(patch).length === 0 ? null : patch;
+}
+
 export function toCharacterImpressionInput(
-  values: CharacterImpressionFormValues,
+  values: CharacterImpressionFormInput,
 ): CharacterImpressionInput {
   return {
     personalImpression: values.personalImpression.trim(),

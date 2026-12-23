@@ -17,6 +17,12 @@ type UpdateCharacterVariables = {
   input: UpdateCharacter;
 };
 
+export function characterChangeOf(input: UpdateCharacter): "renamed" | "updated" {
+  return NOTE_VISIBLE_CHARACTER_FIELDS.some((field) => input[field] !== undefined)
+    ? "renamed"
+    : "updated";
+}
+
 export function useUpdateCharacter() {
   const queryClient = useQueryClient();
 
@@ -27,11 +33,8 @@ export function useUpdateCharacter() {
     }: UpdateCharacterVariables): Promise<CharacterDetailsView> =>
       CharacterDetailsViewSchema.parse(await charactersControllerUpdateGlobal(characterId, input)),
     onSuccess: (_character, { input }) => {
-      const touchesNoteCharacters = NOTE_VISIBLE_CHARACTER_FIELDS.some(
-        (field) => input[field] !== undefined,
-      );
       void characterChangeEffects.charactersChanged(queryClient, {
-        change: touchesNoteCharacters ? "renamed" : "updated",
+        change: characterChangeOf(input),
       });
     },
   });

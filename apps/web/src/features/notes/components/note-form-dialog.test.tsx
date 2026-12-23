@@ -49,11 +49,11 @@ const NAMES = {
   categoryField: /^Категорія/,
   categoryPlaceholder: "Оберіть категорію",
   change: "Змінити",
-  chapter: "Розділ (необовʼязково)",
+  chapter: "Розділ",
   createTitle: "Додати нотатку",
   editTitle: "Редагувати нотатку",
   epilogueOption: "Епілог використано 2 рази",
-  page: "Сторінка (необовʼязково)",
+  page: "Сторінка",
   partThreeOption: "Розділ III використано 4 рази",
   prologueOption: "Пролог використано 1 раз",
   removeLocation: "Прибрати збережене місце",
@@ -61,10 +61,10 @@ const NAMES = {
   savedLocation: "Збережене місце",
   seriesGroup: "Серія",
   seriesSearch: "Пошук серії за назвою або автором",
-  submitCreate: "Зберегти нотатку",
+  submitCreate: "Додати нотатку",
   submitEdit: "Зберегти зміни",
   text: "Текст нотатки",
-  title: "Заголовок (необовʼязково)",
+  title: "Заголовок",
 } as const;
 
 const DRAFT = "Пророцтво ще повернеться у третій частині.";
@@ -150,7 +150,7 @@ function chapterRequests(): string[] {
 
 async function confirmBookChange() {
   await userEvent.click(
-    await screen.findByRole("button", { name: messages.notes.form.bookChange.confirm }),
+    await screen.findByRole("button", { name: messages.common.form.branch.book.confirm }),
   );
 }
 
@@ -220,6 +220,11 @@ async function onlyWrite(): Promise<WriteCall> {
   return call;
 }
 
+async function openDetails() {
+  const trigger = await screen.findByRole("button", { name: messages.common.form.additional });
+  if (trigger.getAttribute("aria-expanded") === "false") await userEvent.click(trigger);
+}
+
 function page(items: unknown[]): Response {
   return jsonResponse({ items, page: 1, pagesCount: 1, pageSize: 20, totalCount: items.length });
 }
@@ -229,6 +234,7 @@ async function pickBook(title: RegExp) {
 }
 
 async function pickCharacters(names: string[]) {
+  await openDetails();
   const trigger = await screen.findByRole("button", { name: "Додати персонажа" });
   await userEvent.click(trigger);
   for (const name of names) {
@@ -330,6 +336,7 @@ describe("NoteFormDialog book create", () => {
 
     await pickBook(/Дюна/);
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), `  ${DRAFT}  `);
+    await openDetails();
     await userEvent.type(screen.getByLabelText(NAMES.chapter), "Розділ III");
     await userEvent.type(screen.getByLabelText(NAMES.page), "87");
     await submit(NAMES.submitCreate);
@@ -367,6 +374,7 @@ describe("NoteFormDialog book create", () => {
     await pickBook(/Дюна/);
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
     await userEvent.click(screen.getByRole("switch", { name: "Містить спойлер" }));
+    await openDetails();
     await userEvent.click(screen.getByRole("switch", { name: "Закріпити нотатку" }));
     await submit(NAMES.submitCreate);
 
@@ -456,11 +464,25 @@ describe("NoteFormDialog book page limit", () => {
     expect(call.body).toMatchObject({ page: 300 });
   });
 
-  it("flags a saved page beyond the book when the note is edited", async () => {
+  it("saves a new text without touching a saved page the book no longer has", async () => {
     const note = makeBookNote({ page: 301 });
     renderDialog({ entity: bookEntity(note), mode: "edit", note });
-
     await waitFor(() => expect(screen.getByLabelText(NAMES.page)).toHaveAttribute("max", "300"));
+
+    await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), " Ще.");
+    await submit(NAMES.submitEdit);
+
+    const call = await onlyWrite();
+    expect(call.body).toEqual({ text: `${NOTE_FIXTURE.text} Ще.` });
+  });
+
+  it("checks a saved page again once it is changed", async () => {
+    const note = makeBookNote({ page: 301 });
+    renderDialog({ entity: bookEntity(note), mode: "edit", note });
+    await waitFor(() => expect(screen.getByLabelText(NAMES.page)).toHaveAttribute("max", "300"));
+
+    await userEvent.clear(screen.getByLabelText(NAMES.page));
+    await userEvent.type(screen.getByLabelText(NAMES.page), "302");
     await submit(NAMES.submitEdit);
 
     expect(await screen.findByText("У книзі лише 300 сторінок.")).toBeInTheDocument();
@@ -506,6 +528,7 @@ describe("NoteFormDialog series create", () => {
     renderDialog({ entityType: "series", mode: "pick" });
 
     await screen.findByRole("radio", { name: /Хроніки Дюни/ });
+    await openDetails();
 
     expect(screen.queryByLabelText(NAMES.chapter)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(NAMES.page)).not.toBeInTheDocument();
@@ -576,6 +599,7 @@ describe("NoteFormDialog changing the picked entity", () => {
   it("sends the draft without the old chapter to the newly picked book after Змінити", async () => {
     renderDialog({ entityType: "book", mode: "pick" });
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
+    await openDetails();
     await userEvent.type(screen.getByLabelText(NAMES.chapter), "Пролог");
     await pickBook(/Дюна/);
 
@@ -613,22 +637,43 @@ describe("NoteFormDialog failed submit", () => {
 
     await submit(NAMES.submitCreate);
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Не вдалося зберегти нотатку. Спробуйте ще раз."),
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Не вдалося зберегти нотатку. Спробуйте ще раз.",
     );
     expect(screen.getByRole("dialog", { name: NAMES.createTitle })).toBeInTheDocument();
+  });
+
+  it("opens the additional options when the server refuses the title", async () => {
+    respondToWrite = () =>
+      Promise.resolve(jsonResponse({ errorsMessages: [{ field: "title", message: "bad" }] }, 400));
+    renderDialog({ entityType: "book", mode: "pick" });
+    await pickBook(/Дюна/);
+    await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
+
+    await submit(NAMES.submitCreate);
+
+    expect(await screen.findByText(messages.common.form.errors.invalidValue)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: NAMES.title })).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: messages.common.form.additional })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
   });
 
   it("keeps the typed text and location", async () => {
     renderDialog({ entityType: "book", mode: "pick" });
     await pickBook(/Дюна/);
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
+    await openDetails();
     await userEvent.type(screen.getByLabelText(NAMES.chapter), "Розділ III");
     await userEvent.type(screen.getByLabelText(NAMES.page), "87");
 
     await submit(NAMES.submitCreate);
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await screen.findByRole("alert");
     expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveValue(DRAFT);
     expect(screen.getByLabelText(NAMES.chapter)).toHaveValue("Розділ III");
     expect(screen.getByLabelText(NAMES.page)).toHaveValue(87);
@@ -639,7 +684,7 @@ describe("NoteFormDialog failed submit", () => {
     await pickSeries(/Емпіреї/);
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
     await submit(NAMES.submitCreate);
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await screen.findByRole("alert");
 
     respondToWrite = (call) => Promise.resolve(jsonResponse(noteFromWrite(call)));
     await submit(NAMES.submitCreate);
@@ -793,17 +838,7 @@ describe("NoteFormDialog book edit", () => {
     const call = await onlyWrite();
     expect(call.method).toBe("PATCH");
     expect(call.url).toBe("/api/notes/note-1");
-    expect(call.body).toEqual({
-      category: "characters",
-      chapter: "Розділ III",
-      customCategory: null,
-      isFavorite: false,
-      isPinned: false,
-      isSpoiler: false,
-      page: 87,
-      text: `${NOTE_FIXTURE.text} Оновлено.`,
-      title: null,
-    });
+    expect(call.body).toEqual({ text: `${NOTE_FIXTURE.text} Оновлено.` });
   });
 
   it("keeps a cleared saved page empty and patches the note without a page", async () => {
@@ -847,8 +882,8 @@ describe("NoteFormDialog book edit", () => {
     await userEvent.type(await screen.findByRole("textbox", { name: NAMES.text }), " Оновлено.");
     await submit(NAMES.submitEdit);
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Не вдалося оновити нотатку. Спробуйте ще раз."),
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Не вдалося оновити нотатку. Спробуйте ще раз.",
     );
     expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveValue(
       `${NOTE_FIXTURE.text} Оновлено.`,
@@ -908,7 +943,7 @@ describe("NoteFormDialog leaving the character context", () => {
     respondToWrite = () => Promise.resolve(jsonResponse({ message: "boom" }, 422));
     await userEvent.click(await screen.findByRole("button", { name: removeCurrent }));
     await submit(NAMES.submitEdit);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.notes.toast.updateError));
+    expect(await screen.findByRole("alert")).toHaveTextContent(messages.notes.toast.updateError);
   }
 
   it("hands focus to the context once an edit without the current character is saved", async () => {
@@ -950,7 +985,7 @@ describe("NoteFormDialog leaving the character context", () => {
     renderContextEdit(onLeave);
     await saveFailedDetachingEdit();
     const dialog = screen.getByRole("dialog", { name: NAMES.editTitle });
-    const cancel = within(dialog).getByRole("button", { name: messages.notes.form.cancel });
+    const cancel = within(dialog).getByRole("button", { name: messages.common.form.cancel });
     await waitFor(() => expect(cancel).toBeEnabled());
 
     await userEvent.click(cancel);
@@ -980,6 +1015,7 @@ describe("NoteFormDialog series edit", () => {
     const note = makeSeriesNote();
     renderDialog({ entity: seriesEntity(note), mode: "edit", note });
 
+    await userEvent.type(await screen.findByRole("textbox", { name: NAMES.text }), " Ще.");
     await submit(NAMES.submitEdit);
 
     const call = await onlyWrite();
@@ -1052,6 +1088,7 @@ describe("NoteFormDialog legacy series location", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: NAMES.removeLocation }));
     await userEvent.click(screen.getByRole("button", { name: NAMES.restoreLocation }));
+    await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), " Ще.");
     await submit(NAMES.submitEdit);
 
     const call = await onlyWrite();
@@ -1108,6 +1145,7 @@ describe("NoteFormDialog chapter suggestions", () => {
     renderDialog({ entity: bookEntity(note), mode: "preselected" });
 
     await userEvent.type(await screen.findByRole("textbox", { name: NAMES.text }), DRAFT);
+    await openDetails();
     await userEvent.type(screen.getByLabelText(NAMES.chapter), "розділ");
     await userEvent.click(await screen.findByRole("option", { name: NAMES.partThreeOption }));
     await submit(NAMES.submitCreate);
@@ -1136,6 +1174,7 @@ describe("NoteFormDialog chapter suggestions", () => {
     expect(chapterRequests()).toEqual([]);
 
     await pickBook(/Чарівник Земномор/);
+    await openDetails();
     await userEvent.click(screen.getByLabelText(NAMES.chapter));
 
     expect(await screen.findByRole("option", { name: NAMES.epilogueOption })).toBeInTheDocument();
@@ -1267,7 +1306,7 @@ describe("NoteFormDialog invalidation", () => {
 
     await userEvent.type(await screen.findByRole("textbox", { name: NAMES.text }), DRAFT);
     await submit(NAMES.submitCreate);
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await screen.findByRole("alert");
 
     expect(spy).not.toHaveBeenCalled();
   });
@@ -1310,19 +1349,20 @@ describe("NoteFormDialog title", () => {
   ];
 
   it.each(placements)(
-    "shows the optional title between the entity and the note text when $label",
+    "shows the note text before the optional title when $label",
     async ({ group, target }) => {
       renderDialog(target());
 
       const entityGroup = await screen.findByRole("group", { name: group });
+      await openDetails();
       const title = screen.getByRole("textbox", { name: NAMES.title });
       const text = screen.getByRole("textbox", { name: NAMES.text });
 
       expect(entityGroup).not.toContainElement(title);
-      expect(
-        entityGroup.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).not.toBe(0);
-      expect(title.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+      expect(entityGroup.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
+        0,
+      );
+      expect(text.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     },
   );
 
@@ -1330,6 +1370,7 @@ describe("NoteFormDialog title", () => {
     renderDialog({ entityType: "book", mode: "pick" });
 
     await pickBook(/Дюна/);
+    await openDetails();
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.title }), "  Видіння Пола  ");
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
     await submit(NAMES.submitCreate);
@@ -1342,6 +1383,7 @@ describe("NoteFormDialog title", () => {
     renderDialog({ entityType: "series", mode: "pick" });
 
     await pickSeries(/Емпіреї/);
+    await openDetails();
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.title }), " Дракони ");
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
     await submit(NAMES.submitCreate);
@@ -1355,6 +1397,7 @@ describe("NoteFormDialog title", () => {
     renderDialog({ entityType: "book", mode: "pick" });
 
     await pickBook(/Дюна/);
+    await openDetails();
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.title }), "   ");
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
     await submit(NAMES.submitCreate);
@@ -1379,7 +1422,7 @@ describe("NoteFormDialog title", () => {
 
     const call = await onlyWrite();
     expect(call.method).toBe("PATCH");
-    expect(call.body).toMatchObject({ text: NOTE_FIXTURE.text, title: null });
+    expect(call.body).toEqual({ title: null });
   });
 
   it("patches the changed book note title trimmed", async () => {
@@ -1414,6 +1457,7 @@ describe("NoteFormDialog title", () => {
     renderDialog({ entityType: "book", mode: "pick" });
 
     await pickBook(/Дюна/);
+    await openDetails();
     await userEvent.click(screen.getByRole("textbox", { name: NAMES.title }));
     await userEvent.paste(title);
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
@@ -1427,7 +1471,7 @@ describe("NoteFormDialog title", () => {
     const note = makeBookNote({ title: "Д".repeat(TITLE.limit + 1) });
     renderDialog({ entity: bookEntity(note), mode: "edit", note });
 
-    await screen.findByRole("textbox", { name: NAMES.title });
+    await userEvent.type(await screen.findByRole("textbox", { name: NAMES.text }), " Ще.");
     await submit(NAMES.submitEdit);
 
     expect(await screen.findByText(TITLE.tooLong)).toBeInTheDocument();
@@ -1455,27 +1499,26 @@ describe("NoteFormDialog focus", () => {
     );
   });
 
-  it("starts on the note title when editing", async () => {
+  it("starts on the note text when editing", async () => {
     const note = makeBookNote();
     renderDialog({ entity: bookEntity(note), mode: "edit", note });
 
-    await waitFor(() => expect(screen.getByRole("textbox", { name: NAMES.title })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveFocus());
   });
 
-  it("starts on the note title when the entity is preselected", async () => {
+  it("starts on the note text when the entity is preselected", async () => {
     const note = makeSeriesNote();
     renderDialog({ entity: seriesEntity(note), mode: "preselected" });
 
-    await waitFor(() => expect(screen.getByRole("textbox", { name: NAMES.title })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveFocus());
   });
 
   it("keeps the linked characters optional on a plain book note", async () => {
     const note = makeBookNote();
     renderDialog({ entity: bookEntity(note), mode: "preselected" });
+    await openDetails();
 
-    expect(
-      await screen.findByRole("group", { name: "Повʼязані персонажі (необовʼязково)" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Повʼязані персонажі" })).toBeInTheDocument();
     expect(screen.queryByText(LOCKED_CHARACTER_HINT)).not.toBeInTheDocument();
   });
 
@@ -1484,6 +1527,12 @@ describe("NoteFormDialog focus", () => {
     renderDialog({ character: CURRENT_CHARACTER, entity: bookEntity(note), mode: "preselected" });
 
     await waitFor(() => expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveFocus());
+    expect(
+      screen.getByText(
+        messages.notes.form.characters.context.replace("{name}", CURRENT_CHARACTER.name),
+      ),
+    ).toBeInTheDocument();
+    await openDetails();
     const group = screen.getByRole("group", { name: "Повʼязані персонажі" });
     expect(within(group).getByText(CURRENT_CHARACTER.name)).toBeInTheDocument();
     expect(within(group).getByText(LOCKED_CHARACTER_HINT)).toBeInTheDocument();
@@ -1537,6 +1586,7 @@ describe("NoteFormDialog focus", () => {
   it("marks a picker option as checked once it is selected", async () => {
     const note = makeBookNote();
     renderDialog({ entity: bookEntity(note), mode: "preselected" });
+    await openDetails();
     await userEvent.click(await screen.findByRole("button", { name: "Додати персонажа" }));
     const option = await screen.findByRole("option", { name: "Чані" });
     expect(option).toHaveAttribute("aria-checked", "false");
@@ -1575,7 +1625,7 @@ describe("NoteFormDialog focus", () => {
     await userEvent.tab();
 
     expect(screen.queryByRole("radiogroup", { name: NAMES.books })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Додати персонажа" })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveFocus();
   });
 
   it("keeps focus on the Tab target after a keyboard pick collapses the series list", async () => {
@@ -1588,7 +1638,7 @@ describe("NoteFormDialog focus", () => {
     await userEvent.tab();
 
     expect(screen.queryByRole("radio", { name: /Емпіреї/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: NAMES.title })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveFocus();
   });
 });
 

@@ -43,7 +43,9 @@ function Harness({
       <CreateSeriesDialog
         authorSelections={authorSelections}
         initialName={initialName}
-        onConfirm={setConfirmed}
+        onConfirm={(selection) => {
+          if (selection.kind === "new") setConfirmed(selection);
+        }}
         onOpenChange={() => undefined}
         open
       />
@@ -65,6 +67,11 @@ function mockAuthors({ all = [], recent = [] }: { all?: AuthorSeed[]; recent?: A
   getQueryClient().clear();
   globalThis.fetch = ((input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.includes("/api/series")) {
+      return Promise.resolve(
+        jsonResponse(200, { items: [], page: 1, pagesCount: 0, pageSize: 50, totalCount: 0 }),
+      );
+    }
     if (url.includes("/api/authors/recent")) {
       return Promise.resolve(jsonResponse(200, recent.map(authorView)));
     }
@@ -113,7 +120,7 @@ export const PrefilledFromBook: Story = {
       dialog.getByRole("button", { name: "Видалити автора «Сапковський»" }),
     ).toBeVisible();
 
-    await userEvent.click(dialog.getByRole("button", { name: "Створити серію" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Додати до чернетки" }));
 
     await waitFor(() =>
       expect(canvas.getByTestId("confirmed-authors")).toHaveTextContent(
@@ -139,7 +146,7 @@ export const AuthorsAreEditable: Story = {
     await userEvent.type(authorsInput, "Новий Автор");
     await userEvent.click(await surface.findByText("Створити «Новий Автор»"));
 
-    await userEvent.click(dialog.getByRole("button", { name: "Створити серію" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Додати до чернетки" }));
 
     await waitFor(() =>
       expect(canvas.getByTestId("confirmed-authors")).toHaveTextContent('[{"name":"Новий Автор"}]'),

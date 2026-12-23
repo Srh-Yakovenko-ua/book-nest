@@ -7,27 +7,25 @@ import {
   BOOK_SERIES_PART_NUMBER_TAKEN_CODE,
   BookPartNumberSchema,
 } from "@app/shared";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
 import type { BrowsedOptions } from "@/components/single-select-picker";
 
+import { FormBanner } from "@/components/form-banner";
+import {
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { FormFieldLabel } from "@/components/form-field-label";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field-error";
-import { Label } from "@/components/ui/label";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useFreshBookEdit } from "@/features/books";
@@ -39,6 +37,10 @@ import {
   toBookSelectOption,
 } from "@/features/books/model/book-select-option";
 import { useBookPickerLabels } from "@/features/books/model/use-book-picker-labels";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
+import { useLocalizedResolver } from "@/hooks/use-localized-resolver";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { Link } from "@/i18n/navigation";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
@@ -61,6 +63,8 @@ type AddBookFormInput = z.input<typeof addBookFormSchema>;
 
 type AddBookFormValues = z.output<typeof addBookFormSchema>;
 
+type AddBookStep = "choose" | "search";
+
 type AddBookToSeriesDialogProps = {
   defaultPartNumber: number;
   onCloseAutoFocus?: (event: Event) => void;
@@ -79,99 +83,84 @@ export function AddBookToSeriesDialog({
   open,
   seriesId,
 }: AddBookToSeriesDialogProps) {
-  const [isPending, setIsPending] = useState(false);
-
-  const tCommon = useTranslations("common");
+  const t = useTranslations("series.addBookDialog");
+  const [step, setStep] = useState<AddBookStep>("choose");
+  const dialog = useFormDialog({
+    onClose: () => {
+      setStep("choose");
+      onOpenChange(false);
+    },
+    open,
+  });
+  const isChoosing = step === "choose";
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next && isPending) return;
-        onOpenChange(next);
-      }}
-      open={open}
+    <FormDialogFrame
+      {...dialog.frame}
+      description={isChoosing ? t("chooseDescription") : t("description")}
+      headerStart={
+        isChoosing ? null : (
+          <button
+            className="inline-flex min-h-11 w-fit cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50 sm:min-h-0"
+            disabled={dialog.frame.isBusy}
+            onClick={() => setStep("choose")}
+            type="button"
+          >
+            <UiIcon aria-hidden name="arrow-left" size={16} />
+            {t("back")}
+          </button>
+        )
+      }
+      initialFocus={focusDialogContent}
+      onCloseAutoFocus={onCloseAutoFocus}
+      size="extended"
+      title={isChoosing ? t("chooseTitle") : t("title")}
     >
-      <DialogContent
-        aria-busy={isPending}
-        className="sm:max-w-lg"
-        closeLabel={tCommon("close")}
-        onCloseAutoFocus={onCloseAutoFocus}
-        onOpenAutoFocus={focusDialogContent}
-      >
-        {open ? (
-          <AddBookFlow
-            defaultPartNumber={defaultPartNumber}
-            onDone={() => onOpenChange(false)}
-            onPendingChange={setIsPending}
-            seriesId={seriesId}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function AddBookFlow({
-  defaultPartNumber,
-  onDone,
-  onPendingChange,
-  seriesId,
-}: {
-  defaultPartNumber: number;
-  onDone: () => void;
-  onPendingChange: (isPending: boolean) => void;
-  seriesId: string;
-}) {
-  const [step, setStep] = useState<"choose" | "search">("choose");
-
-  if (step === "choose") {
-    return (
-      <ChooseStep
+      <AddBookForm
+        {...dialog.form}
         defaultPartNumber={defaultPartNumber}
         onSearch={() => setStep("search")}
         seriesId={seriesId}
+        step={step}
       />
-    );
-  }
-
-  return (
-    <AddBookForm
-      defaultPartNumber={defaultPartNumber}
-      onBack={() => setStep("choose")}
-      onDone={onDone}
-      onPendingChange={onPendingChange}
-      seriesId={seriesId}
-    />
+    </FormDialogFrame>
   );
 }
 
 function AddBookForm({
   defaultPartNumber,
-  onBack,
+  onCancel,
   onDone,
-  onPendingChange,
+  onDraftChange,
+  onSearch,
   seriesId,
-}: {
+  step,
+}: FormDialogControls & {
   defaultPartNumber: number;
-  onBack: () => void;
-  onDone: () => void;
-  onPendingChange: (isPending: boolean) => void;
+  onSearch: () => void;
   seriesId: string;
+  step: AddBookStep;
 }) {
   const t = useTranslations("series.addBookDialog");
   const tPicker = useTranslations("books.singlePicker");
   const tToast = useTranslations("series.toast");
   const tEditConflict = useTranslations("books.editConflict");
 
+  const tRequired = useTranslations("common.form.required");
+
+  const formRef = useRef<HTMLFormElement>(null);
   const labels = useBookPickerLabels();
   const {
     control,
-    formState: { errors },
+    formState: { errors, submitCount },
     handleSubmit,
     setError,
   } = useForm<AddBookFormInput, unknown, AddBookFormValues>({
     defaultValues: { book: null, partNumber: defaultPartNumber },
-    resolver: zodResolver(addBookFormSchema),
+    resolver: useLocalizedResolver(addBookFormSchema, {
+      book: { invalid: tRequired("book"), required: tRequired("book") },
+    }),
+    shouldFocusError: false,
   });
   const selectedBook = useWatch({ control, name: "book" });
   const partNumber = useWatch({ control, name: "partNumber" }) ?? defaultPartNumber;
@@ -182,7 +171,14 @@ function AddBookForm({
     isAsShown: (fresh) => fresh.series === null,
   });
   const readFreshBook = useReadFreshBook();
-  const { isChecking, notice, submit } = useSubmissionOutcome();
+  const { isBusy, isUnresolved, notice, submit } = useSubmissionOutcome();
+
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: selectedBook !== null || partNumber !== defaultPartNumber,
+    isPending: isBusy,
+    isUnresolved,
+  });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy });
 
   const createHref = `/books/new?seriesId=${seriesId}&partNumber=${partNumber}`;
 
@@ -224,7 +220,6 @@ function AddBookForm({
 
   const onSubmit = handleSubmit(({ book, partNumber: chosenPartNumber }) => {
     if (book === null) return;
-    onPendingChange(true);
     void submit({
       onRejected: ({ error, isMounted }) => {
         if (isMounted) reportLinkError(error);
@@ -236,33 +231,27 @@ function AddBookForm({
       },
       verify: async () => (await readFreshBook(book.id)).series?.id === seriesId,
       write: () =>
-        linkBook
-          .mutateAsync({ bookType: "series_part", partNumber: chosenPartNumber, seriesId })
-          .finally(() => onPendingChange(false)),
+        linkBook.mutateAsync({ bookType: "series_part", partNumber: chosenPartNumber, seriesId }),
     });
   });
 
-  return (
-    <>
-      <DialogHeader>
-        <button
-          className="inline-flex w-fit cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-          disabled={linkBook.isPending}
-          onClick={onBack}
-          type="button"
-        >
-          <UiIcon aria-hidden name="arrow-left" size={16} />
-          {t("back")}
-        </button>
-        <DialogTitle>{t("title")}</DialogTitle>
-        <DialogDescription>{t("description")}</DialogDescription>
-      </DialogHeader>
+  if (step === "choose") {
+    return (
+      <ChooseStep defaultPartNumber={defaultPartNumber} onSearch={onSearch} seriesId={seriesId} />
+    );
+  }
 
-      <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
+  return (
+    <FormDialogForm isBusy={isBusy} onSubmit={(event) => void onSubmit(event)} ref={formRef}>
+      <FormDialogBody>
         <div className="flex flex-col gap-2">
-          <Label htmlFor={SERIES_BOOK_FIELD.id} id={SERIES_BOOK_FIELD.labelId}>
+          <FormFieldLabel
+            htmlFor={SERIES_BOOK_FIELD.id}
+            id={SERIES_BOOK_FIELD.labelId}
+            requirement="required"
+          >
             {tPicker("label")}
-          </Label>
+          </FormFieldLabel>
           <Controller
             control={control}
             name="book"
@@ -270,7 +259,7 @@ function AddBookForm({
               <BookSingleSelectPicker
                 baseParams={{ bookType: BooksControllerListBookType.solo }}
                 describedBy={errors.book?.message ? SERIES_BOOK_FIELD.errorId : undefined}
-                disabled={linkBook.isPending || isChecking}
+                disabled={isBusy}
                 id={SERIES_BOOK_FIELD.id}
                 invalid={errors.book !== undefined}
                 labelledBy={SERIES_BOOK_FIELD.labelId}
@@ -287,7 +276,9 @@ function AddBookForm({
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor="add-book-part-number">{t("partNumber")}</Label>
+          <FormFieldLabel htmlFor="add-book-part-number" requirement="optional">
+            {t("partNumber")}
+          </FormFieldLabel>
           <Controller
             control={control}
             name="partNumber"
@@ -295,6 +286,7 @@ function AddBookForm({
               <NumberStepper
                 describedBy={errors.partNumber?.message ? "add-book-part-number-error" : undefined}
                 id="add-book-part-number"
+                invalid={errors.partNumber !== undefined}
                 max={BookPartNumberSchema.maxValue ?? undefined}
                 min={BookPartNumberSchema.minValue ?? undefined}
                 onValueChange={field.onChange}
@@ -306,31 +298,12 @@ function AddBookForm({
           <FieldError error={errors.partNumber} id="add-book-part-number-error" />
         </div>
 
-        {serverError === undefined ? null : (
-          <p
-            className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            role="alert"
-          >
-            {serverError}
-          </p>
-        )}
+        {serverError === undefined ? null : <FormBanner variant="error">{serverError}</FormBanner>}
 
         <UnknownOutcomeNotice state={notice} />
-
-        <DialogFooter>
-          <Button disabled={linkBook.isPending} onClick={onDone} type="button" variant="secondary">
-            {t("cancel")}
-          </Button>
-          <Button
-            disabled={selectedBook === null || linkBook.isPending || isChecking}
-            loading={linkBook.isPending}
-            type="submit"
-          >
-            {t("submit")}
-          </Button>
-        </DialogFooter>
-      </form>
-    </>
+      </FormDialogBody>
+      <FormDialogFooter isBusy={isBusy} onCancel={onCancel} submitLabel={t("submit")} />
+    </FormDialogForm>
   );
 }
 
@@ -347,45 +320,38 @@ function ChooseStep({
   const createHref = `/books/new?seriesId=${seriesId}&partNumber=${defaultPartNumber}`;
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{t("chooseTitle")}</DialogTitle>
-        <DialogDescription>{t("chooseDescription")}</DialogDescription>
-      </DialogHeader>
+    <FormDialogBody className="gap-3">
+      <button className={choiceCardClass} onClick={onSearch} type="button">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-icon">
+          <UiIcon aria-hidden name="search" size={20} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-sm font-semibold text-ink">{t("optionSearchTitle")}</span>
+          <span className="text-xs text-muted-foreground">{t("optionSearchSubtitle")}</span>
+        </span>
+        <UiIcon
+          aria-hidden
+          className="shrink-0 text-muted-foreground"
+          name="chevron-right"
+          size={18}
+        />
+      </button>
 
-      <div className="flex flex-col gap-3">
-        <button className={choiceCardClass} onClick={onSearch} type="button">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-icon">
-            <UiIcon aria-hidden name="search" size={20} />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm font-semibold text-ink">{t("optionSearchTitle")}</span>
-            <span className="text-xs text-muted-foreground">{t("optionSearchSubtitle")}</span>
-          </span>
-          <UiIcon
-            aria-hidden
-            className="shrink-0 text-muted-foreground"
-            name="chevron-right"
-            size={18}
-          />
-        </button>
-
-        <Link className={choiceCardClass} href={createHref}>
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-icon">
-            <UiIcon aria-hidden name="sparkles" size={20} />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm font-semibold text-ink">{t("optionCreateTitle")}</span>
-            <span className="text-xs text-muted-foreground">{t("optionCreateSubtitle")}</span>
-          </span>
-          <UiIcon
-            aria-hidden
-            className="shrink-0 text-muted-foreground"
-            name="chevron-right"
-            size={18}
-          />
-        </Link>
-      </div>
-    </>
+      <Link className={choiceCardClass} href={createHref}>
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-icon">
+          <UiIcon aria-hidden name="sparkles" size={20} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-sm font-semibold text-ink">{t("optionCreateTitle")}</span>
+          <span className="text-xs text-muted-foreground">{t("optionCreateSubtitle")}</span>
+        </span>
+        <UiIcon
+          aria-hidden
+          className="shrink-0 text-muted-foreground"
+          name="chevron-right"
+          size={18}
+        />
+      </Link>
+    </FormDialogBody>
   );
 }

@@ -6,44 +6,47 @@ import type { MouseEvent } from "react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
-import { Button } from "@/components/ui/button";
-
 import type { RelationshipCreateSubmitInactive } from "../model/use-relationship-create-submit-gate";
 
-import { RelationshipEditorFooter } from "./relationship-editor-shell";
+import { RelationshipEditorAction, RelationshipEditorFooter } from "./relationship-editor-shell";
 
 type RelationshipCreateFooterProps = {
   inactive: Nullable<RelationshipCreateSubmitInactive>;
-  isBookBlocked: boolean;
+  isSubmitBlocked: boolean;
   isSubmitting: boolean;
   onCancel: () => void;
 };
 
 export function RelationshipCreateFooter({
   inactive,
-  isBookBlocked,
+  isSubmitBlocked,
   isSubmitting,
   onCancel,
 }: RelationshipCreateFooterProps) {
   const t = useTranslations("relationships.editor.actions");
+  const tForm = useTranslations("common.form");
   const incompleteHintId = useId();
 
   return (
-    <RelationshipEditorFooter>
-      <Button className="max-sm:min-h-11" onClick={onCancel} type="button" variant="secondary">
-        {t("cancel")}
-      </Button>
-      <Button
+    <RelationshipEditorFooter isBusy={isSubmitting}>
+      <RelationshipEditorAction
+        disabled={isSubmitting}
+        onClick={onCancel}
+        type="button"
+        variant="secondary"
+      >
+        {tForm("cancel")}
+      </RelationshipEditorAction>
+      <RelationshipEditorAction
         aria-describedby={toDescriptionId({ inactive, incompleteHintId })}
         aria-disabled={inactive === null ? undefined : true}
-        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:min-h-11"
-        disabled={isBookBlocked || isSubmitting}
+        disabled={isSubmitBlocked || isSubmitting}
         loading={isSubmitting}
         onClick={ignoreRepeatedClick}
         type="submit"
       >
         {t("create")}
-      </Button>
+      </RelationshipEditorAction>
       {inactive?.kind === "incomplete" ? (
         <span className="sr-only" id={incompleteHintId}>
           {t("incompleteHint")}

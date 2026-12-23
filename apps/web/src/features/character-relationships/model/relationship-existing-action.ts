@@ -1,8 +1,15 @@
 import type { CharacterRelationshipListItemView, Nullable } from "@app/shared";
 
+import { hasRelationshipItemHiddenValues } from "./relationship-reveal";
+
 export type RelationshipExistingAction =
   | { bookId: Nullable<string>; kind: "openDetails"; relationshipId: string }
-  | { bookId: string; kind: "addBookDetails"; relationshipId: string }
+  | {
+      bookId: string;
+      hasHiddenValues: boolean;
+      kind: "addBookDetails";
+      relationshipId: string;
+    }
   | { kind: "editOwned"; relationshipId: string }
   | { kind: "manageRecords" };
 
@@ -48,7 +55,15 @@ export function toRelationshipExistingActions({
   if (editableBookId === null || hasRelationshipBookState({ bookId: editableBookId, item })) {
     return [openDetails];
   }
-  return [openDetails, { bookId: editableBookId, kind: "addBookDetails", relationshipId }];
+  return [
+    openDetails,
+    {
+      bookId: editableBookId,
+      hasHiddenValues: hasRelationshipItemHiddenValues(item),
+      kind: "addBookDetails",
+      relationshipId,
+    },
+  ];
 }
 
 function toDetailsBookId({

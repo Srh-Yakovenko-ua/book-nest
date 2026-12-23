@@ -62,6 +62,7 @@ export class BookOwnershipService {
       fields: input,
       kind: "mark-bought",
       now,
+      storedPurchase: book.purchaseInfo,
     });
     await this.applyGuardedOwnershipChange({
       bookId,

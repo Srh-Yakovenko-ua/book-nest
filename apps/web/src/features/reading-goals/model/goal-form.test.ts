@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { createGoalFormSchema, reachesTargetOnCreation, toCreationPreviewQuery } from "./goal-form";
+import {
+  createGoalFormSchema,
+  isGoalPatchSaved,
+  reachesTargetOnCreation,
+  toCreationPreviewQuery,
+} from "./goal-form";
 
 const MESSAGES = {
   deadlinePast: "deadline-past",
+  nameHtml: "name-html",
   nameMax: "name-max",
   required: "required",
   targetMax: "target-max",
   targetMin: "target-min",
+  targetWhole: "target-whole",
 } as const;
 
 const TODAY = "2026-11-15";
@@ -86,5 +93,14 @@ describe("reachesTargetOnCreation", () => {
     { case: "a fractional target", countedCount: 2, targetCount: 1.5 },
   ])("does not report $case as reached", ({ countedCount, targetCount }) => {
     expect(reachesTargetOnCreation({ countedCount, targetCount })).toBe(false);
+  });
+});
+
+describe("isGoalPatchSaved", () => {
+  const saved = { deadline: "2026-12-31", name: "Осінній забіг", targetCount: 8 };
+
+  it("compares only the fields that were sent", () => {
+    expect(isGoalPatchSaved({ patch: { targetCount: 8 }, saved })).toBe(true);
+    expect(isGoalPatchSaved({ patch: { name: null, targetCount: 8 }, saved })).toBe(false);
   });
 });

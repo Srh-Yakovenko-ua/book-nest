@@ -11,7 +11,7 @@ import type { BookSelectOption } from "@/features/books/model/book-select-option
 
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { fireEvent, renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { makeQuote } from "../model/quotes.fixtures";
 import { QuoteDialog } from "./quote-dialog";
@@ -293,6 +293,19 @@ describe("QuoteDialog on a device with a wrong clock", () => {
 });
 
 describe("QuoteDialog while a create is on its way", () => {
+  it("sends one request when submit fires twice before the first one leaves", async () => {
+    postReplies = [() => json(QUOTE), () => json(QUOTE)];
+    const { onOpenChange } = renderCreate();
+    await userEvent.type(textField(), TEXT);
+    const submit = submitButton();
+
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(posts()).toHaveLength(1);
+  });
+
   it("ignores Escape, the close button and a second submit", async () => {
     postReplies = [() => new Promise(() => undefined)];
     const { onOpenChange } = renderCreate();

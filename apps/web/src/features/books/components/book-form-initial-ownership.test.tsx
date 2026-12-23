@@ -26,7 +26,7 @@ vi.mock("next/navigation", () => ({
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
 const ownershipCopy = messages.books.ownershipStatus;
-const discard = messages.books.cancelConfirm;
+const discard = messages.common.discardChanges;
 
 const EDITED_BOOK_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
@@ -63,6 +63,10 @@ function jsonResponse(body: unknown): Promise<Response> {
       status: 200,
     }),
   );
+}
+
+async function openOwnershipSection() {
+  await userEvent.click(screen.getByRole("button", { name: ownershipCopy.title }));
 }
 
 function ownershipOption(status: OwnershipStatus): HTMLElement {
@@ -129,8 +133,9 @@ describe("CreateBookForm initial ownership status", () => {
     { label: "a missing parameter", query: undefined },
     { label: "an unknown value", query: "stolen" },
     { label: "the delivery-only in_transit status", query: "in_transit" },
-  ])("falls back to the default status for $label", ({ query }) => {
+  ])("falls back to the default status for $label", async ({ query }) => {
     renderWithProviders(createFormFromQuery(query));
+    await openOwnershipSection();
 
     expect(ownershipOption("none")).toBeChecked();
     expect(ownershipOption("in_transit")).not.toBeChecked();
@@ -141,7 +146,7 @@ describe("CreateBookForm initial ownership status", () => {
 
     await userEvent.click(screen.getByRole("button", { name: messages.books.actions.cancel }));
 
-    expect(routerPush).toHaveBeenCalledWith("/");
+    expect(routerPush).toHaveBeenCalledWith("/books");
     expect(screen.queryByRole("alertdialog", { name: discard.title })).not.toBeInTheDocument();
   });
 
@@ -153,6 +158,19 @@ describe("CreateBookForm initial ownership status", () => {
 
     expect(await screen.findByRole("alertdialog", { name: discard.title })).toBeInTheDocument();
     expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("keeps an untouched section closed with its current value in the caption", async () => {
+    renderWithProviders(createFormFromQuery(undefined));
+    const toggle = screen.getByRole("button", { name: ownershipCopy.title });
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("radiogroup", { name: ownershipCopy.title })).not.toBeInTheDocument();
+    expect(toggle.closest("header")).toHaveTextContent(ownershipCopy.options.none);
+
+    await openOwnershipSection();
+
+    expect(screen.getByRole("radiogroup", { name: ownershipCopy.title })).toBeInTheDocument();
   });
 
   it("keeps the preselected status editable by hand", async () => {

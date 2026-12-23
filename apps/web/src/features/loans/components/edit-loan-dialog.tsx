@@ -1,47 +1,39 @@
 "use client";
 
-import type { LoanListItemView, UpdateLoanInput } from "@app/shared";
+import type { LoanListItemView, Nullable } from "@app/shared";
 
-import { zodResolver } from "@hookform/resolvers/zod";
-import { isAfter, isBefore, parseISO } from "date-fns";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
-import { Controller, useForm, type UseFormReturn, useWatch } from "react-hook-form";
-import { z } from "zod";
+import { useRef, useState } from "react";
+import { useWatch } from "react-hook-form";
+import { toast } from "sonner";
 
-import { DateField } from "@/components/date-field";
-import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
-import { Button } from "@/components/ui/button";
+import { FormBanner } from "@/components/form-banner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FieldError } from "@/components/ui/field-error";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReadFreshBook } from "@/features/books/api/use-book";
 import { useProfileTimeZone } from "@/features/settings";
-import {
-  CLEAN_CLOSE_GUARD_DRAFT,
-  type CloseGuardDraft,
-  useCloseGuard,
-} from "@/hooks/use-close-guard";
-import { emptyToNull } from "@/lib/empty-to-null";
-import { ISO_DAY, todayIsoDay } from "@/lib/iso-day";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import { todayIsoDay } from "@/lib/iso-day";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
-import type { LoanContactSelection } from "../model/loan-contact-selection";
+import type { LoanFormValues } from "../model/loan-form";
 
 import { useEditLoan } from "../api/use-loan-actions";
-import { toLoanErrorKey } from "../model/loan-error";
 import { restoreLoanTriggerFocus } from "../model/loan-focus";
-import { CreateLoanContactStep } from "./contact/create-loan-contact-step";
-import { LoanContactPicker } from "./loan-contact-picker";
-
-const NOTE_MAX = 300;
+import { carriesLoanTerms, storedLoanValues, toLoanPatch } from "../model/loan-form";
+import { LOAN_PAGES } from "../model/loan-pages";
+import { useLoanForm } from "../model/use-loan-form";
+import { useLoanRejection } from "../model/use-loan-rejection";
+import { LoanContactField } from "./loan-contact-field";
+import { LoanTermsFields } from "./loan-terms-fields";
 
 type EditLoanDialogProps = {
   loan: LoanListItemView;
@@ -49,381 +41,123 @@ type EditLoanDialogProps = {
   open: boolean;
 };
 
-type EditLoanStep = "create-contact" | "edit";
-
-type LoanMessages = {
-  contactRequired: string;
-  dateInvalid: string;
-  loanDateFuture: string;
-  noteMax: string;
-  reminderNeedsDate: string;
-  returnBeforeLoan: string;
-};
-
-type LoanValues = {
-  expectedReturnDate: string;
-  loanContactId: string;
-  loanContactName: string;
-  loanDate: string;
-  note: string;
-  remindToReturn: boolean;
-};
-
 export function EditLoanDialog({ loan, onOpenChange, open }: EditLoanDialogProps) {
-  const [draft, setDraft] = useState<CloseGuardDraft>(CLEAN_CLOSE_GUARD_DRAFT);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const guard = useCloseGuard({
-    focusFallback: () => contentRef.current?.focus(),
-    isDirty: draft.isDirty,
-    isOpen: open,
-    isPending: draft.isPending,
-    onClose: () => onOpenChange(false),
-  });
+  const t = useTranslations("loans.edit");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) guard.requestClose();
-        }}
-        open={open}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onCloseAutoFocus={(event) => restoreLoanTriggerFocus(event, loan.id)}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            requestAnimationFrame(() => {
-              document.getElementById("edit-loan-contact-picker")?.focus();
-            });
-          }}
-          ref={contentRef}
-        >
-          {open ? (
-            <EditLoanBody
-              loan={loan}
-              onCancel={guard.requestClose}
-              onDone={() => onOpenChange(false)}
-              onDraftChange={setDraft}
-            />
-          ) : null}
-        </DialogContent>
-      </Dialog>
-
-      <DiscardChangesDialog {...guard.discardDialog} />
-    </>
-  );
-}
-
-function buildPayload(values: LoanValues): UpdateLoanInput {
-  return {
-    expectedReturnDate: emptyToNull(values.expectedReturnDate),
-    loanContactId: values.loanContactId,
-    loanDate: emptyToNull(values.loanDate),
-    note: emptyToNull(values.note),
-    remindToReturn: values.remindToReturn,
-  };
-}
-
-function buildSchema({ messages, today }: { messages: LoanMessages; today: string }) {
-  return z
-    .object({
-      expectedReturnDate: z
-        .string()
-        .refine((value) => value.length === 0 || ISO_DAY.pattern.test(value), messages.dateInvalid),
-      loanContactId: z.string().min(1, messages.contactRequired),
-      loanContactName: z.string(),
-      loanDate: z
-        .string()
-        .refine((value) => value.length === 0 || ISO_DAY.pattern.test(value), messages.dateInvalid)
-        .refine(
-          (value) => value.length === 0 || !isAfter(parseISO(value), parseISO(today)),
-          messages.loanDateFuture,
-        ),
-      note: z.string().max(NOTE_MAX, messages.noteMax),
-      remindToReturn: z.boolean(),
-    })
-    .refine(
-      (value) =>
-        value.expectedReturnDate.length === 0 ||
-        value.loanDate.length === 0 ||
-        !isBefore(parseISO(value.expectedReturnDate), parseISO(value.loanDate)),
-      { message: messages.returnBeforeLoan, path: ["expectedReturnDate"] },
-    )
-    .refine((value) => !value.remindToReturn || value.expectedReturnDate.length > 0, {
-      message: messages.reminderNeedsDate,
-      path: ["expectedReturnDate"],
-    });
-}
-
-function EditLoanBody({
-  loan,
-  onCancel,
-  onDone,
-  onDraftChange,
-}: {
-  loan: LoanListItemView;
-  onCancel: () => void;
-  onDone: () => void;
-  onDraftChange: (draft: CloseGuardDraft) => void;
-}) {
-  const tErrors = useTranslations("books.details.loan.errors");
-  const tContact = useTranslations("loans.contactPicker");
-  const [createName, setCreateName] = useState("");
-  const [step, setStep] = useState<EditLoanStep>("edit");
-  const today = todayIsoDay(useProfileTimeZone());
-  const editLoan = useEditLoan();
-
-  const form = useForm<LoanValues>({
-    defaultValues: {
-      expectedReturnDate: loan.expectedReturnDate ?? "",
-      loanContactId: loan.loanContactId,
-      loanContactName: loan.personName,
-      loanDate: loan.loanDate ?? "",
-      note: loan.note ?? "",
-      remindToReturn: loan.remindToReturn,
-    },
-    mode: "onTouched",
-    resolver: zodResolver(
-      buildSchema({
-        messages: {
-          contactRequired: tContact("required"),
-          dateInvalid: tErrors("dateInvalid"),
-          loanDateFuture: tErrors("loanDateFuture"),
-          noteMax: tErrors("noteMax", { max: NOTE_MAX }),
-          reminderNeedsDate: tErrors("reminderNeedsDate"),
-          returnBeforeLoan: tErrors("returnBeforeLoan"),
-        },
-        today,
-      }),
-    ),
-  });
-
-  const isDirty = form.formState.isDirty;
-
-  useEffect(() => {
-    onDraftChange({ isDirty, isPending: editLoan.isPending });
-  }, [editLoan.isPending, isDirty, onDraftChange]);
-
-  if (step === "create-contact") {
-    return (
-      <CreateLoanContactStep
-        initialName={createName}
-        onBack={() => setStep("edit")}
-        onCancel={onCancel}
-        onResolved={({ contact }) => {
-          form.setValue("loanContactId", contact.id, { shouldDirty: true, shouldValidate: true });
-          form.setValue("loanContactName", contact.name);
-          setStep("edit");
-        }}
-      />
-    );
-  }
-
-  return (
-    <EditLoanForm
-      editLoan={editLoan}
-      form={form}
-      loan={loan}
-      onCancel={onCancel}
-      onDone={onDone}
-      onRequestCreate={(name) => {
-        setCreateName(name);
-        setStep("create-contact");
-      }}
-      today={today}
-    />
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description")}
+      onCloseAutoFocus={(event) => restoreLoanTriggerFocus(event, loan.id)}
+      size="standard"
+      title={t("title")}
+    >
+      <EditLoanForm {...dialog.form} loan={loan} />
+    </FormDialogFrame>
   );
 }
 
 function EditLoanForm({
-  editLoan,
-  form,
   loan,
   onCancel,
   onDone,
-  onRequestCreate,
-  today,
-}: {
-  editLoan: ReturnType<typeof useEditLoan>;
-  form: UseFormReturn<LoanValues>;
-  loan: LoanListItemView;
-  onCancel: () => void;
-  onDone: () => void;
-  onRequestCreate: (name: string) => void;
-  today: string;
-}) {
-  const t = useTranslations("books.details.loan");
-  const tErrors = useTranslations("books.details.loan.errors");
-  const tActions = useTranslations("books.actions");
-  const tEdit = useTranslations("loans.edit");
-  const [serverError, setServerError] = useState<null | string>(null);
-
-  const variant = loan.type === "lent_to_someone" ? "lent" : "borrowed";
-
+  onDraftChange,
+}: FormDialogControls & { loan: LoanListItemView }) {
+  const t = useTranslations("books.details.loan.errors");
+  const tForm = useTranslations("common.form");
+  const { direction } = LOAN_PAGES[loan.type];
+  const today = todayIsoDay(useProfileTimeZone());
+  const editLoan = useEditLoan();
+  const readFreshBook = useReadFreshBook();
+  const explainRejection = useLoanRejection();
+  const outcome = useSubmissionOutcome();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [baseline, setBaseline] = useState(() => storedLoanValues(loan));
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [hasLaterInput, setHasLaterInput] = useState(false);
+  const [newContactName, setNewContactName] = useState<Nullable<string>>(null);
+  const form = useLoanForm({ defaults: baseline, isLoanDateRequired: false, today });
   const {
     control,
-    formState: { errors },
+    formState: { submitCount },
+    getValues,
     handleSubmit,
-    setValue,
   } = form;
+  const current = { ...baseline, ...useWatch({ control }) };
+  const isDirty = toLoanPatch({ baseline, current }) !== null;
+  const isSubmitDisabled = !isDirty || newContactName !== null;
 
-  const loanContactId = useWatch({ control, name: "loanContactId" });
-  const loanContactName = useWatch({ control, name: "loanContactName" });
-  const contactSelection: LoanContactSelection | null =
-    loanContactId.length > 0
-      ? { contactId: loanContactId, kind: "picked", name: loanContactName }
-      : null;
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty,
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
+  });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: outcome.isBusy });
 
-  function handleContactChange(selection: LoanContactSelection | null) {
-    setValue("loanContactId", selection?.kind === "picked" ? selection.contactId : "", {
-      shouldDirty: true,
-      shouldValidate: true,
+  function save(values: LoanFormValues) {
+    const patch = toLoanPatch({ baseline, current: values });
+    if (patch === null) return;
+    setFormError(null);
+    setHasLaterInput(false);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) setFormError(explainRejection({ error, form, isContactFixed: false }));
+        else toast.error(t("generic"));
+      },
+      onSaved: ({ hasLaterInput: isEditedSince, isMounted, result }) => {
+        if (!isMounted) {
+          linkSavedToast({ toastId: toast.success(tForm("changesSaved")), write: result });
+          return;
+        }
+        if (!isEditedSince) {
+          onDone();
+          return;
+        }
+        setBaseline(values);
+        setHasLaterInput(true);
+      },
+      readInput: () => getValues(),
+      verify: async () => {
+        const { loanInfo } = await readFreshBook(loan.book.id);
+        return carriesLoanTerms({ loan: loanInfo, terms: patch });
+      },
+      write: () => editLoan.mutateAsync({ id: loan.book.id, payload: patch }),
     });
-    setValue("loanContactName", selection?.name ?? "");
   }
 
-  const onSubmit = handleSubmit((values) => {
-    setServerError(null);
-    editLoan.mutate(
-      { id: loan.book.id, payload: buildPayload(values) },
-      {
-        onError: (error) => setServerError(tErrors(toLoanErrorKey(error))),
-        onSuccess: onDone,
-      },
-    );
-  });
-
   return (
-    <form className="flex flex-col gap-5" noValidate onSubmit={onSubmit}>
-      <DialogHeader>
-        <DialogTitle>{tEdit("title")}</DialogTitle>
-        <DialogDescription>{tEdit("description")}</DialogDescription>
-      </DialogHeader>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="edit-loan-contact-picker">{t(`${variant}.personName`)}</Label>
-        <LoanContactPicker
-          describedBy={errors.loanContactId ? "edit-loan-contact-picker-error" : undefined}
-          direction={variant}
-          id="edit-loan-contact-picker"
-          invalid={errors.loanContactId !== undefined}
-          label={t(`${variant}.personName`)}
-          onChange={handleContactChange}
-          onRequestCreate={onRequestCreate}
-          placeholder={t(`${variant}.personNamePlaceholder`)}
-          value={contactSelection}
+    <FormDialogForm
+      isBusy={outcome.isBusy}
+      onSubmit={(event) => {
+        if (!isSubmitDisabled) void handleSubmit(save)(event);
+      }}
+      ref={formRef}
+    >
+      <FormDialogBody>
+        <LoanContactField
+          direction={direction}
+          form={form}
+          newContactName={newContactName}
+          onNewContactNameChange={setNewContactName}
         />
-        <FieldError error={errors.loanContactId} id="edit-loan-contact-picker-error" />
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="flex flex-1 flex-col gap-2">
-          <Label htmlFor="edit-loan-date">{t(`${variant}.loanDate`)}</Label>
-          <Controller
-            control={control}
-            name="loanDate"
-            render={({ field }) => (
-              <DateField
-                ariaLabel={t(`${variant}.loanDate`)}
-                describedBy={errors.loanDate ? "edit-loan-date-error" : undefined}
-                id="edit-loan-date"
-                invalid={errors.loanDate !== undefined}
-                onChange={(next) => field.onChange(next ?? "")}
-                placeholder={t("fields.datePlaceholder")}
-                today={today}
-                value={field.value}
-              />
-            )}
-          />
-          <FieldError error={errors.loanDate} id="edit-loan-date-error" />
-        </div>
-
-        <div className="flex flex-1 flex-col gap-2">
-          <Label htmlFor="edit-loan-return-date">{t("fields.returnDate")}</Label>
-          <Controller
-            control={control}
-            name="expectedReturnDate"
-            render={({ field }) => (
-              <DateField
-                allowFuture
-                ariaLabel={t("fields.returnDate")}
-                describedBy={errors.expectedReturnDate ? "edit-loan-return-date-error" : undefined}
-                id="edit-loan-return-date"
-                invalid={errors.expectedReturnDate !== undefined}
-                onChange={(next) => field.onChange(next ?? "")}
-                placeholder={t("fields.datePlaceholder")}
-                today={today}
-                value={field.value}
-              />
-            )}
-          />
-          <FieldError error={errors.expectedReturnDate} id="edit-loan-return-date-error" />
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="edit-loan-note">{t("fields.note")}</Label>
-        <Controller
-          control={control}
-          name="note"
-          render={({ field }) => (
-            <>
-              <Textarea
-                aria-describedby={
-                  errors.note
-                    ? "edit-loan-note-error edit-loan-note-counter"
-                    : "edit-loan-note-counter"
-                }
-                aria-invalid={errors.note !== undefined}
-                id="edit-loan-note"
-                maxLength={NOTE_MAX}
-                onChange={field.onChange}
-                placeholder={t("fields.notePlaceholder")}
-                value={field.value}
-              />
-              <div className="flex items-center justify-between gap-2">
-                <FieldError error={errors.note} id="edit-loan-note-error" />
-                <span
-                  className="ml-auto text-xs text-muted-foreground tabular-nums"
-                  id="edit-loan-note-counter"
-                >
-                  {field.value.length}/{NOTE_MAX}
-                </span>
-              </div>
-            </>
-          )}
+        <LoanTermsFields
+          direction={direction}
+          form={form}
+          isLoanDateRequired={false}
+          today={today}
         />
-      </div>
-
-      <Controller
-        control={control}
-        name="remindToReturn"
-        render={({ field }) => (
-          <label
-            className="flex cursor-pointer items-center justify-between gap-3"
-            htmlFor="edit-loan-remind"
-          >
-            <span className="text-sm text-foreground">{t("fields.remindToReturn")}</span>
-            <Switch checked={field.value} id="edit-loan-remind" onCheckedChange={field.onChange} />
-          </label>
-        )}
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        {hasLaterInput ? <FormBanner variant="warning">{tForm("laterInput")}</FormBanner> : null}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        hint={isDirty ? undefined : tForm("noChanges")}
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={isSubmitDisabled}
+        onCancel={onCancel}
+        submitLabel={tForm("save")}
       />
-
-      {serverError === null ? null : (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {serverError}
-        </p>
-      )}
-
-      <DialogFooter>
-        <Button onClick={onCancel} type="button" variant="secondary">
-          {tActions("cancel")}
-        </Button>
-        <Button disabled={editLoan.isPending} loading={editLoan.isPending} type="submit">
-          {t("submit")}
-        </Button>
-      </DialogFooter>
-    </form>
+    </FormDialogForm>
   );
 }

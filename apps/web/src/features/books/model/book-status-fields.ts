@@ -66,13 +66,23 @@ const READING_PROGRESS_FIELDS: Record<ReadingStatus, readonly ReadingProgressFie
   want_to_read: [],
 };
 
+const SHIPMENT_FIELDS = [
+  "deliveryService",
+  "expectedDeliveryDate",
+  "note",
+  "trackingNumber",
+  "trackingUrl",
+] as const;
+
+const UNTYPED_OWNERSHIP_VALUES = { currency: "UAH", deliveryStatus: "ordered" } as const;
+
 export function ownershipBlockHasData(
   status: OwnershipStatus,
   block: Record<string, unknown> | undefined,
 ): boolean {
   if (block === undefined) return false;
   const keys = activeOwnershipKeys(status);
-  return keys.some((key) => hasMeaningfulValue(block[key]));
+  return keys.some((key) => hasMeaningfulValue(block[key]) && !isUntypedOwnershipValue(key, block));
 }
 
 export function ownershipLoanDirection(status: OwnershipStatus): LoanDirection {
@@ -106,26 +116,30 @@ export function readingProgressFieldsFor(status: ReadingStatus): readonly Readin
   return READING_PROGRESS_FIELDS[status];
 }
 
-export function readingProgressHasData(
-  status: ReadingStatus,
-  progress: Partial<Record<ReadingProgressField, unknown>> | undefined,
-): boolean {
-  const fields = readingProgressFieldsFor(status);
-  if (fields.length === 0 || progress === undefined) return false;
-  return fields.some((field) => hasMeaningfulValue(progress[field]));
+export function readingProgressLoss({
+  next,
+  progress,
+  status,
+}: {
+  next: ReadingStatus;
+  progress: Partial<Record<ReadingProgressField, unknown>> | undefined;
+  status: ReadingStatus;
+}): ReadingProgressField[] {
+  const keptFields = readingProgressFieldsFor(next);
+  return readingProgressFieldsFor(status).filter(
+    (field) => !keptFields.includes(field) && hasMeaningfulValue(progress?.[field]),
+  );
+}
+
+export function shipmentHasData(delivery: Record<string, unknown> | undefined): boolean {
+  if (delivery === undefined) return false;
+  return SHIPMENT_FIELDS.some((field) => hasMeaningfulValue(delivery[field]));
 }
 
 function activeOwnershipKeys(status: OwnershipStatus): readonly string[] {
   if (ownershipUsesPurchase(status)) return ["storeName", "storeUrl", "expectedPrice", "currency"];
   if (ownershipUsesDelivery(status))
-    return [
-      "storeName",
-      "orderNumber",
-      "orderDate",
-      "expectedDeliveryDate",
-      "deliveryStatus",
-      "note",
-    ];
+    return ["storeName", "orderNumber", "orderDate", "price", "deliveryStatus", ...SHIPMENT_FIELDS];
   if (ownershipUsesLoan(status)) return ["loanContactId", "loanDate", "expectedReturnDate", "note"];
   return [];
 }
@@ -135,6 +149,12 @@ function hasMeaningfulValue(value: unknown): boolean {
   if (typeof value === "string") return value.trim().length > 0;
   if (typeof value === "number") return true;
   return Boolean(value);
+}
+
+function isUntypedOwnershipValue(key: string, block: Record<string, unknown>): boolean {
+  return Object.entries(UNTYPED_OWNERSHIP_VALUES).some(
+    ([name, untyped]) => name === key && block[key] === untyped,
+  );
 }
 
 function pickReadingProgress(values: StatusPayload): Record<string, unknown> {

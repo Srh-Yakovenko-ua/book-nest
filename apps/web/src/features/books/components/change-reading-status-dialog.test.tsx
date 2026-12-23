@@ -4,6 +4,7 @@ import { defaultUserProfileSettings } from "@app/shared";
 import { parseISO } from "date-fns";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
@@ -97,17 +98,23 @@ function dateTriggerName(day: string) {
   return `${reading.statusDialog.date}, ${day}`;
 }
 
+function detailReads() {
+  return fetchMock.mock.calls.filter(
+    ([url, init]) =>
+      String(url).endsWith(`/api/books/${book.id}`) &&
+      (init?.method ?? "GET").toUpperCase() === "GET",
+  );
+}
+
+function impressionField() {
+  return screen.getByRole("textbox", { name: messages.books.readingStatus.fields.impression });
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
     status,
   });
-}
-
-async function loadCurrentData() {
-  const refresh = screen.getByRole("button", { name: conflictCopy.refresh });
-  await waitFor(() => expect(refresh).toBeEnabled());
-  await userEvent.click(refresh);
 }
 
 function lossConflictResponse(losses: ReadingLossField[]): Response {
@@ -128,7 +135,7 @@ async function reachLossConflict(losses: ReadingLossField[]) {
   await userEvent.click(screen.getByRole("radio", { name: statusOptions.not_started }));
   await userEvent.click(screen.getByRole("checkbox", { name: resetCopy.confirmLoss }));
   await userEvent.click(screen.getByRole("button", { name: reading.intentSubmit.editStatus }));
-  await screen.findByRole("alert");
+  await screen.findByText(messages.common.form.errors.conflict);
 }
 
 function rejectedStatusResponse(): Response {
@@ -297,21 +304,18 @@ describe("ChangeReadingStatusDialog reading data loss", () => {
     expect(statusPayload()).toBeUndefined();
   });
 
-  it("stays open with an error when the server reports an unconfirmed loss", async () => {
+  it("explains an unconfirmed loss and asks to confirm it again", async () => {
     const onOpenChange = vi.fn();
     renderWithProviders(
       <ChangeReadingStatusDialog book={finishedBook} onOpenChange={onOpenChange} open />,
     );
 
-    await reachLossConflict(["rating"]);
+    await reachLossConflict(["impression"]);
 
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      conflictCopy.description.replace("{fields}", conflictCopy.fields.rating),
-    );
+    expect(await screen.findByText(refreshedNotice)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: statusOptions.not_started })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: resetCopy.confirmLoss })).not.toBeChecked();
-    expect(screen.getByRole("dialog", { name: reading.intents.editStatus })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: reading.intentSubmit.editStatus })).toBeDisabled();
-    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -335,7 +339,7 @@ describe("ChangeReadingStatusDialog reading data loss", () => {
     expect(screen.queryByRole("button", { name: conflictCopy.refresh })).not.toBeInTheDocument();
   });
 
-  it("enables loading the current data only once the book has been fetched again", async () => {
+  it("holds the save back until the current data is loaded", async () => {
     let releaseDetail: () => void = () => undefined;
     const detailGate = new Promise<void>((resolve) => {
       releaseDetail = resolve;
@@ -346,56 +350,75 @@ describe("ChangeReadingStatusDialog reading data loss", () => {
     );
 
     await reachLossConflict(["impression"]);
-    const refresh = screen.getByRole("button", { name: conflictCopy.refresh });
-    expect(refresh).toBeDisabled();
+    const submit = screen.getByRole("button", { name: reading.intentSubmit.editStatus });
+    expect(submit).toBeDisabled();
 
     releaseDetail();
 
-    await waitFor(() => expect(refresh).toBeEnabled());
+    await waitFor(() => expect(submit).toBeEnabled());
   });
 
-  it("asks to close and reopen when the current data cannot be loaded", async () => {
-    let failDetail: () => void = () => undefined;
-    const detailGate = new Promise<void>((resolve) => {
-      failDetail = resolve;
-    });
-    detailResponse = () => detailGate.then(() => jsonResponse({ message: "boom" }, 500));
+  it("offers to load the current data again when the first read fails", async () => {
+    detailResponse = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
     renderWithProviders(
       <ChangeReadingStatusDialog book={finishedBook} onOpenChange={vi.fn()} open />,
     );
 
     await reachLossConflict(["impression"]);
-    expect(screen.queryByText(reading.statusDialog.contextChanged)).not.toBeInTheDocument();
-
-    failDetail();
-
-    expect(await screen.findByText(reading.statusDialog.contextChanged)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: conflictCopy.refresh })).not.toBeInTheDocument();
-  });
-
-  it("reloads the form with the current book and says what the reset now clears", async () => {
-    renderWithProviders(
-      <ChangeReadingStatusDialog book={finishedBook} onOpenChange={vi.fn()} open />,
+    expect(await screen.findByText(messages.common.form.errors.refetch)).toHaveAttribute(
+      "role",
+      "alert",
     );
-
-    await reachLossConflict(["impression"]);
-    await loadCurrentData();
+    detailResponse = currentBookResponse;
+    await userEvent.click(screen.getByRole("button", { name: conflictCopy.refresh }));
 
     expect(await screen.findByText(refreshedNotice)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: statusOptions.not_started }));
+  });
+
+  it("shows the current value and what the reset now clears", async () => {
+    renderWithProviders(
+      <ChangeReadingStatusDialog book={finishedBook} onOpenChange={vi.fn()} open />,
+    );
+
+    await reachLossConflict(["impression"]);
+
+    expect(await screen.findByText("A twist I did not see coming")).toBeInTheDocument();
     const cleared = screen.getByRole("list", { name: resetCopy.cleared });
     expect(within(cleared).getByText(resetCopy.fields.impression)).toBeInTheDocument();
   });
 
-  it("resends after a reload only once the loss is confirmed again", async () => {
+  it("keeps the text typed before the conflict", async () => {
+    renderWithProviders(
+      <ChangeReadingStatusDialog book={finishedBook} onOpenChange={vi.fn()} open />,
+    );
+    await userEvent.type(impressionField(), "My own words");
+
+    await reachLossConflict(["impression"]);
+    await screen.findByText(refreshedNotice);
+    await userEvent.click(screen.getByRole("radio", { name: statusOptions.finished }));
+
+    expect(impressionField()).toHaveValue("My own words");
+  });
+
+  it("takes over the current text when nothing was typed before the conflict", async () => {
     renderWithProviders(
       <ChangeReadingStatusDialog book={finishedBook} onOpenChange={vi.fn()} open />,
     );
 
     await reachLossConflict(["impression"]);
-    await loadCurrentData();
     await screen.findByText(refreshedNotice);
-    await userEvent.click(screen.getByRole("radio", { name: statusOptions.not_started }));
+    await userEvent.click(screen.getByRole("radio", { name: statusOptions.finished }));
+
+    expect(impressionField()).toHaveValue("A twist I did not see coming");
+  });
+
+  it("resends only once the loss is confirmed again", async () => {
+    renderWithProviders(
+      <ChangeReadingStatusDialog book={finishedBook} onOpenChange={vi.fn()} open />,
+    );
+
+    await reachLossConflict(["impression"]);
+    await screen.findByText(refreshedNotice);
     await userEvent.click(screen.getByRole("button", { name: reading.intentSubmit.editStatus }));
 
     expect(await screen.findByText(resetCopy.confirmRequired)).toBeInTheDocument();
@@ -408,33 +431,110 @@ describe("ChangeReadingStatusDialog reading data loss", () => {
     expect(statusPayloads()[1]).toHaveProperty("confirmedLosses", ["rating", "impression"]);
   });
 
-  it("announces as an alert that the current data could not be loaded", async () => {
-    let failDetail: () => void = () => undefined;
-    const detailGate = new Promise<void>((resolve) => {
-      failDetail = resolve;
-    });
-    detailResponse = () => detailGate.then(() => jsonResponse({ message: "boom" }, 500));
+  it("moves focus to the notice once the current data is loaded", async () => {
     renderWithProviders(
       <ChangeReadingStatusDialog book={finishedBook} onOpenChange={vi.fn()} open />,
     );
 
     await reachLossConflict(["impression"]);
-    failDetail();
-
-    const failure = await screen.findByText(reading.statusDialog.contextChanged);
-    expect(failure).toHaveAttribute("role", "alert");
-  });
-
-  it("moves focus to the refreshed notice once the current data is loaded", async () => {
-    renderWithProviders(
-      <ChangeReadingStatusDialog book={finishedBook} onOpenChange={vi.fn()} open />,
-    );
-
-    await reachLossConflict(["impression"]);
-    await loadCurrentData();
 
     const notice = await screen.findByText(refreshedNotice);
-    await waitFor(() => expect(notice).toHaveFocus());
+    await waitFor(() => expect(notice.parentElement).toHaveFocus());
+  });
+});
+
+describe("ChangeReadingStatusDialog changed fields", () => {
+  it("sends null for a cleared impression and leaves the untouched rating out", async () => {
+    renderWithProviders(
+      <ChangeReadingStatusDialog book={finishedBookWithImpression} onOpenChange={vi.fn()} open />,
+    );
+
+    await userEvent.clear(impressionField());
+    await userEvent.click(screen.getByRole("button", { name: reading.intentSubmit.editStatus }));
+
+    await waitFor(() =>
+      expect(statusPayload()).toEqual({
+        date: "2026-02-10",
+        impression: null,
+        status: "finished",
+      }),
+    );
+  });
+
+  it("is clean again once the change is reverted", async () => {
+    const onOpenChange = vi.fn();
+    renderWithProviders(<ChangeReadingStatusDialog book={book} onOpenChange={onOpenChange} open />);
+
+    await userEvent.click(screen.getByRole("radio", { name: statusOptions.paused }));
+    expect(screen.queryByText(messages.common.form.noChanges)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: statusOptions.reading }));
+
+    expect(screen.getByText(messages.common.form.noChanges)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("asks before it drops a typed impression", async () => {
+    const onOpenChange = vi.fn();
+    renderWithProviders(
+      <ChangeReadingStatusDialog book={finishedBook} onOpenChange={onOpenChange} open />,
+    );
+
+    await userEvent.type(impressionField(), "Draft");
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
+
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChangeReadingStatusDialog submission", () => {
+  it("sends one request when the save is double-clicked", async () => {
+    statusResponse = () => new Promise<Response>(() => undefined);
+    const user = userEvent.setup({ delay: null });
+    renderWithProviders(<ChangeReadingStatusDialog book={book} onOpenChange={vi.fn()} open />);
+    await user.click(screen.getByRole("radio", { name: statusOptions.paused }));
+
+    await user.dblClick(screen.getByRole("button", { name: reading.intentSubmit.editStatus }));
+
+    await waitFor(() => expect(statusPayloads()).toHaveLength(1));
+    expect(await screen.findByText(messages.common.form.saving)).toBeInTheDocument();
+    expect(statusPayloads()).toHaveLength(1);
+  });
+
+  it("closes after one read when the answer was lost but the status is saved", async () => {
+    statusResponse = () => Promise.reject(new TypeError("Failed to fetch"));
+    detailResponse = () => {
+      const { date } = z.object({ date: z.string() }).parse(statusPayload());
+      return Promise.resolve(
+        jsonResponse(
+          makeBookDetailsView({
+            ...pausedBook,
+            readingProgress: {
+              abandonedAt: null,
+              currentPage: 220,
+              finishedAt: null,
+              impression: null,
+              lastProgressUpdateAt: "2026-01-25",
+              note: null,
+              pausedAt: date,
+              rating: null,
+              startedAt: "2026-01-20",
+            },
+          }),
+        ),
+      );
+    };
+    const onOpenChange = vi.fn();
+    renderWithProviders(<ChangeReadingStatusDialog book={book} onOpenChange={onOpenChange} open />);
+
+    await userEvent.click(screen.getByRole("radio", { name: statusOptions.paused }));
+    await userEvent.click(screen.getByRole("button", { name: reading.intentSubmit.editStatus }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(statusPayloads()).toHaveLength(1);
+    expect(detailReads()).toHaveLength(1);
   });
 });
 

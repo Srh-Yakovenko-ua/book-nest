@@ -71,9 +71,20 @@ export function useAddToReadingQueue() {
   });
 }
 
-export function useReadingQueue(params?: ReadingQueueControllerGetQueueParams) {
+export function useReadFreshReadingQueue() {
+  const queryClient = useQueryClient();
+
+  return (): Promise<ReadingQueueView> =>
+    queryClient.fetchQuery({ ...readingQueueQueryOptions(), staleTime: 0 });
+}
+
+export function useReadingQueue(
+  params?: ReadingQueueControllerGetQueueParams,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useQuery({
     ...readingQueueQueryOptions(params),
+    enabled,
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: true,
   });

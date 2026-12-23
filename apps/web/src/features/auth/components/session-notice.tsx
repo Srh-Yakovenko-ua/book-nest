@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
+import { FormBanner } from "@/components/form-banner";
 import { Button } from "@/components/ui/button";
 import { assertNever } from "@/lib/assert-never";
 import { focusWhenNothingFocused } from "@/lib/focus-on-mount";
@@ -13,7 +14,6 @@ import { cn } from "@/lib/utils";
 import { useLogout } from "../api/use-logout";
 import { useRetrySessionRefresh } from "../api/use-retry-session-refresh";
 import { type SessionStatus, useAuthStore } from "../model/auth-store";
-import { FormBanner } from "./form-banner";
 
 const NOTICE_STATUSES: ReadonlySet<SessionStatus> = new Set<SessionStatus>([
   "expired",

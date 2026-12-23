@@ -4,7 +4,9 @@ import type { BookStoreLinkView, Nullable, PurchaseInfoView } from "@app/shared"
 import type { FieldError as RhfFieldError } from "react-hook-form";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
 
+import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,6 +26,7 @@ import { formatStorePrice } from "@/lib/format-price";
 import { cn } from "@/lib/utils";
 
 import {
+  hasTypedStorePrice,
   OTHER_STORE_SOURCE,
   STORE_SOURCE_CURRENCIES,
   type StoreSourceValue,
@@ -39,6 +42,7 @@ type StoreSourceErrors = {
 type StoreSourceFieldsProps = {
   bestOfferLinkId: Nullable<string>;
   errors: StoreSourceErrors;
+  isPriceDisabled?: boolean;
   onBlur: () => void;
   onChange: (next: StoreSourceValue) => void;
   purchaseInfo: Nullable<PurchaseInfoView>;
@@ -49,6 +53,7 @@ type StoreSourceFieldsProps = {
 export function StoreSourceFields({
   bestOfferLinkId,
   errors,
+  isPriceDisabled = false,
   onBlur,
   onChange,
   purchaseInfo,
@@ -57,8 +62,11 @@ export function StoreSourceFields({
 }: StoreSourceFieldsProps) {
   const t = useTranslations("books.details.ownership.buyConfirm");
   const tDialog = useTranslations("books.details.ownership.buyDialog");
+  const tBranch = useTranslations("common.form.branch");
   const locale = useLocale();
+  const [requestedSource, setRequestedSource] = useState<Nullable<string>>(null);
   const selectedLink = storeLinks.find((link) => link.id === value.source) ?? null;
+  const isPriceTyped = hasTypedStorePrice({ link: selectedLink, purchaseInfo, value });
 
   const selectSource = (source: string) => {
     const link = storeLinks.find((item) => item.id === source) ?? null;
@@ -70,7 +78,10 @@ export function StoreSourceFields({
       {storeLinks.length === 0 ? null : (
         <RadioGroup
           aria-label={t("sourceLegend")}
-          onValueChange={selectSource}
+          onValueChange={(source) => {
+            if (isPriceTyped) setRequestedSource(source);
+            else selectSource(source);
+          }}
           value={value.source}
         >
           {storeLinks.map((link) => (
@@ -115,6 +126,7 @@ export function StoreSourceFields({
             aria-describedby={errors.price ? "store-source-price-error" : undefined}
             aria-invalid={errors.price !== undefined}
             className="h-10"
+            disabled={isPriceDisabled}
             id="store-source-price"
             inputMode="decimal"
             min={0}
@@ -134,6 +146,7 @@ export function StoreSourceFields({
           <Label htmlFor="store-source-currency">{tDialog("currency")}</Label>
           <div className="w-full sm:w-28">
             <Select
+              disabled={isPriceDisabled}
               onValueChange={(currency) =>
                 onChange({ ...value, currency: toCurrency(currency, value.currency) })
               }
@@ -156,6 +169,24 @@ export function StoreSourceFields({
           </div>
         </div>
       </div>
+
+      <DiscardChangesDialog
+        cancelLabel={tBranch("cancel")}
+        confirmLabel={tBranch("confirm")}
+        description={tBranch("option.description")}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          document.getElementById(`store-source-${value.source}`)?.focus();
+        }}
+        onConfirm={() => {
+          if (requestedSource !== null) selectSource(requestedSource);
+        }}
+        onOpenChange={(open) => {
+          if (!open) setRequestedSource(null);
+        }}
+        open={requestedSource !== null}
+        title={tBranch("option.title")}
+      />
     </>
   );
 }

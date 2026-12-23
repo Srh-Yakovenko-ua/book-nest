@@ -21,6 +21,7 @@ import { hasHighlightedOption, pressButtonOnEnter } from "@/lib/command-keys";
 
 import type { CreateBookFormValues } from "../model/create-book-form";
 
+import { firstErrorMessage } from "../model/book-form-error-fields";
 import { useBookTagOptions } from "../model/use-book-tag-options";
 import { BookTagsHint } from "./book-tags-hint";
 import { LookupStatus } from "./lookup-status";
@@ -39,6 +40,7 @@ const TAGS_FIELD_IDS = {
 type TagsFieldProps = {
   control: Control<CreateBookFormValues>;
   errors: FieldErrors<CreateBookFormValues>;
+  onUncommittedChange?: (isUncommitted: boolean) => void;
   tagColorOf: (name: string) => TagColor;
 };
 
@@ -54,7 +56,7 @@ export function TagsField(props: TagsFieldProps) {
   );
 }
 
-function TagsCombobox({ control, errors, tagColorOf }: TagsFieldProps) {
+function TagsCombobox({ control, errors, onUncommittedChange, tagColorOf }: TagsFieldProps) {
   const t = useTranslations("books");
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -83,6 +85,12 @@ function TagsCombobox({ control, errors, tagColorOf }: TagsFieldProps) {
   const isUncommitted = term !== "" && term !== pickedTerm;
   const errorText = draftError ?? tagsErrorText();
 
+  const reportUncommitted = useEffectEvent((next: boolean) => onUncommittedChange?.(next));
+
+  useEffect(() => {
+    reportUncommitted(isUncommitted);
+  }, [isUncommitted]);
+
   const blockSubmitWithDraft = useEffectEvent((event: SubmitEvent) => {
     if (!isUncommitted) return;
     event.preventDefault();
@@ -100,12 +108,11 @@ function TagsCombobox({ control, errors, tagColorOf }: TagsFieldProps) {
   }, []);
 
   function tagsErrorText(): Nullable<string> {
-    const error = errors.tags;
-    if (typeof error?.message !== "string") return null;
-    if (typeof error.type === "string" && TAGS_LIMIT_ERROR_TYPES.has(error.type)) {
+    const type = errors.tags?.type;
+    if (typeof type === "string" && TAGS_LIMIT_ERROR_TYPES.has(type)) {
       return t("classification.tagsLimitReached", { max: BOOK_TAGS_MAX });
     }
-    return error.message;
+    return firstErrorMessage(errors.tags) ?? null;
   }
 
   function emptyText(): Nullable<string> {

@@ -61,14 +61,19 @@ const AUTH_ERROR_KEYS = new Set<string>(AUTH_ERROR_KEY_LIST);
 
 export type ResolvedMessage = { key: AuthErrorKey; kind: "key" } | { kind: "raw"; text: string };
 
-type ServerFieldError = {
-  field: "email" | "nickname";
+type ServerFieldError<Field extends string> = {
+  field: Field;
   key: AuthErrorKey;
 };
 
-type ServerFormError = {
-  fieldErrors: ServerFieldError[];
+type ServerFormError<Field extends string> = {
+  fieldErrors: ServerFieldError<Field>[];
   formMessageKey: AuthErrorKey | null;
+};
+
+type ServerRejection<Field extends string> = {
+  error: unknown;
+  fields: Record<Field, AuthErrorKey>;
 };
 
 export function isEmailNotVerified(error: unknown): boolean {
@@ -102,34 +107,32 @@ export function resolveFieldMessage(field: string, message: string | undefined):
   return { kind: "raw", text: message };
 }
 
-export function resolveServerError(error: unknown): ServerFormError {
+export function resolveServerError<Field extends string>({
+  error,
+  fields,
+}: ServerRejection<Field>): ServerFormError<Field> {
   if (error instanceof SessionSupersededError) return { fieldErrors: [], formMessageKey: null };
 
   if (!(error instanceof ApiError)) {
     return { fieldErrors: [], formMessageKey: "errors.serviceUnavailable" };
   }
 
-  const fieldErrors = mapFieldErrors(error);
-  if (fieldErrors.length > 0) {
-    return { fieldErrors, formMessageKey: null };
+  const rejectedFields = error.fieldErrors ?? [];
+  if (rejectedFields.length === 0) {
+    return { fieldErrors: [], formMessageKey: mapFormMessageKey(error) };
   }
 
-  return { fieldErrors: [], formMessageKey: mapFormMessageKey(error) };
+  const isMapped = (field: string): field is Field => Object.hasOwn(fields, field);
+  const fieldErrors = rejectedFields
+    .map(({ field }) => field)
+    .filter(isMapped)
+    .map((field) => ({ field, key: fields[field] }));
+  const isFullyMapped = fieldErrors.length === rejectedFields.length;
+  return { fieldErrors, formMessageKey: isFullyMapped ? null : "errors.unknown" };
 }
 
 function asAuthErrorKey(value: string): AuthErrorKey | null {
   return AUTH_ERROR_KEYS.has(value) ? (value as AuthErrorKey) : null;
-}
-
-function mapFieldErrors(error: ApiError): ServerFieldError[] {
-  if (error.fieldErrors === undefined) return [];
-
-  const mapped: ServerFieldError[] = [];
-  for (const item of error.fieldErrors) {
-    if (item.field === "email") mapped.push({ field: "email", key: "errors.emailTaken" });
-    if (item.field === "nickname") mapped.push({ field: "nickname", key: "errors.nicknameTaken" });
-  }
-  return mapped;
 }
 
 function mapFormMessageKey(error: ApiError): AuthErrorKey {
@@ -138,6 +141,6 @@ function mapFormMessageKey(error: ApiError): AuthErrorKey {
     return "errors.emailNotVerified";
   }
   if (error.status === HTTP_STATUS.tooManyRequests) return "errors.tooManyAttempts";
-  if (error.status === HTTP_STATUS.badRequest) return "errors.invalidToken";
+  if (error.status === HTTP_STATUS.badRequest) return "errors.unknown";
   return "errors.serviceUnavailable";
 }

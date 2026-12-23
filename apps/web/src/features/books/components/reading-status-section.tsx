@@ -17,7 +17,7 @@ import { readingStatuses } from "@/lib/book-status";
 import type { CreateBookFormValues } from "../model/create-book-form";
 
 import { READING_STATUS_OPTIONS, readingProgressFieldsFor } from "../model/book-status-fields";
-import { READING_STATUS_FIELDS } from "../model/section-completeness";
+import { hasSectionError, READING_STATUS_FIELDS } from "../model/section-completeness";
 import { FormSection } from "./form-section";
 import { StatusChipGroup } from "./status-chip-group";
 import { useSectionCompletion } from "./use-section-completion";
@@ -61,6 +61,7 @@ type ReadingStatusSectionProps = {
   control: Control<CreateBookFormValues>;
   errors: FieldErrors<CreateBookFormValues>;
   initialPagesCount?: number;
+  isCollapsible?: boolean;
   onRequestChange?: (next: ReadingStatus, apply: () => void) => void;
 };
 
@@ -68,6 +69,7 @@ export function ReadingStatusSection({
   control,
   errors,
   initialPagesCount,
+  isCollapsible,
   onRequestChange,
 }: ReadingStatusSectionProps) {
   const t = useTranslations("books");
@@ -85,6 +87,7 @@ export function ReadingStatusSection({
     currentPageValue > pagesCountValue;
   const fields = new Set(readingProgressFieldsFor(status ?? "not_started"));
   const progressErrors = errors.readingProgress;
+  const isCurrentPageInvalid = currentPageExceeds || progressErrors?.currentPage !== undefined;
   const complete = useSectionCompletion(control, READING_STATUS_FIELDS);
 
   return (
@@ -92,7 +95,10 @@ export function ReadingStatusSection({
       complete={complete}
       completeLabel={t("form.sectionComplete")}
       description={t("readingStatus.description")}
+      hasError={hasSectionError(errors, ["readingProgress"])}
       icon="bookmark"
+      isCollapsible={isCollapsible}
+      summary={t(`readingStatus.options.${status ?? "not_started"}`)}
       title={t("readingStatus.title")}
     >
       <Controller
@@ -128,26 +134,24 @@ export function ReadingStatusSection({
                 control={control}
                 name="readingProgress.currentPage"
                 render={({ field }) => (
-                  <NumberStepper
-                    ariaLabel={t("readingStatus.fields.currentPage")}
-                    decrementLabel={tCommon("decrement")}
-                    describedBy={
-                      currentPageExceeds || progressErrors?.currentPage
-                        ? "reading-current-page-error"
-                        : undefined
-                    }
-                    incrementLabel={tCommon("increment")}
-                    max={typeof pagesCountValue === "number" ? pagesCountValue : CURRENT_PAGE_MAX}
-                    min={0}
-                    onValueChange={field.onChange}
-                    size="sm"
-                    suffix={
-                      typeof pagesCountValue === "number"
-                        ? t("readingStatus.currentPageHint", { total: pagesCountValue })
-                        : undefined
-                    }
-                    value={typeof field.value === "number" ? field.value : 0}
-                  />
+                  <div aria-invalid={isCurrentPageInvalid}>
+                    <NumberStepper
+                      ariaLabel={t("readingStatus.fields.currentPage")}
+                      decrementLabel={tCommon("decrement")}
+                      describedBy={isCurrentPageInvalid ? "reading-current-page-error" : undefined}
+                      incrementLabel={tCommon("increment")}
+                      max={typeof pagesCountValue === "number" ? pagesCountValue : CURRENT_PAGE_MAX}
+                      min={0}
+                      onValueChange={field.onChange}
+                      size="sm"
+                      suffix={
+                        typeof pagesCountValue === "number"
+                          ? t("readingStatus.currentPageHint", { total: pagesCountValue })
+                          : undefined
+                      }
+                      value={typeof field.value === "number" ? field.value : 0}
+                    />
+                  </div>
                 )}
               />
               {currentPageExceeds ? (
@@ -171,18 +175,18 @@ export function ReadingStatusSection({
                 control={control}
                 name="readingProgress.rating"
                 render={({ field }) => (
-                  <Rating
-                    aria-describedby={
-                      errors.readingProgress?.rating ? "reading-rating-error" : undefined
-                    }
-                    label={t("readingStatus.fields.rating")}
-                    max={RATING_MAX}
-                    onValueChange={(next) =>
-                      field.onChange(Math.max(0.5, Math.min(RATING_MAX, next)))
-                    }
-                    size="lg"
-                    value={typeof field.value === "number" ? field.value : 0}
-                  />
+                  <div aria-invalid={progressErrors?.rating !== undefined}>
+                    <Rating
+                      aria-describedby={progressErrors?.rating ? "reading-rating-error" : undefined}
+                      label={t("readingStatus.fields.rating")}
+                      max={RATING_MAX}
+                      onValueChange={(next) =>
+                        field.onChange(Math.max(0.5, Math.min(RATING_MAX, next)))
+                      }
+                      size="lg"
+                      value={typeof field.value === "number" ? field.value : 0}
+                    />
+                  </div>
                 )}
               />
               <FieldError error={progressErrors?.rating} id="reading-rating-error" />
@@ -324,7 +328,7 @@ function ProgressTextField({
           <div className="flex flex-col gap-2">
             <Label htmlFor={id}>{label}</Label>
             <Textarea
-              aria-describedby={counterId}
+              aria-describedby={error ? `${errorId} ${counterId}` : counterId}
               aria-invalid={error !== undefined}
               id={id}
               maxLength={maxLength}

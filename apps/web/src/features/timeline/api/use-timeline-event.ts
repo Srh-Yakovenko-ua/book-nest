@@ -10,20 +10,30 @@ import type { TimelineProjection } from "../model/timeline-projection";
 import { toRevealParams } from "../model/timeline-projection";
 import { timelineKeys } from "./timeline-keys";
 
+export async function readTimelineEvent({
+  eventId,
+  projection,
+  signal,
+}: {
+  eventId: string;
+  projection: Nullable<TimelineProjection>;
+  signal?: AbortSignal;
+}): Promise<TimelineEventDetailView> {
+  const response = await timelineEventsControllerGetEvent(
+    eventId,
+    projection === null ? {} : toRevealParams(projection.bulk),
+    { signal },
+  );
+  return TimelineEventDetailViewSchema.parse(response);
+}
+
 export function useTimelineEvent(
   eventId: Nullable<string>,
   projection: Nullable<TimelineProjection>,
 ) {
   return useQuery({
     enabled: eventId !== null,
-    queryFn: async ({ signal }): Promise<TimelineEventDetailView> => {
-      const response = await timelineEventsControllerGetEvent(
-        eventId ?? "",
-        projection === null ? {} : toRevealParams(projection.bulk),
-        { signal },
-      );
-      return TimelineEventDetailViewSchema.parse(response);
-    },
+    queryFn: ({ signal }) => readTimelineEvent({ eventId: eventId ?? "", projection, signal }),
     queryKey: timelineKeys.eventView(eventId ?? "", projection),
   });
 }

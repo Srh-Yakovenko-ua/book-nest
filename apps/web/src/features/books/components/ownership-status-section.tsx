@@ -2,14 +2,12 @@
 
 import type { Nullable, OwnershipStatus } from "@app/shared";
 
-import { LOAN_PERSON_REQUIRED_MESSAGE } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type Control,
   Controller,
   type FieldErrors,
-  type FieldError as RhfFieldError,
   type UseFormRegister,
   type UseFormSetValue,
   useWatch,
@@ -51,7 +49,7 @@ import {
   ownershipUsesDelivery,
   ownershipUsesLoan,
 } from "../model/book-status-fields";
-import { OWNERSHIP_FIELDS } from "../model/section-completeness";
+import { hasSectionError, OWNERSHIP_FIELDS } from "../model/section-completeness";
 import { DeliveryServiceAutocomplete } from "./delivery-service-autocomplete";
 import { FormSection } from "./form-section";
 import { StatusChipGroup } from "./status-chip-group";
@@ -60,6 +58,8 @@ import { useSectionCompletion } from "./use-section-completion";
 
 const CURRENCY_OPTIONS = ["UAH", "EUR", "USD"] as const;
 const PRICE_MAX = 1000000;
+
+type ContactCreation = { name: string; status: OwnershipStatus };
 
 type OwnershipNoteFieldProps = {
   error?: { message?: string };
@@ -75,10 +75,13 @@ type OwnershipNoteName = "deliveryInfo.note" | "loanInfo.note";
 type OwnershipStatusSectionProps = {
   control: Control<CreateBookFormValues>;
   errors: FieldErrors<CreateBookFormValues>;
+  isCollapsible?: boolean;
   loanContact: LoanContactSelection | null;
   mode: BookFormMode;
+  onChildOpenChange?: (isOpen: boolean) => void;
   onLoanContactChange: (selection: LoanContactSelection | null) => void;
   onRequestChange?: (next: OwnershipStatus, apply: () => void) => void;
+  onRequestShippingOff?: (apply: () => void) => void;
   register: UseFormRegister<CreateBookFormValues>;
   setValue: UseFormSetValue<CreateBookFormValues>;
 };
@@ -86,31 +89,75 @@ type OwnershipStatusSectionProps = {
 export function OwnershipStatusSection({
   control,
   errors,
+  isCollapsible,
   loanContact,
   mode,
+  onChildOpenChange,
   onLoanContactChange,
   onRequestChange,
+  onRequestShippingOff,
   register,
   setValue,
 }: OwnershipStatusSectionProps) {
   const t = useTranslations("books");
-  const tContactPicker = useTranslations("loans.contactPicker");
   const status = useWatch({ control, name: "ownershipStatus" }) ?? "none";
   const isShipped = useWatch({ control, name: "deliveryInfo.isShipped" }) === true;
   const [additionalDeliveryOpen, setAdditionalDeliveryOpen] = useState(false);
-  const [creatingContactName, setCreatingContactName] = useState<null | string>(null);
+  const [contactCreation, setContactCreation] = useState<Nullable<ContactCreation>>(null);
+  const [isContactFocusReturning, setContactFocusReturning] = useState(false);
+  const contactInputRef = useRef<HTMLInputElement>(null);
+  const statusRef = useRef(status);
   const complete = useSectionCompletion(control, OWNERSHIP_FIELDS);
-  const loanContactError = toPersonPickerError(
-    errors.loanInfo?.loanContactId ?? errors.loanInfo?.personName,
-    tContactPicker("required"),
-  );
+  const loanContactError = errors.loanInfo?.loanContactId ?? errors.loanInfo?.personName;
+  const hasAdditionalDeliveryError =
+    errors.deliveryInfo?.trackingUrl !== undefined || errors.deliveryInfo?.note !== undefined;
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+
+  function closeContactCreation() {
+    setContactFocusReturning(true);
+    changeContactCreation(null);
+  }
+
+  function changeContactCreation(next: Nullable<ContactCreation>) {
+    setContactCreation(next);
+    onChildOpenChange?.(next !== null);
+  }
+
+  function changeShipped(isShippedNext: boolean) {
+    setValue("deliveryInfo.isShipped", isShippedNext, { shouldDirty: true });
+    setValue("deliveryInfo.deliveryStatus", isShippedNext ? "in_transit" : "ordered", {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    if (isShippedNext) return;
+    setAdditionalDeliveryOpen(false);
+    setValue("deliveryInfo.deliveryService", null);
+    setValue("deliveryInfo.expectedDeliveryDate", null);
+    setValue("deliveryInfo.note", null);
+    setValue("deliveryInfo.trackingNumber", null);
+    setValue("deliveryInfo.trackingUrl", null);
+  }
+
+  function requestShippedChange(isShippedNext: boolean) {
+    if (isShippedNext || onRequestShippingOff === undefined) {
+      changeShipped(isShippedNext);
+      return;
+    }
+    onRequestShippingOff(() => changeShipped(false));
+  }
 
   return (
     <FormSection
       complete={complete}
       completeLabel={t("form.sectionComplete")}
       description={t("ownershipStatus.description")}
+      hasError={hasSectionError(errors, ["deliveryInfo", "loanInfo"])}
       icon="package"
+      isCollapsible={isCollapsible}
+      summary={t(`ownershipStatus.options.${status}`)}
       title={t("ownershipStatus.title")}
     >
       <Controller
@@ -212,6 +259,9 @@ export function OwnershipStatusSection({
             <div className="flex flex-1 flex-col gap-2">
               <Label htmlFor="delivery-order-number">{t("deliveryInfo.fields.orderNumber")}</Label>
               <Input
+                aria-describedby={
+                  errors.deliveryInfo?.orderNumber ? "delivery-order-number-error" : undefined
+                }
                 aria-invalid={errors.deliveryInfo?.orderNumber !== undefined}
                 autoComplete="off"
                 className="h-10"
@@ -231,6 +281,11 @@ export function OwnershipStatusSection({
                   {t("deliveryInfo.fields.trackingNumber")}
                 </Label>
                 <Input
+                  aria-describedby={
+                    errors.deliveryInfo?.trackingNumber
+                      ? "delivery-tracking-number-error"
+                      : undefined
+                  }
                   aria-invalid={errors.deliveryInfo?.trackingNumber !== undefined}
                   autoComplete="off"
                   className="h-10"
@@ -321,6 +376,7 @@ export function OwnershipStatusSection({
             >
               <Label htmlFor="delivery-price">{t("deliveryInfo.fields.price")}</Label>
               <Input
+                aria-describedby={errors.deliveryInfo?.price ? "delivery-price-error" : undefined}
                 aria-invalid={errors.deliveryInfo?.price !== undefined}
                 className="h-10"
                 id="delivery-price"
@@ -348,6 +404,10 @@ export function OwnershipStatusSection({
                       value={typeof field.value === "string" ? field.value : undefined}
                     >
                       <SelectTrigger
+                        aria-describedby={
+                          errors.deliveryInfo?.currency ? "delivery-currency-error" : undefined
+                        }
+                        aria-invalid={errors.deliveryInfo?.currency !== undefined}
                         className="h-10 w-full data-[size=default]:h-10"
                         id="delivery-currency"
                       >
@@ -364,6 +424,7 @@ export function OwnershipStatusSection({
                   </div>
                 )}
               />
+              <FieldError error={errors.deliveryInfo?.currency} id="delivery-currency-error" />
             </div>
           </div>
 
@@ -379,26 +440,7 @@ export function OwnershipStatusSection({
                     <Segmented
                       block
                       label={t("deliveryInfo.shippedQuestion")}
-                      onValueChange={(value) => {
-                        const shipped = value === "yes";
-                        field.onChange(shipped);
-                        setValue(
-                          "deliveryInfo.deliveryStatus",
-                          shipped ? "in_transit" : "ordered",
-                          {
-                            shouldDirty: true,
-                            shouldValidate: true,
-                          },
-                        );
-                        if (!shipped) {
-                          setAdditionalDeliveryOpen(false);
-                          setValue("deliveryInfo.deliveryService", null);
-                          setValue("deliveryInfo.expectedDeliveryDate", null);
-                          setValue("deliveryInfo.note", null);
-                          setValue("deliveryInfo.trackingNumber", null);
-                          setValue("deliveryInfo.trackingUrl", null);
-                        }
-                      }}
+                      onValueChange={(value) => requestShippedChange(value === "yes")}
                       options={(["no", "yes"] as const).map((value) => ({
                         label: t(`deliveryInfo.shippedOptions.${value}`),
                         value,
@@ -446,6 +488,11 @@ export function OwnershipStatusSection({
                         {t("deliveryInfo.fields.trackingNumber")}
                       </Label>
                       <Input
+                        aria-describedby={
+                          errors.deliveryInfo?.trackingNumber
+                            ? "delivery-tracking-number-error"
+                            : undefined
+                        }
                         aria-invalid={errors.deliveryInfo?.trackingNumber !== undefined}
                         autoComplete="off"
                         className="h-10"
@@ -495,7 +542,7 @@ export function OwnershipStatusSection({
                   <Collapsible
                     className="flex flex-col gap-3"
                     onOpenChange={setAdditionalDeliveryOpen}
-                    open={additionalDeliveryOpen}
+                    open={additionalDeliveryOpen || hasAdditionalDeliveryError}
                   >
                     <CollapsibleTrigger className="group flex cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm font-medium text-ink outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
                       {t("deliveryInfo.additional")}
@@ -631,32 +678,22 @@ export function OwnershipStatusSection({
         <div className="flex flex-col gap-4 rounded-md border border-border bg-secondary/40 p-4 motion-safe:animate-in motion-safe:duration-300 motion-safe:slide-in-from-top-1">
           <p className="text-sm font-medium text-foreground">{t("loanInfo.title")}</p>
 
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2" onBlur={() => setContactFocusReturning(false)}>
             <Label htmlFor="loan-contact-picker">{t("loanInfo.fields.personName")}</Label>
             <LoanContactPicker
               describedBy={loanContactError ? "loan-contact-picker-error" : undefined}
               direction={ownershipLoanDirection(status)}
               id="loan-contact-picker"
+              inputRef={contactInputRef}
               invalid={loanContactError !== undefined}
               label={t("loanInfo.fields.personName")}
               onChange={onLoanContactChange}
-              onRequestCreate={setCreatingContactName}
+              onRequestCreate={(name) => changeContactCreation({ name, status })}
+              opensOnFocus={contactCreation === null && !isContactFocusReturning}
               placeholder={t("loanInfo.fields.personNamePlaceholder")}
               value={loanContact}
             />
             <FieldError error={loanContactError} id="loan-contact-picker-error" />
-            <CreateLoanContactDialog
-              conflictAction="select"
-              initialName={creatingContactName ?? ""}
-              onOpenChange={(next) => {
-                if (!next) setCreatingContactName(null);
-              }}
-              onResolved={({ contact }) => {
-                setCreatingContactName(null);
-                onLoanContactChange({ contactId: contact.id, kind: "picked", name: contact.name });
-              }}
-              open={creatingContactName !== null}
-            />
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -714,6 +751,25 @@ export function OwnershipStatusSection({
           />
         </div>
       ) : null}
+
+      <CreateLoanContactDialog
+        conflictAction="select"
+        initialName={contactCreation?.name ?? ""}
+        onCloseAutoFocus={(event) => {
+          if (contactInputRef.current === null) return;
+          event.preventDefault();
+          contactInputRef.current.focus();
+        }}
+        onOpenChange={(next) => {
+          if (!next) closeContactCreation();
+        }}
+        onResolved={({ contact }) => {
+          closeContactCreation();
+          if (statusRef.current !== contactCreation?.status) return;
+          onLoanContactChange({ contactId: contact.id, kind: "picked", name: contact.name });
+        }}
+        open={contactCreation !== null}
+      />
     </FormSection>
   );
 }
@@ -741,6 +797,7 @@ function OwnershipNoteField({
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
       <Textarea
+        aria-describedby={error ? `${id}-error` : undefined}
         aria-invalid={error !== undefined}
         id={id}
         maxLength={300}
@@ -754,12 +811,4 @@ function OwnershipNoteField({
       ) : null}
     </div>
   );
-}
-
-function toPersonPickerError(
-  error: RhfFieldError | undefined,
-  requiredMessage: string,
-): RhfFieldError | undefined {
-  if (error === undefined || error.message !== LOAN_PERSON_REQUIRED_MESSAGE) return error;
-  return { ...error, message: requiredMessage };
 }

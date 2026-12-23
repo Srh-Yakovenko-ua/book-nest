@@ -114,11 +114,7 @@ export function StatisticsBudget({
         <BudgetStatusBody status={status} />
       )}
 
-      <StatisticsBudgetDialog
-        onOpenChange={setDialogOpen}
-        open={isDialogOpen}
-        overview={overview}
-      />
+      <StatisticsBudgetDialog onOpenChange={setDialogOpen} open={isDialogOpen} scope={scope} />
     </StatisticsSection>
   );
 }

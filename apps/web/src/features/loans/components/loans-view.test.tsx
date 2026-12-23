@@ -406,7 +406,7 @@ describe("LoansView", () => {
     );
 
     expect(
-      await screen.findByRole("alertdialog", { name: messages.loans.return.titleLent }),
+      await screen.findByRole("dialog", { name: messages.loans.return.titleLent }),
     ).toBeInTheDocument();
   });
 

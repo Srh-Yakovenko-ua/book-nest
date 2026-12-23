@@ -44,7 +44,7 @@ describe("ResendVerificationForm", () => {
 
     await requestResend();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(auth.resend.success);
+    expect(await screen.findByRole("status")).toHaveTextContent(auth.resend.success);
   });
 
   it("asks the reader to wait when resending is rate limited", async () => {

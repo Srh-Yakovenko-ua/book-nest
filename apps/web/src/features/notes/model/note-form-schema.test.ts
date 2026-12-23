@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { NoteCharacterOption } from "./note-characters";
 import type { NoteFormValues } from "./note-form-schema";
 
-import { noteCreateRequest, noteFormDefaults, noteUpdateInput } from "./note-form-schema";
+import { noteCreateRequest, noteFormDefaults, noteFormPatch } from "./note-form-schema";
 import { makeBookNote, makeSeriesNote } from "./notes.fixtures";
 
 const PAUL: NoteCharacterOption = { avatarUrl: null, id: "character-paul", name: "Пол" };
@@ -64,30 +64,42 @@ describe("noteCreateRequest characters", () => {
   });
 });
 
-describe("noteUpdateInput characters", () => {
-  const linkedNote = makeBookNote({
-    characters: [
-      { avatar: null, characterId: PAUL.id, displayName: null, name: "Пол", portrait: null },
-    ],
+describe("noteFormPatch", () => {
+  const baseline = bookValues({ characters: [PAUL], page: 999 });
+
+  it("sends nothing when nothing changed", () => {
+    expect(noteFormPatch({ baseline, current: baseline, entityType: "book" })).toBeNull();
   });
 
-  it("leaves characterIds out when the set did not change", () => {
-    expect(noteUpdateInput(linkedNote, bookValues({ characters: [PAUL] }))).not.toHaveProperty(
-      "characterIds",
-    );
+  it("sends only the text of a note whose saved page is left alone", () => {
+    const current = { ...baseline, text: "Інша думка" };
+
+    expect(noteFormPatch({ baseline, current, entityType: "book" })).toEqual({
+      text: "Інша думка",
+    });
   });
 
   it.each([
     { characters: [], expected: [], label: "an emptied set" },
     { characters: [CHANI], expected: [CHANI.id], label: "a replaced set" },
     { characters: [PAUL, CHANI], expected: [PAUL.id, CHANI.id], label: "an extended set" },
-  ])("sends $label", ({ characters, expected }) => {
-    expect(noteUpdateInput(linkedNote, bookValues({ characters })).characterIds).toEqual(expected);
+  ])("sends $label of characters", ({ characters, expected }) => {
+    const current = { ...baseline, characters };
+
+    expect(noteFormPatch({ baseline, current, entityType: "book" })).toEqual({
+      characterIds: expected,
+    });
   });
 
   it("never sends characters for a series note", () => {
+    const series = noteFormDefaults({ entity: null, note: makeSeriesNote() });
+
     expect(
-      noteUpdateInput(makeSeriesNote(), bookValues({ characters: [PAUL] })),
-    ).not.toHaveProperty("characterIds");
+      noteFormPatch({
+        baseline: series,
+        current: { ...series, characters: [PAUL] },
+        entityType: "series",
+      }),
+    ).toBeNull();
   });
 });

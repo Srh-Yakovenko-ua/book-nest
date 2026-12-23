@@ -9,6 +9,8 @@ import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 
+import type { DraftErrors } from "../model/create-order-issues";
+
 import {
   type CreateBookOrderDraft,
   type CreateBookOrderDraftAction,
@@ -17,17 +19,23 @@ import {
   shipmentLayout,
   unassignedBooks,
 } from "../model/create-book-order-draft";
-import { Field, FormSection } from "./create-order-form-parts";
 import { CreateOrderShipmentSection } from "./create-order-shipment-section";
+import { FormSection } from "./order-dialog-parts";
+
+export const ADD_SHIPMENT_ID = "order-add-shipment";
 
 export function CreateOrderShippingSection({
   books,
   dispatch,
+  errors,
+  onDisable,
   shipments,
   shipping,
 }: {
   books: OrderBookDraft[];
   dispatch: Dispatch<CreateBookOrderDraftAction>;
+  errors: DraftErrors;
+  onDisable: () => void;
   shipments: ShipmentDraft[];
   shipping: CreateBookOrderDraft["shipping"];
 }) {
@@ -38,7 +46,7 @@ export function CreateOrderShippingSection({
 
   function changeShipping(value: string) {
     if (value === "no") {
-      dispatch({ type: "shippingDisabled" });
+      onDisable();
       return;
     }
     dispatch({ shipmentId: crypto.randomUUID(), type: "shippingEnabled" });
@@ -47,7 +55,10 @@ export function CreateOrderShippingSection({
   return (
     <FormSection description={t("shipments.description")} icon="truck" title={t("shipments.title")}>
       <div className="flex flex-col gap-4">
-        <Field label={t("shipments.shippedQuestion")}>
+        <div className="flex flex-col gap-2">
+          <p aria-hidden className="text-sm leading-none font-medium">
+            {t("shipments.shippedQuestion")}
+          </p>
           <Segmented
             block
             label={t("shipments.shippedQuestion")}
@@ -58,7 +69,7 @@ export function CreateOrderShippingSection({
             ]}
             value={shipping}
           />
-        </Field>
+        </div>
         {shipping === "no" ? (
           <div
             className="flex items-start gap-2 rounded-md border border-info/30 bg-info-soft/60 px-3 py-2 text-xs text-info"
@@ -76,6 +87,7 @@ export function CreateOrderShippingSection({
             <CreateOrderShipmentSection
               assignedIds={assignedIds}
               books={books.map(({ book }) => book)}
+              errors={errors}
               index={0}
               onRemove={() => undefined}
               onToggleBook={() => undefined}
@@ -105,6 +117,7 @@ export function CreateOrderShippingSection({
                     })
                   }
                   size="sm"
+                  type="button"
                   variant="tonal"
                 >
                   {t("shipments.split")}
@@ -126,6 +139,7 @@ export function CreateOrderShippingSection({
                 assignedIds={assignedIds}
                 books={books.map(({ book }) => book)}
                 canRemove={shipments.length > 1}
+                errors={errors}
                 index={index}
                 key={shipment.id}
                 onRemove={() =>
@@ -144,7 +158,9 @@ export function CreateOrderShippingSection({
             <Button
               className="self-start"
               disabled={books.length === 0}
+              id={ADD_SHIPMENT_ID}
               onClick={() => dispatch({ shipmentId: crypto.randomUUID(), type: "shipmentAdded" })}
+              type="button"
               variant="outline"
             >
               <UiIcon name="plus" size={16} />
@@ -188,7 +204,13 @@ function DistributionStatus({ books, onMerge }: { books: BookView[]; onMerge?: (
       {onMerge === undefined ? null : (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">{t("mergeHint")}</p>
-          <Button className="self-start sm:self-auto" onClick={onMerge} size="sm" variant="tonal">
+          <Button
+            className="self-start sm:self-auto"
+            onClick={onMerge}
+            size="sm"
+            type="button"
+            variant="tonal"
+          >
             {t("mergeAll")}
           </Button>
         </div>

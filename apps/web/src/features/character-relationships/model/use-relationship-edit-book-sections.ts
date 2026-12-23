@@ -1,8 +1,9 @@
 "use client";
 
+import type { Nullable } from "@app/shared";
 import type { UseFormReturn } from "react-hook-form";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import type {
@@ -26,13 +27,29 @@ const EDIT_BOOK_SECTIONS = {
 
 type UseRelationshipEditBookSectionsArgs = {
   form: UseFormReturn<RelationshipFormInput, unknown, RelationshipFormValues>;
+  isBusy: boolean;
 };
 
-export function useRelationshipEditBookSections({ form }: UseRelationshipEditBookSectionsArgs) {
+export function useRelationshipEditBookSections({
+  form,
+  isBusy,
+}: UseRelationshipEditBookSectionsArgs) {
   const [sections, setSections] = useState<RelationshipBookDetailsSections>(() =>
     toInitialSections(form.getValues("bookState")),
   );
   const statusRef = useRef<HTMLDivElement>(null);
+  const pendingFocusRef = useRef<Nullable<RelationshipFormField>>(null);
+
+  useEffect(() => {
+    const field = pendingFocusRef.current;
+    if (field === null || isBusy) return;
+    pendingFocusRef.current = null;
+    if (field === EDIT_BOOK_SECTIONS.statusField) {
+      focusFirstRelationshipControl(statusRef.current);
+      return;
+    }
+    form.setFocus(field);
+  });
 
   function openSections(toOpen: readonly RelationshipBookDetailsSection[]) {
     setSections((current) => {
@@ -62,10 +79,8 @@ export function useRelationshipEditBookSections({ form }: UseRelationshipEditBoo
     },
     resetSections: () => setSections(toInitialSections(form.getValues("bookState"))),
     revealField: (field: RelationshipFormField) => {
-      showSections(toBookDetailsSections([field]));
-      if (field === EDIT_BOOK_SECTIONS.statusField) {
-        focusFirstRelationshipControl(statusRef.current);
-      }
+      openSections(toBookDetailsSections([field]));
+      pendingFocusRef.current ??= field;
     },
     setSectionOpen: (section: RelationshipBookDetailsSection, open: boolean) =>
       setSections((current) => ({ ...current, [section]: open })),

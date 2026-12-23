@@ -6,10 +6,11 @@ import { CHARACTER_FACT_INPUT_LIMITS } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { Controller, useWatch } from "react-hook-form";
 
+import { FormAdditionalOptions } from "@/components/form-additional-options";
+import { FormFieldLabel } from "@/components/form-field-label";
 import { SuggestionCombobox } from "@/components/suggestion-combobox";
 import { FieldError } from "@/components/ui/field-error";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useBookChapters } from "@/features/books/api/use-book-chapters";
 import {
@@ -39,6 +40,7 @@ type CharacterFactFormFieldsProps = {
   bookId: Nullable<string>;
   control: CharacterFactFormControl;
   errors: CharacterFactFormErrors;
+  hasSavedChapter: boolean;
   pageMax: number;
   register: CharacterFactFormRegister;
 };
@@ -47,6 +49,7 @@ export function CharacterFactFormFields({
   bookId,
   control,
   errors,
+  hasSavedChapter,
   pageMax,
   register,
 }: CharacterFactFormFieldsProps) {
@@ -57,9 +60,9 @@ export function CharacterFactFormFields({
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Label htmlFor={FIELD_IDS.title}>
-          {t("title")} <RequiredMark />
-        </Label>
+        <FormFieldLabel htmlFor={FIELD_IDS.title} requirement="required">
+          {t("title")}
+        </FormFieldLabel>
         <Input
           aria-describedby={errors.title ? FIELD_IDS.titleError : undefined}
           aria-invalid={errors.title !== undefined}
@@ -75,9 +78,9 @@ export function CharacterFactFormFields({
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor={FIELD_IDS.text}>
-          {t("text")} <RequiredMark />
-        </Label>
+        <FormFieldLabel htmlFor={FIELD_IDS.text} requirement="required">
+          {t("text")}
+        </FormFieldLabel>
         <Textarea
           aria-describedby={
             errors.text ? `${FIELD_IDS.textError} ${FIELD_IDS.textCounter}` : FIELD_IDS.textCounter
@@ -101,11 +104,48 @@ export function CharacterFactFormFields({
         </div>
       </div>
 
-      <div className="flex flex-col gap-4 sm:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <Label className="flex-wrap" htmlFor={FIELD_IDS.chapter}>
-            {t("chapter")} <OptionalMark />
-          </Label>
+      <div className="flex min-w-0 flex-col gap-2 sm:w-44">
+        <FormFieldLabel htmlFor={FIELD_IDS.page} requirement="optional">
+          {t("page")}
+        </FormFieldLabel>
+        <Controller
+          control={control}
+          name="page"
+          render={({ field }) => (
+            <Input
+              aria-describedby={errors.page ? FIELD_IDS.pageError : undefined}
+              aria-invalid={errors.page !== undefined}
+              autoComplete="off"
+              className="h-10"
+              id={FIELD_IDS.page}
+              inputMode="numeric"
+              max={pageMax}
+              min={1}
+              onBlur={field.onBlur}
+              onChange={(event) =>
+                field.onChange(event.target.value === "" ? null : Number(event.target.value))
+              }
+              onKeyDown={blockNegativeNumberKeys}
+              onPaste={blockNegativeNumberPaste}
+              placeholder={t("pagePlaceholder")}
+              ref={field.ref}
+              step={1}
+              type="number"
+              value={field.value ?? ""}
+            />
+          )}
+        />
+        <FieldError error={errors.page} id={FIELD_IDS.pageError} />
+      </div>
+
+      <FormAdditionalOptions
+        isInitiallyOpen={hasSavedChapter}
+        needsAttention={errors.chapter !== undefined}
+      >
+        <div className="flex min-w-0 flex-col gap-2">
+          <FormFieldLabel htmlFor={FIELD_IDS.chapter} requirement="optional">
+            {t("chapter")}
+          </FormFieldLabel>
           <Controller
             control={control}
             name="chapter"
@@ -124,55 +164,7 @@ export function CharacterFactFormFields({
           />
           <FieldError error={errors.chapter} id={FIELD_IDS.chapterError} />
         </div>
-
-        <div className="flex min-w-0 flex-col gap-2 sm:w-44">
-          <Label className="flex-wrap" htmlFor={FIELD_IDS.page}>
-            {t("page")} <OptionalMark />
-          </Label>
-          <Controller
-            control={control}
-            name="page"
-            render={({ field }) => (
-              <Input
-                aria-describedby={errors.page ? FIELD_IDS.pageError : undefined}
-                aria-invalid={errors.page !== undefined}
-                autoComplete="off"
-                className="h-10"
-                id={FIELD_IDS.page}
-                inputMode="numeric"
-                max={pageMax}
-                min={1}
-                onBlur={field.onBlur}
-                onChange={(event) =>
-                  field.onChange(event.target.value === "" ? null : Number(event.target.value))
-                }
-                onKeyDown={blockNegativeNumberKeys}
-                onPaste={blockNegativeNumberPaste}
-                placeholder={t("pagePlaceholder")}
-                ref={field.ref}
-                step={1}
-                type="number"
-                value={field.value ?? ""}
-              />
-            )}
-          />
-          <FieldError error={errors.page} id={FIELD_IDS.pageError} />
-        </div>
-      </div>
+      </FormAdditionalOptions>
     </>
-  );
-}
-
-function OptionalMark() {
-  const t = useTranslations("characters.facts.form");
-
-  return <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>;
-}
-
-function RequiredMark() {
-  return (
-    <span aria-hidden="true" className="text-destructive">
-      *
-    </span>
   );
 }

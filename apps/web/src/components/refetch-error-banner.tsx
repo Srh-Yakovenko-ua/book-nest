@@ -58,6 +58,7 @@ export function RefetchErrorBanner({ className, message, state }: RefetchErrorBa
               state.onRetry();
             }}
             size="sm"
+            type="button"
             variant="secondary"
           >
             {t("retry")}

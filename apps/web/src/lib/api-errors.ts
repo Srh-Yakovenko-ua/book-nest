@@ -1,8 +1,7 @@
-import type { ValueOf } from "@app/shared";
+import type { Nullable, ValueOf } from "@app/shared";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 
-import { SessionSupersededError } from "@/lib/auth-bridge";
-import { ApiError, RequestTimeoutError } from "@/lib/http-client";
+import { ApiError, type FieldError } from "@/lib/http-client";
 
 export const HTTP_STATUS = {
   badRequest: 400,
@@ -17,30 +16,35 @@ export const HTTP_STATUS = {
 
 const CLIENT_ERROR_STATUS = { first: 400, last: 499 } as const;
 
+export type FieldErrorTarget<T extends FieldValues> = { message: string; path: Path<T> };
+
 export type MutationErrorClass =
   { error: ApiError; kind: "rejected" } | { error: unknown; kind: "unknown" };
 
 type HttpStatus = ValueOf<typeof HTTP_STATUS>;
 
-export function applyFieldErrors<T extends FieldValues>(
-  form: UseFormReturn<T>,
-  err: unknown,
-): boolean {
-  if (!(err instanceof ApiError) || !err.fieldErrors?.length) return false;
-  for (const fieldError of err.fieldErrors) {
-    form.setError(fieldError.field as Path<T>, { message: fieldError.message });
-  }
-  return true;
-}
+export function applyMappedFieldErrors<T extends FieldValues>({
+  error,
+  form,
+  targetOf,
+}: {
+  error: unknown;
+  form: Pick<UseFormReturn<T>, "setError">;
+  targetOf: (fieldError: FieldError) => Nullable<FieldErrorTarget<T>>;
+}): { isFullyHandled: boolean } {
+  const fieldErrors = error instanceof ApiError ? (error.fieldErrors ?? []) : [];
+  let isFullyHandled = fieldErrors.length > 0;
 
-export function applyMessageToFields<T extends FieldValues>(
-  form: UseFormReturn<T>,
-  fields: Path<T>[],
-  message: string,
-): void {
-  for (const field of fields) {
-    form.setError(field, { message });
+  for (const fieldError of fieldErrors) {
+    const target = targetOf(fieldError);
+    if (target === null) {
+      isFullyHandled = false;
+      continue;
+    }
+    form.setError(target.path, { message: target.message, type: "server" });
   }
+
+  return { isFullyHandled };
 }
 
 export function classifyMutationError(error: unknown): MutationErrorClass {
@@ -48,17 +52,6 @@ export function classifyMutationError(error: unknown): MutationErrorClass {
     return { error, kind: "rejected" };
   }
   return { error, kind: "unknown" };
-}
-
-export function getErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof RequestTimeoutError || err instanceof SessionSupersededError) return fallback;
-  if (err instanceof ApiError) {
-    const first = err.fieldErrors?.[0]?.message;
-    if (first) return first;
-    if (err.message && !err.message.startsWith("HTTP ")) return err.message;
-  }
-  if (err instanceof Error && err.message) return err.message;
-  return fallback;
 }
 
 export function isApiErrorCode(error: unknown, code: string): boolean {

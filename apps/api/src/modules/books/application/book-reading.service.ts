@@ -103,7 +103,8 @@ export class BookReadingService {
             updateDate: changeDate,
           }),
           existingStartedAt: book.readingProgress?.startedAt ?? null,
-          rating: input.rating ?? book.readingProgress?.rating ?? null,
+          rating:
+            input.rating === undefined ? (book.readingProgress?.rating ?? null) : input.rating,
           targetStatus: input.status,
           userId,
         },

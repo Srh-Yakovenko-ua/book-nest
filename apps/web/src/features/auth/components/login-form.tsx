@@ -3,15 +3,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
+import { FormBanner } from "@/components/form-banner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
 import { Link, useRouter } from "@/i18n/navigation";
 
 import { useLogin } from "../api/use-login";
 import { useResendVerification } from "../api/use-resend-verification";
+import { useSubmitLock } from "../hooks/use-submit-lock";
 import {
   type AuthErrorKey,
   isEmailNotVerified,
@@ -23,7 +26,6 @@ import { AuthFieldError } from "./auth-field-error";
 import { AuthHeading } from "./auth-heading";
 import { AuthSocial } from "./auth-social";
 import { AuthTextField } from "./auth-text-field";
-import { FormBanner } from "./form-banner";
 import { PasswordField } from "./password-field";
 import { SessionNotice } from "./session-notice";
 
@@ -33,12 +35,14 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   const login = useLogin();
   const resend = useResendVerification();
+  const submitLock = useSubmitLock();
+  const formRef = useRef<HTMLFormElement>(null);
   const [formMessageKey, setFormMessageKey] = useState<AuthErrorKey | null>(null);
   const [showResend, setShowResend] = useState(false);
 
   const {
     control,
-    formState: { errors },
+    formState: { errors, submitCount },
     getValues,
     handleSubmit,
     register,
@@ -48,9 +52,12 @@ export function LoginForm() {
     mode: "onTouched",
     resolver: zodResolver(LoginFormSchema),
     reValidateMode: "onChange",
+    shouldFocusError: false,
   });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: login.isPending });
 
   const onSubmit = handleSubmit((values) => {
+    if (!submitLock.acquire()) return;
     setFormMessageKey(null);
     setShowResend(false);
     resend.reset();
@@ -59,15 +66,17 @@ export function LoginForm() {
       { email: values.email, password: values.password, rememberMe: values.rememberMe ?? false },
       {
         onError: (error) => {
-          const resolved = resolveServerError(error);
-          for (const fieldError of resolved.fieldErrors) {
-            if (fieldError.field === "email") {
-              setError("email", { message: t(fieldError.key) });
-            }
+          const resolved = resolveServerError({
+            error,
+            fields: { email: "errors.emailInvalid", password: "errors.passwordRequired" },
+          });
+          for (const { field, key } of resolved.fieldErrors) {
+            setError(field, { message: key });
           }
           setFormMessageKey(resolved.formMessageKey);
           setShowResend(isEmailNotVerified(error));
         },
+        onSettled: submitLock.release,
         onSuccess: () => {
           router.replace(safeInternalPath(searchParams.get("from")) ?? "/");
         },
@@ -77,7 +86,7 @@ export function LoginForm() {
 
   const pending = login.isPending;
   const resendMessageKey = resend.isError
-    ? (resolveServerError(resend.error).formMessageKey ?? "errors.emailInvalid")
+    ? resolveServerError({ error: resend.error, fields: {} }).formMessageKey
     : null;
 
   return (
@@ -104,7 +113,7 @@ export function LoginForm() {
         </FormBanner>
       ) : null}
 
-      <form noValidate onSubmit={onSubmit}>
+      <form noValidate onSubmit={onSubmit} ref={formRef}>
         <div className="mb-4">
           <AuthTextField
             aria-describedby={errors.email ? "login-email-error" : undefined}

@@ -18,6 +18,7 @@ vi.mock("sonner", () => ({
 
 const copy = messages.profile;
 const discardCopy = messages.common.discardChanges;
+const formCopy = messages.common.form;
 
 const DRAFT = {
   bio: "Collects first editions.",
@@ -44,6 +45,7 @@ const sessionUser = {
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
+let respondToRead: () => Promise<Response>;
 let respondToSave: () => Promise<Response>;
 
 function field(dialog: HTMLElement, name: string): HTMLElement {
@@ -60,7 +62,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 async function openDiscardPrompt(): Promise<HTMLElement> {
   const dialog = await openEditDialog();
   await replaceText(field(dialog, copy.fields.bio), DRAFT.bio);
-  await userEvent.click(within(dialog).getByRole("button", { name: copy.dialog.cancel }));
+  await userEvent.click(within(dialog).getByRole("button", { name: formCopy.cancel }));
   return screen.findByRole("alertdialog", { name: discardCopy.title });
 }
 
@@ -82,7 +84,7 @@ async function replaceText(target: HTMLElement, value: string) {
 }
 
 async function saveDraft(dialog: HTMLElement) {
-  await userEvent.click(within(dialog).getByRole("button", { name: copy.dialog.save }));
+  await userEvent.click(within(dialog).getByRole("button", { name: formCopy.save }));
 }
 
 async function saveNewName() {
@@ -97,13 +99,13 @@ async function waitForDialogToClose() {
 
 beforeEach(() => {
   useAuthStore.getState().setSession("access-token", sessionUser);
+  respondToRead = () => Promise.resolve(jsonResponse(makeProfile()));
   respondToSave = () => Promise.resolve(jsonResponse(makeProfile(DRAFT)));
   fetchMock.mockReset();
   fetchMock.mockImplementation((input, init) => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
-    if (url.endsWith("/api/profile") && method === "GET")
-      return Promise.resolve(jsonResponse(makeProfile()));
+    if (url.endsWith("/api/profile") && method === "GET") return respondToRead();
     if (url.endsWith("/api/profile") && method === "PATCH") return respondToSave();
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
@@ -152,6 +154,65 @@ describe("ProfileEditDialog request body", () => {
   });
 });
 
+describe("ProfileEditDialog nickname saved under an older rule", () => {
+  const LEGACY_NICKNAME = "ab c";
+
+  beforeEach(() => {
+    respondToRead = () => Promise.resolve(jsonResponse(makeProfile({ nickname: LEGACY_NICKNAME })));
+  });
+
+  it("does not block a bio edit and is not sent", async () => {
+    const dialog = await openEditDialog();
+    expect(field(dialog, copy.fields.nickname)).toHaveValue(LEGACY_NICKNAME);
+
+    await replaceText(field(dialog, copy.fields.bio), DRAFT.bio);
+    await saveDraft(dialog);
+    await waitForDialogToClose();
+
+    expect(patchBodies()).toEqual([{ bio: "Collects first editions." }]);
+  });
+
+  it("follows the current rule once it is changed", async () => {
+    const dialog = await openEditDialog();
+    const nicknameField = field(dialog, copy.fields.nickname);
+
+    await replaceText(nicknameField, "ab cd");
+    await saveDraft(dialog);
+
+    await waitFor(() => expect(nicknameField).toHaveAttribute("aria-invalid", "true"));
+    expect(patchBodies()).toEqual([]);
+  });
+});
+
+describe("ProfileEditDialog lost answer", () => {
+  beforeEach(() => {
+    respondToSave = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+  });
+
+  it("keeps the draft and says the result is not confirmed", async () => {
+    const dialog = await openEditDialog();
+    await replaceText(field(dialog, copy.fields.bio), DRAFT.bio);
+
+    await saveDraft(dialog);
+
+    expect(await within(dialog).findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(field(dialog, copy.fields.bio)).toHaveValue("Collects first editions.");
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("closes as saved when the profile reads back with the change", async () => {
+    const dialog = await openEditDialog();
+    await replaceText(field(dialog, copy.fields.bio), DRAFT.bio);
+    respondToRead = () => Promise.resolve(jsonResponse(makeProfile({ bio: DRAFT.bio })));
+
+    await saveDraft(dialog);
+    await waitForDialogToClose();
+
+    expect(toast.success).toHaveBeenCalledWith(copy.dialog.saved);
+    expect(patchBodies()).toHaveLength(1);
+  });
+});
+
 describe("ProfileEditDialog successful save", () => {
   it("closes the dialog", async () => {
     await saveNewName();
@@ -182,7 +243,7 @@ describe("ProfileEditDialog successful save", () => {
 describe("ProfileEditDialog unchanged draft", () => {
   it("keeps save disabled and sends nothing", async () => {
     const dialog = await openEditDialog();
-    const save = within(dialog).getByRole("button", { name: copy.dialog.save });
+    const save = within(dialog).getByRole("button", { name: formCopy.save });
 
     await userEvent.click(save);
 
@@ -283,7 +344,7 @@ describe("ProfileEditDialog taken nickname", () => {
 
 describe("ProfileEditDialog failed save", () => {
   beforeEach(() => {
-    respondToSave = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
+    respondToSave = () => Promise.resolve(jsonResponse({ message: "rejected" }, 400));
   });
 
   it("shows the save error", async () => {
@@ -353,7 +414,7 @@ describe("ProfileEditDialog pending save", () => {
       });
     const dialog = await openEditDialog();
     await replaceText(field(dialog, copy.fields.name), DRAFT.name);
-    const save = within(dialog).getByRole("button", { name: copy.dialog.save });
+    const save = within(dialog).getByRole("button", { name: formCopy.save });
 
     await userEvent.click(save);
     await userEvent.click(save);
@@ -369,7 +430,7 @@ describe("ProfileEditDialog cancel", () => {
   it("closes an untouched dialog without a prompt or a request", async () => {
     const dialog = await openEditDialog();
 
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.dialog.cancel }));
+    await userEvent.click(within(dialog).getByRole("button", { name: formCopy.cancel }));
     await waitForDialogToClose();
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -379,7 +440,7 @@ describe("ProfileEditDialog cancel", () => {
   it("closes an untouched dialog from the close button", async () => {
     const dialog = await openEditDialog();
 
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.dialog.close }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.close }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });

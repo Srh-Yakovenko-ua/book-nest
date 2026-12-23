@@ -199,6 +199,7 @@ export const FinishedRevealsRatingAndImpression: Story = {
   play: async ({ canvas }) => {
     mockFetch(taxonomyHandler());
 
+    await openSection(canvas, messages.books.readingStatus.title);
     await userEvent.click(canvas.getByRole("radio", { name: "Завершено" }));
 
     await expect(canvas.getByLabelText("Дата завершення")).toBeVisible();
@@ -213,6 +214,7 @@ export const BorrowedRequiresPersonName: Story = {
   play: async ({ canvas }) => {
     mockFetch(taxonomyHandler());
 
+    await openSection(canvas, messages.books.ownershipStatus.title);
     await userEvent.click(canvas.getByRole("radio", { name: "Позичена у когось" }));
     await expect(canvas.getByLabelText("Імʼя людини")).toBeVisible();
 
@@ -245,12 +247,14 @@ export const SwitchingStatusPrunesPayload: Story = {
     const surface = within(document.body);
     await userEvent.click(await surface.findByText(/^Створити «/));
 
+    await openSection(canvas, messages.books.readingStatus.title);
     await userEvent.click(canvas.getByRole("radio", { name: "Завершено" }));
     await userEvent.click(canvas.getByRole("slider", { name: "Оцінка" }));
     await userEvent.type(canvas.getByLabelText("Враження"), "Дуже зворушливо");
 
     await userEvent.click(canvas.getByRole("radio", { name: "Читаю" }));
-    await expect(canvas.queryByLabelText("Враження")).toBeNull();
+    await userEvent.click(await surface.findByRole("button", { name: "Так, змінити" }));
+    await waitFor(() => expect(canvas.queryByLabelText("Враження")).toBeNull());
 
     await userEvent.click(canvas.getByRole("button", { name: /Додати книгу/ }));
 
@@ -270,6 +274,7 @@ export const FormatMultiSelect: Story = {
   play: async ({ canvas }) => {
     mockFetch(taxonomyHandler());
 
+    await openSection(canvas, messages.books.format.title);
     const paper = canvas.getByRole("button", { name: "Паперова", pressed: true });
     const audiobook = canvas.getByRole("button", { name: "Аудіокнига", pressed: false });
 
@@ -286,6 +291,7 @@ export const GenresCappedAtFive: Story = {
     mockFetch(taxonomyHandler());
     const surface = within(document.body);
 
+    await openSection(canvas, messages.books.classification.title);
     await userEvent.click(canvas.getByRole("button", { name: "Оберіть жанри" }));
 
     for (const label of ["Фентезі", "Наукова фантастика", "Романтика", "Трилер", "Детектив"]) {
@@ -305,6 +311,7 @@ export const TagsDedupeCaseInsensitive: Story = {
   play: async ({ canvas }) => {
     mockFetch(taxonomyHandler());
 
+    await openSection(canvas, messages.books.classification.title);
     const tagsInput = canvas.getByLabelText("Теги");
     await userEvent.type(tagsInput, "Фантастика{enter}");
     await userEvent.type(tagsInput, "фАнТаСтИкА{enter}");
@@ -321,6 +328,7 @@ export const TagSuggestionAddsExisting: Story = {
     mockFetch(taxonomyHandler());
     const surface = within(document.body);
 
+    await openSection(canvas, messages.books.classification.title);
     await userEvent.click(canvas.getByLabelText("Теги"));
     const suggestion = await surface.findByRole("option", { name: /улюблене/ });
     await userEvent.click(suggestion);
@@ -336,6 +344,7 @@ export const SavedTagSuggestionHasNoDeleteControl: Story = {
     mockFetch(taxonomyHandler());
     const surface = within(document.body);
 
+    await openSection(canvas, messages.books.classification.title);
     await userEvent.click(canvas.getByLabelText("Теги"));
     const suggestion = await surface.findByRole("option", { name: /улюблене/ });
 
@@ -347,6 +356,7 @@ export const TagShorterThanTwoCharsRejected: Story = {
   play: async ({ canvas }) => {
     mockFetch(taxonomyHandler());
 
+    await openSection(canvas, messages.books.classification.title);
     const tagsInput = canvas.getByLabelText("Теги");
     await userEvent.type(tagsInput, "a{enter}");
 
@@ -420,7 +430,7 @@ export const CreateSeriesModalSetsNewSeries: Story = {
 
     const dialog = within(await surface.findByRole("dialog"));
     await expect(dialog.getByLabelText("Назва серії")).toHaveValue("Відьмак");
-    await userEvent.click(dialog.getByRole("button", { name: "Створити серію" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Додати до чернетки" }));
 
     await waitFor(() => expect(surface.queryByRole("dialog")).toBeNull());
     await expect(await surface.findByText(/Нова серія «Відьмак»/)).toBeVisible();
@@ -480,7 +490,7 @@ export const SeriesPartNumberConflictShowsLink: Story = {
     await userEvent.type(seriesInput, "Емпіреї");
     await userEvent.click(await surface.findByText(/Створити «Емпіреї»/));
     const dialog = within(await surface.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Створити серію" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Додати до чернетки" }));
     await waitFor(() => expect(surface.queryByRole("dialog")).toBeNull());
 
     await userEvent.click(await surface.findByRole("button", { name: /Додати книгу/ }));
@@ -520,12 +530,13 @@ export const SoloClearsSeriesFields: Story = {
     await userEvent.type(seriesInput, "Відьмак");
     await userEvent.click(await surface.findByText(/Створити «Відьмак»/));
     const dialog = within(await surface.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Створити серію" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Додати до чернетки" }));
     await waitFor(() => expect(surface.queryByRole("dialog")).toBeNull());
     await expect(await surface.findByText(/Нова серія «Відьмак»/)).toBeVisible();
 
     await userEvent.click(await surface.findByRole("radio", { name: "Окрема книга" }));
-    await expect(surface.queryByLabelText("Серія")).toBeNull();
+    await userEvent.click(await surface.findByRole("button", { name: "Так, змінити" }));
+    await waitFor(() => expect(surface.queryByLabelText("Серія")).toBeNull());
 
     await userEvent.click(await surface.findByRole("button", { name: /Додати книгу/ }));
 
@@ -564,6 +575,7 @@ export const EditionDetailsSubmitsNumbers: Story = {
     await userEvent.type(authorInput, "Тарас Шевченко");
     await userEvent.click(await surface.findByText(/^Створити «/));
 
+    await openSection(canvas, messages.books.editionDetails.title);
     await userEvent.type(canvas.getByLabelText("Сторінок", { exact: false }), "320");
     await userEvent.click(canvas.getByRole("button", { name: "Рік видання" }));
     await userEvent.click(await surface.findByRole("button", { name: "2021" }));
@@ -592,10 +604,12 @@ export const NegativeKeysBlockedInNumericFields: Story = {
   play: async ({ canvas }) => {
     mockFetch(taxonomyHandler());
 
+    await openSection(canvas, messages.books.editionDetails.title);
     const pagesInput = canvas.getByLabelText("Сторінок", { exact: false });
     await userEvent.type(pagesInput, "-320");
     await expect(pagesInput).toHaveValue(320);
 
+    await openSection(canvas, messages.books.readingStatus.title);
     await userEvent.click(canvas.getByRole("radio", { name: "Читаю" }));
     const currentPage = canvas.getByRole("spinbutton", { name: "Сторінка зараз" });
     await userEvent.click(currentPage);
@@ -610,8 +624,10 @@ export const CurrentPageCannotExceedPages: Story = {
 
     await userEvent.type(canvas.getByLabelText("Назва"), "Тигролови");
 
+    await openSection(canvas, messages.books.readingStatus.title);
     await userEvent.click(canvas.getByRole("radio", { name: "Читаю" }));
 
+    await openSection(canvas, messages.books.editionDetails.title);
     await userEvent.type(canvas.getByLabelText("Сторінок", { exact: false }), "1");
 
     const currentPageGroup = canvas.getByRole("spinbutton", { name: "Сторінка зараз" });
@@ -625,7 +641,7 @@ export const CurrentPageCannotExceedPages: Story = {
     await userEvent.click(canvas.getByRole("button", { name: /Додати книгу/ }));
 
     await waitFor(async () => {
-      await expect(canvas.getByText("Current page cannot exceed the page count")).toBeVisible();
+      await expect(canvas.getByText("Поточна сторінка не може перевищувати 1")).toBeVisible();
     });
   },
 };
@@ -652,6 +668,7 @@ export const QueueToggleRevealsAndClearsPriority: Story = {
 
     await expect(canvas.queryByRole("radio", { name: "Високий" })).toBeNull();
 
+    await openSection(canvas, messages.books.organization.title);
     const queueSwitch = canvas.getByRole("switch", { name: "Додати до черги читання" });
     await userEvent.click(queueSwitch);
 
@@ -693,6 +710,7 @@ export const FavoriteAndQueuePrioritySubmit: Story = {
     await userEvent.type(authorInput, "Іван Багряний");
     await userEvent.click(await surface.findByText(/^Створити «/));
 
+    await openSection(canvas, messages.books.organization.title);
     await userEvent.click(canvas.getByRole("switch", { name: "Додати до улюблених" }));
     await userEvent.click(canvas.getByRole("switch", { name: "Додати до черги читання" }));
     await userEvent.click(canvas.getByRole("radio", { name: "Високий" }));
@@ -728,11 +746,12 @@ export const CreateListModalAddsDraft: Story = {
     await userEvent.type(authorInput, "Оксана Забужко");
     await userEvent.click(await surface.findByText(/^Створити «/));
 
+    await openSection(canvas, messages.books.organization.title);
     await userEvent.click(canvas.getByRole("button", { name: "Новий список" }));
 
     const dialog = within(await surface.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText("Назва списку"), "Українська проза");
-    await userEvent.click(dialog.getByRole("button", { name: "Створити список" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Додати до чернетки" }));
 
     await waitFor(() => expect(surface.queryByRole("dialog")).toBeNull());
     await expect(canvas.getByText("Українська проза")).toBeVisible();
@@ -750,10 +769,11 @@ export const CreateListSelectsInsideMultiselect: Story = {
     mockFetch(taxonomyHandler());
     const surface = within(document.body);
 
+    await openSection(canvas, messages.books.organization.title);
     await userEvent.click(canvas.getByRole("button", { name: "Новий список" }));
     const dialog = within(await surface.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText("Назва списку"), "Українська проза");
-    await userEvent.click(dialog.getByRole("button", { name: "Створити список" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Додати до чернетки" }));
     await waitFor(() => expect(surface.queryByRole("dialog")).toBeNull());
 
     await expect(canvas.getByRole("button", { name: "Прибрати Українська проза" })).toBeVisible();
@@ -783,11 +803,12 @@ export const ListDialogSubmitDoesNotSubmitBookForm: Story = {
     await userEvent.type(authorInput, "Леся Українка");
     await userEvent.click(await surface.findByText(/^Створити «/));
 
+    await openSection(canvas, messages.books.organization.title);
     await userEvent.click(canvas.getByRole("button", { name: "Новий список" }));
 
     const dialog = within(await surface.findByRole("dialog"));
     await userEvent.type(dialog.getByLabelText("Назва списку"), "Класика");
-    await userEvent.click(dialog.getByRole("button", { name: "Створити список" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Додати до чернетки" }));
 
     await waitFor(() => expect(surface.queryByRole("dialog")).toBeNull());
     await expect(canvas.getByText("Класика")).toBeVisible();
@@ -823,7 +844,7 @@ export const SeriesDialogSubmitDoesNotSubmitBookForm: Story = {
     await userEvent.click(await surface.findByText(/Створити «Хроніки»/));
 
     const dialog = within(await surface.findByRole("dialog"));
-    await userEvent.click(dialog.getByRole("button", { name: "Створити серію" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Додати до чернетки" }));
 
     await waitFor(() => expect(surface.queryByRole("dialog")).toBeNull());
     await expect(await surface.findByText(/Нова серія «Хроніки»/)).toBeVisible();
@@ -836,6 +857,7 @@ export const ListDialogResetsAfterCancel: Story = {
     mockFetch(taxonomyHandler());
     const surface = within(document.body);
 
+    await openSection(canvas, messages.books.organization.title);
     await userEvent.click(canvas.getByRole("button", { name: "Новий список" }));
     const firstOpen = within(await surface.findByRole("dialog"));
     await userEvent.type(firstOpen.getByLabelText("Назва списку"), "Чернетка");
@@ -887,6 +909,10 @@ function mockEmpireanSeries() {
     }
     return base(path, init);
   });
+}
+
+async function openSection(canvas: Pick<ReturnType<typeof within>, "getByRole">, title: string) {
+  await userEvent.click(canvas.getByRole("button", { name: title }));
 }
 
 function seriesView(seed: {

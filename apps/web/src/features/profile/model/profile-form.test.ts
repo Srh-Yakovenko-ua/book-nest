@@ -11,9 +11,12 @@ import type {
 
 import {
   changedProfileFields,
+  hasProfileChanges,
+  isProfilePatchSaved,
   PROFILE_NICKNAME_TAKEN,
   profileFieldIssue,
   ProfileFormSchema,
+  profileFormSchemaFor,
   toProfileFormInput,
 } from "./profile-form";
 import { makeProfile } from "./profile.fixtures";
@@ -230,5 +233,53 @@ describe("changedProfileFields", () => {
     expect(changedProfileFields({ initial: OPENED_PROFILE, values })).toEqual({
       name: "Olena Petrenko",
     });
+  });
+});
+
+describe("profileFormSchemaFor", () => {
+  const legacyProfile = makeProfile({ nickname: "ab c" });
+  const legacyForm = toProfileFormInput(legacyProfile);
+
+  it("accepts an unchanged nickname that breaks the current rule", () => {
+    const values = profileFormSchemaFor(legacyProfile).parse({ ...legacyForm, bio: "New bio" });
+
+    expect(changedProfileFields({ initial: legacyProfile, values })).toEqual({ bio: "New bio" });
+  });
+
+  it("checks a changed nickname against the current rule", () => {
+    const result = profileFormSchemaFor(legacyProfile).safeParse({
+      ...legacyForm,
+      nickname: "ab cd",
+    });
+
+    expect(
+      result.error?.issues.map(({ code, path }) =>
+        profileFieldIssue({ field: path[0] === "nickname" ? "nickname" : "bio", type: code }),
+      ),
+    ).toEqual(["nicknameFormat"]);
+  });
+});
+
+describe("hasProfileChanges", () => {
+  const profile = makeProfile({ bio: null, nickname: "reader" });
+  const opened = toProfileFormInput(profile);
+
+  it("is false for the opened values and for outer spaces", () => {
+    expect(hasProfileChanges({ initial: profile, values: opened })).toBe(false);
+    expect(hasProfileChanges({ initial: profile, values: { ...opened, bio: "  " } })).toBe(false);
+  });
+
+  it("is true for a cleared nickname and for an invalid name", () => {
+    expect(hasProfileChanges({ initial: profile, values: { ...opened, nickname: "" } })).toBe(true);
+    expect(hasProfileChanges({ initial: profile, values: { ...opened, name: "" } })).toBe(true);
+  });
+});
+
+describe("isProfilePatchSaved", () => {
+  it("compares only the fields that were sent", () => {
+    const saved = makeProfile({ bio: "New bio", name: "Renamed elsewhere" });
+
+    expect(isProfilePatchSaved({ patch: { bio: "New bio" }, saved })).toBe(true);
+    expect(isProfilePatchSaved({ patch: { bio: "Other bio" }, saved })).toBe(false);
   });
 });

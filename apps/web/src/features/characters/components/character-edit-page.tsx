@@ -2,6 +2,7 @@
 
 import type { BookCharacterView, CharacterDetailsView, MediaView, Nullable } from "@app/shared";
 import type { FormEvent } from "react";
+import type { Resolver } from "react-hook-form";
 
 import { CHARACTER_INT4_MAX, CHARACTER_TEXT_MAX } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,21 +11,22 @@ import { useSearchParams } from "next/navigation";
 import { parseAsString, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
-import { toast } from "sonner";
 
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
+import { FormBanner } from "@/components/form-banner";
 import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { SpoilerEditBoundaryDialog } from "@/components/spoiler-edit-boundary-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useBookPagesCount } from "@/features/books/api/use-book";
+import { useStagedMedia } from "@/features/media";
 import { type OwnSpeciesChange, useSpeciesLocale } from "@/features/species";
 import { useCloseGuard, useReleaseOrphanedHistorySentinel } from "@/hooks/use-close-guard";
-import { type LinkDestination, useLinkLeaveGuard } from "@/hooks/use-link-leave-guard";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
+import { useLinkLeaveGuard } from "@/hooks/use-link-leave-guard";
 import { useRouter } from "@/i18n/navigation";
-import { applyFieldErrors } from "@/lib/api-errors";
-import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
 import { bookPageCeiling } from "@/lib/book-page-ceiling";
 import { entityAvailabilityOf } from "@/lib/content-state";
 
@@ -38,8 +40,6 @@ import type { CharacterImageUpload } from "./character-image-field";
 
 import { useCharacterDetails } from "../api/use-character-details";
 import { useCharacterOwnerEdit } from "../api/use-character-owner-edit";
-import { useUpdateBookCharacter } from "../api/use-update-book-character";
-import { useUpdateCharacter } from "../api/use-update-character";
 import {
   isUnavailableContextError,
   resolveCharacterEditRequest,
@@ -49,14 +49,13 @@ import {
   editShowsHiddenValues,
   isScopeDirty,
   maskedEditFields,
-  toBookPatch,
   toCharacterEditValues,
-  toGlobalUpdate,
   withSpeciesChange,
 } from "../model/character-edit-form";
 import { mapLegacyCharacterEditHref } from "../model/character-legacy-routes";
 import { getCharacterDetailsPath } from "../model/character-routes";
 import { ALL_REVEAL_FIELD_KEYS } from "../model/character-spoiler";
+import { useCharacterEditSubmission } from "../model/use-character-edit-submission";
 import { CharacterAliasesSection } from "./character-aliases-section";
 import { CharacterEditPreview } from "./character-edit-preview";
 import {
@@ -83,6 +82,8 @@ type CharacterEditRequestProps = {
 type CharacterEditTarget = { appearance: BookCharacterView; kind: "book" } | { kind: "global" };
 
 type EditConsent = "granted" | "pending";
+
+const SAVE_HINT_ID = "character-save-hint";
 
 export function CharacterEditPage({ characterId }: CharacterEditPageProps) {
   const router = useRouter();
@@ -170,11 +171,8 @@ function CharacterEditForm({
   const t = useTranslations("characters.edit");
   const tAliases = useTranslations("characters.aliases");
   const tErrors = useTranslations("characters.form.errors");
-  const tToast = useTranslations("characters.toast");
-  const tDiscardChanges = useTranslations("common.discardChanges");
+  const tForm = useTranslations("common.form");
   const router = useRouter();
-  const updateCharacter = useUpdateCharacter();
-  const updateBookCharacter = useUpdateBookCharacter();
   const scope: CharacterEditScope = target.kind;
   const appearance = target.kind === "book" ? target.appearance : undefined;
   const contextBookId = appearance?.bookId ?? null;
@@ -188,9 +186,12 @@ function CharacterEditForm({
   const [baseline, setBaseline] = useState<CharacterEditValues>(initialValues);
   const [aliasDraftDirty, setAliasDraftDirty] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [linkDestination, setLinkDestination] = useState<Nullable<LinkDestination>>(null);
+  const [isImagePending, setImagePending] = useState(false);
   const aliasesRef = useRef<Nullable<CharacterAliasesHandle>>(null);
-  const [uploadedImageUrls, setUploadedImageUrls] = useState<Record<string, string>>({});
+  const fieldsRef = useRef<HTMLDivElement>(null);
+  const [imageUrls, setImageUrls] = useState<Record<string, string>>(() =>
+    savedImageUrls([character.avatar, appearance?.portrait ?? null]),
+  );
 
   const pagesCount = useBookPagesCount(contextBookId);
   const pageCeiling = bookPageCeiling({ pagesCount, technicalMax: CHARACTER_INT4_MAX });
@@ -209,13 +210,16 @@ function CharacterEditForm({
   const form = useForm<CharacterEditValues>({
     defaultValues: initialValues,
     mode: "onTouched",
-    resolver: (values, context, options) =>
-      zodResolver(buildCharacterEditSchema(messages, pageCeiling))(values, context, options),
+    resolver: scopeResolver({
+      scope,
+      validate: zodResolver(buildCharacterEditSchema(messages, pageCeiling)),
+    }),
+    shouldFocusError: false,
   });
 
   const {
     control,
-    formState: { errors },
+    formState: { errors, submitCount },
     getFieldState,
     getValues,
     handleSubmit,
@@ -239,20 +243,22 @@ function CharacterEditForm({
   const currentValues = current as CharacterEditValues;
   const maskedFields = maskedEditFields({ appearance, character });
   const isDirty = isScopeDirty({ baseline, current: currentValues, maskedFields, scope });
-  const isSaving = updateCharacter.isPending || updateBookCharacter.isPending;
+  const { formError, hasLaterInput, outcome, save } = useCharacterEditSubmission({
+    baseline,
+    bookId: contextBookId,
+    characterId: character.id,
+    form,
+    locale,
+    maskedFields,
+  });
+  const isSaving = outcome.isBusy;
+  const stagedMedia = useStagedMedia(outcome);
   const hasUnsavedChanges = isDirty || aliasDraftDirty;
+  const saveHint = saveHintText();
   const avatarMediaId = useWatch({ control, name: "global.avatarMediaId" });
   const portraitMediaId = useWatch({ control, name: "book.portraitMediaId" });
-  const avatarUrl = resolveImageUrl({
-    mediaId: avatarMediaId,
-    saved: character.avatar,
-    uploadedUrls: uploadedImageUrls,
-  });
-  const portraitUrl = resolveImageUrl({
-    mediaId: portraitMediaId,
-    saved: appearance?.portrait ?? null,
-    uploadedUrls: uploadedImageUrls,
-  });
+  const avatarUrl = avatarMediaId === null ? null : (imageUrls[avatarMediaId] ?? null);
+  const portraitUrl = portraitMediaId === null ? null : (imageUrls[portraitMediaId] ?? null);
   const previewImageUrl = portraitMediaId === null ? avatarUrl : portraitUrl;
 
   const returnHref =
@@ -261,7 +267,8 @@ function CharacterEditForm({
       : getCharacterDetailsPath({ bookId: contextBookId, characterId: character.id, tab: "books" });
 
   function rememberUploadedImage(upload: CharacterImageUpload) {
-    setUploadedImageUrls((previous) => ({ ...previous, [upload.mediaId]: upload.previewUrl }));
+    stagedMedia.stage(upload.mediaId);
+    setImageUrls((previous) => ({ ...previous, [upload.mediaId]: upload.previewUrl }));
   }
 
   function applySpeciesChange(change: OwnSpeciesChange) {
@@ -277,175 +284,180 @@ function CharacterEditForm({
     guardHistory: true,
     isDirty: hasUnsavedChanges,
     isOpen: !leaving,
-    isPending: isSaving,
+    isPending: isSaving || isImagePending,
+    isUnresolved: outcome.isUnresolved,
     onClose: () => setLeaving(true),
-    onLeave: () => {
-      if (linkDestination === null) {
-        router.push(returnHref);
-        return;
-      }
-      router.push(linkDestination.href, { locale: linkDestination.locale });
-    },
+    onLeave: () => router.push(returnHref),
   });
 
   useLinkLeaveGuard({
-    isGuarding: hasUnsavedChanges && !isSaving && !leaving,
-    onLeaveAttempt: (destination) => {
-      setLinkDestination(destination);
-      guard.requestClose();
-    },
+    isGuarding:
+      !leaving && (hasUnsavedChanges || isSaving || isImagePending || outcome.isUnresolved),
+    onLeaveAttempt: ({ href, locale: linkLocale }) =>
+      guard.requestExit(() => router.push(href, { locale: linkLocale })),
   });
 
-  async function saveScope(values: CharacterEditValues) {
-    if (contextBookId === null) {
-      await updateCharacter.mutateAsync({
-        characterId: character.id,
-        input: toGlobalUpdate(values.global, maskedFields),
-      });
-      setBaseline((previous) => ({ ...previous, global: values.global }));
-    } else {
-      await updateBookCharacter.mutateAsync({
-        bookId: contextBookId,
-        characterId: character.id,
-        input: toBookPatch({ baseline: baseline.book, current: values.book, maskedFields }),
-      });
-      setBaseline((previous) => ({ ...previous, book: values.book }));
-    }
-    aliasesRef.current?.expireUndo(scope);
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: fieldsRef, isBusy: isSaving });
+
+  function saveHintText(): Nullable<string> {
+    if (isSaving || leaving) return null;
+    if (isImagePending) return tForm("waitForUpload");
+    return hasUnsavedChanges ? null : tForm("noChanges");
   }
 
-  async function save(values: CharacterEditValues) {
-    const session = captureSession();
-    try {
-      if (isDirty) await saveScope(values);
-      toast.success(tToast("updated"));
-      guard.close();
-    } catch (error) {
-      if (!isCurrentSession(session)) return;
-      if (!applyFieldErrors(form, error)) toast.error(tErrors("generic"));
-    }
+  function saveValues(values: CharacterEditValues) {
+    save({
+      onSaved: ({ hasLaterInput: keepsEditing }) => {
+        stagedMedia.keep(
+          scope === "global" ? values.global.avatarMediaId : values.book.portraitMediaId,
+        );
+        setBaseline((previous) => ({ ...previous, [scope]: values[scope] }));
+        aliasesRef.current?.expireUndo(scope);
+        if (!keepsEditing && aliasesRef.current?.revealDirtyDraft() !== true) guard.close();
+      },
+      values,
+    });
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
-    if (aliasesRef.current?.revealDirtyDraft() === true) {
+    if (isSaving || isImagePending || aliasesRef.current?.revealDirtyDraft() === true) {
       event.preventDefault();
       return;
     }
-    void handleSubmit(save)(event);
+    void handleSubmit(saveValues)(event);
   }
 
   return (
     <form
-      className="grid grid-cols-[minmax(0,1fr)] gap-6 pb-24 sm:pb-0 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start"
+      aria-busy={isSaving}
+      className="grid grid-cols-[minmax(0,1fr)] gap-6 pb-28 sm:pb-0 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start"
       noValidate
       onSubmit={submit}
     >
-      <div className="contents lg:sticky lg:top-[calc(var(--shell-header-height)+theme(spacing.4))] lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-6">
-        <div className="motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2">
-          <CharacterPortraitPanel
-            avatarUrl={avatarUrl}
-            control={control}
-            maskedFields={maskedFields}
-            onImageUpload={rememberUploadedImage}
-            portraitUrl={portraitUrl}
-            scope={scope}
+      <fieldset className="contents" disabled={isSaving} role="presentation">
+        <div className="contents lg:sticky lg:top-[calc(var(--shell-header-height)+theme(spacing.4))] lg:col-start-2 lg:row-start-1 lg:flex lg:flex-col lg:gap-6">
+          <div className="motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2">
+            <CharacterPortraitPanel
+              avatarUrl={avatarUrl}
+              control={control}
+              isImagePending={isImagePending}
+              maskedFields={maskedFields}
+              onImagePendingChange={setImagePending}
+              onImageUpload={rememberUploadedImage}
+              portraitUrl={portraitUrl}
+              scope={scope}
+            />
+          </div>
+
+          <div className="order-last motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2 lg:order-none">
+            <CharacterEditPreview control={control} imageUrl={previewImageUrl} />
+          </div>
+        </div>
+
+        <div
+          className="flex min-w-0 flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2 lg:col-start-1 lg:row-start-1"
+          ref={fieldsRef}
+        >
+          <CharacterEditScopeHeading
+            bookTitle={appearance?.book.title ?? null}
+            characterName={character.name}
           />
-        </div>
 
-        <div className="order-last motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2 lg:order-none">
-          <CharacterEditPreview control={control} imageUrl={previewImageUrl} />
-        </div>
-      </div>
-
-      <div className="flex min-w-0 flex-col gap-6 motion-safe:animate-in motion-safe:duration-500 motion-safe:slide-in-from-bottom-2 lg:col-start-1 lg:row-start-1">
-        <CharacterEditScopeHeading
-          bookTitle={appearance?.book.title ?? null}
-          characterName={character.name}
-        />
-
-        <CharacterBasicsSection
-          control={control}
-          errors={errors}
-          maskedFields={maskedFields}
-          onSpeciesChange={applySpeciesChange}
-          register={register}
-          scope={scope}
-        />
-
-        {contextBookId === null ? null : (
-          <BookCharacterDescriptionsSection control={control} errors={errors} register={register} />
-        )}
-
-        {contextBookId === null ? null : (
-          <BookCharacterNarrativeSection
-            bookId={contextBookId}
+          <CharacterBasicsSection
             control={control}
             errors={errors}
             maskedFields={maskedFields}
-            pageMax={pageCeiling.max}
+            onSpeciesChange={applySpeciesChange}
             register={register}
+            scope={scope}
           />
-        )}
 
-        <CharacterAttitudeSection control={control} scope={scope} />
+          {contextBookId === null ? null : (
+            <BookCharacterDescriptionsSection
+              control={control}
+              errors={errors}
+              register={register}
+            />
+          )}
 
-        <CharacterAliasesSection
-          control={control}
-          errors={errors}
-          getValues={getValues}
-          onDraftDirtyChange={setAliasDraftDirty}
-          ref={aliasesRef}
-          saving={isSaving}
-          scope={scope}
-          setValue={setValue}
-        />
+          {contextBookId === null ? null : (
+            <BookCharacterNarrativeSection
+              bookId={contextBookId}
+              control={control}
+              errors={errors}
+              maskedFields={maskedFields}
+              pageMax={pageCeiling.max}
+              register={register}
+            />
+          )}
 
-        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 bg-background/80 px-5 pt-3 safe-bottom backdrop-blur-xl backdrop-saturate-150 sm:sticky sm:inset-x-auto sm:z-10 sm:-mx-1 sm:justify-end sm:rounded-t-xl sm:px-4 sm:py-3">
-          <Button
-            className="h-11 flex-1 sm:h-10 sm:flex-none"
-            disabled={isSaving}
-            onClick={guard.requestClose}
-            type="button"
-            variant="secondary"
-          >
-            {t("cancel")}
-          </Button>
-          <Button
-            className="h-11 flex-1 sm:h-10 sm:flex-none"
-            disabled={isSaving || !hasUnsavedChanges}
-            loading={isSaving}
-            type="submit"
-          >
-            <UiIcon name="check" size={16} />
-            {t("save")}
-          </Button>
+          <CharacterAttitudeSection control={control} scope={scope} />
+
+          <CharacterAliasesSection
+            control={control}
+            errors={errors}
+            getValues={getValues}
+            onDraftDirtyChange={setAliasDraftDirty}
+            ref={aliasesRef}
+            saving={isSaving}
+            scope={scope}
+            setValue={setValue}
+          />
+
+          {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+          {hasLaterInput ? <FormBanner variant="success">{tForm("laterInput")}</FormBanner> : null}
+          <UnknownOutcomeNotice state={outcome.notice} />
+
+          <div className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-3 bg-background/80 px-5 pt-3 safe-bottom backdrop-blur-xl backdrop-saturate-150 sm:sticky sm:inset-x-auto sm:z-10 sm:-mx-1 sm:justify-end sm:rounded-t-xl sm:px-4 sm:py-3">
+            {saveHint === null ? null : (
+              <p
+                className="w-full text-xs text-muted-foreground sm:mr-auto sm:w-auto"
+                id={SAVE_HINT_ID}
+              >
+                {saveHint}
+              </p>
+            )}
+            <Button
+              className="h-11 flex-1 sm:h-10 sm:flex-none"
+              disabled={isSaving || isImagePending}
+              onClick={guard.requestClose}
+              type="button"
+              variant="secondary"
+            >
+              {t("cancel")}
+            </Button>
+            <Button
+              aria-describedby={saveHint === null ? undefined : SAVE_HINT_ID}
+              className="h-11 flex-1 sm:h-10 sm:flex-none"
+              disabled={isSaving || isImagePending || !hasUnsavedChanges}
+              loading={isSaving}
+              type="submit"
+            >
+              <UiIcon name="check" size={16} />
+              {tForm("save")}
+            </Button>
+          </div>
         </div>
-      </div>
+      </fieldset>
 
-      <DiscardChangesDialog
-        cancelLabel={tDiscardChanges("cancel")}
-        confirmLabel={tDiscardChanges("confirm")}
-        description={t("discardDescription")}
-        title={t("discardTitle")}
-        {...guard.discardDialog}
-        onOpenChange={(open) => {
-          guard.discardDialog.onOpenChange(open);
-          if (!open) setLinkDestination(null);
-        }}
-      />
+      <DiscardChangesDialog {...guard.discardDialog} />
     </form>
   );
 }
 
 function CharacterEditLoader({ characterId, request }: CharacterEditRequestProps) {
+  const [isOpened, setOpened] = useState(false);
   const bookEdit = useCharacterDetails({
     characterId,
     enabled: request.kind === "book",
+    refetchOnMount: "always",
     revealFieldIds: ALL_REVEAL_FIELD_KEYS,
     ...(request.kind === "book" ? { contextBookId: request.bookId } : {}),
   });
   const ownerEdit = useCharacterOwnerEdit({ characterId, enabled: request.kind === "global" });
   const details = request.kind === "global" ? ownerEdit : bookEdit;
+
+  if (!isOpened && details.isSuccess && details.isFetchedAfterMount) setOpened(true);
 
   if (details.isPending) return <EditSkeleton />;
 
@@ -459,7 +471,7 @@ function CharacterEditLoader({ characterId, request }: CharacterEditRequestProps
     return <CharacterUnavailableState availability={availability} headingLevel={2} />;
   }
 
-  if (details.isLoadingError) {
+  if (details.isLoadingError || (!isOpened && details.isError)) {
     return (
       <CharactersErrorState
         isRetrying={details.isFetching}
@@ -467,6 +479,8 @@ function CharacterEditLoader({ characterId, request }: CharacterEditRequestProps
       />
     );
   }
+
+  if (!isOpened) return <EditSkeleton />;
 
   const appearance =
     request.kind === "book"
@@ -546,16 +560,23 @@ function EditSkeleton() {
   );
 }
 
-function resolveImageUrl({
-  mediaId,
-  saved,
-  uploadedUrls,
+function savedImageUrls(images: readonly Nullable<MediaView>[]): Record<string, string> {
+  return Object.fromEntries(
+    images.flatMap((image) => (image === null ? [] : [[image.id, image.urls.card]])),
+  );
+}
+
+function scopeResolver({
+  scope,
+  validate,
 }: {
-  mediaId: Nullable<string>;
-  saved: Nullable<MediaView>;
-  uploadedUrls: Record<string, string>;
-}): Nullable<string> {
-  if (mediaId === null) return null;
-  if (saved?.id === mediaId) return saved.urls.card;
-  return uploadedUrls[mediaId] ?? null;
+  scope: CharacterEditScope;
+  validate: Resolver<CharacterEditValues>;
+}): Resolver<CharacterEditValues> {
+  return async (values, context, options) => {
+    const result = await validate(values, context, options);
+    const blocksOnlyOtherScope =
+      Object.keys(result.errors).length > 0 && result.errors[scope] === undefined;
+    return blocksOnlyOtherScope ? { errors: {}, values } : result;
+  };
 }

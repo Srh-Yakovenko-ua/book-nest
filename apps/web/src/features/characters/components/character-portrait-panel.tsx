@@ -31,7 +31,9 @@ type BookImageSource = ValueOf<typeof BOOK_IMAGE_SOURCE>;
 type CharacterPortraitPanelProps = {
   avatarUrl: Nullable<string>;
   control: Control<CharacterEditValues>;
+  isImagePending: boolean;
   maskedFields: readonly string[];
+  onImagePendingChange: (isPending: boolean) => void;
   onImageUpload: (upload: CharacterImageUpload) => void;
   portraitUrl: Nullable<string>;
   scope: CharacterEditScope;
@@ -40,7 +42,9 @@ type CharacterPortraitPanelProps = {
 export function CharacterPortraitPanel({
   avatarUrl,
   control,
+  isImagePending,
   maskedFields,
+  onImagePendingChange,
   onImageUpload,
   portraitUrl,
   scope,
@@ -80,6 +84,7 @@ export function CharacterPortraitPanel({
               <CharacterImageField
                 alt={globalName}
                 fallbackText={globalName}
+                onPendingChange={onImagePendingChange}
                 onUpload={(upload) => {
                   onImageUpload(upload);
                   field.onChange(upload.mediaId);
@@ -95,7 +100,6 @@ export function CharacterPortraitPanel({
                       }
                 }
                 uploadLabel={field.value === null ? t("imageAdd") : t("imageReplace")}
-                variant="compact"
               />
             )}
           />
@@ -113,7 +117,9 @@ export function CharacterPortraitPanel({
             <BookImageSourceField
               control={control}
               hasMainAvatar={avatarMediaId !== null}
+              isImagePending={isImagePending}
               labelledBy={bookTitleId}
+              onImagePendingChange={onImagePendingChange}
               onImageUpload={onImageUpload}
               portraitUrl={portraitUrl}
             />
@@ -127,13 +133,17 @@ export function CharacterPortraitPanel({
 function BookImageSourceField({
   control,
   hasMainAvatar,
+  isImagePending,
   labelledBy,
+  onImagePendingChange,
   onImageUpload,
   portraitUrl,
 }: {
   control: Control<CharacterEditValues>;
   hasMainAvatar: boolean;
+  isImagePending: boolean;
   labelledBy: string;
+  onImagePendingChange: (isPending: boolean) => void;
   onImageUpload: (upload: CharacterImageUpload) => void;
   portraitUrl: Nullable<string>;
 }) {
@@ -181,6 +191,7 @@ function BookImageSourceField({
       <RadioGroup
         aria-labelledby={labelledBy}
         className="gap-3"
+        disabled={isImagePending}
         onValueChange={(value) => {
           if (isBookImageSource(value)) chooseSource(value);
         }}
@@ -221,13 +232,13 @@ function BookImageSourceField({
           <CharacterImageField
             alt={name}
             fallbackText={name}
+            onPendingChange={onImagePendingChange}
             onUpload={(upload) => {
               onImageUpload(upload);
               changePortrait(upload.mediaId);
             }}
             previewUrl={portraitUrl}
             uploadLabel={field.value === null ? t("imageAdd") : t("imageReplace")}
-            variant="compact"
           />
           <CharacterSpoilerFlagField control={control} flag="portraitIsSpoiler" />
         </div>

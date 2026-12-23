@@ -58,6 +58,21 @@ export function buildStoreSourceSchema({
   });
 }
 
+export function hasTypedStorePrice({
+  link,
+  purchaseInfo,
+  value,
+}: {
+  link: Nullable<BookStoreLinkView>;
+  purchaseInfo: Nullable<PurchaseInfoView>;
+  value: StoreSourceValue;
+}): boolean {
+  const price = resolveStorePrice(value);
+  if (price === null) return false;
+  const offered = { ...value, ...toStoreSourcePrice({ link, purchaseInfo }) };
+  return price !== resolveStorePrice(offered) || value.currency !== offered.currency;
+}
+
 export function resolveStoreName({
   storeLinks,
   value,

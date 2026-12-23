@@ -1,15 +1,41 @@
-import type { ReactNode } from "react";
+"use client";
 
-const EDITOR_SHELL = {
-  body: "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3 sm:px-6",
-  footer:
-    "flex shrink-0 flex-col-reverse gap-2.5 border-t border-border px-4 py-3 sm:flex-row sm:justify-end sm:px-6",
+import type { ComponentProps, ReactNode } from "react";
+
+import { useTranslations } from "next-intl";
+
+import { Button } from "@/components/ui/button";
+
+const EDITOR_FOOTER = {
+  action:
+    "h-auto min-h-11 grow basis-32 whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:min-h-10 sm:grow-0 sm:basis-auto sm:px-4",
+  root: "flex shrink-0 flex-col gap-2 border-t border-border px-4 pt-3 pb-[max(--spacing(3),env(safe-area-inset-bottom))] sm:px-6",
 } as const;
 
-export function RelationshipEditorBody({ children }: { children: ReactNode }) {
-  return <div className={EDITOR_SHELL.body}>{children}</div>;
+type RelationshipEditorFooterProps = {
+  children: ReactNode;
+  isBusy?: boolean;
+  notice?: ReactNode;
+};
+
+export function RelationshipEditorAction(props: Omit<ComponentProps<typeof Button>, "className">) {
+  return <Button {...props} className={EDITOR_FOOTER.action} />;
 }
 
-export function RelationshipEditorFooter({ children }: { children: ReactNode }) {
-  return <div className={EDITOR_SHELL.footer}>{children}</div>;
+export function RelationshipEditorFooter({
+  children,
+  isBusy = false,
+  notice,
+}: RelationshipEditorFooterProps) {
+  const t = useTranslations("common.form");
+
+  return (
+    <div className={EDITOR_FOOTER.root}>
+      {notice}
+      <span aria-live="polite" className="sr-only">
+        {isBusy ? t("saving") : null}
+      </span>
+      <div className="flex flex-wrap gap-2.5 sm:justify-end">{children}</div>
+    </div>
+  );
 }

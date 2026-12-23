@@ -1,57 +1,32 @@
 "use client";
 
-import type { NewSeriesInput } from "@app/shared";
+import type { Nullable } from "@app/shared";
 
-import { NewSeriesInputSchema, SERIES_DESCRIPTION_MAX } from "@app/shared";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { z } from "zod";
 
-import { Button } from "@/components/ui/button";
+import { FormBanner } from "@/components/form-banner";
+import { FormDialogFrame } from "@/components/form-dialog-frame";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FieldError } from "@/components/ui/field-error";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  type AuthorSelection,
-  authorSelectionToReference,
-  AuthorsField,
-  BOOK_GENRES_MAX,
-  GenresField,
-  SeriesStatusChips,
-  useAuthorsFieldFocus,
+  newSeriesFormDefaults,
+  SeriesForm,
+  type SeriesFormApi,
+  type SeriesFormValues,
+  toNewSeriesInput,
 } from "@/features/books";
-import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
-import {
-  blockNegativeNumberKeys,
-  blockNegativeNumberPaste,
-} from "@/lib/block-negative-number-keys";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useCreateSeries } from "../api/use-create-series";
+import { useSeriesRejection } from "../hooks/use-series-rejection";
 
-const NAME_MAX = 120;
-const TOTAL_BOOKS_MIN = 1;
-const TOTAL_BOOKS_MAX = 999;
 type CreateSeriesDialogProps = {
   onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
 };
-
-type CreateSeriesFormInput = z.input<typeof NewSeriesInputSchema>;
-type CreateSeriesFormOutput = z.output<typeof NewSeriesInputSchema>;
 
 export function CreateSeriesDialog({
   onCloseAutoFocus,
@@ -59,198 +34,58 @@ export function CreateSeriesDialog({
   open,
 }: CreateSeriesDialogProps) {
   const t = useTranslations("series.dialog");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
-        </DialogHeader>
-        {open ? <CreateSeriesForm onDone={() => onOpenChange(false)} /> : null}
-      </DialogContent>
-    </Dialog>
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      size="standard"
+      title={t("title")}
+    >
+      <CreateSeriesForm {...dialog.form} />
+    </FormDialogFrame>
   );
 }
 
-function CreateSeriesForm({ onDone }: { onDone: () => void }) {
+function CreateSeriesForm({ onCancel, onDone, onDraftChange }: FormDialogControls) {
   const t = useTranslations("series.dialog");
   const tToast = useTranslations("series.toast");
   const createSeries = useCreateSeries();
-  const [authors, setAuthors] = useState<AuthorSelection[]>([]);
-  const authorsFocus = useAuthorsFieldFocus();
-  const [serverError, setServerError] = useState<null | string>(null);
+  const outcome = useSubmissionOutcome();
+  const explainRejection = useSeriesRejection();
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [defaults] = useState(() => newSeriesFormDefaults());
 
-  const {
-    control,
-    formState: { errors },
-    handleSubmit,
-    register,
-  } = useForm<CreateSeriesFormInput, unknown, CreateSeriesFormOutput>({
-    defaultValues: {
-      description: "",
-      genres: [],
-      name: "",
-      status: "unknown",
-      totalBooks: undefined,
-    },
-    mode: "onTouched",
-    resolver: zodResolver(NewSeriesInputSchema),
-  });
-
-  const onSubmit = handleSubmit((values) => {
-    setServerError(null);
-    const description = values.description?.trim();
-    const payload: NewSeriesInput = {
-      genres: values.genres,
-      name: values.name,
-      status: values.status,
-      ...(values.totalBooks === undefined ? {} : { totalBooks: values.totalBooks }),
-      ...(description ? { description } : {}),
-      ...(authors.length > 0 ? { authors: authors.map(authorSelectionToReference) } : {}),
-    };
-    createSeries.mutate(payload, {
-      onError: (error) =>
-        setServerError(
-          isApiErrorStatus(error, HTTP_STATUS.conflict) ? t("duplicate") : t("genericError"),
-        ),
-      onSuccess: (created) => {
-        linkSavedToast({ toastId: toast.success(tToast("created")), write: created });
-        onDone();
+  function create(values: SeriesFormValues, form: SeriesFormApi) {
+    setFormError(null);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) setFormError(explainRejection(error, form));
+        else toast.error(t("genericError"));
       },
+      onSaved: ({ isMounted, result }) => {
+        linkSavedToast({ toastId: toast.success(tToast("created")), write: result });
+        if (isMounted) onDone();
+      },
+      readInput: () => form.getValues(),
+      verify: null,
+      write: () => createSeries.mutateAsync(toNewSeriesInput(values)),
     });
-  });
+  }
 
   return (
-    <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="new-series-name">{t("name")}</Label>
-        <Input
-          aria-describedby={errors.name ? "new-series-name-error" : undefined}
-          aria-invalid={errors.name !== undefined}
-          autoComplete="off"
-          className="h-10"
-          id="new-series-name"
-          maxLength={NAME_MAX}
-          placeholder={t("namePlaceholder")}
-          {...register("name")}
-        />
-        <FieldError error={errors.name} id="new-series-name-error" />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label {...authorsFocus.labelProps}>
-          {t("authors")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
-        <AuthorsField
-          invalid={false}
-          onChange={setAuthors}
-          value={authors}
-          {...authorsFocus.fieldProps}
-        />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label>{t("status")}</Label>
-        <Controller
-          control={control}
-          name="status"
-          render={({ field }) => (
-            <SeriesStatusChips
-              label={t("status")}
-              onChange={field.onChange}
-              value={field.value ?? "unknown"}
-            />
-          )}
-        />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="new-series-genres">{t("genres")}</Label>
-        <Controller
-          control={control}
-          name="genres"
-          render={({ field }) => (
-            <GenresField
-              id="new-series-genres"
-              onChange={field.onChange}
-              value={field.value ?? []}
-            />
-          )}
-        />
-        <p className="text-xs text-muted-foreground">{t("genresHint", { max: BOOK_GENRES_MAX })}</p>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="new-series-total-books">
-          {t("totalBooks")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
-        <Input
-          aria-describedby={errors.totalBooks ? "new-series-total-books-error" : undefined}
-          aria-invalid={errors.totalBooks !== undefined}
-          autoComplete="off"
-          className="h-10 sm:w-40"
-          id="new-series-total-books"
-          inputMode="numeric"
-          max={TOTAL_BOOKS_MAX}
-          min={TOTAL_BOOKS_MIN}
-          onKeyDown={blockNegativeNumberKeys}
-          onPaste={blockNegativeNumberPaste}
-          placeholder={t("totalBooksPlaceholder")}
-          step={1}
-          type="number"
-          {...register("totalBooks", {
-            setValueAs: (value: number | string) => (value === "" ? undefined : Number(value)),
-          })}
-        />
-        <FieldError error={errors.totalBooks} id="new-series-total-books-error" />
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="new-series-description">
-          {t("descriptionLabel")}{" "}
-          <span className="text-xs font-normal text-muted-foreground">{t("optional")}</span>
-        </Label>
-        <Controller
-          control={control}
-          name="description"
-          render={({ field }) => (
-            <>
-              <Textarea
-                aria-describedby="new-series-description-counter"
-                id="new-series-description"
-                maxLength={SERIES_DESCRIPTION_MAX}
-                onChange={field.onChange}
-                placeholder={t("descriptionPlaceholder")}
-                value={field.value ?? ""}
-              />
-              <span
-                className="ml-auto text-xs text-muted-foreground tabular-nums"
-                id="new-series-description-counter"
-              >
-                {(field.value ?? "").length}/{SERIES_DESCRIPTION_MAX}
-              </span>
-            </>
-          )}
-        />
-      </div>
-
-      {serverError === null ? null : (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">
-          {serverError}
-        </p>
-      )}
-
-      <DialogFooter>
-        <Button onClick={onDone} type="button" variant="secondary">
-          {t("cancel")}
-        </Button>
-        <Button disabled={createSeries.isPending} loading={createSeries.isPending} type="submit">
-          {t("submit")}
-        </Button>
-      </DialogFooter>
-    </form>
+    <SeriesForm
+      defaults={defaults}
+      mode="create"
+      onCancel={onCancel}
+      onDraftChange={onDraftChange}
+      onSubmit={create}
+      outcome={outcome}
+      submitLabel={t("submit")}
+    >
+      {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+    </SeriesForm>
   );
 }

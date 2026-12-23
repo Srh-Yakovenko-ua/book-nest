@@ -113,7 +113,7 @@ export const Lent: Story = {
 export const RequiresContact: Story = {
   play: async () => {
     const body = within(document.body);
-    await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(body.getByRole("button", { name: "Оформити позику" }));
     await waitFor(() =>
       expect(body.getByText("Оберіть людину зі списку або створіть нову.")).toBeVisible(),
     );
@@ -130,7 +130,7 @@ export const ReminderNeedsDate: Story = {
     const body = within(document.body);
     await pickContact(body, "У кого взяли");
     await userEvent.click(body.getByRole("switch"));
-    await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(body.getByRole("button", { name: "Оформити позику" }));
     await waitFor(() =>
       expect(body.getByText("Оберіть дату повернення для нагадування.")).toBeVisible(),
     );
@@ -146,7 +146,7 @@ export const SubmitSuccessCloses: Story = {
   play: async () => {
     const body = within(document.body);
     await pickContact(body, "У кого взяли");
-    await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(body.getByRole("button", { name: "Оформити позику" }));
     await waitFor(() => expect(body.getByTestId("open-state")).toHaveTextContent("closed"));
   },
   render: () => {

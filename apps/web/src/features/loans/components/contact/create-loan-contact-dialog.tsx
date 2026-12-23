@@ -2,13 +2,8 @@
 
 import { useTranslations } from "next-intl";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { FormDialogFrame } from "@/components/form-dialog-frame";
+import { useFormDialog } from "@/hooks/use-form-dialog";
 
 import type { LoanContactConflictAction, LoanContactResolution } from "./create-loan-contact-form";
 
@@ -32,23 +27,23 @@ export function CreateLoanContactDialog({
   open,
 }: CreateLoanContactDialogProps) {
   const t = useTranslations("loans.contactCreate");
+  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-md" onCloseAutoFocus={onCloseAutoFocus}>
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
-        </DialogHeader>
-        {open ? (
-          <CreateLoanContactForm
-            conflictAction={conflictAction}
-            initialName={initialName ?? ""}
-            onCancel={() => onOpenChange(false)}
-            onResolved={onResolved}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <FormDialogFrame
+      {...frame}
+      description={t("description")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      size="standard"
+      title={t("title")}
+    >
+      <CreateLoanContactForm
+        conflictAction={conflictAction}
+        initialName={initialName ?? ""}
+        onCancel={form.onCancel}
+        onDraftChange={form.onDraftChange}
+        onResolved={onResolved}
+      />
+    </FormDialogFrame>
   );
 }

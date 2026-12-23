@@ -1860,10 +1860,10 @@ describe("LoanHistoryView correction", () => {
     const dialog = await screen.findByRole("dialog", { name: copy.editNote.title });
 
     await userEvent.type(
-      within(dialog).getByLabelText(copy.editNote.label),
+      await within(dialog).findByLabelText(copy.editNote.label),
       "Повернули із листівкою",
     );
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.editNote.save }));
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => {
       expect(lastCorrection().payload).toEqual({ note: "Повернули із листівкою" });
@@ -1883,19 +1883,38 @@ describe("LoanHistoryView correction", () => {
 
     renderHistory();
 
-    await openCorrectionDialog(copy.actions.correctDate);
+    await correctReturnedDate();
     const dialog = await screen.findByRole("dialog", { name: copy.correctDate.title });
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.correctDate.save }));
 
     const fieldError = await within(dialog).findByRole("alert");
     expect(fieldError).toHaveAttribute("id", "loan-history-returned-date-error");
+    expect(fieldError).toHaveTextContent(messages.common.form.errors.invalidValue);
     expect(
-      within(dialog).getByRole("button", { name: `${copy.correctDate.label}, 4 липня 2026` }),
-    ).toHaveAttribute("aria-describedby", "loan-history-returned-date-error");
+      within(dialog).getByRole("button", { name: `${copy.correctDate.label}, 1 липня 2026` }),
+    ).toHaveAccessibleDescription(
+      expect.stringContaining(messages.common.form.errors.invalidValue),
+    );
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
   });
 
-  it("repeats the reason the backend gave for refusing the note", async () => {
+  it("keeps the save action disabled until the correction differs from the record", async () => {
+    mockHistory([historyItem({ note: "Повернулася" })]);
+
+    renderHistory();
+
+    await openCorrectionDialog(copy.actions.editNote);
+    const dialog = await screen.findByRole("dialog", { name: copy.editNote.title });
+    const save = await within(dialog).findByRole("button", { name: messages.common.form.save });
+    const note = within(dialog).getByLabelText(copy.editNote.label);
+
+    expect(save).toBeDisabled();
+    await userEvent.type(note, "!");
+    expect(save).toBeEnabled();
+    await userEvent.type(note, "{Backspace}");
+    expect(save).toBeDisabled();
+  });
+
+  it("explains a refused note in the reader's language instead of the server's", async () => {
     server.correctionError = { body: { message: "Note is too long for storage" }, status: 422 };
     mockHistory([historyItem()]);
 
@@ -1904,10 +1923,11 @@ describe("LoanHistoryView correction", () => {
     await openCorrectionDialog(copy.actions.editNote);
     const dialog = await screen.findByRole("dialog", { name: copy.editNote.title });
 
-    await userEvent.type(within(dialog).getByLabelText(copy.editNote.label), "Нотатка");
-    await userEvent.click(within(dialog).getByRole("button", { name: copy.editNote.save }));
+    await userEvent.type(await within(dialog).findByLabelText(copy.editNote.label), "Нотатка");
+    await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 
-    expect(await within(dialog).findByText("Note is too long for storage")).toBeInTheDocument();
+    expect(await within(dialog).findByText(copy.editNote.error)).toBeInTheDocument();
+    expect(within(dialog).queryByText("Note is too long for storage")).not.toBeInTheDocument();
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
   });
 });
@@ -1959,7 +1979,7 @@ async function correctReturnedDate(): Promise<void> {
   );
   const calendar = await screen.findByRole("grid");
   await userEvent.click(within(calendar).getByRole("button", { name: /^\D+, 1-е липня 2026/ }));
-  await userEvent.click(within(dialog).getByRole("button", { name: copy.correctDate.save }));
+  await userEvent.click(within(dialog).getByRole("button", { name: messages.common.form.save }));
 }
 
 function countResults(items: HistoryFixture[]): LoanHistoryResultCounts {

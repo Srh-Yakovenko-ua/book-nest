@@ -50,6 +50,7 @@ const STORE_RADIOS = {
   yakaboo: "Yakaboo 20 $",
 } as const;
 
+const branch = messages.common.form.branch;
 const deliveryErrors = messages.books.details.delivery.errors;
 
 const fetchMock = vi.fn();
@@ -73,6 +74,12 @@ vi.mock("sonner", () => ({
 
 function calendarDay(day: string) {
   return within(screen.getByRole("grid")).getByText(day);
+}
+
+function freeCheckbox() {
+  return screen.getByRole("checkbox", {
+    name: new RegExp(messages.books.details.delivery.form.free),
+  });
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -211,6 +218,44 @@ describe("WishlistStatusDialog options", () => {
   });
 });
 
+describe("WishlistStatusDialog switching the option", () => {
+  async function typePriceAndSwitch() {
+    renderDialog();
+    await userEvent.clear(priceInput());
+    await userEvent.type(priceInput(), "380");
+    await pickOption("received");
+    return screen.findByRole("alertdialog", { name: branch.option.title });
+  }
+
+  it("keeps the option and the typed price when the switch is cancelled", async () => {
+    const prompt = await typePriceAndSwitch();
+
+    await userEvent.click(within(prompt).getByRole("button", { name: branch.cancel }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(optionRadio("bought")).toBeChecked();
+    expect(priceInput()).toHaveValue(380);
+  });
+
+  it("moves to the other option once dropping the typed price is confirmed", async () => {
+    const prompt = await typePriceAndSwitch();
+
+    await userEvent.click(within(prompt).getByRole("button", { name: branch.confirm }));
+
+    await waitFor(() => expect(optionRadio("received")).toBeChecked());
+    expect(screen.queryByLabelText("Ціна")).not.toBeInTheDocument();
+  });
+
+  it("switches silently while nothing was typed", async () => {
+    renderDialog();
+
+    await pickOption("received");
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(optionRadio("received")).toBeChecked();
+  });
+});
+
 describe("WishlistStatusDialog bought branch", () => {
   it("posts the store name of the selected link verbatim", async () => {
     renderDialog();
@@ -300,6 +345,29 @@ describe("WishlistStatusDialog ordered branch", () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
+  it("asks before a typed price is dropped for a free order and sends none", async () => {
+    renderDialog();
+    await pickOption("ordered");
+    await userEvent.clear(priceInput());
+    await userEvent.type(priceInput(), "380");
+
+    await userEvent.click(freeCheckbox());
+    const prompt = await screen.findByRole("alertdialog", { name: branch.freeDelivery.title });
+    await userEvent.click(within(prompt).getByRole("button", { name: branch.confirm }));
+
+    await waitFor(() => expect(freeCheckbox()).toBeChecked());
+    expect(priceInput()).toBeDisabled();
+    expect(priceInput()).toHaveValue(null);
+    await submitDialog();
+    await waitFor(() => expect(postCall("/deliveries")).toBeDefined());
+    expect(postPayload("/deliveries")).toEqual({
+      currency: "UAH",
+      isFree: true,
+      orderDate: TODAY_ISO,
+      storeName: "Readeat",
+    });
+  });
+
   it("surfaces the conflict message when the book already has an active delivery", async () => {
     respondToCreateDelivery = () =>
       jsonResponse(
@@ -359,7 +427,7 @@ describe("WishlistStatusDialog direct branches", () => {
   });
 
   it("keeps the dialog open and explains a failed update", async () => {
-    respondToMarkOwned = () => jsonResponse({ message: "boom" }, 500);
+    respondToMarkOwned = () => jsonResponse({ message: "boom" }, 400);
     renderDialog();
 
     await pickOption("received");

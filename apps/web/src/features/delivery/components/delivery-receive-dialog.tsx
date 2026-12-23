@@ -1,22 +1,20 @@
 "use client";
 
+import type { BookOrderView, ReceiveShipmentsResultView } from "@app/shared";
+
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useDeliveryErrorText } from "@/features/books/hooks/use-delivery-error-text";
+import type { FormDialogControls } from "@/hooks/use-form-dialog";
+
+import { FormDialogFooter, FormDialogForm, FormDialogFrame } from "@/components/form-dialog-frame";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { useFormDialog } from "@/hooks/use-form-dialog";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useReceiveShipment, useReceiveShipments } from "../api/use-order-shipment-actions";
+import { useDeliverySubmission } from "../hooks/use-delivery-submission";
+import { DeliveryFormNotices } from "./delivery-form-notices";
 
 export type DeliveryReceiveTarget =
   | { bookCount: number; kind: "shipment"; shipmentId: string }
@@ -36,81 +34,98 @@ export function DeliveryReceiveDialog({
   target,
 }: DeliveryReceiveDialogProps) {
   const t = useTranslations("delivery.receiveDialog");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
+
+  return (
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description", { count: target.bookCount })}
+      initialFocus={focusConfirmation}
+      size="standard"
+      title={t("title")}
+    >
+      <ReceiveForm {...dialog.form} onReceived={onReceived} target={target} />
+    </FormDialogFrame>
+  );
+}
+
+function focusConfirmation(event: Event) {
+  event.preventDefault();
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  event.currentTarget.querySelector<HTMLElement>("button[type='submit']")?.focus();
+}
+
+function ReceiveForm({
+  onCancel,
+  onDone,
+  onDraftChange,
+  onReceived,
+  target,
+}: FormDialogControls & Pick<DeliveryReceiveDialogProps, "onReceived" | "target">) {
+  const t = useTranslations("delivery.receiveDialog");
   const tToast = useTranslations("delivery.toast");
-  const deliveryErrorText = useDeliveryErrorText();
-  const tActions = useTranslations("books.actions");
   const receiveShipment = useReceiveShipment();
   const receiveShipments = useReceiveShipments();
-  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const submission = useDeliverySubmission({
+    onDone: () => {
+      onReceived?.();
+      onDone();
+    },
+  });
 
-  const count = target.bookCount;
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: false,
+    isPending: submission.isBusy,
+    isUnresolved: submission.isUnresolved,
+  });
 
-  function onConfirm() {
-    if (target.kind === "shipment") {
-      receiveShipment.mutate(target.shipmentId, {
-        onError: (error) => toast.error(deliveryErrorText(error)),
-        onSuccess: (order) => {
-          linkSavedToast({
-            toastId: toast.success(tToast("receivedBulk", { count })),
-            write: order,
-          });
-          onReceived?.();
-          onOpenChange(false);
-        },
-      });
-      return;
-    }
-
-    receiveShipments.mutate(target.shipmentIds, {
-      onError: (error) => toast.error(deliveryErrorText(error)),
-      onSuccess: (result) => {
-        const received = result.receivedShipmentIds.length;
-        const skipped = result.skipped.length;
-        if (skipped > 0) {
-          toast.warning(tToast("receivedShipmentsPartial", { received, skipped }));
-        } else {
-          linkSavedToast({
-            toastId: toast.success(tToast("receivedShipments", { count: received })),
-            write: result,
-          });
-        }
-        onReceived?.();
-        onOpenChange(false);
-      },
+  function announceShipment({ result }: { result?: BookOrderView }) {
+    linkSavedToast({
+      toastId: toast.success(tToast("receivedBulk", { count: target.bookCount })),
+      write: result,
     });
   }
 
-  const isPending = receiveShipment.isPending || receiveShipments.isPending;
+  function announceShipments({ result }: { result?: ReceiveShipmentsResultView }) {
+    if (result === undefined) return;
+    const received = result.receivedShipmentIds.length;
+    const skipped = result.skipped.length;
+    if (skipped > 0) {
+      toast.warning(tToast("receivedShipmentsPartial", { received, skipped }));
+      return;
+    }
+    linkSavedToast({
+      toastId: toast.success(tToast("receivedShipments", { count: received })),
+      write: result,
+    });
+  }
+
+  function confirm() {
+    if (target.kind === "shipment") {
+      submission.save({
+        announce: announceShipment,
+        verify: null,
+        write: () => receiveShipment.mutateAsync(target.shipmentId),
+      });
+      return;
+    }
+    submission.save({
+      announce: announceShipments,
+      verify: null,
+      write: () => receiveShipments.mutateAsync(target.shipmentIds),
+    });
+  }
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent
-        className="sm:max-w-md"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          confirmButtonRef.current?.focus();
-        }}
+    <FormDialogForm isBusy={submission.isBusy} onSubmit={confirm}>
+      <FormDialogFooter
+        isBusy={submission.isBusy}
+        isSubmitDisabled={submission.isUnresolved}
+        onCancel={onCancel}
+        submitLabel={t("confirm")}
       >
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description", { count })}</DialogDescription>
-        </DialogHeader>
-
-        <DialogFooter>
-          <Button onClick={() => onOpenChange(false)} type="button" variant="secondary">
-            {tActions("cancel")}
-          </Button>
-          <Button
-            disabled={isPending}
-            loading={isPending}
-            onClick={onConfirm}
-            ref={confirmButtonRef}
-            type="button"
-          >
-            {t("confirm")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <DeliveryFormNotices submission={submission} />
+      </FormDialogFooter>
+    </FormDialogForm>
   );
 }

@@ -3,50 +3,46 @@
 import type { Nullable } from "@app/shared";
 import type { RefObject } from "react";
 
-import { CHARACTER_FACT_ERROR_CODES, CHARACTER_FACT_INPUT_LIMITS } from "@app/shared";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { CHARACTER_FACT_ERROR_CODES } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
-import { Button } from "@/components/ui/button";
+import type { FormDialogControls } from "@/hooks/use-form-dialog";
+
+import { FormBanner } from "@/components/form-banner";
+import { FormBookChangeDialog } from "@/components/form-book-change-dialog";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useBookPagesCount } from "@/features/books/api/use-book";
-import { useCloseGuard } from "@/hooks/use-close-guard";
-import { applyFieldErrors } from "@/lib/api-errors";
-import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
-import { bookPageCeiling } from "@/lib/book-page-ceiling";
-import { ApiError } from "@/lib/http-client";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { useFormDialog } from "@/hooks/use-form-dialog";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import { applyMappedFieldErrors, isApiErrorCode } from "@/lib/api-errors";
+import { isPatchSaved } from "@/lib/is-patch-saved";
 
 import type {
-  CharacterFactFormInput,
-  CharacterFactFormMessages,
   CharacterFactFormTarget,
   CharacterFactFormValues,
 } from "../model/character-fact-form-schema";
 
 import { isCharacterFactGone } from "../api/character-fact-mutation-effects";
+import { readFreshCharacterFact } from "../api/read-fresh-character-fact";
 import { useCreateCharacterFact } from "../api/use-create-character-fact";
 import { useUpdateCharacterFact } from "../api/use-update-character-fact";
 import {
-  buildCharacterFactFormSchema,
   characterFactFormBooksOf,
   characterFactFormDefaults,
-  initialFactBookIdOf,
-  isFactBookSelectable,
+  characterFactFormPatch,
   toCreateCharacterFactInput,
-  toUpdateCharacterFactInput,
 } from "../model/character-fact-form-schema";
-import { CharacterFactBookField } from "./character-fact-book-field";
+import { useCharacterFactForm } from "../model/use-character-fact-form";
+import { CHARACTER_FACT_BOOK_FIELD_ID, CharacterFactBookField } from "./character-fact-book-field";
 import { CharacterFactFormFields } from "./character-fact-form-fields";
 
 type CharacterFactFormDialogProps = {
@@ -58,6 +54,8 @@ type CharacterFactFormDialogProps = {
   target: CharacterFactFormTarget;
 };
 
+const SERVER_CHECKED_FIELDS = ["chapter", "page", "text", "title"] as const;
+
 export function CharacterFactFormDialog({
   characterId,
   fallbackFocusRef,
@@ -67,182 +65,195 @@ export function CharacterFactFormDialog({
   target,
 }: CharacterFactFormDialogProps) {
   const t = useTranslations("characters.facts.form");
+  const dialog = useFormDialog({ guardHistory: true, onClose, open });
+  const isEdit = target.mode === "edit";
+
+  return (
+    <FormDialogFrame
+      {...dialog.frame}
+      description={isEdit ? t("editDescription") : t("createDescription")}
+      onCloseAutoFocus={(event) => {
+        const trigger = returnFocusRef.current;
+        const focusTarget = trigger?.isConnected ? trigger : fallbackFocusRef.current;
+        if (focusTarget === null || !focusTarget.isConnected) return;
+        event.preventDefault();
+        focusTarget.focus();
+      }}
+      size="reading"
+      title={isEdit ? t("editTitle") : t("createTitle")}
+    >
+      <CharacterFactForm {...dialog.form} characterId={characterId} target={target} />
+    </FormDialogFrame>
+  );
+}
+
+function CharacterFactForm({
+  characterId,
+  onCancel,
+  onDone,
+  onDraftChange,
+  target,
+}: FormDialogControls & { characterId: string; target: CharacterFactFormTarget }) {
+  const t = useTranslations("characters.facts.form");
+  const tForm = useTranslations("common.form");
   const tToast = useTranslations("characters.facts.toast");
-  const tDiscardChanges = useTranslations("common.discardChanges");
   const createFact = useCreateCharacterFact();
   const updateFact = useUpdateCharacterFact();
-  const isEdit = target.mode === "edit";
+  const outcome = useSubmissionOutcome();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [baseline, setBaseline] = useState(() => characterFactFormDefaults(target));
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [isLaterInputLeft, setLaterInputLeft] = useState(false);
   const books = characterFactFormBooksOf(target);
-  const [selectedBookId, setSelectedBookId] = useState(() => initialFactBookIdOf(books));
-  const bookId = isFactBookSelectable({ bookId: selectedBookId, books }) ? selectedBookId : null;
-
-  const pagesCount = useBookPagesCount(bookId);
-  const pageCeiling = bookPageCeiling({
-    pagesCount,
-    technicalMax: CHARACTER_FACT_INPUT_LIMITS.pageMax,
-  });
-  const messages: CharacterFactFormMessages = {
-    chapterTooLong: t("errors.chapterTooLong", { max: CHARACTER_FACT_INPUT_LIMITS.chapterMax }),
-    pageExceedsBook: t("errors.pageExceedsBook", { max: pageCeiling.max }),
-    pageNotPositive: t("errors.pageNotPositive"),
-    pageTooLarge: t("errors.pageTooLarge"),
-    textRequired: t("errors.textRequired"),
-    textTooLong: t("errors.textTooLong", { max: CHARACTER_FACT_INPUT_LIMITS.textMax }),
-    titleRequired: t("errors.titleRequired"),
-    titleTooLong: t("errors.titleTooLong", { max: CHARACTER_FACT_INPUT_LIMITS.titleMax }),
-  };
-
-  const form = useForm<CharacterFactFormInput, unknown, CharacterFactFormValues>({
-    defaultValues: characterFactFormDefaults(target),
-    mode: "onTouched",
-    resolver: (values, context, options) =>
-      zodResolver(buildCharacterFactFormSchema(messages, pageCeiling))(values, context, options),
-  });
+  const isEdit = target.mode === "edit";
+  const { bookChangeGuard, bookId, form, isChanged, pageMax, requestBookChange } =
+    useCharacterFactForm({ baseline, books });
   const {
     control,
-    formState: { errors, isDirty, isSubmitting },
-    getFieldState,
+    formState: { errors, submitCount },
     getValues,
     handleSubmit,
     register,
     setError,
-    setFocus,
-    trigger,
   } = form;
+  const isUnchangedEdit = isEdit && !isChanged;
+  const failureMessage = tToast(isEdit ? "updateError" : "createError");
 
-  const guard = useCloseGuard({
-    focusFallback: () => setFocus("title"),
-    guardHistory: true,
-    isDirty,
-    isOpen: open,
-    isPending: isSubmitting,
-    onClose,
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: isChanged,
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
   });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: outcome.isBusy });
 
-  useEffect(() => {
-    if (!getFieldState("page").isTouched && getValues("page") === null) return;
-    void trigger("page");
-  }, [bookId, getFieldState, getValues, pageCeiling.max, trigger]);
-
-  function reportSaveError(error: unknown) {
-    if (error instanceof ApiError && error.code === CHARACTER_FACT_ERROR_CODES.pageExceedsBook) {
-      setError("page", { message: t("errors.pageOutsideBook") }, { shouldFocus: true });
-      return;
+  function explainRejection(error: unknown): Nullable<string> {
+    if (isApiErrorCode(error, CHARACTER_FACT_ERROR_CODES.pageExceedsBook)) {
+      setError("page", { message: t("errors.pageOutsideBook"), type: "server" });
+      return null;
     }
-    if (applyFieldErrors(form, error)) return;
-    if (isCharacterFactGone(error)) {
-      toast.error(tToast("gone"));
-      return;
-    }
-    toast.error(tToast(isEdit ? "updateError" : "createError"));
+    if (isCharacterFactGone(error)) return tToast("gone");
+    const { isFullyHandled } = applyMappedFieldErrors({
+      error,
+      form,
+      targetOf: ({ field }) => {
+        const path = SERVER_CHECKED_FIELDS.find((name) => name === field);
+        return path === undefined ? null : { message: tForm("errors.invalidValue"), path };
+      },
+    });
+    return isFullyHandled ? null : failureMessage;
   }
 
-  const submit = handleSubmit(async (values) => {
-    if (bookId === null) return;
-    const scope = captureSession();
-    try {
-      if (target.mode === "create") {
-        await createFact.mutateAsync({
-          bookId,
+  function settleRejection({ error, isMounted }: { error: unknown; isMounted: boolean }) {
+    if (isMounted) setFormError(explainRejection(error));
+    else toast.error(failureMessage);
+  }
+
+  function create({
+    bookId: pickedBookId,
+    values,
+  }: {
+    bookId: string;
+    values: CharacterFactFormValues;
+  }) {
+    void outcome.submit({
+      onRejected: settleRejection,
+      onSaved: ({ isMounted }) => {
+        toast.success(tToast("created"));
+        if (isMounted) onDone();
+      },
+      verify: null,
+      write: () =>
+        createFact.mutateAsync({
+          bookId: pickedBookId,
           characterId,
           input: toCreateCharacterFactInput(values),
-        });
-        toast.success(tToast("created"));
-        onClose();
-        return;
-      }
-      const input = toUpdateCharacterFactInput(target.fact, values);
-      if (input !== null) {
-        await updateFact.mutateAsync({ bookId, characterId, factId: target.fact.id, input });
+        }),
+    });
+  }
+
+  function update({
+    bookId: factBookId,
+    factId,
+    values,
+  }: {
+    bookId: string;
+    factId: string;
+    values: CharacterFactFormValues;
+  }) {
+    const patch = characterFactFormPatch({ baseline, current: values });
+    if (patch === null) return;
+    const scope = { bookId: factBookId, characterId, factId };
+    void outcome.submit({
+      onRejected: settleRejection,
+      onSaved: ({ hasLaterInput, isMounted }) => {
         toast.success(tToast("updated"));
-      }
-      onClose();
-    } catch (error) {
-      if (isCurrentSession(scope)) reportSaveError(error);
+        if (!isMounted) return;
+        if (hasLaterInput) {
+          setBaseline(values);
+          setLaterInputLeft(true);
+          return;
+        }
+        onDone();
+      },
+      readInput: () => getValues(),
+      verify: async () => {
+        const fresh = await readFreshCharacterFact(scope);
+        return fresh !== null && isPatchSaved({ patch, record: fresh });
+      },
+      write: () => updateFact.mutateAsync({ ...scope, input: patch }),
+    });
+  }
+
+  function save(values: CharacterFactFormValues) {
+    if (values.bookId === null) return;
+    setFormError(null);
+    setLaterInputLeft(false);
+    if (target.mode === "create") {
+      create({ bookId: values.bookId, values });
+      return;
     }
-  });
+    update({ bookId: values.bookId, factId: target.fact.id, values });
+  }
 
   return (
     <>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) guard.requestClose();
-        }}
-        open={open}
+      <FormDialogForm
+        isBusy={outcome.isBusy}
+        onSubmit={(event) => void handleSubmit(save)(event)}
+        ref={formRef}
       >
-        <DialogContent
-          className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-xl"
-          onCloseAutoFocus={(event) => {
-            const trigger = returnFocusRef.current;
-            const focusTarget = trigger?.isConnected ? trigger : fallbackFocusRef.current;
-            if (focusTarget === null || !focusTarget.isConnected) return;
-            event.preventDefault();
-            focusTarget.focus();
-          }}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            setFocus("title");
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{isEdit ? t("editTitle") : t("createTitle")}</DialogTitle>
-            <DialogDescription>
-              {isEdit ? t("editDescription") : t("createDescription")}
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="flex min-h-0 flex-col gap-4"
-            noValidate
-            onSubmit={(event) => {
-              if (isSubmitting) {
-                event.preventDefault();
-                return;
-              }
-              void submit(event);
-            }}
-          >
-            <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 py-0.5">
-              <CharacterFactBookField
-                books={books}
-                disabled={isSubmitting}
-                onChange={setSelectedBookId}
-                value={bookId}
-              />
-              <CharacterFactFormFields
-                bookId={bookId}
-                control={control}
-                errors={errors}
-                pageMax={pageCeiling.max}
-                register={register}
-              />
-            </div>
-            <DialogFooter className="shrink-0">
-              <Button
-                disabled={isSubmitting}
-                onClick={guard.requestClose}
-                type="button"
-                variant="secondary"
-              >
-                {t("cancel")}
-              </Button>
-              <Button
-                disabled={isSubmitting || bookId === null || (isEdit && !isDirty)}
-                loading={isSubmitting}
-                type="submit"
-              >
-                {isEdit ? t("submitEdit") : t("submitCreate")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <DiscardChangesDialog
-        cancelLabel={tDiscardChanges("cancel")}
-        confirmLabel={tDiscardChanges("confirm")}
-        description={t("discard.description")}
-        title={t("discard.title")}
-        {...guard.discardDialog}
+        <FormDialogBody>
+          <CharacterFactBookField
+            books={books}
+            error={errors.bookId}
+            onChange={requestBookChange}
+            value={bookId}
+          />
+          <CharacterFactFormFields
+            bookId={bookId}
+            control={control}
+            errors={errors}
+            hasSavedChapter={baseline.chapter.trim() !== ""}
+            pageMax={pageMax}
+            register={register}
+          />
+          {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+          {isLaterInputLeft ? (
+            <FormBanner variant="success">{tForm("laterInput")}</FormBanner>
+          ) : null}
+          <UnknownOutcomeNotice state={outcome.notice} />
+        </FormDialogBody>
+        <FormDialogFooter
+          hint={isUnchangedEdit ? tForm("noChanges") : undefined}
+          isBusy={outcome.isBusy}
+          isSubmitDisabled={isUnchangedEdit || (!isEdit && outcome.isUnresolved)}
+          onCancel={onCancel}
+          submitLabel={isEdit ? tForm("save") : t("submitCreate")}
+        />
+      </FormDialogForm>
+      <FormBookChangeDialog
+        {...bookChangeGuard}
+        bookFieldSelector={`#${CHARACTER_FACT_BOOK_FIELD_ID}`}
       />
     </>
   );

@@ -6,7 +6,12 @@ import type {
   UpdateReadingGoalInput,
 } from "@app/shared";
 
-import { READING_GOAL_NAME_MAX, READING_GOAL_TARGET_MAX } from "@app/shared";
+import {
+  collapseSpaces,
+  noHtmlTags,
+  READING_GOAL_NAME_MAX,
+  READING_GOAL_TARGET_MAX,
+} from "@app/shared";
 import { addMonths, endOfMonth, endOfYear, isAfter, parseISO, startOfDay } from "date-fns";
 import { z } from "zod";
 
@@ -23,10 +28,12 @@ export const GOAL_FORM = {
 
 export type GoalFormMessages = {
   deadlinePast: string;
+  nameHtml: string;
   nameMax: string;
   required: string;
   targetMax: string;
   targetMin: string;
+  targetWhole: string;
 };
 
 export type GoalFormValues = {
@@ -63,10 +70,13 @@ export function createGoalFormSchema({
       .refine((value) => value === initialDeadline || isAfterToday({ today, value }), {
         error: messages.deadlinePast,
       }),
-    name: z.string().max(GOAL_FORM.nameMax, { error: messages.nameMax }),
+    name: z
+      .string()
+      .max(GOAL_FORM.nameMax, { error: messages.nameMax })
+      .refine(noHtmlTags, { error: messages.nameHtml }),
     targetCount: z
       .number({ error: messages.required })
-      .int({ error: messages.targetMin })
+      .int({ error: messages.targetWhole })
       .min(GOAL_FORM.minTargetCount, { error: messages.targetMin })
       .max(maxTargetCount(bookCount), { error: messages.targetMax }),
   });
@@ -117,6 +127,20 @@ export function hasGoalChanges(input: UpdateReadingGoalInput): boolean {
   return Object.keys(input).length > 0;
 }
 
+export function isGoalPatchSaved({
+  patch,
+  saved,
+}: {
+  patch: UpdateReadingGoalInput;
+  saved: Pick<ReadingGoalView, "deadline" | "name" | "targetCount">;
+}): boolean {
+  return (
+    (patch.deadline === undefined || patch.deadline === saved.deadline) &&
+    (patch.name === undefined || patch.name === saved.name) &&
+    (patch.targetCount === undefined || patch.targetCount === saved.targetCount)
+  );
+}
+
 export function maxTargetCount(bookCount: number): number {
   return Math.max(GOAL_FORM.minTargetCount, Math.min(GOAL_FORM.maxTargetCount, bookCount));
 }
@@ -133,7 +157,7 @@ export function reachesTargetOnCreation({
 }
 
 export function toCreateGoalInput(values: GoalFormValues): CreateReadingGoalInput {
-  const name = values.name.trim();
+  const name = collapseSpaces(values.name);
   return {
     deadline: values.deadline,
     targetCount: values.targetCount,
@@ -159,10 +183,10 @@ export function toUpdateGoalInput({
   initial: GoalFormValues;
   values: GoalFormValues;
 }): UpdateReadingGoalInput {
-  const name = values.name.trim();
+  const name = collapseSpaces(values.name);
   return {
     ...(values.deadline === initial.deadline ? {} : { deadline: values.deadline }),
-    ...(name === initial.name.trim() ? {} : { name: name === "" ? null : name }),
+    ...(name === collapseSpaces(initial.name) ? {} : { name: name === "" ? null : name }),
     ...(values.targetCount === initial.targetCount ? {} : { targetCount: values.targetCount }),
   };
 }

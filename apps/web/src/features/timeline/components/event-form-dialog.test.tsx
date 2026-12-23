@@ -314,10 +314,12 @@ describe("EventFormDialog create", () => {
     await userEvent.type(titleField(), "Незбережене");
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
 
-    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Закрити без збереження?");
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      messages.common.discardChanges.title,
+    );
   });
 
-  it("preserves the form when saving fails", async () => {
+  it("keeps the form and does not repeat a creation whose result is unknown", async () => {
     fetchMock.mockImplementation((input, init) => {
       if (String(input).includes("/timeline-events") && init?.method === "POST") {
         return Promise.resolve(jsonResponse({ message: "boom" }, 500));
@@ -330,9 +332,54 @@ describe("EventFormDialog create", () => {
     await userEvent.type(titleField(), "Помилкова подія");
     await userEvent.click(screen.getByRole("button", { name: "Зберегти подію" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Не вдалося додати подію"));
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Зберегти подію" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Зберегти й додати ще" })).toBeDisabled();
     expect(titleField()).toHaveValue("Помилкова подія");
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("opens the collapsed section that holds an error and focuses the field", async () => {
+    renderForm({ pagesCount: 100 });
+    await userEvent.type(titleField(), "Помилкова сторінка");
+    await toggleSection(/Місце в книзі/);
+    await userEvent.type(screen.getByLabelText("Сторінка"), "150");
+    await toggleSection(/Місце в книзі/);
+    expect(screen.queryByLabelText("Сторінка")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти подію" }));
+
+    const pageInput = await screen.findByLabelText("Сторінка");
+    await waitFor(() => expect(pageInput).toHaveFocus());
+    expect(pageInput).toBeInvalid();
+    expect(createCall()).toBeUndefined();
+  });
+
+  it("opens the collapsed section for a field the server refused and keeps the text", async () => {
+    fetchMock.mockImplementation((input, init) => {
+      if (init?.method === "POST") {
+        return Promise.resolve(
+          jsonResponse({ code: "timeline_page_exceeds_book", message: "page" }, 422),
+        );
+      }
+      if (String(input).includes("/chapters")) {
+        return Promise.resolve(jsonResponse({ chapters: [] }));
+      }
+      return Promise.reject(new Error(`unexpected fetch: ${String(input)}`));
+    });
+    renderForm();
+    await userEvent.type(titleField(), "Помилкова сторінка");
+    await toggleSection(/Місце в книзі/);
+    await userEvent.type(screen.getByLabelText("Сторінка"), "150");
+    await toggleSection(/Місце в книзі/);
+
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти подію" }));
+
+    const pageInput = await screen.findByLabelText("Сторінка");
+    await waitFor(() => expect(pageInput).toHaveFocus());
+    expect(pageInput).toHaveValue(150);
+    expect(screen.getByText(messages.common.form.errors.invalidValue)).toBeInTheDocument();
+    expect(titleField()).toHaveValue("Помилкова сторінка");
   });
 
   it("ignores Escape without offering to discard while saving and closes once saved", async () => {
@@ -494,10 +541,7 @@ describe("EventFormDialog edit", () => {
     await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
-    expect(bodyOf(updateCall())).toMatchObject({
-      resolvedByEventId: null,
-      threadStatus: "resolved",
-    });
+    expect(bodyOf(updateCall())).toEqual({ resolvedByEventId: null });
   });
 
   it("drops the resolving event when the thread is removed entirely", async () => {
@@ -508,10 +552,7 @@ describe("EventFormDialog edit", () => {
     await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
-    expect(bodyOf(updateCall())).toMatchObject({
-      resolvedByEventId: null,
-      threadStatus: null,
-    });
+    expect(bodyOf(updateCall())).toEqual({ resolvedByEventId: null, threadStatus: null });
   });
 
   it("keeps a cleared saved page empty and patches the event without a page", async () => {
@@ -527,7 +568,21 @@ describe("EventFormDialog edit", () => {
     await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
-    expect(bodyOf(updateCall())).toMatchObject({ pageNumber: null });
+    expect(bodyOf(updateCall())).toEqual({ pageNumber: null });
+  });
+
+  it("explains that there is nothing to save, then sends only the changed field", async () => {
+    renderEdit();
+    const save = screen.getByRole("button", { name: messages.common.form.save });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(messages.common.form.noChanges);
+
+    await userEvent.clear(titleField());
+    await userEvent.type(titleField(), "Повернення Йеннефер");
+    await userEvent.click(save);
+
+    await waitFor(() => expect(updateCall()).toBeDefined());
+    expect(bodyOf(updateCall())).toEqual({ title: "Повернення Йеннефер" });
   });
 
   async function chooseRelationTarget() {
@@ -568,7 +623,7 @@ describe("EventFormDialog edit", () => {
     renderEdit({ ...editedEvent, resolvedByEventId: null, threadStatus: null });
     await chooseRelationTarget();
 
-    await userEvent.click(screen.getByRole("button", { name: messages.timeline.form.saveChanges }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     expect(screen.getByText(messages.timeline.form.relationDraftPending)).toBeInTheDocument();
     expect(addRelationButton()).toHaveFocus();
@@ -580,7 +635,8 @@ describe("EventFormDialog edit", () => {
     await userEvent.click(
       screen.getByRole("button", { name: messages.timeline.form.resolvedByClear }),
     );
-    await userEvent.click(screen.getByRole("button", { name: messages.timeline.form.saveChanges }));
+    await userEvent.type(titleField(), " знову");
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(relationCalls()).toHaveLength(0);
@@ -590,9 +646,9 @@ describe("EventFormDialog edit", () => {
     renderEdit();
     await chooseRelationTarget();
 
-    await userEvent.click(screen.getByRole("button", { name: messages.timeline.form.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
-    expect(await screen.findByText(messages.timeline.form.dirtyCloseTitle)).toBeInTheDocument();
+    expect(await screen.findByText(messages.common.discardChanges.title)).toBeInTheDocument();
   });
 
   it("adds one relation on a double click and returns to the empty picker", async () => {
@@ -672,6 +728,24 @@ describe("EventFormDialog edit", () => {
     expect(screen.getByText("Пророцтво відьми")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: foreshadows })).toBeChecked();
     expect(addRelationButton()).toBeEnabled();
+  });
+
+  it("does not close while a relation is being added", async () => {
+    renderEdit();
+    const respond = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input, init) => {
+      if (String(input).includes("/relations")) return deferredResponse().promise;
+      if (respond === undefined) return Promise.reject(new Error("no route"));
+      return respond(input, init);
+    });
+    await chooseRelationTarget();
+    await userEvent.click(addRelationButton());
+
+    expect(screen.getByRole("button", { name: messages.common.close })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Редагувати подію" })).toBeInTheDocument();
   });
 
   it("saves the added relation without submitting the form", async () => {

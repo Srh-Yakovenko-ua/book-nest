@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
-import { makeBookView } from "./book-details.fixtures";
+import { makeBookDetailsView, makeBookView } from "./book-details.fixtures";
 import { WantToBuyDialog } from "./want-to-buy-dialog";
 
 const buyDialog = messages.books.details.ownership.buyDialog;
@@ -54,11 +54,54 @@ describe("WantToBuyDialog while the save is on its way", () => {
     renderWithProviders(<WantToBuyDialog book={book} onOpenChange={onOpenChange} open />);
 
     await userEvent.click(screen.getByRole("button", { name: buyDialog.submit }));
-    await waitFor(() => expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true"));
+    expect(await screen.findByText(messages.common.form.saving)).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
 
-    expect(screen.getByRole("button", { name: messages.books.actions.cancel })).toBeDisabled();
+    expect(screen.getByRole("button", { name: messages.common.form.cancel })).toBeDisabled();
     expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("WantToBuyDialog after a lost answer", () => {
+  it("closes once the book reads as wanted, although the book carries no store link", async () => {
+    const onOpenChange = vi.fn();
+    fetchMock.mockImplementation((_input: RequestInfo | URL, init?: RequestInit) =>
+      Promise.resolve(
+        (init?.method ?? "GET") === "POST"
+          ? jsonResponse({ message: "Boom" }, 500)
+          : jsonResponse(
+              makeBookDetailsView({ ownershipStatus: "want_to_buy", purchaseInfo: null }),
+            ),
+      ),
+    );
+    renderWithProviders(<WantToBuyDialog book={book} onOpenChange={onOpenChange} open />);
+
+    await userEvent.type(screen.getByLabelText(buyDialog.storeName), "Yakaboo");
+    await userEvent.type(screen.getByLabelText(buyDialog.storeUrl), "https://yakaboo.ua/book");
+    await userEvent.click(screen.getByRole("button", { name: buyDialog.submit }));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+});
+
+describe("WantToBuyDialog price", () => {
+  it("asks for the currency next to its control when a price has none", async () => {
+    renderWithProviders(<WantToBuyDialog book={book} onOpenChange={vi.fn()} open />);
+
+    await userEvent.type(screen.getByLabelText(buyDialog.storeName), "Yakaboo");
+    await userEvent.type(screen.getByLabelText(buyDialog.storeUrl), "https://yakaboo.ua/book");
+    await userEvent.type(screen.getByLabelText(buyDialog.expectedPrice), "380");
+    await userEvent.click(screen.getByRole("button", { name: buyDialog.submit }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: buyDialog.currency }),
+      ).toHaveAccessibleDescription(messages.common.form.required.currency),
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/ownership/want-to-buy"),
+      expect.anything(),
+    );
   });
 });
 

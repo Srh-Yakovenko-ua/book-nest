@@ -249,6 +249,19 @@ describe("BookReadingService.changeReadingStatus reading-cycle integration", () 
     );
   });
 
+  it("passes a cleared finish rating to the lifecycle coordinator", async () => {
+    const repository = statusRepositoryMock();
+    const coordinator = coordinatorMock();
+    const service = buildStatusService({ coordinator, repository });
+
+    await service.changeReadingStatus(USER_ID, BOOK_ID, { rating: null, status: "finished" });
+
+    expect(coordinator.apply).toHaveBeenCalledWith(
+      expect.objectContaining({ rating: null, targetStatus: "finished" }),
+      TRANSACTION_CLIENT,
+    );
+  });
+
   it("falls back to the stored rating when the finish request omits one", async () => {
     const repository = statusRepositoryMock();
     const coordinator = coordinatorMock();

@@ -204,6 +204,7 @@ describe("BookForm series genres prefill", () => {
     await waitFor(() => expect(selectedGenreNames()).toEqual(["Фентезі", "Романтика"]));
 
     await userEvent.click(screen.getByRole("radio", { name: "Окрема книга" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Так, змінити" }));
 
     await waitFor(() => expect(selectedGenreNames()).toEqual([]));
     expect(screen.queryByText(/підставлені з серії/)).not.toBeInTheDocument();

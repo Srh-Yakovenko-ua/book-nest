@@ -54,8 +54,34 @@ describe("toRelationshipExistingActions", () => {
       }),
     ).toEqual([
       { ...OPEN_DETAILS, bookId: null },
-      { bookId: BOOK.id, kind: "addBookDetails", relationshipId: RELATIONSHIP_ID },
+      {
+        bookId: BOOK.id,
+        hasHiddenValues: false,
+        kind: "addBookDetails",
+        relationshipId: RELATIONSHIP_ID,
+      },
     ]);
+  });
+
+  it("marks the action when the relationship holds a value hidden from the reader", () => {
+    const hiddenDescription = makeRelationshipListItem({
+      bookSummaries: [
+        makeRelationshipBookState({
+          bookId: SECOND_BOOK.id,
+          description: null,
+          descriptionHidden: true,
+        }),
+      ],
+      effectiveState: null,
+    });
+
+    expect(
+      toRelationshipExistingActions({
+        editableBookId: BOOK.id,
+        item: hiddenDescription,
+        selectedBookId: BOOK.id,
+      }),
+    ).toContainEqual(expect.objectContaining({ hasHiddenValues: true, kind: "addBookDetails" }));
   });
 
   it("offers only to open the details when no book can be edited", () => {

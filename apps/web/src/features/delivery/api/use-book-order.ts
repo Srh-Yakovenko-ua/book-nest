@@ -16,5 +16,5 @@ export function bookOrderQueryOptions(orderId: string) {
 }
 
 export function useBookOrder(orderId: string) {
-  return useQuery(bookOrderQueryOptions(orderId));
+  return useQuery({ ...bookOrderQueryOptions(orderId), refetchOnMount: "always" });
 }

@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { makeBookDetailsView } from "@/features/books/components/book-details.fixtures";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { CharacterFactFormTarget } from "../model/character-fact-form-schema";
 
@@ -70,6 +71,8 @@ const PAGE_BEHIND_TEXT = "Сторінка персонажа під формо�
 
 const FALLBACK_FOCUS_LABEL = "Кнопка на сторінці";
 
+const BOOK_BRANCH = messages.common.form.branch.book;
+
 const HISTORY_STATES = {
   characterPage: { page: "character" },
   guardedCharacterPage: { closeGuard: true, page: "character" },
@@ -82,7 +85,7 @@ const CLOSE_WAYS = [
     name: "Cancel",
   },
   {
-    close: () => userEvent.click(screen.getByRole("button", { name: "Close" })),
+    close: () => userEvent.click(screen.getByRole("button", { name: "Закрити" })),
     name: "the close button",
   },
   { close: () => userEvent.keyboard("{Escape}"), name: "Escape" },
@@ -158,6 +161,11 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { "Content-Type": "application/json" },
     status,
   });
+}
+
+async function openDetails() {
+  const trigger = screen.getByRole("button", { name: messages.common.form.additional });
+  if (trigger.getAttribute("aria-expanded") === "false") await userEvent.click(trigger);
 }
 
 async function pickBook(title: string) {
@@ -254,7 +262,7 @@ describe("CharacterFactFormDialog validation", () => {
     renderForm({ ...EDIT_TARGET, fact: { ...EDIT_TARGET.fact, title: "м".repeat(121) } });
     await userEvent.type(fields.text(), " Срібний для чудовиськ.");
 
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     expect(
       await screen.findByText("Назва не може бути довшою за 120 символів."),
@@ -312,6 +320,7 @@ describe("CharacterFactFormDialog saving", () => {
   it("adds the fact with trimmed values and closes", async () => {
     const { onClose } = renderForm();
     await typeNewFact({ page: "5", title: "  Плотва  " });
+    await openDetails();
     await userEvent.type(fields.chapter(), "Розділ 2");
 
     await userEvent.click(screen.getByRole("button", { name: "Додати факт" }));
@@ -372,7 +381,7 @@ describe("CharacterFactFormDialog saving", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("keeps the form and its input when the server fails to save", async () => {
+  it("keeps the input and holds back a repeat when the result of the save is unknown", async () => {
     respondToSave = () => Promise.resolve(jsonResponse({ message: "boom" }, 500));
     const { onClose } = renderForm();
     await typeNewFact({ title: "Плотва" });
@@ -380,7 +389,8 @@ describe("CharacterFactFormDialog saving", () => {
     await userEvent.click(screen.getByRole("button", { name: "Додати факт" }));
 
     await waitFor(() => expect(saveRequests).toHaveLength(1));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Додати факт" })).toBeEnabled());
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Додати факт" })).toBeDisabled();
     expect(screen.getByRole("dialog", { name: "Новий факт" })).toBeInTheDocument();
     expect(fields.title()).toHaveValue("Плотва");
     expect(fields.text()).toHaveValue("Кобила відьмака.");
@@ -403,17 +413,54 @@ describe("CharacterFactFormDialog saving", () => {
   it("offers no save for an unchanged edit", () => {
     renderForm(EDIT_TARGET);
 
-    expect(screen.getByRole("button", { name: "Зберегти" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
   });
 
-  it("closes an edit that only adds surrounding spaces without sending it", async () => {
-    const { onClose } = renderForm(EDIT_TARGET);
+  it("offers no save for an edit that only adds surrounding spaces", async () => {
+    renderForm(EDIT_TARGET);
     await userEvent.type(fields.title(), "  ");
 
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
+    expect(saveRequests).toEqual([]);
+  });
+
+  it("saves a new title without touching a saved page the book no longer has", async () => {
+    renderForm({ ...EDIT_TARGET, fact: { ...EDIT_TARGET.fact, page: 999 } });
+    await waitFor(() => expect(fields.page()).toHaveAttribute("max", "336"));
+    await userEvent.type(fields.title(), " відьмака");
+
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+
+    await waitFor(() => expect(saveRequests).toHaveLength(1));
+    expect(saveRequests[0]?.body).toEqual({ title: "Два мечі відьмака" });
+  });
+
+  it("sends one request when the submit is clicked twice", async () => {
+    const { onClose } = renderForm();
+    await typeNewFact({ title: "Плотва" });
+
+    await userEvent.dblClick(screen.getByRole("button", { name: "Додати факт" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(saveRequests).toEqual([]);
+    expect(saveRequests).toHaveLength(1);
+  });
+
+  it("opens the additional options when the server refuses the chapter", async () => {
+    respondToSave = () =>
+      Promise.resolve(
+        jsonResponse({ errorsMessages: [{ field: "chapter", message: "bad" }] }, 400),
+      );
+    renderForm();
+    await typeNewFact({ title: "Плотва" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Додати факт" }));
+
+    expect(await screen.findByText(messages.common.form.errors.invalidValue)).toBeInTheDocument();
+    expect(fields.chapter()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("button", { name: messages.common.form.additional })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
   });
 
   it("sends only the changed fields of an edit", async () => {
@@ -421,7 +468,7 @@ describe("CharacterFactFormDialog saving", () => {
     await userEvent.clear(fields.title());
     await userEvent.type(fields.title(), "Срібний меч");
 
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() =>
       expect(saveRequests).toEqual([
@@ -457,15 +504,14 @@ describe("CharacterFactFormDialog book", () => {
     ]);
   });
 
-  it("keeps adding disabled until a book is picked", async () => {
+  it("asks for a book when a fact is added without one", async () => {
     renderForm(PICK_TARGET);
     await typeNewFact({ title: "Плотва" });
 
-    expect(screen.getByRole("button", { name: "Додати факт" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Додати факт" }));
 
-    await pickBook("Меч призначення");
-
-    expect(screen.getByRole("button", { name: "Додати факт" })).toBeEnabled();
+    expect(await screen.findByText(messages.common.form.required.book)).toBeInTheDocument();
+    expect(saveRequests).toEqual([]);
   });
 
   it("asks for no book before one is picked", async () => {
@@ -488,17 +534,35 @@ describe("CharacterFactFormDialog book", () => {
     expect(bookRequests).toEqual([PATHS.otherBook]);
   });
 
-  it("checks the page against the book picked last", async () => {
+  it("clears the page and keeps the text once a change of book is confirmed", async () => {
     renderForm(PICK_TARGET);
     await pickBook("Останнє бажання");
-    await userEvent.type(fields.page(), "50");
-    await userEvent.tab();
-    await waitFor(() => expect(bookRequests).toEqual([PATHS.book]));
-    expect(screen.queryByText(/^У книзі лише/u)).not.toBeInTheDocument();
+    await typeNewFact({ page: "50", title: "Плотва" });
 
     await pickBook("Меч призначення");
+    const guard = await screen.findByRole("alertdialog", { name: BOOK_BRANCH.title });
+    await userEvent.click(within(guard).getByRole("button", { name: BOOK_BRANCH.confirm }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 
-    expect(await screen.findByText("У книзі лише 10 сторінок.")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Книга" })).toHaveTextContent("Меч призначення");
+    expect(fields.page()).toHaveValue(null);
+    expect(fields.title()).toHaveValue("Плотва");
+    expect(fields.text()).toHaveValue("Кобила відьмака.");
+    await waitFor(() => expect(fields.page()).toHaveAttribute("max", "10"));
+  });
+
+  it("keeps the book and the page when the change of book is cancelled", async () => {
+    renderForm(PICK_TARGET);
+    await pickBook("Останнє бажання");
+    await typeNewFact({ page: "50", title: "Плотва" });
+
+    await pickBook("Меч призначення");
+    const guard = await screen.findByRole("alertdialog", { name: BOOK_BRANCH.title });
+    await userEvent.click(within(guard).getByRole("button", { name: BOOK_BRANCH.cancel }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    expect(screen.getByRole("combobox", { name: "Книга" })).toHaveTextContent("Останнє бажання");
+    expect(fields.page()).toHaveValue(50);
   });
 
   it("keeps the typed title and text when the book changes", async () => {
@@ -535,7 +599,7 @@ describe("CharacterFactFormDialog unsaved draft guard", () => {
     await close();
 
     expect(
-      await screen.findByRole("alertdialog", { name: "Відкинути зміни?" }),
+      await screen.findByRole("alertdialog", { name: "Відхилити зміни?" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { hidden: true, name: "Новий факт" })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
@@ -577,7 +641,7 @@ describe("CharacterFactFormDialog unsaved draft guard", () => {
     renderForm();
     await userEvent.type(fields.title(), "Плотва");
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
-    await screen.findByRole("alertdialog", { name: "Відкинути зміни?" });
+    await screen.findByRole("alertdialog", { name: "Відхилити зміни?" });
 
     await userEvent.keyboard("{Escape}");
 
@@ -590,7 +654,7 @@ describe("CharacterFactFormDialog unsaved draft guard", () => {
     await userEvent.type(fields.title(), "Плотва");
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Так, вийти" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Відхилити зміни" }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -618,7 +682,7 @@ describe("CharacterFactFormDialog unsaved draft guard", () => {
     await userEvent.type(fields.title(), "Плотва");
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Так, вийти" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Відхилити зміни" }));
 
     expect(unloadIsBlocked()).toBe(false);
   });
@@ -665,7 +729,7 @@ describe("CharacterFactFormDialog draft guard and browser history", () => {
     await pressBack();
 
     expect(
-      await screen.findByRole("alertdialog", { name: "Відкинути зміни?" }),
+      await screen.findByRole("alertdialog", { name: "Відхилити зміни?" }),
     ).toBeInTheDocument();
     expect(window.history.state).toEqual(HISTORY_STATES.guardedCharacterPage);
     expect(window.history.length).toBe(startLength + 1);
@@ -681,7 +745,7 @@ describe("CharacterFactFormDialog draft guard and browser history", () => {
     await pressBack();
 
     expect(
-      await screen.findByRole("alertdialog", { name: "Відкинути зміни?" }),
+      await screen.findByRole("alertdialog", { name: "Відхилити зміни?" }),
     ).toBeInTheDocument();
   });
 
@@ -690,7 +754,7 @@ describe("CharacterFactFormDialog draft guard and browser history", () => {
     await userEvent.type(fields.title(), "Плотва");
     await pressBack();
 
-    await userEvent.click(await screen.findByRole("button", { name: "Так, вийти" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Відхилити зміни" }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(window.history.state).toEqual(HISTORY_STATES.previousPage));
@@ -701,7 +765,7 @@ describe("CharacterFactFormDialog draft guard and browser history", () => {
     await userEvent.type(fields.title(), "Плотва");
     await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Так, вийти" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Відхилити зміни" }));
 
     await waitFor(() => expect(window.history.state).toEqual(HISTORY_STATES.characterPage));
   });

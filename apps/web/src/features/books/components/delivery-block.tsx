@@ -36,6 +36,7 @@ export function DeliveryBlock({ book }: DeliveryBlockProps) {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [edited, setEdited] = useState(book.delivery.active);
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const { active, latest, totalCount } = book.delivery;
@@ -70,7 +71,10 @@ export function DeliveryBlock({ book }: DeliveryBlockProps) {
             <ActiveDelivery
               delivery={active}
               onCancel={() => setCancelOpen(true)}
-              onEdit={() => setEditOpen(true)}
+              onEdit={() => {
+                setEdited(active);
+                setEditOpen(true);
+              }}
               onReceive={() => onReceive(active.id)}
               receivePending={receiveDelivery.isPending}
             />
@@ -83,23 +87,23 @@ export function DeliveryBlock({ book }: DeliveryBlockProps) {
       </Card>
 
       <DeliveryDialog book={book} mode="create" onOpenChange={setCreateOpen} open={createOpen} />
+      {edited === null ? null : (
+        <DeliveryDialog
+          book={book}
+          delivery={edited}
+          mode="edit"
+          onOpenChange={setEditOpen}
+          open={editOpen}
+        />
+      )}
       {active === null ? null : (
-        <>
-          <DeliveryDialog
-            book={book}
-            delivery={active}
-            mode="edit"
-            onOpenChange={setEditOpen}
-            open={editOpen}
-          />
-          <CancelDeliveryDialog
-            bookId={book.id}
-            bookTitle={book.title}
-            deliveryId={active.id}
-            onOpenChange={setCancelOpen}
-            open={cancelOpen}
-          />
-        </>
+        <CancelDeliveryDialog
+          bookId={book.id}
+          bookTitle={book.title}
+          deliveryId={active.id}
+          onOpenChange={setCancelOpen}
+          open={cancelOpen}
+        />
       )}
     </>
   );

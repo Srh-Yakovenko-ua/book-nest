@@ -2,8 +2,8 @@
 
 import type { BookFormat } from "@app/shared";
 
-import { useTranslations } from "next-intl";
-import { type Control, Controller } from "react-hook-form";
+import { useFormatter, useTranslations } from "next-intl";
+import { type Control, Controller, useWatch } from "react-hook-form";
 
 import { UiIcon } from "@/components/icons";
 import { bookFormats } from "@/lib/book-status";
@@ -18,10 +18,13 @@ import { useSectionCompletion } from "./use-section-completion";
 
 type FormatSectionProps = {
   control: Control<CreateBookFormValues>;
+  isCollapsible?: boolean;
 };
 
-export function FormatSection({ control }: FormatSectionProps) {
+export function FormatSection({ control, isCollapsible }: FormatSectionProps) {
   const t = useTranslations("books");
+  const format = useFormatter();
+  const formats = (useWatch({ control, name: "formats" }) ?? []).filter(isBookFormat);
   const complete = useSectionCompletion(control, FORMAT_FIELDS);
 
   return (
@@ -30,6 +33,12 @@ export function FormatSection({ control }: FormatSectionProps) {
       completeLabel={t("form.sectionComplete")}
       description={t("format.description")}
       icon="layers"
+      isCollapsible={isCollapsible}
+      summary={
+        formats.length === 0
+          ? t("form.sectionEmpty")
+          : format.list(formats.map((value) => t(`format.options.${value}`)))
+      }
       title={t("format.title")}
     >
       <Controller
@@ -56,6 +65,6 @@ export function FormatSection({ control }: FormatSectionProps) {
   );
 }
 
-function isBookFormat(value: string): value is BookFormat {
-  return (FORMAT_OPTIONS as readonly string[]).includes(value);
+function isBookFormat(value: unknown): value is BookFormat {
+  return FORMAT_OPTIONS.some((option) => option === value);
 }

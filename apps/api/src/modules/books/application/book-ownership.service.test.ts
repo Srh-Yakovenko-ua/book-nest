@@ -1,4 +1,4 @@
-import type { BookView } from "@app/shared";
+import type { BookView, Nullable } from "@app/shared";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,7 @@ import type { BookViewAssembler } from "./book-view-assembler.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
+import { Prisma } from "../../../generated/prisma/client.js";
 import { fakeOf } from "../../../test/fake.js";
 import { computeOwnershipChange } from "../domain/ownership-transition.js";
 import { BookStoreLinkRepository } from "../infrastructure/book-store-link.repository.js";
@@ -20,8 +21,14 @@ const NOW = new Date("2026-02-01T09:15:00.000Z");
 
 const VIEW = { id: BOOK_ID } as unknown as BookView;
 
-function setup(ownershipStatus: string, outcome: GuardedChangeOutcome = "applied") {
-  const findOwnedByIdOrThrow = vi.fn().mockResolvedValue({ ownershipStatus });
+type StoredPurchase = { currency: string; expectedPrice: Prisma.Decimal };
+
+function setup(
+  ownershipStatus: string,
+  outcome: GuardedChangeOutcome = "applied",
+  purchaseInfo: Nullable<StoredPurchase> = null,
+) {
+  const findOwnedByIdOrThrow = vi.fn().mockResolvedValue({ ownershipStatus, purchaseInfo });
   const applyOwnershipChange = vi.fn().mockResolvedValue(outcome);
   const booksRepository = {
     applyOwnershipChange,
@@ -182,6 +189,22 @@ describe("BookOwnershipService.markBought", () => {
       }),
       { expectedStatuses: ["want_to_buy"] },
     );
+  });
+
+  it("judges a lone currency against the purchase stored on the book", async () => {
+    const { applyOwnershipChange, service } = setup("want_to_buy", "applied", {
+      currency: "UAH",
+      expectedPrice: new Prisma.Decimal("299.99"),
+    });
+
+    await service.markBought(USER_ID, BOOK_ID, { currency: "EUR", purchasedAt: "2025-01-15" });
+
+    const [, , patch] = applyOwnershipChange.mock.calls[0] as [
+      string,
+      string,
+      { purchaseInfo: object },
+    ];
+    expect(patch.purchaseInfo).toStrictEqual({ purchasedAt: new Date("2025-01-15T00:00:00.000Z") });
   });
 
   it("throws a NOT_IN_WISHLIST conflict when the book is no longer in the wishlist", async () => {

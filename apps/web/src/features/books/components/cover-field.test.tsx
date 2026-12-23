@@ -3,8 +3,9 @@ import "@testing-library/jest-dom/vitest";
 import type { MediaView } from "@app/shared";
 
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import type { CoverState } from "../model/cover-state";
@@ -70,7 +71,25 @@ function selectedState(): CoverState {
   };
 }
 
+beforeEach(() => {
+  vi.stubGlobal("createImageBitmap", () => Promise.resolve({ close: vi.fn() }));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("CoverField", () => {
+  it("says at the field that an image cannot be opened", async () => {
+    vi.stubGlobal("createImageBitmap", () => Promise.reject(new Error("broken image")));
+    renderWithProviders(<Harness initial={{ kind: "empty" }} />);
+
+    await userEvent.upload(screen.getByLabelText("Перетягніть зображення сюди"), pngFile());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(messages.common.form.media.decode);
+    expect(screen.queryByText("Обрізати обкладинку")).not.toBeInTheDocument();
+  });
+
   it("opens the crop dialog after selecting a file", async () => {
     renderWithProviders(<Harness initial={{ kind: "empty" }} />);
 

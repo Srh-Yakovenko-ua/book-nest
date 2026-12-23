@@ -206,7 +206,7 @@ async function removeFantasyFromBookLists(origin: SingleTarget["origin"]) {
   await userEvent.click(
     await screen.findByRole("button", { name: removeListLabel(FANTASY_LIST.name) }),
   );
-  await userEvent.click(screen.getByRole("button", { name: listDialog.save }));
+  await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 }
 
 function removeListLabel(name: string): string {
@@ -387,10 +387,10 @@ describe("BookActionDialogs single list target", () => {
   });
 
   it("keeps the selection and the dialog when saving the lists fails", async () => {
-    respondToSetLists = () => jsonResponse({ message: "Internal error" }, 500);
+    respondToSetLists = () => jsonResponse({ message: "Rejected" }, 400);
     await removeFantasyFromBookLists({ kind: "selection" });
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(actionToast.error));
+    expect(await screen.findByText(actionToast.error)).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: listDialog.title })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(onClearSelection).not.toHaveBeenCalled();
@@ -405,7 +405,10 @@ describe("BookActionDialogs single list target", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: removeListLabel(FANTASY_LIST.name) }),
     );
-    await userEvent.click(screen.getByRole("button", { name: listDialog.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.discardChanges.confirm }),
+    );
 
     expect(onClose).toHaveBeenCalledOnce();
     expect(onClearSelection).not.toHaveBeenCalled();

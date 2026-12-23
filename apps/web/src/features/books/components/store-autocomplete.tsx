@@ -19,6 +19,7 @@ type StoreAutocompleteProps = {
   label: string;
   onChange: (next: string) => void;
   placeholder: string;
+  required?: boolean;
   value: string;
 };
 
@@ -29,6 +30,7 @@ export function StoreAutocomplete({
   label,
   onChange,
   placeholder,
+  required = false,
   value,
 }: StoreAutocompleteProps) {
   const t = useTranslations("books");
@@ -74,6 +76,7 @@ export function StoreAutocomplete({
             <CommandPrimitive.Input
               aria-describedby={describedBy}
               aria-invalid={invalid}
+              aria-required={required}
               autoComplete="off"
               className={cn(
                 "h-10 w-full rounded-md border border-input bg-field pl-10 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11 md:text-sm",

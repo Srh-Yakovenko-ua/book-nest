@@ -1,7 +1,13 @@
 import type { BookListsView, NewListInput } from "@app/shared";
 
 import { BookListsViewSchema } from "@app/shared";
-import { partialMatchKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  partialMatchKey,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import {
   bookListsControllerGetLists,
@@ -12,12 +18,14 @@ import { bookChangeEffects } from "./book-change-effects";
 import { bookKeys } from "./book-keys";
 
 export function useBookLists(bookId: string, { enabled }: { enabled: boolean }) {
-  return useQuery({
-    enabled,
-    queryFn: async ({ signal }): Promise<BookListsView> =>
-      BookListsViewSchema.parse(await bookListsControllerGetLists(bookId, { signal })),
-    queryKey: bookListsKey(bookId),
-  });
+  return useQuery({ ...bookListsQueryOptions(bookId), enabled });
+}
+
+export function useReadFreshBookLists() {
+  const queryClient = useQueryClient();
+
+  return (bookId: string): Promise<BookListsView> =>
+    queryClient.fetchQuery({ ...bookListsQueryOptions(bookId), staleTime: 0 });
 }
 
 export function useSetBookLists(bookId: string) {
@@ -42,4 +50,12 @@ export function useSetBookLists(bookId: string) {
 
 function bookListsKey(bookId: string) {
   return [...bookKeys.detail(bookId), "lists"] as const;
+}
+
+function bookListsQueryOptions(bookId: string) {
+  return queryOptions({
+    queryFn: async ({ signal }): Promise<BookListsView> =>
+      BookListsViewSchema.parse(await bookListsControllerGetLists(bookId, { signal })),
+    queryKey: bookListsKey(bookId),
+  });
 }

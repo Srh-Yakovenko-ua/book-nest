@@ -580,7 +580,7 @@ describe("PATCH /api/books/:id/loan", () => {
     expect(res.body.loanInfo.loanDate).toBe(TODAY);
   });
 
-  it("returns 400 when the person name is missing", async () => {
+  it("keeps the person when the edit does not name one", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const created = await createBook(accessToken, {
       authors: [{ name: "Frank Herbert" }],
@@ -591,7 +591,41 @@ describe("PATCH /api/books/:id/loan", () => {
 
     const res = await editLoan(accessToken, created.body.id, { note: "no name" });
 
+    expect(res.status).toBe(200);
+    expect(res.body.loanInfo).toMatchObject({ note: "no name", personName: "Olha" });
+  });
+
+  it("returns 400 when the body changes nothing", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await createBook(accessToken, {
+      authors: [{ name: "Frank Herbert" }],
+      loanInfo: { personName: "Olha" },
+      ownershipStatus: "borrowed_from_someone",
+      title: "Dune",
+    });
+
+    const res = await editLoan(accessToken, created.body.id, {});
+
     expect(res.status).toBe(400);
+  });
+
+  it("returns 400 when a lone return date falls before the stored loan date", async () => {
+    const { accessToken } = await context.registerVerifyAndLogin();
+    const created = await createBook(accessToken, {
+      authors: [{ name: "Frank Herbert" }],
+      loanInfo: { loanDate: TODAY, personName: "Olha" },
+      ownershipStatus: "borrowed_from_someone",
+      title: "Dune",
+    });
+
+    const res = await editLoan(accessToken, created.body.id, {
+      expectedReturnDate: addDaysToIsoDate(TODAY, -1),
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.errorsMessages).toEqual([
+      expect.objectContaining({ field: "expectedReturnDate" }),
+    ]);
   });
 
   it("returns 400 when the return date is before the loan date", async () => {
@@ -684,7 +718,7 @@ describe("PATCH /api/books/:id/loan", () => {
     );
   });
 
-  it("clears omitted optional fields so the edit fully replaces the active loan", async () => {
+  it("keeps omitted fields so edits from two stale clients both survive", async () => {
     const { accessToken } = await context.registerVerifyAndLogin();
     const created = await createBook(accessToken, {
       authors: [{ name: "Frank Herbert" }],
@@ -698,14 +732,30 @@ describe("PATCH /api/books/:id/loan", () => {
       personName: "Olha",
     });
 
-    const res = await editLoan(accessToken, created.body.id, { personName: "Olha K." });
+    const scheduled = await editLoan(accessToken, created.body.id, {
+      expectedReturnDate: FUTURE_DATE,
+      remindToReturn: true,
+    });
+    const renamed = await editLoan(accessToken, created.body.id, { personName: "Olha K." });
 
-    expect(res.status).toBe(200);
-    expect(res.body.loanInfo).toMatchObject({
-      contact: null,
+    expect(scheduled.status).toBe(200);
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.loanInfo).toMatchObject({
+      expectedReturnDate: FUTURE_DATE,
+      loanDate: TODAY,
+      note: "hardcover copy",
+      personName: "Olha K.",
+      remindToReturn: true,
+    });
+
+    const cleared = await editLoan(accessToken, created.body.id, { note: null });
+
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.loanInfo).toMatchObject({
+      expectedReturnDate: FUTURE_DATE,
       note: null,
       personName: "Olha K.",
-      remindToReturn: false,
+      remindToReturn: true,
     });
   });
 });

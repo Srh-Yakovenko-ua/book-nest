@@ -11,7 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeBookView } from "./book-details.fixtures";
 import { LoanDialog } from "./loan-dialog";
@@ -36,6 +36,7 @@ const KYIV_PAST_MIDNIGHT = {
 
 const bookStep = messages.books.details.loan.bookStep;
 const contactCreate = messages.loans.contactCreate;
+const formCopy = messages.common.form;
 const loanCopy = messages.books.details.loan;
 const booksPicker = messages.books.singlePicker;
 const loanErrors = messages.books.details.loan.errors;
@@ -45,6 +46,13 @@ const fetchMock = vi.fn();
 let batchResponse: unknown = { createdBookIds: [CANDIDATE_BOOK_ID] };
 let candidateBooks: BookView[] = [];
 let searchResults: LoanContactListItemView[] = [];
+
+function answerWith(path: string, respond: () => Promise<Response>) {
+  const answered = fetchMock.getMockImplementation();
+  fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes(path) ? respond() : answered?.(input, init),
+  );
+}
 
 function batchLoanCall() {
   return fetchMock.mock.calls.find(
@@ -126,6 +134,18 @@ function loanCall() {
       String(url).includes(`/api/books/${BOOK_ID}/loan`) &&
       (init?.method ?? "GET").toUpperCase() === "POST",
   ) as [string, RequestInit] | undefined;
+}
+
+async function openNewContact(name = "Марта") {
+  await userEvent.type(screen.getByLabelText(loanCopy.borrowed.personName), name);
+  await userEvent.click(await screen.findByText(`Створити «${name}»`));
+  return screen.findByRole("dialog", { name: contactCreate.title });
+}
+
+function postCalls(path: string) {
+  return fetchMock.mock.calls.filter(
+    ([url, init]) => String(url).includes(path) && (init?.method ?? "GET").toUpperCase() === "POST",
+  );
 }
 
 async function reachLoanForm(books: BookView[] = [candidateBook()]) {
@@ -260,10 +280,9 @@ describe("LoanDialog", () => {
       await screen.findByRole("button", { name: messages.loans.contactCreate.submit }),
     );
     await waitFor(() =>
-      expect(screen.getByLabelText(messages.books.details.loan.borrowed.personName)).toHaveValue(
-        "Марта",
-      ),
+      expect(screen.queryByRole("dialog", { name: contactCreate.title })).not.toBeInTheDocument(),
     );
+    expect(screen.getByLabelText(loanCopy.borrowed.personName)).toHaveValue("Марта");
     await userEvent.click(screen.getByRole("button", { name: messages.books.details.loan.submit }));
 
     await waitFor(() => expect(loanCall()).toBeDefined());
@@ -272,55 +291,62 @@ describe("LoanDialog", () => {
     });
   });
 
-  it("creates the contact without stacking a second dialog over the loan", async () => {
+  it("creates the contact over the loan without losing or submitting it", async () => {
     searchResults = [];
     renderDialog();
-
-    await userEvent.type(screen.getByLabelText(loanCopy.borrowed.personName), "Марта");
-    await userEvent.click(await screen.findByText("Створити «Марта»"));
-
-    expect(await screen.findByRole("heading", { name: contactCreate.title })).toBeInTheDocument();
-    expect(screen.getAllByRole("dialog")).toHaveLength(1);
-    expect(screen.queryByLabelText(loanCopy.borrowed.personName)).not.toBeInTheDocument();
-  });
-
-  it("keeps the loan draft while the reader steps away to create a contact", async () => {
-    searchResults = [];
-    renderDialog();
-
     await userEvent.type(screen.getByLabelText(loanCopy.fields.note), "до вересня");
-    await userEvent.type(screen.getByLabelText(loanCopy.borrowed.personName), "Марта");
-    await userEvent.click(await screen.findByText("Створити «Марта»"));
-    await userEvent.click(
-      await screen.findByRole("button", { name: messages.loans.contactCreate.submit }),
-    );
 
-    expect(await screen.findByLabelText(loanCopy.fields.note)).toHaveValue("до вересня");
-    expect(screen.getByLabelText(loanCopy.borrowed.personName)).toHaveValue("Марта");
+    const child = await openNewContact();
+    expect(screen.getByLabelText(loanCopy.fields.note)).toHaveValue("до вересня");
+    await userEvent.click(within(child).getByRole("button", { name: contactCreate.submit }));
+
+    await waitFor(() => expect(child).not.toBeInTheDocument());
+    const picker = screen.getByLabelText(loanCopy.borrowed.personName);
+    expect(picker).toHaveValue("Марта");
+    await waitFor(() => expect(picker).toHaveFocus());
+    expect(screen.getByLabelText(loanCopy.fields.note)).toHaveValue("до вересня");
+    expect(contactCreateCall()).toBeDefined();
+    expect(loanCall()).toBeUndefined();
   });
 
-  it("creates nothing when the contact step is left through back", async () => {
-    searchResults = [];
-    renderDialog();
+  it.each(["cancel", "escape"] as const)(
+    "closes only the new contact on %s and creates nothing",
+    async (how) => {
+      searchResults = [];
+      const { onOpenChange } = renderDialog();
+      await userEvent.type(screen.getByLabelText(loanCopy.fields.note), "до вересня");
+      const child = await openNewContact();
 
-    await userEvent.type(screen.getByLabelText(loanCopy.fields.note), "до вересня");
-    await userEvent.type(screen.getByLabelText(loanCopy.borrowed.personName), "Марта");
-    await userEvent.click(await screen.findByText("Створити «Марта»"));
-    await userEvent.click(await screen.findByRole("button", { name: contactCreate.back }));
+      if (how === "escape") await userEvent.keyboard("{Escape}");
+      else await userEvent.click(within(child).getByRole("button", { name: formCopy.cancel }));
 
-    expect(await screen.findByLabelText(loanCopy.fields.note)).toHaveValue("до вересня");
-    expect(contactCreateCall()).toBeUndefined();
-  });
+      await waitFor(() => expect(child).not.toBeInTheDocument());
+      expect(screen.getByLabelText(loanCopy.fields.note)).toHaveValue("до вересня");
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(contactCreateCall()).toBeUndefined();
+    },
+  );
 
-  it("closes the whole flow when the contact step is cancelled", async () => {
-    searchResults = [];
+  it("closes without a question when only a contact search was typed", async () => {
     const { onOpenChange } = renderDialog();
 
-    await userEvent.type(screen.getByLabelText(loanCopy.borrowed.personName), "Марта");
-    await userEvent.click(await screen.findByText("Створити «Марта»"));
-    await userEvent.click(await screen.findByRole("button", { name: contactCreate.cancel }));
+    await userEvent.type(screen.getByLabelText(loanCopy.borrowed.personName), "Іг");
+    await userEvent.click(screen.getByRole("button", { name: formCopy.cancel }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("sends one request when the loan is submitted twice", async () => {
+    answerWith(`/api/books/${BOOK_ID}/loan`, () => new Promise<Response>(() => undefined));
+    renderDialog();
+    await userEvent.click(screen.getByLabelText(loanCopy.borrowed.personName));
+    await userEvent.click(await screen.findByText("Ігор"));
+
+    await userEvent.dblClick(screen.getByRole("button", { name: loanCopy.submit }));
+
+    await waitFor(() => expect(loanCall()).toBeDefined());
+    expect(postCalls(`/api/books/${BOOK_ID}/loan`)).toHaveLength(1);
   });
 
   it("offers no field for typing a contact detail on the loan", () => {
@@ -403,7 +429,7 @@ describe("LoanDialog", () => {
         return Promise.resolve(jsonResponse(contactsPage(searchResults)));
       }
       if (url.includes(`/api/books/${BOOK_ID}/loan`) && method === "POST") {
-        return Promise.resolve(jsonResponse({ message: "Boom" }, 500));
+        return Promise.resolve(jsonResponse({ message: "Boom" }, 400));
       }
       return Promise.reject(new Error(`unexpected ${method} ${url}`));
     });
@@ -542,6 +568,20 @@ describe("LoanDialog", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Місто");
     expect(alert).not.toHaveTextContent("Тигролови");
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("never sends the batch again on its own after an unknown result", async () => {
+    const { onOpenChange } = await reachLoanForm([candidateBook(), secondBook()]);
+    answerWith("/api/books/loans/batch", () =>
+      Promise.resolve(jsonResponse({ message: "Boom" }, 500)),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: loanCopy.submit }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: loanCopy.submit })).toBeDisabled();
+    expect(postCalls("/api/books/loans/batch")).toHaveLength(1);
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 

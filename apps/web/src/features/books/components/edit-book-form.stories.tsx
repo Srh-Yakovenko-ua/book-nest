@@ -351,7 +351,7 @@ export const CancelWithDirtyFormConfirms: StoryObj<typeof BookForm> = {
     await userEvent.click(canvas.getByRole("button", { name: "Скасувати" }));
 
     await waitFor(async () => {
-      await expect(surface.getByText("Скасувати зміни?")).toBeVisible();
+      await expect(surface.getByText("Відхилити зміни?")).toBeVisible();
     });
   },
   render: () => <BookForm book={makeBook()} mode="edit" />,

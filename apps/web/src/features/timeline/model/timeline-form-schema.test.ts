@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { TimelineFormMessages } from "./timeline-form-schema";
 
-import { buildTimelineFormSchema, timelineFormValuesToInput } from "./timeline-form-schema";
+import {
+  buildTimelineFormSchema,
+  timelineFormPatch,
+  timelineFormValuesToInput,
+} from "./timeline-form-schema";
 
 const messages: TimelineFormMessages = {
   descriptionTooLong: "description-too-long",
@@ -55,6 +59,26 @@ describe("buildTimelineFormSchema", () => {
     expect(
       buildTimelineFormSchema(messages).safeParse({ ...baseValues(), colorKey: "blue" }).success,
     ).toBe(false);
+  });
+});
+
+describe("timelineFormPatch", () => {
+  it("has nothing to send when only surrounding spaces differ", () => {
+    expect(
+      timelineFormPatch({
+        baseline: baseValues(),
+        current: { ...baseValues(), description: "  ", name: " Флешбеки " },
+      }),
+    ).toBeNull();
+  });
+
+  it("sends only the changed fields and clears an emptied description", () => {
+    expect(
+      timelineFormPatch({
+        baseline: { ...baseValues(), description: "Старий опис" },
+        current: baseValues(),
+      }),
+    ).toEqual({ description: null });
   });
 });
 

@@ -1,7 +1,8 @@
 import "@testing-library/jest-dom/vitest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import messages from "@/messages/uk.json";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeDeliveryOrderCardModel, makeDeliveryShipmentGroupModel } from "./delivery.fixtures";
 import { OrderShipmentActionDialog } from "./order-shipment-action-dialog";
@@ -119,20 +120,10 @@ describe("OrderShipmentActionDialog edit-order", () => {
 
     expect(storeField).toHaveValue("Книгарня Є");
 
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(patchBody()).toBeDefined());
-    expect(patchBody()).toEqual({
-      currency: "UAH",
-      deliveryPrice: null,
-      discount: null,
-      isFree: false,
-      note: null,
-      orderDate: "2026-08-01",
-      orderNumber: "QA-1",
-      storeName: "Книгарня Є",
-      totalAmount: 480,
-    });
+    expect(patchBody()).toEqual({ storeName: "Книгарня Є" });
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
@@ -161,10 +152,10 @@ describe("OrderShipmentActionDialog edit-order", () => {
     const dateField = await screen.findByRole("button", { name: "Дата замовлення, 1 серпня 2026" });
     await userEvent.click(dateField);
     await userEvent.click(await screen.findByRole("button", { name: /10-е серпня 2026/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(patchBody()).toBeDefined());
-    expect(patchBody()).toMatchObject({ orderDate: "2026-08-10" });
+    expect(patchBody()).toEqual({ orderDate: "2026-08-10" });
   });
 
   it("calculates the total itself while every book has a price", async () => {
@@ -185,11 +176,10 @@ describe("OrderShipmentActionDialog edit-order", () => {
     await userEvent.type(screen.getByLabelText("Знижка"), "20");
     expect(screen.getByText("190 UAH")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(patchBody()).toBeDefined());
-    expect(patchBody()).not.toHaveProperty("totalAmount");
-    expect(patchBody()).toMatchObject({ deliveryPrice: 60, discount: 20 });
+    expect(patchBody()).toEqual({ currency: "UAH", discount: 20 });
   });
 
   it("asks for the total by hand while a book has no price", async () => {
@@ -205,10 +195,59 @@ describe("OrderShipmentActionDialog edit-order", () => {
 
     await userEvent.clear(screen.getByLabelText("Фінальна сума"));
     await userEvent.type(screen.getByLabelText("Фінальна сума"), "300");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(patchBody()).toBeDefined());
-    expect(patchBody()).toMatchObject({ totalAmount: 300 });
+    expect(patchBody()).toEqual({ currency: "UAH", totalAmount: 300 });
+  });
+
+  it("sends only the note of an order whose stored amounts would not pass today", async () => {
+    loadedOrder = { ...updatedOrder, currency: null, totalAmount: null };
+    renderEditOrder();
+
+    await userEvent.type(await screen.findByLabelText("Коментар"), "Забрати після 18:00");
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+
+    await waitFor(() => expect(patchBody()).toBeDefined());
+    expect(patchBody()).toEqual({ note: "Забрати після 18:00" });
+  });
+
+  it("asks before marking an order with amounts free and restores everything on cancel", async () => {
+    loadedOrder = { ...updatedOrder, deliveryPrice: 60 };
+    renderEditOrder();
+    const free = await screen.findByRole("checkbox", { name: /Отримано безкоштовно/ });
+
+    await userEvent.click(free);
+    const prompt = within(
+      await screen.findByRole("alertdialog", {
+        name: messages.common.form.branch.freeDelivery.title,
+      }),
+    );
+    await userEvent.click(prompt.getByRole("button", { name: messages.common.form.branch.cancel }));
+
+    expect(free).not.toBeChecked();
+    expect(screen.getByLabelText("Вартість доставки")).toHaveValue(60);
+    expect(screen.getByLabelText("Фінальна сума")).toHaveValue(480);
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
+  });
+
+  it("offers a retry inside the dialog when the order cannot be loaded", async () => {
+    let isBroken = true;
+    fetchMock.mockImplementation((input: RequestInfo | URL) =>
+      Promise.resolve(
+        new Response(JSON.stringify(responseFor(String(input))), {
+          headers: { "Content-Type": "application/json" },
+          status: isBroken && String(input).includes("/api/delivery/orders/") ? 404 : 200,
+        }),
+      ),
+    );
+    renderEditOrder();
+
+    expect(await screen.findByText(messages.common.form.errors.load)).toBeInTheDocument();
+    isBroken = false;
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect(await screen.findByLabelText("Магазин")).toHaveValue("Yakaboo");
   });
 
   it("steps the money fields by a whole unit", async () => {
@@ -233,7 +272,7 @@ describe("OrderShipmentActionDialog edit-order", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("підсумок виходить від’ємним");
 
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
     expect(patchBody()).toBeUndefined();
   });
 
@@ -241,7 +280,7 @@ describe("OrderShipmentActionDialog edit-order", () => {
     renderEditOrder();
 
     await userEvent.clear(await screen.findByLabelText("Магазин"));
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     expect(screen.getByLabelText("Магазин")).toHaveAttribute("aria-invalid", "true");
     expect(patchBody()).toBeUndefined();
@@ -265,7 +304,7 @@ describe("OrderShipmentActionDialog edit-shipment", () => {
     expect(screen.getByLabelText("Коментар")).toHaveValue("Лишити у відділенні");
   });
 
-  it("saves an edited comment and clears it when emptied", async () => {
+  it("saves an edited comment alone", async () => {
     renderWithProviders(
       <OrderShipmentActionDialog
         action={{ kind: "edit-shipment", shipment }}
@@ -275,28 +314,28 @@ describe("OrderShipmentActionDialog edit-shipment", () => {
 
     await userEvent.clear(screen.getByLabelText("Коментар"));
     await userEvent.type(screen.getByLabelText("Коментар"), "Дзвонити перед доставкою");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(patchBody()).toBeDefined());
-    expect(patchBody()).toMatchObject({ note: "Дзвонити перед доставкою" });
+    expect(patchBody()).toEqual({ note: "Дзвонити перед доставкою" });
   });
 
-  it("sends no comment when the field is left empty", async () => {
+  it("clears a comment with null when it is emptied", async () => {
     renderWithProviders(
       <OrderShipmentActionDialog
-        action={{ kind: "edit-shipment", shipment: { ...shipment, note: null } }}
+        action={{ kind: "edit-shipment", shipment }}
         onOpenChange={vi.fn()}
       />,
     );
 
-    expect(screen.getByLabelText("Коментар")).toHaveValue("");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.clear(screen.getByLabelText("Коментар"));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(patchBody()).toBeDefined());
-    expect(patchBody()).toMatchObject({ note: null });
+    expect(patchBody()).toEqual({ note: null });
   });
 
-  it("sends the whole shipment on save and closes once the server answers", async () => {
+  it("sends the changed tracking number and closes once the server answers", async () => {
     const onOpenChange = vi.fn();
     renderWithProviders(
       <OrderShipmentActionDialog
@@ -307,22 +346,14 @@ describe("OrderShipmentActionDialog edit-shipment", () => {
 
     await userEvent.clear(screen.getByLabelText("Номер ТТН"));
     await userEvent.type(screen.getByLabelText("Номер ТТН"), "TTN-2");
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(patchBody()).toBeDefined());
-    expect(patchBody()).toEqual({
-      deliveryService: "Нова Пошта",
-      expectedDeliveryDate: "2026-08-22",
-      note: "Лишити у відділенні",
-      pickupUntil: null,
-      status: "ordered",
-      trackingNumber: "TTN-2",
-      trackingUrl: "https://np.test/TTN-1",
-    });
+    expect(patchBody()).toEqual({ trackingNumber: "TTN-2" });
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
-  it("keeps the pickup deadline it was opened with and sends it back on save", async () => {
+  it("shows the pickup deadline it was opened with and has nothing to save", () => {
     renderWithProviders(
       <OrderShipmentActionDialog
         action={{
@@ -333,10 +364,27 @@ describe("OrderShipmentActionDialog edit-shipment", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Зберігається до")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    expect(screen.getByLabelText("Зберігається до")).toHaveTextContent("25 серпня 2026");
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
+  });
 
-    await waitFor(() => expect(patchBody()).toBeDefined());
-    expect(patchBody()).toMatchObject({ pickupUntil: "2026-08-25" });
+  it("explains a broken tracking link at its field and sends nothing", async () => {
+    renderWithProviders(
+      <OrderShipmentActionDialog
+        action={{ kind: "edit-shipment", shipment }}
+        onOpenChange={vi.fn()}
+      />,
+    );
+    const link = screen.getByLabelText("Посилання на відстеження");
+
+    await userEvent.clear(link);
+    await userEvent.type(link, "nova poshta");
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+
+    expect(
+      await screen.findByText(messages.books.details.delivery.errors.trackingUrl),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(link).toHaveFocus());
+    expect(patchBody()).toBeUndefined();
   });
 });

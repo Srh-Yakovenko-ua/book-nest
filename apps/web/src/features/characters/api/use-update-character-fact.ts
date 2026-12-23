@@ -10,6 +10,7 @@ import type { CharacterFactsScope } from "./character-keys";
 import {
   refreshCharacterFacts,
   refreshCharacterFactsWhenGone,
+  refreshCharacterFactsWhenOutcomeUnknown,
 } from "./character-fact-mutation-effects";
 
 type UpdateCharacterFactVariables = CharacterFactsScope & {
@@ -30,8 +31,10 @@ export function useUpdateCharacterFact() {
       CharacterFactViewSchema.parse(
         await characterFactsControllerUpdate(bookId, characterId, factId, input),
       ),
-    onError: (error, { bookId, characterId }) =>
-      refreshCharacterFactsWhenGone({ error, queryClient, scope: { bookId, characterId } }),
+    onError: (error, { bookId, characterId }) => {
+      refreshCharacterFactsWhenOutcomeUnknown({ characterId, error, queryClient });
+      return refreshCharacterFactsWhenGone({ error, queryClient, scope: { bookId, characterId } });
+    },
     onSuccess: (_fact, { characterId }) => refreshCharacterFacts(queryClient, { characterId }),
   });
 }

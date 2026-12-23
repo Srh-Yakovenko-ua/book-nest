@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuthStore } from "@/features/auth";
 import { makeMediaView } from "@/features/lists/model/lists.fixtures";
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { fireEvent, renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { makeBookView } from "./book-details.fixtures";
 import { CreateBookForm } from "./create-book-form";
@@ -51,7 +51,10 @@ vi.mock("sonner", () => ({
 
 const TITLE = "Тестова книга";
 
+const discard = messages.common.discardChanges;
+const fields = messages.books.fields;
 const outcome = messages.common.outcome;
+const LISTS_LINK = { href: "/uk/lists", name: "Lists page" } as const;
 
 const READER: UserView = {
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -68,6 +71,17 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 
 let createReply: () => Promise<Response>;
 let foundTitles: string[];
+
+async function addAuthor() {
+  const authorInput = authorField();
+  await userEvent.click(authorInput);
+  await userEvent.type(authorInput, "Тест Автор");
+  await userEvent.click(await screen.findByText("Створити «Тест Автор»"));
+}
+
+function authorField(): HTMLElement {
+  return screen.getByPlaceholderText("Почніть вводити імʼя автора…");
+}
 
 function connectionLost(): Promise<Response> {
   return Promise.reject(new TypeError("Failed to fetch"));
@@ -86,6 +100,10 @@ function json(body: unknown, status = 200): Promise<Response> {
       status,
     }),
   );
+}
+
+function leavePrompt() {
+  return screen.findByRole("alertdialog", { name: discard.title });
 }
 
 function pathOf(input: RequestInfo | URL): string {
@@ -119,16 +137,17 @@ function searchedTitles(): (null | string)[] {
 }
 
 async function submitBook() {
-  await userEvent.type(screen.getByLabelText(messages.books.fields.title), TITLE);
-  const authorInput = screen.getByPlaceholderText("Почніть вводити імʼя автора…");
-  await userEvent.click(authorInput);
-  await userEvent.type(authorInput, "Тест Автор");
-  await userEvent.click(await screen.findByText("Створити «Тест Автор»"));
+  await userEvent.type(titleField(), TITLE);
+  await addAuthor();
   await userEvent.click(submitButton());
 }
 
 function submitButton(): HTMLElement {
   return screen.getByRole("button", { name: messages.books.actions.submit });
+}
+
+function titleField(): HTMLElement {
+  return screen.getByLabelText(fields.title);
 }
 
 beforeEach(() => {
@@ -139,6 +158,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockImplementation(reply);
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("createImageBitmap", () => Promise.resolve({ close: vi.fn() }));
 });
 
 afterEach(() => {
@@ -187,12 +207,13 @@ describe("CreateBookForm when the answer to a create is lost", () => {
     expect(creates()).toHaveLength(2);
   });
 
-  it("keeps the ordinary error and an open submit for a refusal", async () => {
+  it("shows a refusal at the top of the form and leaves the submit open", async () => {
     createReply = () => json({ message: "Bad request" }, 400);
     renderWithProviders(<CreateBookForm />);
     await submitBook();
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(messages.books.submit.error));
+    expect(await screen.findByText(messages.books.submit.error)).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(screen.queryByText(outcome.unresolved)).not.toBeInTheDocument();
     expect(submitButton()).toBeEnabled();
   });
@@ -228,5 +249,149 @@ describe("CreateBookForm with a cover to upload first", () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
     expect(routerPush).not.toHaveBeenCalled();
+  });
+});
+
+describe("CreateBookForm errors", () => {
+  it("names the missing author in the page language and moves the focus there", async () => {
+    renderWithProviders(<CreateBookForm />);
+    await userEvent.type(titleField(), TITLE);
+
+    await userEvent.click(submitButton());
+
+    expect(await screen.findByText(fields.authorsRequired)).toBeInTheDocument();
+    await waitFor(() => expect(authorField()).toHaveFocus());
+    expect(creates()).toHaveLength(0);
+  });
+
+  it("puts a server error without a field of its own at the top of the form", async () => {
+    createReply = () =>
+      json({ errorsMessages: [{ field: "mystery", message: "Unexpected value" }] }, 400);
+    renderWithProviders(<CreateBookForm />);
+
+    await submitBook();
+
+    expect(await screen.findByText(messages.books.submit.error)).toBeInTheDocument();
+    expect(screen.queryByText("Unexpected value")).not.toBeInTheDocument();
+    expect(titleField()).toHaveValue(TITLE);
+  });
+
+  it("opens the closed section that holds a rejected field and focuses the field", async () => {
+    createReply = () => json({ errorsMessages: [{ field: "isbn", message: "Invalid ISBN" }] }, 400);
+    renderWithProviders(<CreateBookForm />);
+
+    await submitBook();
+
+    expect(await screen.findByText(messages.common.form.errors.invalidValue)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText(messages.books.editionDetails.fields.isbn, { exact: false }),
+      ).toHaveFocus(),
+    );
+    expect(screen.queryByText("Invalid ISBN")).not.toBeInTheDocument();
+    expect(screen.queryByText(messages.books.submit.error)).not.toBeInTheDocument();
+  });
+
+  it("keeps the picked cover for another try when its upload fails", async () => {
+    let isUploadBroken = true;
+    fetchMock.mockImplementation((input, init) =>
+      pathOf(input) === "/api/media" && isUploadBroken ? connectionLost() : reply(input, init),
+    );
+    createReply = () => json(makeBookView({ id: "book-created", title: TITLE }));
+    renderWithProviders(<CreateBookForm />);
+    await pickCover();
+    await submitBook();
+
+    expect(await screen.findByText(messages.common.form.media.network)).toBeInTheDocument();
+    expect(creates()).toHaveLength(0);
+
+    isUploadBroken = false;
+    await waitFor(() => expect(submitButton()).toBeEnabled());
+    await userEvent.click(submitButton());
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/books/book-created"));
+  });
+});
+
+describe("CreateBookForm while leaving the page", () => {
+  function renderBesideLink() {
+    renderWithProviders(
+      <>
+        <CreateBookForm />
+        <a href={LISTS_LINK.href}>{LISTS_LINK.name}</a>
+      </>,
+    );
+  }
+
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/uk/books/new");
+  });
+
+  it("leaves without a question once the typed text is taken back", async () => {
+    renderWithProviders(<CreateBookForm />);
+    await userEvent.type(titleField(), TITLE);
+    await userEvent.clear(titleField());
+
+    await userEvent.click(screen.getByRole("button", { name: messages.books.actions.cancel }));
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/books"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("asks on the browser Back and keeps the draft when the reader stays", async () => {
+    renderWithProviders(<CreateBookForm />);
+    await userEvent.type(titleField(), TITLE);
+
+    act(() => window.history.back());
+
+    const prompt = await leavePrompt();
+    expect(prompt).toHaveAccessibleDescription(discard.leavePage);
+    await userEvent.click(within(prompt).getByRole("button", { name: discard.cancel }));
+
+    expect(titleField()).toHaveValue(TITLE);
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("asks on an in-app link and follows it after the discard", async () => {
+    renderBesideLink();
+    await userEvent.type(titleField(), TITLE);
+
+    await userEvent.click(screen.getByRole("link", { name: LISTS_LINK.name }));
+    expect(routerPush).not.toHaveBeenCalled();
+    await userEvent.click(
+      within(await leavePrompt()).getByRole("button", { name: discard.confirm }),
+    );
+
+    await waitFor(() =>
+      expect(routerPush).toHaveBeenCalledExactlyOnceWith("/lists", { locale: "uk" }),
+    );
+  });
+
+  it("holds every way out without a question while the book is being saved", async () => {
+    createReply = () => new Promise<Response>(() => undefined);
+    renderBesideLink();
+    await submitBook();
+    await waitFor(() => expect(creates()).toHaveLength(1));
+
+    await userEvent.click(screen.getByRole("link", { name: LISTS_LINK.name }));
+
+    expect(titleField()).toBeDisabled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("sends one request for two submits in the same moment", async () => {
+    createReply = () => json(makeBookView({ id: "book-created", title: TITLE }));
+    renderWithProviders(<CreateBookForm />);
+    await userEvent.type(titleField(), TITLE);
+    await addAuthor();
+    const form = titleField().closest("form");
+    if (form === null) throw new Error("the title is outside a form");
+
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/books/book-created"));
+    expect(creates()).toHaveLength(1);
   });
 });

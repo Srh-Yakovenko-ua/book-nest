@@ -15,6 +15,8 @@ type NarrationData = Pick<
   "isPovCharacter" | "isUnreliableNarrator" | "isUnreliableNarratorSpoiler" | "narratorType"
 >;
 
+type StoredNarration = Pick<NarrationData, "isPovCharacter" | "isUnreliableNarrator">;
+
 const POV_OFF_NARRATION: NarrationData = {
   isPovCharacter: false,
   isUnreliableNarrator: false,
@@ -66,7 +68,13 @@ export function buildBookCharacterData({
   };
 }
 
-export function buildBookCharacterUpdateData(input: UpdateBookCharacter): UpdateBookCharacterData {
+export function buildBookCharacterUpdateData({
+  input,
+  stored,
+}: {
+  input: UpdateBookCharacter;
+  stored: StoredNarration;
+}): UpdateBookCharacterData {
   const data: UpdateBookCharacterData = {};
   if (input.displayName !== undefined) {
     data.displayName = emptyToNull(input.displayName);
@@ -134,7 +142,7 @@ export function buildBookCharacterUpdateData(input: UpdateBookCharacter): Update
   if (input.sortOrder !== undefined) {
     data.sortOrder = input.sortOrder ?? null;
   }
-  return { ...data, ...buildNarrationUpdateData(input) };
+  return { ...data, ...buildNarrationUpdateData({ input, stored }) };
 }
 
 export function buildReplaceRoles(
@@ -161,8 +169,17 @@ function buildNarrationCreateData(profile: BookCharacterProfileInput): Narration
   };
 }
 
-function buildNarrationUpdateData(input: UpdateBookCharacter): Partial<NarrationData> {
-  if (input.isPovCharacter === false) {
+function buildNarrationUpdateData({
+  input,
+  stored,
+}: {
+  input: UpdateBookCharacter;
+  stored: StoredNarration;
+}): Partial<NarrationData> {
+  if (!touchesNarration(input)) {
+    return {};
+  }
+  if (!(input.isPovCharacter ?? stored.isPovCharacter)) {
     return { ...POV_OFF_NARRATION };
   }
   const data: Partial<NarrationData> = {};
@@ -179,7 +196,9 @@ function buildNarrationUpdateData(input: UpdateBookCharacter): Partial<Narration
     data.isUnreliableNarrator = input.isUnreliableNarrator;
   }
   if (input.isUnreliableNarratorSpoiler !== undefined) {
-    data.isUnreliableNarratorSpoiler = input.isUnreliableNarratorSpoiler;
+    data.isUnreliableNarratorSpoiler =
+      input.isUnreliableNarratorSpoiler &&
+      (input.isUnreliableNarrator ?? stored.isUnreliableNarrator);
   }
   return data;
 }
@@ -196,4 +215,13 @@ function dedupeRoles(
     seen.add(key);
     return true;
   });
+}
+
+function touchesNarration(input: UpdateBookCharacter): boolean {
+  return (
+    input.isPovCharacter !== undefined ||
+    input.isUnreliableNarrator !== undefined ||
+    input.isUnreliableNarratorSpoiler !== undefined ||
+    input.narratorType !== undefined
+  );
 }

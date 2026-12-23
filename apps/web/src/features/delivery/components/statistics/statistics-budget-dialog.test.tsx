@@ -3,9 +3,13 @@ import "@testing-library/jest-dom/vitest";
 import type { BookBudgetOverview, SettingsView } from "@app/shared";
 
 import { defaultUserProfileSettings } from "@app/shared";
+import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+
+import type { StatisticsScopeState } from "../../model/statistics-scope-state";
 
 import { StatisticsBudgetDialog } from "./statistics-budget-dialog";
 
@@ -63,8 +67,11 @@ const TOKYO_PROFILE = {
   settings: { ...defaultUserProfileSettings, timezone: "Asia/Tokyo" } satisfies SettingsView,
 };
 
+const copy = messages.delivery.statistics.budget;
 const fetchMock = vi.fn();
 
+let respondToOverview: () => Response;
+let respondToSave: () => Response;
 let settingsGate: Promise<SettingsView>;
 
 vi.mock("sonner", () => ({
@@ -82,7 +89,7 @@ function budgetDialog({
   open: boolean;
   overview: BookBudgetOverview | undefined;
 }) {
-  return <StatisticsBudgetDialog onOpenChange={vi.fn()} open={open} overview={overview} />;
+  return <StatisticsBudgetDialog onOpenChange={vi.fn()} open={open} scope={scopeOf(overview)} />;
 }
 
 function holdProfileSettings(): (settings: SettingsView) => void {
@@ -93,10 +100,10 @@ function holdProfileSettings(): (settings: SettingsView) => void {
   return release;
 }
 
-function jsonResponse(body: unknown): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
-    status: 200,
+    status,
   });
 }
 
@@ -121,11 +128,45 @@ function postPayload(path: string) {
 }
 
 function renderDialog(overview: BookBudgetOverview = OVERVIEW) {
-  renderWithProviders(<StatisticsBudgetDialog onOpenChange={vi.fn()} open overview={overview} />);
+  return renderWithProviders(budgetDialog({ open: true, overview }));
 }
 
 async function save() {
-  await userEvent.click(screen.getByRole("button", { name: "Зберегти бюджет" }));
+  await userEvent.click(saveButton());
+}
+
+function saveButton() {
+  return screen.getByRole("button", { name: "Зберегти бюджет" });
+}
+
+function scopeOf(
+  overview: BookBudgetOverview | undefined,
+  overrides: Partial<StatisticsScopeState<BookBudgetOverview>> = {},
+): StatisticsScopeState<BookBudgetOverview> {
+  return {
+    data: overview,
+    isInitialError: false,
+    isLoading: overview === undefined,
+    isRefetchError: false,
+    isRefreshing: false,
+    isUpdating: false,
+    retry: vi.fn(),
+    ...overrides,
+  };
+}
+
+async function typeAmount(currency: string, amount: string) {
+  await userEvent.clear(amountInput(currency));
+  await userEvent.type(amountInput(currency), amount);
+}
+
+function withUahBudget(budget: number): BookBudgetOverview {
+  return {
+    ...OVERVIEW,
+    budgets: OVERVIEW.budgets.map((status) =>
+      status.currency === "UAH" ? { ...status, currentMonth: { ...PROGRESS, budget } } : status,
+    ),
+  };
 }
 
 beforeAll(() => {
@@ -138,14 +179,19 @@ afterAll(() => {
 
 beforeEach(() => {
   vi.setSystemTime(TODAY);
+  respondToOverview = () => jsonResponse(OVERVIEW);
+  respondToSave = () => jsonResponse(OVERVIEW);
   settingsGate = Promise.resolve(defaultUserProfileSettings);
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = (init?.method ?? "GET").toUpperCase();
-    if (url.includes("/api/profile/settings")) return settingsGate.then(jsonResponse);
+    if (url.includes("/api/profile/settings"))
+      return settingsGate.then((settings) => jsonResponse(settings));
     if (url.includes("/api/delivery/budgets") && method === "POST")
-      return Promise.resolve(jsonResponse(OVERVIEW));
+      return Promise.resolve(respondToSave());
+    if (url.includes("/api/delivery/budgets") && method === "GET")
+      return Promise.resolve(respondToOverview());
     return Promise.reject(new Error(`unexpected ${method} ${url}`));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -176,6 +222,7 @@ describe("StatisticsBudgetDialog month", () => {
   it("sends the picked month as the first day of that month", async () => {
     renderDialog();
 
+    await typeAmount("UAH", "12000");
     await pickMonth("вересень");
     await save();
 
@@ -188,11 +235,11 @@ describe("StatisticsBudgetDialog month", () => {
   it("spells out the month the change starts from", async () => {
     renderDialog();
 
-    expect(screen.getByRole("status")).toHaveTextContent("Зміни застосуються із серпня 2026.");
+    expect(screen.getByText("Зміни застосуються із серпня 2026.")).toBeInTheDocument();
 
     await pickMonth("вересень");
 
-    expect(screen.getByRole("status")).toHaveTextContent("Зміни застосуються із вересня 2026.");
+    expect(screen.getByText("Зміни застосуються із вересня 2026.")).toBeInTheDocument();
   });
 
   it("re-reads the amounts of the month the reader moved to", async () => {
@@ -279,12 +326,13 @@ describe("StatisticsBudgetDialog stopping a currency", () => {
     await save();
 
     await waitFor(() => expect(postCall("/api/delivery/budgets/save")).toBeDefined());
-    expect(postPayload("/api/delivery/budgets/save")).toMatchObject({
-      changes: expect.arrayContaining([{ action: "set", currency: "UAH", monthlyAmount: 9000 }]),
+    expect(postPayload("/api/delivery/budgets/save")).toEqual({
+      changes: [{ action: "stop", currency: "USD" }],
+      effectiveFromMonth: "2026-08-01",
     });
   });
 
-  it("asks for nothing when a currency was empty all along", async () => {
+  it("has nothing to save while a currency was empty all along", () => {
     renderDialog({
       budgets: [
         {
@@ -297,11 +345,8 @@ describe("StatisticsBudgetDialog stopping a currency", () => {
       month: "2026-08-01",
     });
 
-    await save();
-
-    await waitFor(() => expect(postCall("/api/delivery/budgets")).toBeDefined());
-    expect(postCall("/api/delivery/budgets/EUR/stop")).toBeUndefined();
-    expect(postCall("/api/delivery/budgets/USD/stop")).toBeUndefined();
+    expect(saveButton()).toBeDisabled();
+    expect(screen.getByText(messages.common.form.noChanges)).toBeInTheDocument();
   });
 
   it("labels every amount by its currency without printing a symbol", () => {
@@ -346,6 +391,109 @@ describe("StatisticsBudgetDialog opening", () => {
   });
 });
 
+describe("StatisticsBudgetDialog loading and refetching", () => {
+  it("offers a retry inside the dialog when the budgets did not load", async () => {
+    const retry = vi.fn();
+    renderWithProviders(
+      <StatisticsBudgetDialog
+        onOpenChange={vi.fn()}
+        open
+        scope={scopeOf(undefined, { isInitialError: true, isLoading: false, retry })}
+      />,
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(copy.loadFailed);
+    await userEvent.click(screen.getByRole("button", { name: messages.common.retry }));
+
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the typed amount when a refetch fails", async () => {
+    const { rerender } = renderDialog();
+    await typeAmount("UAH", "12000");
+
+    rerender(
+      <StatisticsBudgetDialog
+        onOpenChange={vi.fn()}
+        open
+        scope={scopeOf(OVERVIEW, { isRefetchError: true })}
+      />,
+    );
+
+    expect(screen.getByText(messages.common.form.errors.refetch)).toBeInTheDocument();
+    expect(amountInput("UAH")).toHaveValue(12000);
+    expect(saveButton()).toBeEnabled();
+  });
+
+  it("keeps the opened amounts when fresh ones arrive", () => {
+    const { rerender } = renderDialog();
+
+    rerender(budgetDialog({ open: true, overview: withUahBudget(12500) }));
+
+    expect(amountInput("UAH")).toHaveValue(9000);
+  });
+});
+
+describe("StatisticsBudgetDialog saving", () => {
+  it("locks save again once the opened amount is typed back", async () => {
+    renderDialog();
+    await typeAmount("UAH", "12000");
+    expect(saveButton()).toBeEnabled();
+
+    await typeAmount("UAH", "9000");
+
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it("marks an amount of zero at its own currency and sends nothing", async () => {
+    renderDialog();
+    await typeAmount("UAH", "0");
+
+    await save();
+
+    expect(amountInput("UAH")).toHaveAccessibleDescription(
+      copy.dialog.invalidAmount.replace("{currency}", "UAH"),
+    );
+    await waitFor(() => expect(amountInput("UAH")).toHaveFocus());
+    expect(amountInput("USD")).toHaveAttribute("aria-invalid", "false");
+    expect(postCall("/api/delivery/budgets")).toBeUndefined();
+  });
+
+  it("keeps the amount next to the reason when the server rejects it", async () => {
+    respondToSave = () => jsonResponse({ message: "rejected" }, 400);
+    renderDialog();
+    await typeAmount("UAH", "12000");
+
+    await save();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(copy.dialog.failed);
+    expect(amountInput("UAH")).toHaveValue(12000);
+  });
+
+  it("confirms a save whose answer was lost by reading the budgets back", async () => {
+    respondToSave = () => jsonResponse({ message: "boom" }, 500);
+    respondToOverview = () => jsonResponse(withUahBudget(12000));
+    renderDialog();
+    await typeAmount("UAH", "12000");
+
+    await save();
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(copy.dialog.saved));
+  });
+
+  it("does not claim a result while the budgets still read the old amount", async () => {
+    respondToSave = () => jsonResponse({ message: "boom" }, 500);
+    renderDialog();
+    await typeAmount("UAH", "12000");
+
+    await save();
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(amountInput("UAH")).toHaveValue(12000);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+});
+
 describe("StatisticsBudgetDialog profile time zone arriving after it opens", () => {
   it("opens on the profile's current month once the profile time zone arrives", async () => {
     vi.setSystemTime(TOKYO_PROFILE.now);
@@ -356,6 +504,7 @@ describe("StatisticsBudgetDialog profile time zone arriving after it opens", () 
     releaseSettings(TOKYO_PROFILE.settings);
 
     await waitFor(() => expect(monthField()).toHaveTextContent("вересень 2026"));
+    await typeAmount("UAH", "12000");
     await save();
     await waitFor(() => expect(postPayload("/api/delivery/budgets")).toBeDefined());
     expect(postPayload("/api/delivery/budgets")).toMatchObject({

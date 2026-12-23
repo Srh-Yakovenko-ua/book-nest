@@ -103,7 +103,7 @@ export function OwnSpeciesList({
   const visibleSpecies = filterOwnSpecies(ownSpecies.data, filters);
 
   return (
-    <div className="flex min-h-0 flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {refetchBanner}
       <div className="flex flex-col gap-3">
         <Input
@@ -139,7 +139,7 @@ export function OwnSpeciesList({
       ) : (
         <ul
           aria-label={t("listLabel")}
-          className="min-h-0 divide-y divide-border overflow-y-auto rounded-xl border border-border"
+          className="divide-y divide-border rounded-xl border border-border"
         >
           {visibleSpecies.map((species) => (
             <OwnSpeciesRow

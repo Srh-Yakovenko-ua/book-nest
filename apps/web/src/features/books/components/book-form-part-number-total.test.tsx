@@ -99,11 +99,11 @@ describe("BookForm part number above the series total", () => {
     await userEvent.click(await screen.findByText("Створити «Нова сага»"));
 
     const seriesDialog = await screen.findByRole("dialog", {
-      name: messages.books.series.create.title,
+      name: messages.common.form.deferred.newSeries,
     });
     await userEvent.type(within(seriesDialog).getByLabelText(/Книг у серії/), "3");
     await userEvent.click(
-      within(seriesDialog).getByRole("button", { name: messages.books.series.create.confirm }),
+      within(seriesDialog).getByRole("button", { name: messages.common.form.deferred.addToDraft }),
     );
     await screen.findByText("Нова серія «Нова сага» буде створена при збереженні.");
 

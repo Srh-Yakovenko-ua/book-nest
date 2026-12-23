@@ -12,6 +12,7 @@ type GuardState = {
   isDirty: boolean;
   isOpen?: boolean;
   isPending?: boolean;
+  isUnresolved?: boolean;
 };
 
 const discardChanges = messages.common.discardChanges;
@@ -30,15 +31,18 @@ function GuardProbe({
   isDirty,
   isOpen = true,
   isPending = false,
+  isUnresolved = false,
   onClose,
+  onExit,
   onLeave,
-}: GuardState & { onClose: () => void; onLeave: () => void }) {
+}: GuardState & { onClose: () => void; onExit: () => void; onLeave: () => void }) {
   const guard = useCloseGuard({
     focusFallback: () => undefined,
     guardHistory,
     isDirty,
     isOpen,
     isPending,
+    isUnresolved,
     onClose,
     onLeave,
   });
@@ -48,6 +52,9 @@ function GuardProbe({
       <button onClick={guard.requestClose} type="button">
         Close draft
       </button>
+      <button onClick={() => guard.requestExit(onExit)} type="button">
+        Follow link
+      </button>
       <DiscardChangesDialog {...guard.discardDialog} />
     </>
   );
@@ -55,9 +62,12 @@ function GuardProbe({
 
 function renderGuard(state: GuardState) {
   const onClose = vi.fn();
+  const onExit = vi.fn();
   const onLeave = vi.fn();
-  renderWithProviders(<GuardProbe {...state} onClose={onClose} onLeave={onLeave} />);
-  return { onClose, onLeave };
+  renderWithProviders(
+    <GuardProbe {...state} onClose={onClose} onExit={onExit} onLeave={onLeave} />,
+  );
+  return { onClose, onExit, onLeave };
 }
 
 function SentinelReleaseProbe() {
@@ -78,6 +88,47 @@ function unloadIsWarned(): boolean {
   window.dispatchEvent(event);
   return event.defaultPrevented;
 }
+
+describe("useCloseGuard leaving for a chosen place", () => {
+  it("goes there at once when nothing has changed", async () => {
+    const { onExit, onLeave } = renderGuard({ isDirty: false });
+
+    await userEvent.click(screen.getByRole("button", { name: "Follow link" }));
+
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it("goes there only after the draft is thrown away", async () => {
+    const { onClose, onExit } = renderGuard({ isDirty: true });
+
+    await userEvent.click(screen.getByRole("button", { name: "Follow link" }));
+    expect(onExit).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: discardChanges.confirm }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays while a save is running", async () => {
+    const { onClose, onExit } = renderGuard({ isDirty: false, isPending: true });
+
+    await userEvent.click(screen.getByRole("button", { name: "Follow link" }));
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
+    expect(unloadIsWarned()).toBe(true);
+  });
+
+  it("says that the result is unknown instead of promising a discard", async () => {
+    const { onClose } = renderGuard({ isDirty: false, isUnresolved: true });
+
+    await userEvent.click(closeButton());
+
+    expect(await screen.findByText(messages.common.form.unknownExit)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
 
 describe("useCloseGuard closing", () => {
   it("closes at once when nothing has changed", async () => {
@@ -179,7 +230,7 @@ describe("history sentinel recognised by its navigation entry key", () => {
       const onClose = vi.fn();
       const onLeave = vi.fn();
       const view = renderWithProviders(
-        <GuardProbe guardHistory isDirty onClose={onClose} onLeave={onLeave} />,
+        <GuardProbe guardHistory isDirty onClose={onClose} onExit={vi.fn()} onLeave={onLeave} />,
       );
 
       window.history.replaceState(null, "");
@@ -187,11 +238,34 @@ describe("history sentinel recognised by its navigation entry key", () => {
       const prompt = await screen.findByRole("alertdialog", { name: discardChanges.title });
       await userEvent.click(within(prompt).getByRole("button", { name: discardChanges.confirm }));
       view.rerender(
-        <GuardProbe guardHistory isDirty isOpen={false} onClose={onClose} onLeave={onLeave} />,
+        <GuardProbe
+          guardHistory
+          isDirty
+          isOpen={false}
+          onClose={onClose}
+          onExit={vi.fn()}
+          onLeave={onLeave}
+        />,
       );
 
       expect(historyBack).toHaveBeenCalledOnce();
     });
+  });
+
+  it("keeps the new page when a locale switch replaces the guarded entry", () => {
+    const openedPath = window.location.pathname;
+    stubCurrentEntryKey(SENTINEL_ENTRY.key);
+    const historyBack = spyOnHistoryBack();
+    const view = renderWithProviders(
+      <GuardProbe guardHistory isDirty onClose={vi.fn()} onExit={vi.fn()} onLeave={vi.fn()} />,
+    );
+
+    window.history.replaceState(null, "", "/en/books/new");
+    view.unmount();
+
+    expect(historyBack).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(SENTINEL_ENTRY.storageKey)).toBeNull();
+    window.history.replaceState(null, "", openedPath);
   });
 
   describe("useReleaseOrphanedHistorySentinel", () => {

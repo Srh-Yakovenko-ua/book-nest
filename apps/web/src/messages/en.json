@@ -52,9 +52,10 @@
     "ratingValueText": "{value} of {max}",
     "clear": "Clear",
     "discardChanges": {
-      "cancel": "Keep editing",
-      "confirm": "Yes, leave",
-      "description": "Unsaved changes will be lost.",
+      "cancel": "Continue editing",
+      "confirm": "Discard changes",
+      "description": "Your unsaved changes will be lost.",
+      "leavePage": "If you leave this page, your unsaved changes will be lost.",
       "title": "Discard changes?"
     },
     "suggestionCombobox": {
@@ -185,6 +186,102 @@
       "search": "Search…",
       "showLess": "Show less",
       "showMore": "Show {count} more"
+    },
+    "form": {
+      "additional": "Additional options",
+      "cancel": "Cancel",
+      "clearField": "Clear {field}",
+      "noChanges": "No changes to save",
+      "optional": "(optional)",
+      "requiredField": "Required field.",
+      "requiredNote": "* — required field",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "waitForSave": "Wait until saving is complete.",
+      "waitForUpload": "Wait until the image upload is complete.",
+      "changesSaved": "Changes saved",
+      "laterInput": "Previous changes saved. New changes are not saved yet.",
+      "partiallySaved": "Some changes were saved. Review the remaining unsaved details.",
+      "errors": {
+        "conflict": "Data changed while you were editing. Review the latest values. Your changes are kept in the draft.",
+        "dateInvalid": "Enter a valid date.",
+        "duplicateName": "This name is already in use.",
+        "fallback": "Couldn't save changes. Check your entries or try again.",
+        "gone": "This record is no longer available. Select another or close the form.",
+        "htmlDescription": "Remove HTML markup from the description.",
+        "invalidFields": "Check the fields with errors.",
+        "load": "Couldn't load data.",
+        "refetch": "Couldn't refresh data. Your unsaved changes have been kept.",
+        "showErrors": "Show errors",
+        "tooLong": "Maximum {max} characters.",
+        "wholeNumber": "Enter a whole number.",
+        "html": "Remove HTML markup.",
+        "invalidValue": "Check this field.",
+        "required": "Fill in this field.",
+        "tooLarge": "Cannot be more than {max}.",
+        "tooMany": "Add up to {max}.",
+        "tooShort": "{min, plural, one {At least # character.} other {At least # characters.}}",
+        "tooSmall": "Cannot be less than {min}."
+      },
+      "required": {
+        "author": "Select or add an author.",
+        "book": "Select a book.",
+        "bookFirst": "Select a book first.",
+        "currency": "Select a currency.",
+        "name": "Enter a title.",
+        "text": "Enter text."
+      },
+      "pageExceedsBook": "The page cannot exceed the book’s page count ({max}).",
+      "selectionLimit": "Select up to {max} books.",
+      "selectionRemaining": "You can add {remaining} more. Select that many from the results?",
+      "unknownExit": "The operation result is still unknown. Closing the form will not undo a possible save.",
+      "branch": {
+        "cancel": "Keep as is",
+        "confirm": "Yes, change it",
+        "book": {
+          "cancel": "Keep current book",
+          "confirm": "Change book",
+          "description": "The previous book’s chapter, page and related book-specific data will be reset. Your text will be kept.",
+          "title": "Change book?"
+        },
+        "freeDelivery": {
+          "description": "The entered cost will be cleared.",
+          "title": "Mark delivery as free?"
+        },
+        "option": {
+          "description": "Unsaved details for this option will be lost.",
+          "title": "Change option?"
+        },
+        "shippingOff": {
+          "description": "Unsaved shipment details will be lost.",
+          "title": "Turn off shipping?"
+        }
+      },
+      "deferred": {
+        "addToDraft": "Add to draft",
+        "hint": "Will be created when you save the book.",
+        "newList": "New list",
+        "newSeries": "New series",
+        "selectionHint": "Will be created when you save your selection."
+      },
+      "duplicate": {
+        "list": "A list with this name already exists. Select it or rename the new list.",
+        "series": "A series with this name already exists. Select it or rename the new series.",
+        "rename": "Rename",
+        "select": "Select existing",
+        "selectSeries": "Select existing"
+      },
+      "media": {
+        "choose": "Choose image",
+        "decode": "Couldn't open the image. Choose another file.",
+        "network": "Couldn't upload the image. Try again.",
+        "pixels": "Image resolution exceeds the supported limit.",
+        "remove": "Remove image",
+        "replace": "Replace",
+        "size": "File size cannot exceed {max} MB.",
+        "type": "This image format isn't supported.",
+        "uploading": "Uploading image…"
+      }
     }
   },
   "nav": {
@@ -307,8 +404,6 @@
       "description": "The status will change to “Reading” with today, {date}, as the start date.",
       "removeLabel": "Remove from the queue after starting to read",
       "confirm": "Start reading",
-      "confirming": "Starting…",
-      "cancel": "Cancel",
       "successToast": "Reading started",
       "error": "Couldn’t start reading the book",
       "keepInQueue": "The book will stay in your reading queue",
@@ -322,8 +417,6 @@
       "addNewBook": "Add a new book",
       "alreadyInQueue": "Already in queue",
       "submit": "Add to queue",
-      "submitting": "Adding…",
-      "cancel": "Cancel",
       "successToast": "Book added to the reading queue",
       "duplicateToast": "This book is already in your reading queue",
       "errorToast": "Couldn’t add the book to the queue",
@@ -620,14 +713,14 @@
         "invalidProgress": "Progress is higher than the page count"
       },
       "failure": {
-        "stale": "This book changed. Refresh the list before saving"
+        "current": "Saved now: {count, plural, one {# page} other {# pages}}.",
+        "stale": "This book changed. Check the value and save again."
       },
       "errors": {
         "invalidNumber": "Enter a whole number",
         "tooSmall": "The page count must be greater than 0",
         "tooBig": "The page count cannot exceed {max}",
         "belowCurrentPage": "The page count cannot be lower than the current progress — {count, plural, one {# page} other {# pages}}",
-        "nothingToSave": "Fill in at least one field",
         "tooMany": "You can save at most {max} books at a time",
         "notFound": "{count, plural, one {# book} other {# books}} no longer exist. The rest was saved",
         "notSaved": "Nothing was saved",
@@ -635,11 +728,7 @@
       },
       "saved": "Data saved. The queue volume is updated",
       "savedPartial": "Saved {count, plural, one {# book} other {# books}}. The rest needs attention",
-      "submit": "Save",
-      "discard": {
-        "title": "Discard changes?",
-        "description": "Unsaved data will be lost."
-      }
+      "submit": "Save"
     }
   },
   "appShell": {
@@ -1482,8 +1571,7 @@
         "description": "Choose a new status for {count, plural, one {# book} other {# books}}.",
         "date": "Change date: today, {date}",
         "skipped": "We skip books that already have this status, paused, finished or abandoned books that would go back to reading, and books that would lose their rating or impression.",
-        "confirm": "Apply",
-        "cancel": "Cancel"
+        "confirm": "Apply"
       },
       "ownershipDialog": {
         "title": "Change ownership status",
@@ -1504,8 +1592,7 @@
         "serverCheck": "Each book is checked again on save. Books with purchase details, a loan or an order are skipped.",
         "unknownSources": "Some statuses aren't known. The server checks each book and skips the ones that can't change.",
         "blocked": "None of the selected books can be changed in bulk. Loans, purchases with details and deliveries are handled on the book page.",
-        "confirm": "Apply",
-        "cancel": "Cancel"
+        "confirm": "Apply"
       },
       "listDialog": {
         "title": "Add to list",
@@ -1516,16 +1603,13 @@
         "search": "Search lists…",
         "empty": "No lists found.",
         "createList": "New list",
-        "confirm": "Add",
-        "save": "Save",
-        "cancel": "Cancel"
+        "confirm": "Add"
       },
       "tagsDialog": {
         "title": "Add tags",
         "description": "Tags will be added to {count, plural, one {# book} other {# books}}.",
         "removeTag": "Remove tag “{name}”",
         "confirm": "Add",
-        "cancel": "Cancel",
         "limitNote": "Books that would end up with more than {max} tags are skipped."
       },
       "sidebar": {
@@ -1904,22 +1988,7 @@
       "noAuthorHeading": "Series without an author",
       "createHeading": "Create new",
       "createNew": "Create new series",
-      "createAction": "Create “{name}”",
-      "create": {
-        "title": "New series",
-        "description": "The series will be created together with the book.",
-        "name": "Series name",
-        "namePlaceholder": "e.g. The Witcher",
-        "nameInvalid": "Enter a valid series name.",
-        "authors": "Series authors",
-        "status": "Status",
-        "totalBooks": "Books in series",
-        "totalBooksPlaceholder": "e.g. 5",
-        "totalBooksInvalid": "Books in series must be greater than 0.",
-        "descriptionLabel": "Description",
-        "descriptionPlaceholder": "A short series description…",
-        "confirm": "Create series"
-      }
+      "createAction": "Create “{name}”"
     },
     "editionDetails": {
       "title": "Edition details",
@@ -2105,7 +2174,9 @@
       "wantToBuyAction": "Go to wishlist"
     },
     "form": {
-      "sectionComplete": "section complete"
+      "languageSummary": "Language: {language}",
+      "sectionComplete": "section complete",
+      "sectionEmpty": "Nothing added yet"
     },
     "editPage": {
       "metaTitle": "Edit book",
@@ -2140,10 +2211,6 @@
           "impression": "impression"
         }
       }
-    },
-    "cancelConfirm": {
-      "title": "Discard changes?",
-      "description": "You have unsaved changes. If you leave now, they will be lost."
     },
     "editConflict": {
       "title": "Data changed while you were editing",
@@ -2197,8 +2264,7 @@
         "region": "Cover crop area",
         "zoom": "Zoom",
         "confirm": "Apply",
-        "cancel": "Cancel",
-        "error": "Could not process the image"
+        "cancel": "Cancel"
       },
       "errors": {
         "type": "The file must be in JPG, PNG, or WEBP format",
@@ -2279,7 +2345,6 @@
           "queueEmpty": "Your reading queue is empty",
           "alreadyInQueue": "This book is already in the queue, position {position}",
           "move": "Move",
-          "moving": "Moving…",
           "moveToast": "Queue position updated",
           "reorderHint": "You can reorder the queue anytime on the <link>Reading queue</link> page."
         }
@@ -2362,8 +2427,7 @@
           "description": "Mark how many pages you’ve read.",
           "updateDate": "Update date",
           "markAsFinished": "Mark as finished",
-          "pagesSince": "{count, plural, one {+# page since last time} other {+# pages since last time}}",
-          "submit": "Save"
+          "pagesSince": "{count, plural, one {+# page since last time} other {+# pages since last time}}"
         },
         "statusDialog": {
           "statusLabel": "Reading status",
@@ -2371,7 +2435,6 @@
           "stopPage": "Stopped at page",
           "reason": "Reason",
           "reasonPlaceholder": "Why did you decide to stop?",
-          "saving": "Saving…",
           "modeRequired": "Choose how to continue reading.",
           "resumeMode": "How do you want to continue?",
           "returnMode": "How do you want to return to reading?",
@@ -2383,11 +2446,9 @@
           },
           "lastPage": "Last page: {page}",
           "queueRemoval": "The book will be removed from your reading queue.",
-          "contextChanged": "The book changed in the meantime. Close this window and open the action again.",
           "conflict": {
-            "description": "The book changed while this window was open, so this change would also delete: {fields}. Nothing was saved. Load the current data and confirm the change again.",
             "refresh": "Load current data",
-            "refreshed": "The form now shows the current book data. Resetting reading will now also delete: {fields}. Review the change and confirm it again.",
+            "refreshed": "This change will now also delete: {fields}. Review it and confirm again.",
             "fields": {
               "rating": "rating",
               "impression": "impression"
@@ -2427,8 +2488,8 @@
           "reread": "Start rereading",
           "return": "Return to reading",
           "finish": "Mark as finished",
-          "pause": "Save",
-          "editStatus": "Save"
+          "pause": "Pause reading",
+          "editStatus": "Save changes"
         },
         "errors": {
           "progressOutdated": "Check your current reading progress.",
@@ -2490,7 +2551,7 @@
           "expectedPrice": "Expected price",
           "currency": "Currency",
           "currencyPlaceholder": "Currency",
-          "submit": "Save"
+          "submit": "Add to wishlist"
         },
         "buyConfirm": {
           "title": "Mark this book as bought?",
@@ -2503,7 +2564,7 @@
           "submit": "Confirm"
         },
         "errors": {
-          "storeUrl": "Enter a valid https link.",
+          "storeUrl": "Enter a valid link.",
           "storeUrlMax": "No more than {max} characters.",
           "price": "Price must be greater than 0.",
           "priceMax": "Too large. Maximum {max}.",
@@ -2573,7 +2634,7 @@
           }
         },
         "back": "Back",
-        "submit": "Save",
+        "submit": "Record loan",
         "errors": {
           "activeLoanExists": "This book already has an active loan.",
           "bookNotFound": "The book is gone. It may have been deleted.",
@@ -2586,7 +2647,6 @@
           "lendRequiresOwned": "You cannot lend this book: it is already with someone or you do not have it.",
           "loanDateFuture": "The date can’t be in the future.",
           "loanNotFound": "The loan is gone. The book may have been returned already.",
-          "noteMax": "No more than {max} characters.",
           "reminderNeedsDate": "Pick a return date for the reminder.",
           "returnBeforeLoan": "Return can’t be before the loan date.",
           "returnRequiresLoan": "This book was never lent, so there is nothing to return."
@@ -2670,7 +2730,6 @@
           "notePlaceholder": "Short thoughts for yourself…",
           "datePlaceholder": "Pick a date",
           "createSubmit": "Order",
-          "saveSubmit": "Save",
           "trackingUrl": "Tracking link",
           "trackingUrlPlaceholder": "https://...",
           "free": "Received for free",
@@ -2702,7 +2761,7 @@
           "priceMax": "Too large. Maximum {max}.",
           "noteMax": "No more than {max} characters.",
           "generic": "Couldn’t save. Please try again.",
-          "trackingUrl": "Enter a valid https link.",
+          "trackingUrl": "Enter a valid link.",
           "trackingUrlMax": "No more than {max} characters.",
           "bookAlreadyOrdered": "This book already has an active delivery.",
           "bookNotOrderable": "A delivery can only be started for a book you do not own yet.",
@@ -2714,9 +2773,7 @@
           "sharedOrder": "This order also covers other books. Edit it from the order menu.",
           "sharedShipment": "This shipment also covers other books. Edit it from the shipment menu.",
           "shipmentNotActive": "This shipment is no longer active. Refresh the page.",
-          "currencyRequired": "Pick a currency.",
-          "priceRequired": "Enter the book price, or mark it as received for free.",
-          "freeWithPrice": "A free book cannot carry a price. Clear it, or switch \"Received for free\" off."
+          "priceRequired": "Enter the book price, or mark it as received for free."
         }
       },
       "timeline": {
@@ -3018,14 +3075,13 @@
       "price": "Price",
       "currency": "Currency",
       "addSubmit": "Save link",
-      "editSubmit": "Save changes",
       "addSuccess": "Link added",
       "editSuccess": "Link updated",
       "errors": {
         "storeNameRequired": "Choose a store",
         "storeNameMax": "Store name must be at most {max} characters",
         "urlRequired": "Add a store link",
-        "url": "The link must start with https://",
+        "url": "Enter a valid link",
         "urlMax": "The link must be at most {max} characters",
         "price": "Price must be greater than 0",
         "priceMax": "Price must be at most {max}",
@@ -3218,7 +3274,6 @@
     "createOrder": {
       "title": "New order",
       "description": "Add books to the order and, if shipping details are known, assign them to shipments.",
-      "cancel": "Cancel",
       "order": {
         "title": "Order",
         "description": "Where and when you placed the order.",
@@ -3344,8 +3399,7 @@
         "negativeTotal": "The discount is larger than the books plus delivery, so the total comes out negative.",
         "totalRequired": "Enter the final order total, or mark the books as received for free.",
         "currencyRequired": "Pick the order currency.",
-        "positiveTotal": "A paid order must cost more than zero. For free books, switch on \"Received for free\".",
-        "freeWithAmounts": "A free order cannot carry prices, delivery or a discount. If delivery was paid, switch \"Received for free\" off and enter its cost."
+        "positiveTotal": "A paid order must cost more than zero. For free books, switch on \"Received for free\"."
       },
       "submit": "Create order",
       "toast": {
@@ -3722,9 +3776,7 @@
       "calculatedTotalHint": "Every book has a price, so the total is calculated automatically: book prices + delivery − discount. A book price is changed from its own menu.",
       "manualTotalHint": "Not every book in this order has a price, so set the final total by hand: book prices + delivery − discount. A book price is changed from its own menu.",
       "negativeTotal": "The discount is larger than the books and delivery, so the total goes negative.",
-      "negativeAmount": "Amounts cannot be negative.",
       "trackingNumber": "Tracking number",
-      "save": "Save",
       "close": "Close",
       "confirmCancel": "Cancel shipment",
       "orderUpdated": "Order updated",
@@ -3743,8 +3795,7 @@
       "freeSummary": "The order cost nothing, so book prices, delivery and discount are not needed.",
       "totalRequired": "Enter the final order total, or mark the books as received for free.",
       "currencyRequired": "Pick the order currency.",
-      "positiveTotal": "A paid order must cost more than zero. For free books, switch on \"Received for free\".",
-      "freeWithAmounts": "A free order cannot carry prices, delivery or a discount. If delivery was paid, switch \"Received for free\" off and enter its cost."
+      "positiveTotal": "A paid order must cost more than zero. For free books, switch on \"Received for free\"."
     },
     "bulk": {
       "regionLabel": "Bulk actions",
@@ -4606,7 +4657,6 @@
           "appliesFrom": "Changes apply from {month}.",
           "earlierMonthsKeep": "Earlier months stay unchanged.",
           "save": "Save budget",
-          "cancel": "Cancel",
           "saved": "Budget saved",
           "failed": "Could not save the budget",
           "invalidAmount": "Check the budget amount in {currency}"
@@ -4665,9 +4715,7 @@
       "description": "Update what “{title}” cost in this order.",
       "price": "Price",
       "hint": "Leave the field empty to drop the price.",
-      "totalResetWarning": "The order total will be cleared, because not every book has a price. You can enter it again in Edit order.",
-      "cancel": "Cancel",
-      "save": "Save"
+      "totalResetWarning": "The order total will be cleared, because not every book has a price. You can enter it again in Edit order."
     },
     "freeOrder": "Free"
   },
@@ -4991,10 +5039,7 @@
       "totalBooksPlaceholder": "e.g. 5",
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "A short series description…",
-      "optional": "(optional)",
       "submit": "Create series",
-      "cancel": "Cancel",
-      "duplicate": "A series with this name already exists",
       "genericError": "Could not create the series. Please try again."
     },
     "toast": {
@@ -5172,7 +5217,6 @@
       "title": "Edit series",
       "description": "Update the series information.",
       "authorsDerivedHint": "Series authors are derived from the authors of its books",
-      "submit": "Save changes",
       "duplicate": "A series with this name already exists",
       "totalBooksTooLow": "Total books can't be fewer than the books already added to the series",
       "genericError": "Could not update the series. Please try again."
@@ -5220,7 +5264,6 @@
       "createNew": "Create a new book",
       "partNumber": "Part number",
       "submit": "Add book",
-      "cancel": "Cancel",
       "authorsConflict": "This book’s authors differ from the series authors. Choose another book.",
       "partNumberTaken": "This series already has a book with this part number",
       "partNumberExceedsTotal": "Part number is greater than the total books in the series",
@@ -5735,14 +5778,15 @@
       },
       "actions": {
         "cancel": "Cancel",
-        "save": "Save"
+        "save": "Save changes"
       },
       "toast": {
         "created": "List created",
         "updated": "List updated",
         "deleted": "List deleted",
         "error": "Couldn't update the list",
-        "duplicated": "List duplicated"
+        "duplicated": "List duplicated",
+        "createFailed": "Couldn't create the list"
       },
       "menu": {
         "edit": "Edit",
@@ -5755,9 +5799,7 @@
       "subtitle": "Choose books from your library to add to this list.",
       "toast": "{count, plural, one {# book added to the list} other {# books added to the list}}",
       "add": "{count, plural, =0 {Add books} one {Add # book} other {Add # books}}",
-      "adding": "Adding…",
       "allLinked": "All available books are already in the list",
-      "cancel": "Cancel",
       "noBooks": "You do not have any books yet",
       "partial": "Added: {added}. Not added: {notAdded}.",
       "unchanged": "No changes made.",
@@ -5806,10 +5848,7 @@
       "namePlaceholder": "For example, Olya",
       "contact": "Contact",
       "contactPlaceholder": "Phone, email or handle",
-      "optional": "optional",
-      "submit": "Create",
-      "cancel": "Cancel",
-      "back": "Back",
+      "submit": "Create contact",
       "conflict": {
         "duplicate": "The contact “{name}” already exists",
         "archived": "The contact “{name}” is in the archive",
@@ -5946,9 +5985,6 @@
         "namePlaceholder": "For example, Olya",
         "contact": "Contact",
         "contactPlaceholder": "Phone, email or handle",
-        "optional": "optional",
-        "submit": "Save",
-        "cancel": "Cancel",
         "success": "Contact updated",
         "errors": {
           "nameInvalid": "Enter a name of up to 100 characters.",
@@ -6175,7 +6211,6 @@
       "descriptionBorrowed": "The book leaves the “To return” list. The loan history stays.",
       "descriptionLent": "“{title}” goes back to your library and the loan record closes.",
       "confirm": "Yes, returned",
-      "returning": "Saving…",
       "successBorrowed": "Loan closed: “{title}”",
       "successLent": "“{title}” is back in your library",
       "error": "Couldn’t close the loan. Please try again."
@@ -6545,8 +6580,6 @@
         "title": "Fix the return date",
         "description": "Only the actual return date changes — the rest of the record stays as it is.",
         "label": "Actual return date",
-        "save": "Save",
-        "cancel": "Cancel",
         "success": "Return date updated",
         "error": "Couldn't update the return date",
         "required": "Pick a return date",
@@ -6558,12 +6591,9 @@
         "description": "Only you can see this note.",
         "label": "Note",
         "placeholder": "For example: came back with a bookmark",
-        "save": "Save",
-        "cancel": "Cancel",
         "clear": "Clear the note",
         "success": "Note saved",
-        "error": "Couldn't save the note",
-        "tooLong": "The note cannot be longer than {max} characters"
+        "error": "Couldn't save the note"
       }
     },
     "advancedFilters": {
@@ -6914,16 +6944,6 @@
         "book": "Book",
         "series": "Series"
       },
-      "bookChange": {
-        "title": "Change the book?",
-        "description": {
-          "both": "The chapter and page for the current book will need to be entered again.",
-          "chapter": "The chapter for the current book will need to be entered again.",
-          "page": "The page for the current book will need to be entered again."
-        },
-        "confirm": "Change book",
-        "cancel": "Keep current book"
-      },
       "bookPicker": {
         "change": "Change",
         "collapse": "Collapse",
@@ -6951,7 +6971,6 @@
         "retry": "Try again",
         "search": "Search series by name or author"
       },
-      "optional": "(optional)",
       "title": "Title",
       "titlePlaceholder": "In short: what this note is about",
       "text": "Note text",
@@ -6978,10 +6997,9 @@
       "favoriteHelp": "Favorite notes are easy to find with the filter.",
       "pinned": "Pin note",
       "pinnedHelp": "Find pinned notes quickly with the filter or the sort.",
-      "cancel": "Cancel",
-      "submitCreate": "Save note",
-      "submitEdit": "Save changes",
+      "submitCreate": "Add note",
       "characters": {
+        "context": "Character: {name}",
         "label": "Linked characters",
         "selected": "Selected characters",
         "remove": "Remove from selection: {name}",
@@ -7549,16 +7567,13 @@
       "addSuccess": "Tag added",
       "editTitle": "Edit tag",
       "editSubtitle": "Change the tag name, type, colour or description.",
-      "editSubmit": "Save",
       "editSuccess": "Changes saved",
-      "cancel": "Cancel",
       "name": "Tag name",
       "namePlaceholder": "For example, slow burn",
       "type": "Tag type",
       "color": "Tag colour",
       "description": "Description",
-      "descriptionPlaceholder": "Briefly describe what this tag is for",
-      "optional": "optional"
+      "descriptionPlaceholder": "Briefly describe what this tag is for"
     },
     "deleteDialog": {
       "bookLinks": "{count, plural, one {Its link to # book will be removed} other {Its links to # books will be removed}}",
@@ -7611,7 +7626,6 @@
   "quotes": {
     "actions": {
       "add": "Add quote",
-      "cancel": "Cancel",
       "copy": "Copy quote",
       "delete": "Delete quote",
       "edit": "Edit",
@@ -7695,8 +7709,7 @@
       "spoilerToggleHelper": "Marked content stays hidden until you choose to reveal it.",
       "favoriteToggle": "Add to favorites",
       "favoriteToggleHelper": "Save this quote to the “Favorites” section.",
-      "addSubmit": "Save quote",
-      "editSubmit": "Save changes",
+      "addSubmit": "Add quote",
       "addSuccess": "Quote added",
       "editSuccess": "Quote updated",
       "errors": {
@@ -7711,12 +7724,6 @@
         "pageExceedsBook": "The book has only {max, plural, one {# page} other {# pages}}",
         "generic": "Could not save the quote"
       }
-    },
-    "discard": {
-      "title": "Leave without saving?",
-      "description": "Your changes will be lost.",
-      "cancel": "Cancel",
-      "confirm": "Leave"
     },
     "empty": {
       "title": "You have no quotes yet",
@@ -8025,13 +8032,7 @@
       "timelineLabel": "Timeline",
       "saveEvent": "Save event",
       "saveAndAddAnother": "Save and add another",
-      "cancel": "Cancel",
-      "saving": "Saving…",
       "charCounter": "{count}/{max}",
-      "dirtyCloseTitle": "Close without saving?",
-      "dirtyCloseDescription": "Your changes will be lost.",
-      "dirtyCloseConfirm": "Close",
-      "dirtyCloseCancel": "Keep editing",
       "createDescription": "Log a key story moment — you can fill in the rest later.",
       "editDescription": "Update the event details.",
       "timelineEditHint": "To move the event to another timeline, use the “Move to another timeline” action.",
@@ -8075,7 +8076,6 @@
       },
       "hasDescription": "has a description",
       "hasNote": "has a note",
-      "saveChanges": "Save changes",
       "relationsInstantSaveHint": "Adding or removing a relation is saved right away, separately from the form",
       "markerWarning": "This position can't be reliably compared with your current reading progress.",
       "markerConsequence": "Until the position is known, the related story content may remain unavailable in protected view.",
@@ -8125,7 +8125,6 @@
       "lineEmptyPickAction": "Pick another timeline",
       "filteredEmptyTitle": "Nothing matches the current filters",
       "filteredEmptyAction": "Reset filters",
-      "saving": "Saving…",
       "deleting": "Deleting…",
       "loadMoreError": "Couldn't load more events",
       "searchEmptyText": "Nothing matched your search",
@@ -8148,12 +8147,10 @@
       "descriptionPlaceholder": "Optional explanation",
       "markerLabel": "Timeline color",
       "previewLabel": "Preview",
-      "cancel": "Cancel",
       "description": "Create, rename, reorder, and delete the book's timelines.",
       "autoSaveHint": "Changes are applied automatically.",
       "createDescription": "Create a separate line for a parallel plot, flashbacks, or another perspective.",
       "editDescription": "Update the name, description, or color marker of the line.",
-      "optional": "optional",
       "nameRequired": "Enter a timeline name",
       "duplicateName": "A timeline with this name already exists",
       "defaultBadge": "Default",
@@ -8164,8 +8161,7 @@
       "lineCount": "{count, plural, one {# timeline} other {# timelines}}",
       "emptyTitle": "No timelines created yet",
       "loading": "Loading timelines",
-      "submitCreate": "Create",
-      "submitEdit": "Save changes",
+      "submitCreate": "Create timeline",
       "deleteLine": {
         "title": "Delete timeline?",
         "confirmDelete": "Delete timeline",
@@ -8282,9 +8278,8 @@
       "currentLabel": "Current line",
       "targetLabel": "Move to",
       "targetPlaceholder": "Choose a line",
+      "targetRequired": "Choose a timeline to move the event to.",
       "confirm": "Move",
-      "cancel": "Cancel",
-      "moving": "Moving…",
       "noOtherLines": "No other lines to move to."
     },
     "deleteDialog": {
@@ -8595,9 +8590,6 @@
         "websitePlaceholder": "https://",
         "foundedYear": "Founded year",
         "foundedYearPlaceholder": "2000",
-        "optional": "optional",
-        "submit": "Save",
-        "cancel": "Cancel",
         "duplicate": "A publisher with this name already exists",
         "duplicateSelf": "The publisher “{name}” has the same name. You can merge them into one.",
         "duplicateSelfAlias": "The publisher “{name}” has the same name, because it is also known as “{matchedName}”. You can merge them into one.",
@@ -8607,9 +8599,7 @@
         "invalidUrl": "Enter a valid link",
         "invalidYear": "Enter a valid year",
         "invalidName": "Name must be at least 2 characters long",
-        "genericError": "Couldn't save the changes. Try again.",
-        "discardTitle": "Discard changes?",
-        "discardDescription": "Your unsaved changes will be lost."
+        "genericError": "Couldn't save the changes. Try again."
       },
       "mergeDialog": {
         "title": "Merge publishers",
@@ -8941,8 +8931,6 @@
       "clearNarratorType": "Clear",
       "customStatusesHeading": "Your statuses",
       "descriptionsSection": "Descriptions in this book",
-      "discardDescription": "Unsaved changes will be lost.",
-      "discardTitle": "Discard changes?",
       "displayName": "Name in this book",
       "displayNamePlaceholder": "For example, Gwynbleidd",
       "entityKind": "Character type",
@@ -8989,7 +8977,6 @@
       "povHint": "The reader experiences events through this character’s eyes.",
       "previewTitle": "Preview",
       "pronouns": "Pronouns",
-      "save": "Save",
       "scopeBook": "This book",
       "scopeGlobal": "All books",
       "scopeHeading": {
@@ -9057,15 +9044,10 @@
         "bookCaption": "Book: {title}",
         "bookHint": "The fact stays with this book and can't be moved later.",
         "bookPlaceholder": "Choose a book",
-        "cancel": "Cancel",
         "chapter": "Chapter",
         "chapterPlaceholder": "For example, 3 or Prologue",
         "createDescription": "Write down a single fact about this character.",
         "createTitle": "New fact",
-        "discard": {
-          "description": "Unsaved changes to the fact will be lost.",
-          "title": "Discard changes?"
-        },
         "editDescription": "Change the title, the text or the place in the book.",
         "editTitle": "Edit fact",
         "errors": {
@@ -9079,11 +9061,9 @@
           "titleRequired": "Enter a title for the fact.",
           "titleTooLong": "The title can't be longer than {max} characters."
         },
-        "optional": "(optional)",
         "page": "Page",
         "pagePlaceholder": "Number",
         "submitCreate": "Add fact",
-        "submitEdit": "Save",
         "text": "Text",
         "textPlaceholder": "What you learned about the character…",
         "textRemaining": "{count, plural, one {# character left} other {# characters left}}",
@@ -9288,8 +9268,6 @@
           "editMenuItem": "Edit impression",
           "emptyHint": "Write down your thoughts about the character in this book",
           "form": {
-            "cancel": "Cancel",
-            "close": "Close",
             "createTitle": "Add an impression",
             "description": "Your personal thoughts about the character",
             "editTitle": "Edit impression",
@@ -9301,8 +9279,7 @@
             "placeholder": "What do you think about this character? What feelings do they stir?",
             "spoiler": "Hide impression",
             "spoilerHint": "Marked content stays hidden until you choose to reveal it.",
-            "submitCreate": "Save impression",
-            "submitEdit": "Save changes"
+            "submitCreate": "Add impression"
           },
           "menu": "Impression actions",
           "title": "My impression",
@@ -9337,8 +9314,6 @@
           "addAppearance": {
             "action": "Add to a book",
             "book": "Book",
-            "cancel": "Cancel",
-            "close": "Close",
             "description": "Choose a book from your library where this character also appears.",
             "linkError": "Couldn’t add the character to this book",
             "linked": "Character added to “{title}”",
@@ -9605,13 +9580,14 @@
     },
     "tab": "Characters",
     "toast": {
-      "created": "Character added",
+      "created": "Character created",
       "createError": "Couldn't create the character",
       "deleted": "Character deleted",
       "deletedElsewhere": "This character was already deleted.",
       "deleteError": "Couldn't delete the character",
       "favoriteError": "Couldn't update favorites. The mark was restored.",
       "fillProfile": "Fill in profile",
+      "linked": "Character added to the book",
       "restored": "Character restored",
       "restoreError": "Couldn't restore the character",
       "revealError": "Couldn't show the hidden content",
@@ -9728,7 +9704,6 @@
         "invalid": "Enter a name up to {max, plural, one {# character} other {# characters}}.",
         "label": "New name",
         "mergeIntoExisting": "Merge into it",
-        "save": "Save",
         "similar": "Similar species already exist. Make sure this really is a different one:",
         "title": "Rename species"
       },
@@ -9944,11 +9919,8 @@
     "dialog": {
       "title": "Edit profile",
       "description": "Change your name, nickname and short bio.",
-      "cancel": "Cancel",
-      "save": "Save changes",
       "saved": "Profile updated",
-      "saveError": "Couldn't save your changes. Try again.",
-      "close": "Close"
+      "saveError": "Couldn't save your changes. Try again."
     },
     "fields": {
       "name": "Name",
@@ -10003,7 +9975,6 @@
       "sourceBooks": "{count, plural, one {# book} other {# books}}",
       "snapshotBooks": "{count, plural, one {# book} other {# books}} fixed in the goal",
       "name": "Goal name",
-      "nameOptional": "optional",
       "namePlaceholder": "Read books from “{name}”",
       "namePlaceholderGeneric": "For example, “Autumn reading sprint”",
       "targetCount": "Books to read",
@@ -10032,10 +10003,10 @@
         "completed": "The previous goal for this list was reached. Once you create a new one, the previous goal moves to the archive automatically.",
         "expired": "The previous goal for this list is past its deadline. Once you create a new one, the previous goal moves to the archive automatically."
       },
-      "cancel": "Cancel",
       "submit": "Create a goal",
-      "save": "Save",
       "errors": {
+        "activeExists": "This list already has an active goal.",
+        "sourceInactive": "The list behind this goal is no longer available, so a new date or number of books cannot make the goal active again. You can still rename it.",
         "required": "Fill in this field",
         "deadlinePast": "Pick a date later than today",
         "nameMax": "The name can be at most {max} characters",
@@ -10266,7 +10237,6 @@
       "updated": "Goal updated",
       "archived": "Goal archived",
       "deleted": "Goal deleted",
-      "conflict": "This list already has an active goal",
       "activeExists": "This list already has an active goal. Opening it.",
       "error": "Something went wrong"
     },
@@ -11219,11 +11189,8 @@
     },
     "editor": {
       "actions": {
-        "cancel": "Cancel",
-        "close": "Close",
         "create": "Create relationship",
-        "incompleteHint": "To create the relationship, fill in the Characters and Relationship cards.",
-        "saveChanges": "Save changes"
+        "incompleteHint": "To create the relationship, fill in the Characters and Relationship cards."
       },
       "advanced": {
         "section": "Advanced relationship settings",
@@ -11274,10 +11241,6 @@
       "details": {
         "optional": "Optional",
         "section": "More for this book"
-      },
-      "discard": {
-        "description": "Unsaved changes to the relationship will be lost.",
-        "title": "Discard changes?"
       },
       "editDescription": "Update the relationship between the characters and its details for the book.",
       "editTitle": "Edit relationship",
@@ -11956,7 +11919,6 @@
       "open": "Open relationship",
       "removeBookStateError": "Could not remove the book details",
       "saved": "Record saved",
-      "saveUnconfirmed": "Could not confirm the save result. Check the current state before trying again.",
       "updateError": "Could not save the changes",
       "updated": "Relationship updated"
     },

@@ -6,16 +6,9 @@ import type { Dispatch } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { UiIcon } from "@/components/icons";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+
+import type { DraftErrors } from "../model/create-order-issues";
 
 import {
   type CreateBookOrderDraftAction,
@@ -24,23 +17,33 @@ import {
   type OrderDraft,
 } from "../model/create-book-order-draft";
 import { formatMoney } from "../model/money-format";
-import { Field, FormSection, MoneyField } from "./create-order-form-parts";
-
-const CURRENCIES = ["UAH", "EUR", "USD"] as const satisfies readonly Currency[];
+import {
+  CurrencyField,
+  FormSection,
+  FreeOrderField,
+  MoneyField,
+  SummaryRow,
+} from "./order-dialog-parts";
 
 export function CreateOrderCostSection({
   currency,
   dispatch,
+  errors,
   financialError,
   financialMode,
   financials,
+  onFreeChange,
+  onModeChange,
   order,
 }: {
   currency: Currency;
   dispatch: Dispatch<CreateBookOrderDraftAction>;
+  errors: DraftErrors;
   financialError: Nullable<string>;
   financialMode: FinancialMode;
   financials: OrderFinancialSummary;
+  onFreeChange: (isFree: boolean) => void;
+  onModeChange: (mode: FinancialMode) => void;
   order: OrderDraft;
 }) {
   const t = useTranslations("delivery.createOrder");
@@ -52,31 +55,20 @@ export function CreateOrderCostSection({
     manualTotalAmount !== null || manualDeliveryPrice !== null || manualDiscount !== null;
   const remainingItemPricesCount = financials.itemsCount - financials.pricedItemsCount;
 
-  function changeFinancialMode(value: string) {
-    dispatch({ mode: value === "items" ? "items" : "total", type: "financialModeChanged" });
-  }
-
   return (
     <FormSection description={t("cost.description")} icon="wallet" title={t("cost.title")}>
       <div className="flex flex-col gap-4">
-        <Label className="flex items-start gap-3 rounded-lg border border-border px-3 py-2.5 font-normal">
-          <Checkbox
-            checked={order.isFree}
-            className="mt-0.5"
-            onCheckedChange={(checked) =>
-              dispatch({ isFree: checked === true, type: "freeChanged" })
-            }
-          />
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="font-medium text-ink">{t("order.free")}</span>
-            <span className="text-xs text-muted-foreground">{t("order.freeHint")}</span>
-          </span>
-        </Label>
+        <FreeOrderField
+          checked={order.isFree}
+          hint={t("order.freeHint")}
+          label={t("order.free")}
+          onChange={onFreeChange}
+        />
         {order.isFree ? null : (
           <Segmented
             block
             label={t("cost.modeLabel")}
-            onValueChange={changeFinancialMode}
+            onValueChange={(value) => onModeChange(value === "items" ? "items" : "total")}
             options={[
               { label: t("cost.modes.total"), value: "total" },
               { label: t("cost.modes.items"), value: "items" },
@@ -123,7 +115,9 @@ export function CreateOrderCostSection({
           {!order.isFree && financialMode === "total" ? (
             <div className="flex flex-col gap-2 sm:col-span-9">
               <MoneyField
+                error={errors.totalAmount}
                 hideSteppers
+                id="order-total"
                 label={t("order.total")}
                 onChange={(value) =>
                   dispatch({ field: "totalAmount", type: "orderFieldChanged", value })
@@ -134,7 +128,7 @@ export function CreateOrderCostSection({
               <p className="text-xs text-muted-foreground">{t("cost.totalHint")}</p>
             </div>
           ) : null}
-          <Field
+          <CurrencyField
             className={
               order.isFree
                 ? "sm:col-span-4"
@@ -142,27 +136,14 @@ export function CreateOrderCostSection({
                   ? "sm:col-span-3"
                   : "sm:col-span-4"
             }
+            error={errors.currency}
+            id="order-currency"
             label={t("order.currency")}
+            onChange={(value) => dispatch({ field: "currency", type: "orderFieldChanged", value })}
+            placeholder={t("order.currencyPlaceholder")}
             required
-          >
-            <Select
-              onValueChange={(value) =>
-                dispatch({ field: "currency", type: "orderFieldChanged", value: value as Currency })
-              }
-              value={order.currency}
-            >
-              <SelectTrigger className="h-10 data-[size=default]:h-10">
-                <SelectValue placeholder={t("order.currencyPlaceholder")} />
-              </SelectTrigger>
-              <SelectContent>
-                {CURRENCIES.map((currency) => (
-                  <SelectItem key={currency} value={currency}>
-                    {currency}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+            value={order.currency}
+          />
           {!order.isFree && financialMode === "total" ? (
             <p className="-mb-2 text-xs font-medium text-muted-foreground sm:col-span-12">
               {t("cost.breakdownOptional")}
@@ -172,20 +153,22 @@ export function CreateOrderCostSection({
             <>
               <MoneyField
                 className={financialMode === "total" ? "sm:col-span-6" : "sm:col-span-4"}
+                error={errors.deliveryPrice}
+                id="order-delivery-price"
                 label={t("order.deliveryPrice")}
                 onChange={(value) =>
                   dispatch({ field: "deliveryPrice", type: "orderFieldChanged", value })
                 }
-                optional
                 value={order.deliveryPrice}
               />
               <MoneyField
                 className={financialMode === "total" ? "sm:col-span-6" : "sm:col-span-4"}
+                error={errors.discount}
+                id="order-discount"
                 label={t("order.discount")}
                 onChange={(value) =>
                   dispatch({ field: "discount", type: "orderFieldChanged", value })
                 }
-                optional
                 value={order.discount}
               />
             </>
@@ -198,7 +181,7 @@ export function CreateOrderCostSection({
         ) : null}
         {!order.isFree && financialMode === "total" && hasManualSummary ? (
           <div className="grid gap-1.5 rounded-lg bg-secondary/30 px-3 py-2.5 text-sm">
-            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
               {t("cost.summary")}
             </p>
             {manualTotalAmount === null ? null : (
@@ -210,13 +193,13 @@ export function CreateOrderCostSection({
               </div>
             )}
             {manualDeliveryPrice === null ? null : (
-              <FinancialRow
+              <SummaryRow
                 label={t("cost.deliverySummary")}
                 value={formatMoney({ amount: manualDeliveryPrice, currency, locale })}
               />
             )}
             {manualDiscount === null ? null : (
-              <FinancialRow
+              <SummaryRow
                 label={t("cost.discountSummary")}
                 value={formatMoney({ amount: manualDiscount, currency, locale })}
               />
@@ -226,21 +209,21 @@ export function CreateOrderCostSection({
         {!order.isFree && financialMode === "items" ? (
           financials.isItemBreakdownComplete ? (
             <div className="grid gap-1.5 rounded-lg bg-secondary/30 px-3 py-2.5 text-sm">
-              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 {t("cost.summary")}
               </p>
-              <FinancialRow
+              <SummaryRow
                 label={t("order.itemsSubtotal")}
                 value={formatMoney({ amount: financials.itemsSubtotal, currency, locale })}
               />
               {manualDeliveryPrice === null ? null : (
-                <FinancialRow
+                <SummaryRow
                   label={t("cost.deliverySummary")}
                   value={formatMoney({ amount: manualDeliveryPrice, currency, locale })}
                 />
               )}
               {manualDiscount === null ? null : (
-                <FinancialRow
+                <SummaryRow
                   label={t("cost.discountSummary")}
                   value={formatMoney({ amount: manualDiscount, currency, locale })}
                 />
@@ -260,7 +243,7 @@ export function CreateOrderCostSection({
             </div>
           ) : (
             <div className="grid gap-1.5 rounded-lg bg-secondary/30 px-3 py-2.5 text-sm">
-              <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 {t("cost.summary")}
               </p>
               <p className="text-sm text-muted-foreground">{t("cost.summaryPending")}</p>
@@ -270,14 +253,5 @@ export function CreateOrderCostSection({
         ) : null}
       </div>
     </FormSection>
-  );
-}
-
-function FinancialRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-medium text-ink tabular-nums">{value}</span>
-    </div>
   );
 }

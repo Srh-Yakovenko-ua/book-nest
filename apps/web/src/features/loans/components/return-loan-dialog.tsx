@@ -1,26 +1,27 @@
 "use client";
 
-import type { LoanListItemView } from "@app/shared";
+import type { LoanListItemView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 import { toast } from "sonner";
 
-import { UiIcon } from "@/components/icons";
+import { FormBanner } from "@/components/form-banner";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReadFreshBook } from "@/features/books/api/use-book";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useReturnLoan } from "../api/use-loan-actions";
-import { restoreLoanTriggerFocus } from "../model/loan-focus";
+import { toLoanErrorKey } from "../model/loan-error";
 
 type ReturnLoanDialogProps = {
   loan: LoanListItemView;
@@ -30,62 +31,84 @@ type ReturnLoanDialogProps = {
 
 export function ReturnLoanDialog({ loan, onOpenChange, open }: ReturnLoanDialogProps) {
   const t = useTranslations("loans.return");
-  const tActions = useTranslations("books.actions");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
+  const title = loan.book.title;
+  const copy =
+    loan.type === "borrowed_from_someone"
+      ? { description: t("descriptionBorrowed"), title: t("titleBorrowed", { title }) }
+      : { description: t("descriptionLent", { title }), title: t("titleLent") };
+
+  return (
+    <FormDialogFrame
+      {...dialog.frame}
+      description={copy.description}
+      size="standard"
+      title={copy.title}
+    >
+      <ReturnLoanForm {...dialog.form} loan={loan} />
+    </FormDialogFrame>
+  );
+}
+
+function ReturnLoanForm({
+  loan,
+  onCancel,
+  onDone,
+  onDraftChange,
+}: FormDialogControls & { loan: LoanListItemView }) {
+  const t = useTranslations("loans.return");
+  const tErrors = useTranslations("books.details.loan.errors");
   const returnLoan = useReturnLoan();
+  const readFreshBook = useReadFreshBook();
+  const outcome = useSubmissionOutcome();
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const hasMessage = formError !== null || outcome.notice !== null;
 
-  const isBorrowed = loan.type === "borrowed_from_someone";
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: false,
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
+  });
 
-  function onConfirm() {
-    returnLoan.mutate(loan.book.id, {
-      onError: () => toast.error(t("error")),
-      onSuccess: (book) => {
-        linkSavedToast({
-          toastId: toast.success(
-            t(isBorrowed ? "successBorrowed" : "successLent", { title: loan.book.title }),
-          ),
-          write: book,
-        });
-        onOpenChange(false);
+  function explainRejection(error: unknown): string {
+    const errorKey = toLoanErrorKey(error);
+    return errorKey === "generic" ? t("error") : tErrors(errorKey);
+  }
+
+  function closeLoan() {
+    if (outcome.isUnresolved) return;
+    setFormError(null);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) setFormError(explainRejection(error));
+        else toast.error(explainRejection(error));
       },
+      onSaved: ({ isMounted, result }) => {
+        const successKey =
+          loan.type === "borrowed_from_someone" ? "successBorrowed" : "successLent";
+        linkSavedToast({
+          toastId: toast.success(t(successKey, { title: loan.book.title })),
+          write: result,
+        });
+        if (isMounted) onDone();
+      },
+      verify: async () => (await readFreshBook(loan.book.id)).loanInfo === null,
+      write: () => returnLoan.mutateAsync(loan.book.id),
     });
   }
 
   return (
-    <AlertDialog
-      onOpenChange={(next) => {
-        if (!returnLoan.isPending) onOpenChange(next);
-      }}
-      open={open}
-    >
-      <AlertDialogContent onCloseAutoFocus={(event) => restoreLoanTriggerFocus(event, loan.id)}>
-        <AlertDialogHeader>
-          <AlertDialogMedia>
-            <UiIcon name="check-circle" size={24} />
-          </AlertDialogMedia>
-          <AlertDialogTitle>
-            {isBorrowed ? t("titleBorrowed", { title: loan.book.title }) : t("titleLent")}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {isBorrowed
-              ? t("descriptionBorrowed")
-              : t("descriptionLent", { title: loan.book.title })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={returnLoan.isPending}>
-            {tActions("cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            disabled={returnLoan.isPending}
-            onClick={(event) => {
-              event.preventDefault();
-              onConfirm();
-            }}
-          >
-            {returnLoan.isPending ? t("returning") : t("confirm")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <FormDialogForm isBusy={outcome.isBusy} onSubmit={closeLoan}>
+      <FormDialogBody className={hasMessage ? undefined : "p-0 sm:px-0"}>
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={outcome.isUnresolved}
+        onCancel={onCancel}
+        submitLabel={t("confirm")}
+      />
+    </FormDialogForm>
   );
 }

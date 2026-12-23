@@ -6,25 +6,22 @@ import { ReadingStatusSchema } from "@app/shared";
 import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
-import { UiIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { UiIcon } from "@/components/icons";
 import { useProfileTimeZone } from "@/features/settings";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { readingStatuses } from "@/lib/book-status";
-import { focusDialogContent } from "@/lib/dialog-initial-focus";
 import { formatDate } from "@/lib/format";
 import { todayIsoDay } from "@/lib/iso-day";
 
 import { StatusChipGroup } from "./status-chip-group";
 
-const READING_STATUS_VALUES = ReadingStatusSchema.options;
 const DEFAULT_READING_STATUS: ReadingStatus = "reading";
 
 type BookReadingStatusDialogProps = {
@@ -41,26 +38,46 @@ export function BookReadingStatusDialog({
   open,
 }: BookReadingStatusDialogProps) {
   const t = useTranslations("books.library.readingStatusDialog");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
+
+  return (
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description", { count: bookCount })}
+      size="extended"
+      title={t("title")}
+    >
+      <BookReadingStatusForm {...dialog.form} onConfirm={onConfirm} />
+    </FormDialogFrame>
+  );
+}
+
+function BookReadingStatusForm({
+  onCancel,
+  onConfirm,
+  onDone,
+  onDraftChange,
+}: FormDialogControls & Pick<BookReadingStatusDialogProps, "onConfirm">) {
+  const t = useTranslations("books.library.readingStatusDialog");
   const tOptions = useTranslations("books.readingStatus.options");
   const locale = useLocale();
   const today = todayIsoDay(useProfileTimeZone());
   const [value, setValue] = useState<ReadingStatus>(DEFAULT_READING_STATUS);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const inFlight = useRef(false);
-  const [wasOpen, setWasOpen] = useState(open);
 
-  if (wasOpen !== open) {
-    setWasOpen(open);
-    if (open) setValue(DEFAULT_READING_STATUS);
-  }
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: value !== DEFAULT_READING_STATUS,
+    isPending: isSubmitting,
+  });
 
-  async function handleConfirm() {
+  async function save() {
     if (inFlight.current) return;
     inFlight.current = true;
     setIsSubmitting(true);
     try {
       await onConfirm(value);
-      onOpenChange(false);
+      onDone();
     } catch {
       return;
     } finally {
@@ -70,20 +87,12 @@ export function BookReadingStatusDialog({
   }
 
   return (
-    <Dialog onOpenChange={(next) => !isSubmitting && onOpenChange(next)} open={open}>
-      <DialogContent
-        aria-busy={isSubmitting}
-        className="sm:max-w-md"
-        onOpenAutoFocus={focusDialogContent}
-      >
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description", { count: bookCount })}</DialogDescription>
-        </DialogHeader>
+    <FormDialogForm isBusy={isSubmitting} onSubmit={() => void save()}>
+      <FormDialogBody>
         <StatusChipGroup
           label={t("title")}
           onValueChange={(next) => {
-            const match = READING_STATUS_VALUES.find((status) => status === next);
+            const match = ReadingStatusSchema.options.find((status) => status === next);
             if (match) setValue(match);
           }}
           options={readingStatuses.map((entry) => ({
@@ -95,19 +104,8 @@ export function BookReadingStatusDialog({
         />
         <p className="text-sm text-foreground">{t("date", { date: formatDate(today, locale) })}</p>
         <p className="text-sm text-muted-foreground">{t("skipped")}</p>
-        <DialogFooter>
-          <Button disabled={isSubmitting} onClick={() => onOpenChange(false)} variant="secondary">
-            {t("cancel")}
-          </Button>
-          <Button
-            disabled={isSubmitting}
-            loading={isSubmitting}
-            onClick={() => void handleConfirm()}
-          >
-            {t("confirm")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </FormDialogBody>
+      <FormDialogFooter isBusy={isSubmitting} onCancel={onCancel} submitLabel={t("confirm")} />
+    </FormDialogForm>
   );
 }

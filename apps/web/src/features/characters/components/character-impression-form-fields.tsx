@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Controller, useWatch } from "react-hook-form";
 
+import { FormFieldLabel } from "@/components/form-field-label";
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -42,7 +43,9 @@ export function CharacterImpressionFormFields({
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Label htmlFor={ids.text}>{t("label")}</Label>
+        <FormFieldLabel htmlFor={ids.text} requirement="required">
+          {t("label")}
+        </FormFieldLabel>
         <Textarea
           aria-describedby={textError === undefined ? ids.counter : `${ids.error} ${ids.counter}`}
           aria-invalid={textError !== undefined}

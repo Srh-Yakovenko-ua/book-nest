@@ -30,6 +30,7 @@ vi.mock("sonner", () => ({
 }));
 
 const add = messages.readingQueue.add;
+const form = messages.common.form;
 const addDialog = messages.books.details.queue.addDialog;
 const item = messages.readingQueue.item;
 const positionField = messages.readingQueue.position;
@@ -100,12 +101,12 @@ afterEach(() => {
 });
 
 describe("AddToQueueDialog", () => {
-  it("disables submitting until the queue count is known", async () => {
+  it("offers no submit until the queue count is known", async () => {
     deferQueue();
     const book = makeBookView({ id: "book-1", isInReadingQueue: false });
     renderDialog(book);
 
-    expect(screen.getByRole("button", { name: add.submit })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: add.submit })).not.toBeInTheDocument();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await act(async () => {
@@ -116,9 +117,20 @@ describe("AddToQueueDialog", () => {
       );
     });
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: add.submit })).not.toBeDisabled(),
-    );
+    expect(await screen.findByRole("button", { name: add.submit })).toBeEnabled();
+  });
+
+  it("offers a retry when the queue did not load instead of calling it empty", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ message: "boom" }, 400)));
+    renderDialog(makeBookView({ id: "book-1", isInReadingQueue: false }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(form.errors.load);
+    expect(screen.queryByText(addDialog.queueEmpty)).not.toBeInTheDocument();
+
+    resolveQueueWith([{ book: makeBookView({ id: "other", title: "Інша" }), position: 1 }]);
+    await userEvent.click(screen.getByRole("button", { name: messages.books.singlePicker.retry }));
+
+    expect(await screen.findByText(/Зараз у черзі/)).toBeInTheDocument();
   });
 
   it("shows the book preview in the list context", async () => {
@@ -152,7 +164,7 @@ describe("AddToQueueDialog", () => {
     renderDialog(book, "detail");
 
     expect(await screen.findByText(addDialog.moveTitle)).toBeInTheDocument();
-    expect(screen.getByText(/вже в черзі/)).toBeInTheDocument();
+    expect(await screen.findByText(/вже в черзі/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: item.remove })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: addDialog.move })).toBeInTheDocument();
   });
@@ -251,6 +263,48 @@ describe("AddToQueueDialog completion", () => {
     ]);
   });
 
+  it("closes once a fresh queue confirms an add with an unread answer", async () => {
+    respondToAdd = () => {
+      routeQueue([
+        { book: queuedBook, position: 1 },
+        { book, position: 2 },
+      ]);
+      return jsonResponse({ message: "boom" }, 500);
+    };
+    routeQueue([{ book: queuedBook, position: 1 }]);
+    renderDialog(book);
+
+    await userEvent.click(await readySubmitButton(add.submit));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(onAdded).toHaveBeenCalledOnce();
+    expect(writeRequests()).toHaveLength(1);
+  });
+
+  it("asks before a chosen position is dropped", async () => {
+    routeQueue([{ book: queuedBook, position: 1 }]);
+    renderDialog(book);
+    await readySubmitButton(add.submit);
+    await userEvent.click(screen.getByRole("radio", { name: positionField.start }));
+
+    await userEvent.click(screen.getByRole("button", { name: form.cancel }));
+
+    expect(await screen.findByText(messages.common.discardChanges.title)).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps the move disabled while the book already stands in the chosen place", async () => {
+    const movedBook = { ...book, isInReadingQueue: true };
+    routeQueue([
+      { book: queuedBook, position: 1 },
+      { book: movedBook, position: 2 },
+    ]);
+    renderDialog(movedBook);
+
+    expect(await screen.findByRole("button", { name: addDialog.move })).toBeDisabled();
+    expect(screen.getByText(form.noChanges)).toBeInTheDocument();
+  });
+
   it("does not report the book as added when it only moves within the queue", async () => {
     const movedBook = { ...book, isInReadingQueue: true };
     routeQueue([
@@ -283,7 +337,8 @@ describe("AddToQueueDialog completion", () => {
 
     await userEvent.click(await readySubmitButton(add.submit));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(add.duplicateToast));
+    expect(await screen.findByText(add.duplicateToast)).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(onAdded).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
@@ -308,7 +363,7 @@ describe("AddToQueueDialog completion", () => {
     expect(writeRequests()).toHaveLength(1);
   });
 
-  it("parks focus on the dialog while the add is held, then returns it to the submit button after a 500", async () => {
+  it("parks focus on the dialog while the add is held, then returns it to the submit button after a rejection", async () => {
     respondToAdd = () =>
       new Promise<Response>((resolve) => {
         releaseAdd = resolve;
@@ -323,7 +378,7 @@ describe("AddToQueueDialog completion", () => {
     await waitFor(() => expect(dialog).toHaveFocus());
 
     await act(async () => {
-      releaseAdd(jsonResponse({ message: "Internal server error" }, 500));
+      releaseAdd(jsonResponse({ message: "Rejected" }, 400));
     });
 
     await waitFor(() => expect(screen.getByRole("button", { name: add.submit })).toHaveFocus());
@@ -338,18 +393,17 @@ describe("AddToQueueDialog completion", () => {
       });
     routeQueue([{ book: queuedBook, position: 1 }]);
     renderDialog(book);
-    const dialog = screen.getByRole("dialog", { name: addDialog.title });
 
     await userEvent.click(await readySubmitButton(add.submit));
     await waitFor(() => expect(writeRequests()).toHaveLength(1));
 
-    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "true"));
+    expect(await screen.findByText(form.saving)).toBeInTheDocument();
 
     await act(async () => {
-      releaseAdd(jsonResponse({ message: "Internal server error" }, 500));
+      releaseAdd(jsonResponse({ message: "Rejected" }, 400));
     });
 
-    await waitFor(() => expect(dialog).toHaveAttribute("aria-busy", "false"));
+    await waitFor(() => expect(screen.queryByText(form.saving)).not.toBeInTheDocument());
   });
 
   it("keeps the dialog open with its position controls locked while the add is held", async () => {
@@ -363,15 +417,15 @@ describe("AddToQueueDialog completion", () => {
     await readySubmitButton(add.submit);
     await userEvent.click(screen.getByRole("radio", { name: positionField.specific }));
     await userEvent.type(screen.getByLabelText(positionField.positionLabel), "1");
-    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: messages.common.close })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: add.submit }));
     await waitFor(() => expect(writeRequests()).toHaveLength(1));
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(await screen.findByRole("button", { name: add.submitting }));
+    await userEvent.click(await screen.findByRole("button", { name: add.submit }));
 
     expect(onOpenChange).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: messages.common.close })).toBeDisabled();
     const placements = within(
       screen.getByRole("radiogroup", { name: positionField.legend }),
     ).getAllByRole("radio");
@@ -395,7 +449,7 @@ describe("AddToQueueDialog completion", () => {
     await waitFor(() => expect(writeRequests()).toHaveLength(1));
 
     await act(async () => {
-      releaseAdd(jsonResponse({ message: "Internal server error" }, 500));
+      releaseAdd(jsonResponse({ message: "Rejected" }, 400));
     });
 
     await waitFor(() => expect(screen.getByRole("button", { name: add.submit })).toBeEnabled());
@@ -404,7 +458,7 @@ describe("AddToQueueDialog completion", () => {
     expect(specific).toBeChecked();
     expect(screen.getByLabelText(positionField.positionLabel)).toBeEnabled();
     expect(screen.getByLabelText(positionField.positionLabel)).toHaveValue("1");
-    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: messages.common.close })).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });

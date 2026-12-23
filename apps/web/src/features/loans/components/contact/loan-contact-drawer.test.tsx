@@ -261,7 +261,7 @@ describe("LoanContactDrawer", () => {
     await userEvent.clear(name);
     await userEvent.type(name, "Ігор Петренко");
     await userEvent.type(screen.getByLabelText(new RegExp(copy.edit.contact)), "+380001112233");
-    await userEvent.click(screen.getByRole("button", { name: copy.edit.submit }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(updateCall()).toBeDefined());
     expect(updateCall()?.init?.method).toBe("PATCH");
@@ -279,8 +279,8 @@ describe("LoanContactDrawer", () => {
 
     const name = await screen.findByLabelText(copy.edit.name);
     await userEvent.clear(name);
-    await userEvent.type(name, "Оля");
-    await userEvent.click(screen.getByRole("button", { name: copy.edit.submit }));
+    await userEvent.type(name, "Марта");
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     expect(await screen.findByText(copy.edit.errors.duplicateName)).toBeInTheDocument();
     expect(screen.getByLabelText(copy.edit.name)).toBeInTheDocument();
@@ -294,8 +294,8 @@ describe("LoanContactDrawer", () => {
 
     const name = await screen.findByLabelText(copy.edit.name);
     await userEvent.clear(name);
-    await userEvent.type(name, "Оля");
-    await userEvent.click(screen.getByRole("button", { name: copy.edit.submit }));
+    await userEvent.type(name, "Марта");
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.save }));
 
     expect(await screen.findByText(copy.edit.errors.archivedName)).toBeInTheDocument();
   });

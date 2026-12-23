@@ -101,11 +101,14 @@ export const Create: Story = {
 
 export const ServerErrorKeepsOpen: Story = {
   play: async () => {
-    mockFetch(409, { message: "У книги вже є активна доставка" });
+    mockFetch(409, { message: "Unexpected conflict" });
     const body = within(document.body);
     await userEvent.type(body.getByLabelText("Магазин"), "Yakaboo");
+    await userEvent.type(body.getByLabelText("Вартість"), "420");
     await userEvent.click(body.getByRole("button", { name: "Замовити" }));
-    await waitFor(() => expect(body.getByText("У книги вже є активна доставка")).toBeVisible());
+    await waitFor(() =>
+      expect(body.getByText("Не вдалося зберегти. Спробуйте ще раз.")).toBeVisible(),
+    );
     await expect(body.getByTestId("open-state")).toHaveTextContent("open");
   },
   render: () => <CreateHarness book={dialogBook()} />,
@@ -116,6 +119,7 @@ export const SubmitSuccessCloses: Story = {
     mockFetch(200, dialogBook({ ownershipStatus: "in_transit" }));
     const body = within(document.body);
     await userEvent.type(body.getByLabelText("Магазин"), "Книгарня «Є»");
+    await userEvent.type(body.getByLabelText("Вартість"), "420");
     await userEvent.click(body.getByRole("button", { name: "Замовити" }));
     await waitFor(() => expect(body.getByTestId("open-state")).toHaveTextContent("closed"));
   },
@@ -129,8 +133,8 @@ export const EditPrefilled: Story = {
       expect(body.getByRole("heading", { name: "Редагувати доставку" })).toBeVisible(),
     );
     await expect(body.getByLabelText("Магазин")).toHaveValue("Книгарня «Є»");
-    await expect(body.getByText("Статус доставки")).toBeVisible();
-    await expect(body.getByRole("button", { name: "Зберегти" })).toBeVisible();
+    await expect(body.getByLabelText("Трек-номер")).toHaveValue("20450000000000");
+    await expect(body.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
   },
   render: () => (
     <EditHarness book={dialogBook({ ownershipStatus: "in_transit" })} delivery={activeDelivery()} />

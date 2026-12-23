@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { TAG_ERROR_CODES } from "@app/shared";
+import { BOOK_TAGS_MAX, TAG_ERROR_CODES } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/http-client";
@@ -68,11 +68,42 @@ describe("BookTagsDialog", () => {
     const { onOpenChange } = renderDialog();
     await addCozy();
 
-    await userEvent.click(screen.getByRole("button", { name: copy.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
     expect(await screen.findByText(messages.common.discardChanges.title)).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalled();
   });
+
+  it("closes without asking while the typed text is not a tag yet", async () => {
+    const { onOpenChange } = renderDialog();
+    await userEvent.type(screen.getByRole("combobox"), "winter");
+
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("blocks a new tag at the cap, says why and still lets one go", async () => {
+    renderDialog();
+    const input = screen.getByRole("combobox");
+    for (const index of Array.from({ length: BOOK_TAGS_MAX }).keys()) {
+      await userEvent.type(input, `winter ${index}`);
+      await screen.findByRole("option", { name: new RegExp(`winter ${index}`) });
+      await userEvent.keyboard("{Enter}");
+    }
+
+    expect(screen.getByText(`${BOOK_TAGS_MAX}/${BOOK_TAGS_MAX}`)).toBeInTheDocument();
+    expect(screen.getByText(/Досягнуто ліміту: 15/)).toBeInTheDocument();
+    expect(input).toHaveAttribute("readonly");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: copy.removeTag.replace("{name}", "winter 0") }),
+    );
+
+    expect(screen.getByText(`${BOOK_TAGS_MAX - 1}/${BOOK_TAGS_MAX}`)).toBeInTheDocument();
+    expect(input).not.toHaveAttribute("readonly");
+  }, 20_000);
 
   it("explains a limit rejection and keeps the chosen tags", async () => {
     const { onConfirm, onOpenChange } = renderDialog();

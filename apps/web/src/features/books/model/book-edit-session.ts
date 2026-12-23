@@ -37,6 +37,22 @@ type OpenedBookEdit = {
   values: CreateBookFormValues;
 };
 
+export function adoptSavedEdit({
+  guardKeys,
+  saved,
+  session,
+}: {
+  guardKeys: readonly EditBookGuardKey[];
+  saved: BookEditBaseline;
+  session: BookEditSession;
+}): BookEditSession {
+  return {
+    ...session,
+    baseline: adoptEditGroups({ baseline: session.baseline, fresh: saved, guardKeys }),
+    conflict: null,
+  };
+}
+
 export function openBookEditSession({
   book,
   draft,
@@ -118,6 +134,29 @@ export function rebaseBookEditSession({
         ? null
         : { guardKeys: reviewKeys, review: session.conflict?.review ?? "ready" },
     isSaved: false,
+  };
+}
+
+export function renewSavedGuards({
+  fresh,
+  guardKeys,
+  session,
+}: {
+  fresh: BookEditBaseline;
+  guardKeys: readonly EditBookGuardKey[];
+  session: BookEditSession;
+}): BookEditSession {
+  const changedElsewhere = listChangedGuardKeys({
+    baseline: session.baseline.values,
+    current: fresh.values,
+  });
+  return {
+    ...session,
+    baseline: adoptEditGroups({
+      baseline: session.baseline,
+      fresh,
+      guardKeys: guardKeys.filter((guardKey) => !changedElsewhere.includes(guardKey)),
+    }),
   };
 }
 

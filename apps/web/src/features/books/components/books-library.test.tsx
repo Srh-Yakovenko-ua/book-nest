@@ -1077,7 +1077,9 @@ describe("BooksLibrary selection bar dialogs", () => {
     await user.click(addToList);
     const dialog = await screen.findByRole("dialog", { name: listDialog.title });
     await waitFor(() => expect(dialog).toHaveFocus());
-    await user.click(await within(dialog).findByRole("button", { name: listDialog.cancel }));
+    await user.click(
+      await within(dialog).findByRole("button", { name: messages.common.form.cancel }),
+    );
 
     await waitFor(() => expect(addToList).toHaveFocus());
     expect(screen.getByRole("checkbox", { name: pickedCheckboxName })).toBeChecked();
@@ -1111,7 +1113,7 @@ describe("BooksLibrary selection bar dialogs", () => {
     await waitFor(() => expect(dialog).toHaveFocus());
     expect(within(dialog).getByRole("combobox")).not.toHaveFocus();
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: tagsDialog.cancel }));
+    await user.click(within(dialog).getByRole("button", { name: messages.common.form.cancel }));
 
     await waitFor(() => expect(more).toHaveFocus());
     expect(screen.getByRole("checkbox", { name: pickedCheckboxName })).toBeChecked();
@@ -1181,7 +1183,9 @@ describe("BooksLibrary selection bar dialogs", () => {
     await user.click(await screen.findByRole("menuitem", { name: library.actions.addToList }));
     const dialog = await screen.findByRole("dialog", { name: listDialog.title });
     await waitFor(() => expect(dialog).toHaveFocus());
-    await user.click(await within(dialog).findByRole("button", { name: listDialog.cancel }));
+    await user.click(
+      await within(dialog).findByRole("button", { name: messages.common.form.cancel }),
+    );
     await waitFor(() => expect(pickedMenu).toHaveFocus());
 
     await user.click(document.body);
@@ -1219,7 +1223,7 @@ describe("BooksLibrary selection bar dialogs", () => {
 
     await user.click(within(bar).getByRole("button", { name: bulk.addToQueue }));
     await screen.findByRole("dialog", { name: queueAddTitle });
-    const cancel = await screen.findByRole("button", { name: queueAdd.cancel });
+    const cancel = await screen.findByRole("button", { name: messages.common.form.cancel });
     await waitFor(() => expect(cancel).toBeEnabled());
     await user.click(cancel);
 
@@ -1238,7 +1242,7 @@ describe("BooksLibrary selection bar dialogs", () => {
     const { bar, user } = await selectBooks([pickedBook.title]);
 
     await user.click(within(bar).getByRole("button", { name: bulk.addToQueue }));
-    await screen.findByRole("button", { name: queueAdd.cancel });
+    await screen.findByRole("button", { name: messages.common.form.cancel });
     const dialog = screen.getByRole("dialog", { name: queueAddTitle });
     const submit = within(dialog).getByRole("button", { name: queueAdd.submit });
     await waitFor(() => expect(submit).toBeEnabled());

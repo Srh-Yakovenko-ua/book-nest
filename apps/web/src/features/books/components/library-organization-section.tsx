@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 
 import type { CreateBookFormValues } from "../model/create-book-form";
 
+import { firstErrorMessage } from "../model/book-form-error-fields";
 import {
   BOOK_LIST_IDS_MAX,
   BOOK_NEW_LISTS_MAX,
@@ -24,7 +25,7 @@ import {
   QUEUE_PRIORITY_DEFAULT,
 } from "../model/book-organization-fields";
 import { canAddToQueue } from "../model/book-reading-action";
-import { LIBRARY_ORGANIZATION_FIELDS } from "../model/section-completeness";
+import { hasSectionError, LIBRARY_ORGANIZATION_FIELDS } from "../model/section-completeness";
 import { CreateListDialog } from "./create-list-dialog";
 import { FormSection } from "./form-section";
 import { ListMultiselect } from "./list-multiselect";
@@ -34,6 +35,8 @@ import { useSectionCompletion } from "./use-section-completion";
 type LibraryOrganizationSectionProps = {
   control: Control<CreateBookFormValues>;
   errors: FieldErrors<CreateBookFormValues>;
+  isCollapsible?: boolean;
+  onChildOpenChange?: (isOpen: boolean) => void;
   onRequestQueueRemoval?: (apply: () => void) => void;
   setValue: UseFormSetValue<CreateBookFormValues>;
 };
@@ -41,6 +44,8 @@ type LibraryOrganizationSectionProps = {
 export function LibraryOrganizationSection({
   control,
   errors,
+  isCollapsible,
+  onChildOpenChange,
   onRequestQueueRemoval,
   setValue,
 }: LibraryOrganizationSectionProps) {
@@ -60,8 +65,7 @@ export function LibraryOrganizationSection({
   const atDraftsMax = drafts.length >= BOOK_NEW_LISTS_MAX;
   const complete = useSectionCompletion(control, LIBRARY_ORGANIZATION_FIELDS);
 
-  const listsErrorMessage =
-    typeof errors.listIds?.message === "string" ? errors.listIds.message : undefined;
+  const listsErrorMessage = firstErrorMessage(errors.listIds) ?? firstErrorMessage(errors.newLists);
 
   const showQueueToggle = !readingStatus || canAddToQueue({ queued: false, status: readingStatus });
 
@@ -90,6 +94,11 @@ export function LibraryOrganizationSection({
     applyQueueChange(checked);
   }
 
+  function changeDialogOpen(isOpen: boolean) {
+    setDialogOpen(isOpen);
+    onChildOpenChange?.(isOpen);
+  }
+
   function addDraft(draft: ListDraft) {
     setValue("newLists", [...drafts, draft], { shouldValidate: true });
   }
@@ -99,7 +108,15 @@ export function LibraryOrganizationSection({
       complete={complete}
       completeLabel={t("form.sectionComplete")}
       description={t("organization.description")}
+      hasError={hasSectionError(errors, [
+        "listIds",
+        "newLists",
+        "queuePriorityReasonCustomText",
+        "queuePriorityTargetDate",
+      ])}
       icon="bookmark"
+      isCollapsible={isCollapsible}
+      summary={complete ? undefined : t("form.sectionEmpty")}
       title={t("organization.title")}
     >
       <div className="flex items-center justify-between gap-4 rounded-md border border-border bg-secondary/40 px-4 py-3">
@@ -154,15 +171,18 @@ export function LibraryOrganizationSection({
           control={control}
           name="listIds"
           render={({ field }) => (
-            <ListMultiselect
-              drafts={drafts}
-              id="book-lists"
-              listIds={selectedIds}
-              onChange={(next) => {
-                field.onChange(next.listIds);
-                setValue("newLists", next.newLists, { shouldValidate: true });
-              }}
-            />
+            <div aria-invalid={listsErrorMessage !== undefined}>
+              <ListMultiselect
+                describedBy={listsErrorMessage === undefined ? undefined : "book-lists-error"}
+                drafts={drafts}
+                id="book-lists"
+                listIds={selectedIds}
+                onChange={(next) => {
+                  field.onChange(next.listIds);
+                  setValue("newLists", next.newLists, { shouldValidate: true });
+                }}
+              />
+            </div>
           )}
         />
         <div className="flex items-center justify-between gap-2">
@@ -170,7 +190,7 @@ export function LibraryOrganizationSection({
           <Button
             className="shrink-0"
             disabled={atDraftsMax || atListsMax}
-            onClick={() => setDialogOpen(true)}
+            onClick={() => changeDialogOpen(true)}
             size="sm"
             type="button"
             variant="secondary"
@@ -186,7 +206,16 @@ export function LibraryOrganizationSection({
         ) : null}
       </div>
 
-      <CreateListDialog onConfirm={addDraft} onOpenChange={setDialogOpen} open={dialogOpen} />
+      <CreateListDialog
+        drafts={drafts}
+        onConfirm={addDraft}
+        onOpenChange={changeDialogOpen}
+        onSelectExisting={({ id }) => {
+          if (selectedIds.includes(id)) return;
+          setValue("listIds", [...selectedIds, id], { shouldDirty: true, shouldValidate: true });
+        }}
+        open={dialogOpen}
+      />
     </FormSection>
   );
 }

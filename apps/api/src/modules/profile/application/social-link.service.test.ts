@@ -221,6 +221,18 @@ describe("SocialLinkService.update", () => {
     ).rejects.toBeInstanceOf(ConflictError);
   });
 
+  it("skips the platform and url checks when neither is part of the edit", async () => {
+    const link = socialLink({ platform: "WEBSITE", url: "https://reader.com" });
+    const { repository, service } = buildService({
+      findById: link,
+      listByUserId: [link, { ...link, id: "other-id" }],
+    });
+
+    await service.update(USER_ID, LINK_ID, { label: "Books" });
+
+    expect(repository.update).toHaveBeenCalledWith(LINK_ID, { label: "Books" });
+  });
+
   it("persists only the present keys, keeping undefined and clearing null", async () => {
     const { repository, service } = buildService({
       findById: socialLink({ url: "https://reader.com", username: "reader" }),

@@ -759,7 +759,7 @@ describe("BookTimelineBlock timeline management", () => {
     await userEvent.click(screen.getByRole("button", { name: "Нова часова лінія" }));
     await screen.findByRole("dialog", { name: "Нова часова лінія" });
     await userEvent.type(screen.getByLabelText(/Назва лінії/), "Спогади");
-    await userEvent.click(screen.getByRole("button", { name: "Створити" }));
+    await userEvent.click(screen.getByRole("button", { name: "Створити лінію" }));
 
     expect(await screen.findByRole("dialog", { name: "Керування лініями" })).toBeInTheDocument();
   });
@@ -774,6 +774,7 @@ describe("BookTimelineBlock timeline management", () => {
 
     expect(await screen.findByRole("dialog", { name: "Редагувати лінію" })).toBeInTheDocument();
 
+    await userEvent.type(screen.getByLabelText(/Назва лінії/), " нова");
     await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     expect(await screen.findByRole("dialog", { name: "Керування лініями" })).toBeInTheDocument();
@@ -783,7 +784,7 @@ describe("BookTimelineBlock timeline management", () => {
     renderBlock();
 
     const manageDialog = await openManage();
-    await userEvent.click(within(manageDialog).getByRole("button", { name: "Close" }));
+    await userEvent.click(within(manageDialog).getByRole("button", { name: "Закрити" }));
 
     await waitFor(() => expect(screen.queryAllByRole("dialog")).toHaveLength(0));
   });

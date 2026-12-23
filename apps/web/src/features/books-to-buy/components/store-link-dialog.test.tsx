@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { makeStoreLink, makeWishlistBook } from "../model/books-to-buy.fixtures";
@@ -55,7 +56,7 @@ async function typeStoreAndUrl(url = "https://yakaboo.ua/book") {
 }
 
 beforeEach(() => {
-  respondToSave = () => jsonResponse(makeStoreLink());
+  respondToSave = () => jsonResponse({ ...makeStoreLink(), outcome: "created" });
   fetchMock.mockReset();
   fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -77,13 +78,13 @@ afterEach(() => {
 });
 
 describe("StoreLinkDialog validation", () => {
-  it("refuses a store link that is not served over https", async () => {
+  it("refuses a store link that is not a web address", async () => {
     renderCreateDialog();
 
-    await typeStoreAndUrl("http://yakaboo.ua/book");
+    await typeStoreAndUrl("yakaboo.ua/book");
     await userEvent.click(screen.getByRole("button", { name: "Зберегти посилання" }));
 
-    expect(await screen.findByText("Посилання має починатися з https://")).toBeInTheDocument();
+    expect(await screen.findByText("Введіть коректне посилання")).toBeInTheDocument();
     expect(saveCall()).toBeUndefined();
   });
 
@@ -174,7 +175,22 @@ describe("StoreLinkDialog payload", () => {
     await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
 
     await waitFor(() => expect(editCall()).toBeDefined());
-    expect(JSON.parse(String(editCall()?.[1].body))).toMatchObject({ price: 380 });
+    expect(JSON.parse(String(editCall()?.[1].body))).toEqual({ currency: "UAH", price: 380 });
+  });
+
+  it("keeps the save disabled while an edited link holds its saved values", () => {
+    renderWithProviders(
+      <StoreLinkDialog
+        book={book}
+        link={makeStoreLink({ price: 450 })}
+        mode="edit"
+        onOpenChange={vi.fn()}
+        open
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
+    expect(screen.getByText("Змін немає")).toBeInTheDocument();
   });
 });
 
@@ -211,13 +227,25 @@ describe("StoreLinkDialog server errors", () => {
     expect(await screen.findByText("Досягнуто ліміт у 20 посилань на книгу")).toBeInTheDocument();
   });
 
-  it("falls back to a generic message for an unexpected failure", async () => {
-    respondToSave = () => jsonResponse({ message: "boom" }, 500);
+  it("falls back to a generic message for an unexpected rejection", async () => {
+    respondToSave = () => jsonResponse({ message: "boom" }, 400);
     renderCreateDialog();
 
     await typeStoreAndUrl();
     await userEvent.click(screen.getByRole("button", { name: "Зберегти посилання" }));
 
     expect(await screen.findByText("Не вдалося зберегти посилання")).toBeInTheDocument();
+  });
+
+  it("does not offer to send a link again while its result is unread", async () => {
+    respondToSave = () => jsonResponse({ message: "boom" }, 500);
+    renderCreateDialog();
+
+    await typeStoreAndUrl();
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти посилання" }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Зберегти посилання" })).toBeDisabled();
+    expect(screen.getByLabelText("Магазин")).toHaveValue("Yakaboo");
   });
 });

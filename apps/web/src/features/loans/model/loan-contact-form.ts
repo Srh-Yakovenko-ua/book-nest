@@ -1,5 +1,9 @@
+import type { CreateLoanContactInput, UpdateLoanContactInput } from "@app/shared";
+
 import { CreateLoanContactInputSchema } from "@app/shared";
 import { z } from "zod";
+
+import { emptyToNull } from "@/lib/empty-to-null";
 
 const CONTACT_FIELDS = CreateLoanContactInputSchema.shape;
 
@@ -27,11 +31,22 @@ export function buildLoanContactFormSchema(messages: LoanContactFormMessages) {
   });
 }
 
-export function toLoanContactPayload(values: LoanContactFormValues): {
-  contact: null | string;
-  name: string;
-} {
-  const contact = values.contact.trim();
+export function toLoanContactPatch({
+  baseline,
+  current,
+}: {
+  baseline: LoanContactFormValues;
+  current: LoanContactFormValues;
+}): null | UpdateLoanContactInput {
+  const saved = toLoanContactPayload(baseline);
+  const next = toLoanContactPayload(current);
+  const patch: UpdateLoanContactInput = {
+    ...(next.contact === saved.contact ? {} : { contact: next.contact }),
+    ...(next.name === saved.name ? {} : { name: next.name }),
+  };
+  return Object.keys(patch).length === 0 ? null : patch;
+}
 
-  return { contact: contact === "" ? null : contact, name: values.name.trim() };
+export function toLoanContactPayload(values: LoanContactFormValues): CreateLoanContactInput {
+  return { contact: emptyToNull(values.contact), name: values.name.trim() };
 }

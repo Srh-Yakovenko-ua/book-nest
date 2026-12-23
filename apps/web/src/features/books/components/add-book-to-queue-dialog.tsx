@@ -1,27 +1,27 @@
 "use client";
 
 import type { BookView, Nullable } from "@app/shared";
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { BrowsedOptions } from "@/components/single-select-picker";
 
-import { PickerNoEntities } from "@/components/picker-no-entities";
-import { Button } from "@/components/ui/button";
+import { FormBanner } from "@/components/form-banner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { PickerNoEntities } from "@/components/picker-no-entities";
 import { Label } from "@/components/ui/label";
-import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
-import { focusFirstDialogField, keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import type { QueueAddBlock } from "../model/book-reading-action";
@@ -29,12 +29,17 @@ import type { BookSelectOption } from "../model/book-select-option";
 import type { QueuePickerItem } from "../model/queue-placement";
 
 import { useLibraryPresence } from "../api/use-library-presence";
-import { useAddToReadingQueue, useReadingQueueSummary } from "../api/use-reading-queue";
+import {
+  useAddToReadingQueue,
+  useReadFreshReadingQueue,
+  useReadingQueueSummary,
+} from "../api/use-reading-queue";
 import { BOOK_CREATE_PATH } from "../model/book-create-href";
 import { queueAddBlock } from "../model/book-reading-action";
 import { toBookSelectOption } from "../model/book-select-option";
 import { queuePositionOf } from "../model/queue-placement";
 import { QUEUE_ADD_FAILURE_KEYS, queueAddFailure } from "../model/reading-queue-errors";
+import { isRepeatUnsafe } from "../model/submission-repeat";
 import { useAddToQueueForm } from "../model/use-add-to-queue-form";
 import { useBookPickerLabels } from "../model/use-book-picker-labels";
 import { BookSingleSelectPicker } from "./book-single-select-picker";
@@ -58,60 +63,54 @@ export function AddBookToQueueDialog({
   open,
   queueItems,
 }: AddBookToQueueDialogProps) {
-  const [isSaving, setIsSaving] = useState(false);
-
-  const tCommon = useTranslations("common");
+  const t = useTranslations("readingQueue.add");
+  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog
-      onOpenChange={(next) => {
-        if (!next && isSaving) return;
-        onOpenChange(next);
-      }}
-      open={open}
+    <FormDialogFrame
+      {...frame}
+      description={t("description")}
+      onCloseAutoFocus={onCloseAutoFocus}
+      size="standard"
+      title={t("title")}
     >
-      <DialogContent
-        aria-busy={isSaving}
-        className="sm:max-w-lg"
-        closeLabel={tCommon("close")}
-        onCloseAutoFocus={onCloseAutoFocus}
-        onOpenAutoFocus={(event) => {
-          keepFocusInDialogWhileDisabled(event);
-          focusFirstDialogField(event);
-        }}
-        showCloseButton={!isSaving}
-      >
-        {open ? (
-          <AddBookToQueueForm
-            onDone={() => onOpenChange(false)}
-            onPendingChange={setIsSaving}
-            queueItems={queueItems}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+      <AddBookToQueueForm {...form} queueItems={queueItems} />
+    </FormDialogFrame>
   );
 }
 
 function AddBookToQueueForm({
+  onCancel,
   onDone,
-  onPendingChange,
+  onDraftChange,
   queueItems,
-}: {
-  onDone: () => void;
-  onPendingChange: (isPending: boolean) => void;
-  queueItems: QueuePickerItem[];
-}) {
+}: FormDialogControls & { queueItems: QueuePickerItem[] }) {
   const t = useTranslations("readingQueue.add");
   const tBooks = useTranslations("books");
+  const tForm = useTranslations("common.form");
   const add = useAddToReadingQueue();
   const library = useLibraryPresence();
   const queueSummary = useReadingQueueSummary();
   const labels = useBookPickerLabels();
   const form = useAddToQueueForm({ queueItems });
-  const inFlight = useRef(false);
-
+  const readFreshQueue = useReadFreshReadingQueue();
+  const outcome = useSubmissionOutcome();
   const [selectedBook, setSelectedBook] = useState<Nullable<BookSelectOption>>(null);
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [hasUnsavedLaterInput, setHasUnsavedLaterInput] = useState(false);
+  const selectedBookId = selectedBook?.id ?? null;
+  const latestInputRef = useRef<unknown>(null);
+
+  useEffect(() => {
+    latestInputRef.current = selectedBookId === null ? null : form.buildInput(selectedBookId);
+  });
+
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: selectedBook !== null,
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
+  });
+
   const blockLabels = {
     alreadyQueued: t("alreadyInQueue"),
     closedStatus: t("unavailableForStatus"),
@@ -144,95 +143,90 @@ function AddBookToQueueForm({
     );
   }
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (inFlight.current || add.isPending) return;
-    if (selectedBook === null) return;
+  function save() {
+    if (selectedBook === null || isRepeatUnsafe(outcome.notice)) return;
     const input = form.buildInput(selectedBook.id);
     if (input === null) return;
-    const scope = captureSession();
-    inFlight.current = true;
-    onPendingChange(true);
-    void add
-      .mutateAsync(input)
-      .then(
-        (view) => {
-          const position = queuePositionOf({ bookId: selectedBook.id, view });
-          linkSavedToast({
-            toastId: toast.success(
-              position === null ? t("successToast") : t("successToastPosition", { position }),
-            ),
-            write: view,
-          });
-          onDone();
-        },
-        (error: unknown) => {
-          if (!isCurrentSession(scope)) return;
-          toast.error(t(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)]));
-        },
-      )
-      .finally(() => {
-        inFlight.current = false;
-        onPendingChange(false);
-      });
+    setFormError(null);
+    setHasUnsavedLaterInput(false);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        const message = t(QUEUE_ADD_FAILURE_KEYS[queueAddFailure(error)]);
+        if (isMounted) setFormError(message);
+        else toast.error(message);
+      },
+      onSaved: ({ hasLaterInput, isMounted, result }) => {
+        const position =
+          result === undefined ? null : queuePositionOf({ bookId: input.bookId, view: result });
+        linkSavedToast({
+          toastId: toast.success(
+            position === null ? t("successToast") : t("successToastPosition", { position }),
+          ),
+          write: result,
+        });
+        if (!isMounted) return;
+        if (hasLaterInput && latestInputRef.current !== null) setHasUnsavedLaterInput(true);
+        else onDone();
+      },
+      readInput: () => latestInputRef.current,
+      verify: async () =>
+        queuePositionOf({ bookId: input.bookId, view: await readFreshQueue() }) !== null,
+      write: () => add.mutateAsync(input),
+    });
   }
 
   return (
-    <form className="flex flex-col gap-5" noValidate onSubmit={onSubmit}>
-      <DialogHeader>
-        <DialogTitle>{t("title")}</DialogTitle>
-        <DialogDescription>{t("description")}</DialogDescription>
-      </DialogHeader>
+    <FormDialogForm isBusy={outcome.isBusy} onSubmit={save}>
+      <FormDialogBody>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={QUEUE_BOOK_FIELD.id} id={QUEUE_BOOK_FIELD.labelId}>
+            {tBooks("singlePicker.label")}
+          </Label>
+          <BookSingleSelectPicker
+            blockedReason={blockedReason}
+            disabled={outcome.isBusy}
+            id={QUEUE_BOOK_FIELD.id}
+            labelledBy={QUEUE_BOOK_FIELD.labelId}
+            labels={labels}
+            onChange={(book) => setSelectedBook(toBookSelectOption(book))}
+            renderBrowseNotice={noticeFor}
+            required
+            value={selectedBook}
+          />
+        </div>
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor={QUEUE_BOOK_FIELD.id} id={QUEUE_BOOK_FIELD.labelId}>
-          {tBooks("singlePicker.label")}
-        </Label>
-        <BookSingleSelectPicker
-          blockedReason={blockedReason}
-          disabled={add.isPending}
-          id={QUEUE_BOOK_FIELD.id}
-          labelledBy={QUEUE_BOOK_FIELD.labelId}
-          labels={labels}
-          onChange={(book) => setSelectedBook(toBookSelectOption(book))}
-          renderBrowseNotice={noticeFor}
-          required
-          value={selectedBook}
-        />
-      </div>
+        {selectedBook === null ? null : (
+          <QueuePositionField
+            candidates={form.relativeCandidates}
+            disabled={outcome.isBusy}
+            error={form.error}
+            idPrefix="add-queue-position"
+            maxPosition={form.maxPosition}
+            onPlacementChange={form.setPlacement}
+            onPositionChange={form.setPosition}
+            onRelativeBookChange={form.setRelativeBookId}
+            onRelativeSideChange={form.setRelativeSide}
+            outcome={form.outcome}
+            placement={form.placement}
+            position={form.position}
+            queueLength={form.queueLength}
+            relativeBookId={form.relativeBookId}
+            relativeSide={form.relativeSide}
+          />
+        )}
 
-      {selectedBook === null ? null : (
-        <QueuePositionField
-          candidates={form.relativeCandidates}
-          disabled={add.isPending}
-          error={form.error}
-          idPrefix="add-queue-position"
-          maxPosition={form.maxPosition}
-          onPlacementChange={form.setPlacement}
-          onPositionChange={form.setPosition}
-          onRelativeBookChange={form.setRelativeBookId}
-          onRelativeSideChange={form.setRelativeSide}
-          outcome={form.outcome}
-          placement={form.placement}
-          position={form.position}
-          queueLength={form.queueLength}
-          relativeBookId={form.relativeBookId}
-          relativeSide={form.relativeSide}
-        />
-      )}
-
-      <DialogFooter>
-        <Button disabled={add.isPending} onClick={onDone} type="button" variant="secondary">
-          {t("cancel")}
-        </Button>
-        <Button
-          disabled={selectedBook === null || add.isPending || !form.isValid}
-          loading={add.isPending}
-          type="submit"
-        >
-          {add.isPending ? t("submitting") : t("submit")}
-        </Button>
-      </DialogFooter>
-    </form>
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        {hasUnsavedLaterInput ? (
+          <FormBanner variant="success">{tForm("laterInput")}</FormBanner>
+        ) : null}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={selectedBook === null || !form.isValid || isRepeatUnsafe(outcome.notice)}
+        onCancel={onCancel}
+        submitLabel={t("submit")}
+      />
+    </FormDialogForm>
   );
 }

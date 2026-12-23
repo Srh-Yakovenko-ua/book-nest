@@ -1,20 +1,19 @@
 "use client";
 
 import type { Nullable, OwnSpeciesView } from "@app/shared";
-import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
+import { FormDialogBody, FormDialogFrame } from "@/components/form-dialog-frame";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  CLEAN_CLOSE_GUARD_DRAFT,
+  type CloseGuardDraft,
+  useReportCloseGuardDraft,
+} from "@/hooks/use-close-guard";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { assertNever } from "@/lib/assert-never";
+import { focusDialogContent } from "@/lib/dialog-initial-focus";
 
 import type { OwnSpeciesChange } from "../model/own-species-change";
 import type { OwnSpeciesFilters } from "../model/own-species-filters";
@@ -30,7 +29,6 @@ type ManageOwnSpeciesDialogProps = {
   onChange: (change: OwnSpeciesChange) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  trigger: ReactNode;
 };
 
 type ManageView =
@@ -45,76 +43,40 @@ export function ManageOwnSpeciesDialog({
   onChange,
   onOpenChange,
   open,
-  trigger,
 }: ManageOwnSpeciesDialogProps) {
   const t = useTranslations("species.manage");
-  const [view, setView] = useState<ManageView>(LIST_VIEW);
-  const [filters, setFilters] = useState<OwnSpeciesFilters>(OWN_SPECIES_FILTERS.none);
-  const [busy, setBusy] = useState(false);
-  const contentRef = useRef<HTMLDivElement>(null);
-
-  function changeOpen(next: boolean) {
-    if (busy) return;
-    if (!next) {
-      setView(LIST_VIEW);
-      setFilters(OWN_SPECIES_FILTERS.none);
-    }
-    onOpenChange(next);
-  }
+  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog onOpenChange={changeOpen} open={open}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent
-        className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto sm:max-w-lg"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          contentRef.current?.focus();
-        }}
-        ref={contentRef}
-        showCloseButton={!busy}
-      >
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description")}</DialogDescription>
-        </DialogHeader>
-        {open ? (
-          <ManageViewBody
-            busy={busy}
-            filters={filters}
-            onBusyChange={setBusy}
-            onChange={onChange}
-            onFiltersChange={setFilters}
-            onViewChange={setView}
-            view={view}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <FormDialogFrame
+      {...frame}
+      description={t("description")}
+      initialFocus={focusDialogContent}
+      size="standard"
+      title={t("title")}
+    >
+      <ManageViewBody onChange={onChange} onDraftChange={form.onDraftChange} />
+    </FormDialogFrame>
   );
 }
 
 function ManageViewBody({
-  busy,
-  filters,
-  onBusyChange,
   onChange,
-  onFiltersChange,
-  onViewChange,
-  view,
-}: {
-  busy: boolean;
-  filters: OwnSpeciesFilters;
-  onBusyChange: (busy: boolean) => void;
-  onChange: (change: OwnSpeciesChange) => void;
-  onFiltersChange: (filters: OwnSpeciesFilters) => void;
-  onViewChange: (view: ManageView) => void;
-  view: ManageView;
-}) {
-  const returnToList = (speciesId: string) =>
-    onViewChange({ kind: "list", returnFocusTo: speciesId });
+  onDraftChange,
+}: Pick<FormDialogControls, "onDraftChange"> & Pick<ManageOwnSpeciesDialogProps, "onChange">) {
+  const [view, setView] = useState<ManageView>(LIST_VIEW);
+  const [filters, setFilters] = useState<OwnSpeciesFilters>(OWN_SPECIES_FILTERS.none);
+  const [busy, setBusy] = useState(false);
+  const [renameDraft, setRenameDraft] = useState<CloseGuardDraft>(CLEAN_CLOSE_GUARD_DRAFT);
+
+  useReportCloseGuardDraft(onDraftChange, {
+    ...renameDraft,
+    isPending: busy || renameDraft.isPending,
+  });
+
+  const returnToList = (speciesId: string) => setView({ kind: "list", returnFocusTo: speciesId });
   const mergeInto = (species: OwnSpeciesView, target: Nullable<SpeciesSelection>) =>
-    onViewChange({ kind: "merge", species, target });
+    setView({ kind: "merge", species, target });
 
   switch (view.kind) {
     case "delete":
@@ -123,7 +85,7 @@ function ManageViewBody({
           busy={busy}
           key={view.species.id}
           onBack={() => returnToList(view.species.id)}
-          onBusyChange={onBusyChange}
+          onBusyChange={setBusy}
           onDeleted={() => {
             onChange({ kind: "deleted", speciesId: view.species.id });
             returnToList(view.species.id);
@@ -134,14 +96,16 @@ function ManageViewBody({
       );
     case "list":
       return (
-        <OwnSpeciesList
-          filters={filters}
-          onDelete={(species) => onViewChange({ kind: "delete", species })}
-          onFiltersChange={onFiltersChange}
-          onMerge={(species) => mergeInto(species, null)}
-          onRename={(species) => onViewChange({ kind: "rename", species })}
-          returnFocusTo={view.returnFocusTo}
-        />
+        <FormDialogBody>
+          <OwnSpeciesList
+            filters={filters}
+            onDelete={(species) => setView({ kind: "delete", species })}
+            onFiltersChange={setFilters}
+            onMerge={(species) => mergeInto(species, null)}
+            onRename={(species) => setView({ kind: "rename", species })}
+            returnFocusTo={view.returnFocusTo}
+          />
+        </FormDialogBody>
       );
     case "merge":
       return (
@@ -150,7 +114,7 @@ function ManageViewBody({
           initialTarget={view.target}
           key={view.species.id}
           onBack={() => returnToList(view.species.id)}
-          onBusyChange={onBusyChange}
+          onBusyChange={setBusy}
           onMerged={(target) => {
             onChange({ kind: "merged", sourceId: view.species.id, target });
             returnToList(view.species.id);
@@ -163,6 +127,7 @@ function ManageViewBody({
         <RenameOwnSpeciesPanel
           key={view.species.id}
           onBack={() => returnToList(view.species.id)}
+          onDraftChange={setRenameDraft}
           onMergeInto={(target) => mergeInto(view.species, target)}
           onRenamed={(species) => {
             onChange({ kind: "renamed", species });

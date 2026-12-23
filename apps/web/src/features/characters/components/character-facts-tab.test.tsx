@@ -506,7 +506,7 @@ describe("CharacterFactsTab editing and creating", () => {
     const form = await screen.findByRole("dialog", { name: copy.form.editTitle });
 
     await userEvent.type(within(form).getByRole("textbox", { name: copy.form.title }), " II");
-    await userEvent.click(within(form).getByRole("button", { name: copy.form.submitEdit }));
+    await userEvent.click(within(form).getByRole("button", { name: messages.common.form.save }));
 
     await waitFor(() => expect(saveRequests).toHaveLength(1));
     expect(saveRequests[0]).toMatchObject({

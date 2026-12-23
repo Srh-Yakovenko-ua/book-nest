@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
@@ -27,12 +28,14 @@ function lostWrite(): Promise<never> {
   return Promise.reject(LOST_ANSWER);
 }
 
-function renderOutcome() {
+function renderOutcome({ queryClient = new QueryClient() } = {}) {
   return renderHook(() => useSubmissionOutcome(), {
     wrapper: ({ children }: { children: ReactNode }) => (
-      <NextIntlClientProvider locale="uk" messages={messages}>
-        {children}
-      </NextIntlClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <NextIntlClientProvider locale="uk" messages={messages}>
+          {children}
+        </NextIntlClientProvider>
+      </QueryClientProvider>
     ),
   });
 }
@@ -60,6 +63,48 @@ describe("useSubmissionOutcome", () => {
     expect(onRejected).toHaveBeenCalledExactlyOnceWith({ error: refusal, isMounted: true });
     expect(verify).not.toHaveBeenCalled();
     expect(result.current.notice).toBeNull();
+  });
+
+  it("sends one request when submitted twice in the same tick", async () => {
+    const onSaved = vi.fn();
+    const write = vi.fn(() => Promise.resolve("saved"));
+    const { result } = renderOutcome();
+    const submission = { onRejected: vi.fn(), onSaved, verify: null, write };
+
+    await act(() =>
+      Promise.all([result.current.submit(submission), result.current.submit(submission)]),
+    );
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith({
+      hasLaterInput: false,
+      isMounted: true,
+      result: "saved",
+    });
+    expect(result.current.isBusy).toBe(false);
+  });
+
+  it("tells what was typed during a normal save from what was sent", async () => {
+    const onSaved = vi.fn();
+    let input = "sent";
+    const { result } = renderOutcome();
+
+    await act(() =>
+      result.current.submit({
+        onRejected: vi.fn(),
+        onSaved,
+        readInput: () => input,
+        verify: null,
+        write: () => {
+          input = "typed later";
+          return Promise.resolve();
+        },
+      }),
+    );
+
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ hasLaterInput: true, isMounted: true }),
+    );
   });
 
   it("settles as saved when the lost answer turns out to be a saved change", async () => {

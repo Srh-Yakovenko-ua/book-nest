@@ -1,13 +1,12 @@
 import type {
   CharacterAggregateFactView,
-  CharacterFactView,
   CreateCharacterFactInput,
   Nullable,
   UpdateCharacterFactInput,
 } from "@app/shared";
 import type { Control, FieldErrors, UseFormRegister } from "react-hook-form";
 
-import { CHARACTER_FACT_INPUT_LIMITS, CreateCharacterFactInputSchema } from "@app/shared";
+import { CHARACTER_FACT_INPUT_LIMITS } from "@app/shared";
 import { z } from "zod";
 
 import type { BookPageCeiling } from "@/lib/book-page-ceiling";
@@ -25,6 +24,7 @@ export type CharacterFactFormErrors = FieldErrors<CharacterFactFormInput>;
 export type CharacterFactFormInput = z.input<CharacterFactFormSchema>;
 
 export type CharacterFactFormMessages = {
+  bookRequired: string;
   chapterTooLong: string;
   pageExceedsBook: string;
   pageNotPositive: string;
@@ -43,23 +43,51 @@ export type CharacterFactFormTarget =
 
 export type CharacterFactFormValues = z.output<CharacterFactFormSchema>;
 
+type CharacterFactFormChange = {
+  baseline: CharacterFactFormInput;
+  current: CharacterFactFormInput;
+};
+
 type CharacterFactFormSchema = ReturnType<typeof buildCharacterFactFormSchema>;
 
-export function buildCharacterFactFormSchema(
-  messages: CharacterFactFormMessages,
-  pageCeiling: BookPageCeiling,
-) {
+type SavedFactLocation = { chapter: string; page: Nullable<number> };
+
+export function buildCharacterFactFormSchema({
+  books,
+  messages,
+  pageCeiling,
+  savedLocation,
+}: {
+  books: CharacterFactBookChoice;
+  messages: CharacterFactFormMessages;
+  pageCeiling: BookPageCeiling;
+  savedLocation: SavedFactLocation;
+}) {
+  const pageMessage =
+    pageCeiling.source === "book" ? messages.pageExceedsBook : messages.pageTooLarge;
+
   return z.object({
+    bookId: z
+      .string()
+      .nullable()
+      .refine((bookId) => isFactBookSelectable({ bookId, books }), {
+        error: messages.bookRequired,
+      }),
     chapter: z
       .string()
       .trim()
-      .max(CHARACTER_FACT_INPUT_LIMITS.chapterMax, { error: messages.chapterTooLong }),
+      .refine(
+        (chapter) =>
+          chapter.length <= CHARACTER_FACT_INPUT_LIMITS.chapterMax ||
+          chapter === savedLocation.chapter.trim(),
+        { error: messages.chapterTooLong },
+      ),
     page: z
       .number({ error: messages.pageNotPositive })
       .int({ error: messages.pageNotPositive })
       .positive({ error: messages.pageNotPositive })
-      .max(pageCeiling.max, {
-        error: pageCeiling.source === "book" ? messages.pageExceedsBook : messages.pageTooLarge,
+      .refine((page) => page <= pageCeiling.max || page === savedLocation.page, {
+        error: pageMessage,
       })
       .nullable(),
     text: z
@@ -80,14 +108,43 @@ export function characterFactFormBooksOf(target: CharacterFactFormTarget): Chara
 }
 
 export function characterFactFormDefaults(target: CharacterFactFormTarget): CharacterFactFormInput {
-  if (target.mode === "create") return { chapter: "", page: null, text: "", title: "" };
+  const books = characterFactFormBooksOf(target);
+  const bookId = books.kind === "fixed" ? books.book.id : null;
+  if (target.mode === "create") return { bookId, chapter: "", page: null, text: "", title: "" };
 
   const { fact } = target;
-  return { chapter: fact.chapter ?? "", page: fact.page, text: fact.text, title: fact.title };
+  return {
+    bookId,
+    chapter: fact.chapter ?? "",
+    page: fact.page,
+    text: fact.text,
+    title: fact.title,
+  };
 }
 
-export function initialFactBookIdOf(books: CharacterFactBookChoice): Nullable<string> {
-  return books.kind === "fixed" ? books.book.id : null;
+export function characterFactFormPatch({
+  baseline,
+  current,
+}: CharacterFactFormChange): Nullable<UpdateCharacterFactInput> {
+  const saved = factInputOf(baseline);
+  const next = factInputOf(current);
+  const patch: UpdateCharacterFactInput = {
+    ...(next.chapter === saved.chapter ? {} : { chapter: next.chapter }),
+    ...(next.page === saved.page ? {} : { page: next.page }),
+    ...(next.text === saved.text ? {} : { text: next.text }),
+    ...(next.title === saved.title ? {} : { title: next.title }),
+  };
+
+  return Object.keys(patch).length === 0 ? null : patch;
+}
+
+export function isCharacterFactDraftChanged({
+  baseline,
+  current,
+}: CharacterFactFormChange): boolean {
+  return (
+    baseline.bookId !== current.bookId || characterFactFormPatch({ baseline, current }) !== null
+  );
 }
 
 export function isFactBookSelectable({
@@ -103,23 +160,23 @@ export function isFactBookSelectable({
     : books.books.some((book) => book.id === bookId);
 }
 
+export function losesFactLocation({ chapter, page }: SavedFactLocation): boolean {
+  return chapter.trim() !== "" || page !== null;
+}
+
 export function toCreateCharacterFactInput(
   values: CharacterFactFormValues,
 ): CreateCharacterFactInput {
-  return CreateCharacterFactInputSchema.parse(values);
+  return factInputOf(values);
 }
 
-export function toUpdateCharacterFactInput(
-  fact: CharacterFactView,
-  values: CharacterFactFormValues,
-): Nullable<UpdateCharacterFactInput> {
-  const next = CreateCharacterFactInputSchema.parse(values);
-  const changes: UpdateCharacterFactInput = {
-    ...(next.chapter === fact.chapter ? {} : { chapter: next.chapter }),
-    ...(next.page === fact.page ? {} : { page: next.page }),
-    ...(next.text === fact.text ? {} : { text: next.text }),
-    ...(next.title === fact.title ? {} : { title: next.title }),
-  };
+function factInputOf(values: CharacterFactFormInput) {
+  const chapter = values.chapter.trim();
 
-  return Object.keys(changes).length === 0 ? null : changes;
+  return {
+    chapter: chapter.length === 0 ? null : chapter,
+    page: values.page,
+    text: values.text.trim(),
+    title: values.title.trim(),
+  } satisfies CreateCharacterFactInput;
 }

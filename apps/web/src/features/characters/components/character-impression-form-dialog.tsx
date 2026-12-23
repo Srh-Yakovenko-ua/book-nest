@@ -6,24 +6,28 @@ import type { RefObject } from "react";
 import { CHARACTER_TEXT_MAX } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useForm } from "react-hook-form";
+import { useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 
-import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import type { FormDialogControls } from "@/hooks/use-form-dialog";
+
+import { FormBanner } from "@/components/form-banner";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useCloseGuard } from "@/hooks/use-close-guard";
-import { applyFieldErrors } from "@/lib/api-errors";
-import { captureSession, isCurrentSession } from "@/lib/auth-bridge";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { useFormDialog } from "@/hooks/use-form-dialog";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
+import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import { applyMappedFieldErrors, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { initials } from "@/lib/initials";
+import { isPatchSaved } from "@/lib/is-patch-saved";
 
 import type {
   CharacterImpressionFormInput,
@@ -31,24 +35,29 @@ import type {
   CharacterImpressionFormValues,
 } from "../model/character-impression-form";
 
+import { useReadSavedImpression } from "../api/use-read-saved-impression";
 import { useUpdateBookCharacter } from "../api/use-update-book-character";
 import { firstFocusable } from "../model/character-impression-focus";
 import {
   buildCharacterImpressionFormSchema,
   characterImpressionFormDefaults,
+  characterImpressionPatch,
   toCharacterImpressionInput,
 } from "../model/character-impression-form";
 import { CharacterImpressionFormFields } from "./character-impression-form-fields";
 
-type CharacterImpressionFormDialogProps = {
-  appearance: BookCharacterView;
-  character: CharacterDetailsView;
+type CharacterImpressionFormDialogProps = CharacterImpressionSubject & {
   focusFallback: () => void;
   onClose: () => void;
   onSpoilerSaved: () => void;
   open: boolean;
   returnFocusRef: RefObject<Nullable<HTMLElement>>;
   target: CharacterImpressionFormTarget;
+};
+
+type CharacterImpressionSubject = {
+  appearance: BookCharacterView;
+  character: CharacterDetailsView;
 };
 
 export function CharacterImpressionFormDialog({
@@ -61,12 +70,59 @@ export function CharacterImpressionFormDialog({
   returnFocusRef,
   target,
 }: CharacterImpressionFormDialogProps) {
+  const t = useTranslations("characters.page.hub.impressions.form");
+  const dialog = useFormDialog({ guardHistory: true, onClose, open });
+
+  return (
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description")}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        const trigger = firstFocusable([returnFocusRef.current]);
+        if (trigger === null) {
+          focusFallback();
+          return;
+        }
+        trigger.focus();
+      }}
+      size="extended"
+      title={target.mode === "edit" ? t("editTitle") : t("createTitle")}
+    >
+      <CharacterImpressionForm
+        {...dialog.form}
+        appearance={appearance}
+        character={character}
+        onSpoilerSaved={onSpoilerSaved}
+        target={target}
+      />
+    </FormDialogFrame>
+  );
+}
+
+function CharacterImpressionForm({
+  appearance,
+  character,
+  onCancel,
+  onDone,
+  onDraftChange,
+  onSpoilerSaved,
+  target,
+}: CharacterImpressionSubject &
+  FormDialogControls & { onSpoilerSaved: () => void; target: CharacterImpressionFormTarget }) {
   const t = useTranslations("characters.page.hub.impressions");
+  const tForm = useTranslations("common.form");
   const updateBookCharacter = useUpdateBookCharacter();
-  const isEdit = target.mode === "edit";
+  const readSavedImpression = useReadSavedImpression();
+  const outcome = useSubmissionOutcome();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [baseline, setBaseline] = useState(() => characterImpressionFormDefaults(target));
+  const [formError, setFormError] = useState<Nullable<string>>(null);
+  const [isLaterInputLeft, setLaterInputLeft] = useState(false);
+  const [isEdit, setEdit] = useState(target.mode === "edit");
 
   const form = useForm<CharacterImpressionFormInput, unknown, CharacterImpressionFormValues>({
-    defaultValues: characterImpressionFormDefaults(target),
+    defaultValues: baseline,
     mode: "onChange",
     resolver: zodResolver(
       buildCharacterImpressionFormSchema({
@@ -74,112 +130,98 @@ export function CharacterImpressionFormDialog({
         textTooLong: t("form.errors.textTooLong", { max: CHARACTER_TEXT_MAX.longText }),
       }),
     ),
+    shouldFocusError: false,
   });
   const {
     control,
-    formState: { errors, isDirty, isSubmitting, isValid },
+    formState: { errors, submitCount },
+    getValues,
     handleSubmit,
     register,
-    setFocus,
   } = form;
-  const canSubmit = isValid && !isSubmitting && (!isEdit || isDirty);
-
-  const guard = useCloseGuard({
-    focusFallback: () => setFocus("personalImpression"),
-    guardHistory: true,
-    isDirty,
-    isOpen: open,
-    isPending: isSubmitting,
-    onClose,
+  const isChanged = useWatch({
+    compute: (current: CharacterImpressionFormInput) =>
+      characterImpressionPatch({ baseline, current }) !== null,
+    control,
   });
+  const isUnchangedEdit = isEdit && !isChanged;
+  const failureMessage = t(isEdit ? "toast.updateError" : "toast.createError");
 
-  const submit = handleSubmit(async (values) => {
-    const scope = captureSession();
-    try {
-      await updateBookCharacter.mutateAsync({
-        bookId: appearance.bookId,
-        characterId: character.id,
-        input: toCharacterImpressionInput(values),
-      });
-    } catch (error) {
-      if (!isCurrentSession(scope)) return;
-      if (!applyFieldErrors(form, error)) {
-        toast.error(t(isEdit ? "toast.updateError" : "toast.createError"));
-      }
-      return;
-    }
-    if (values.personalImpressionIsSpoiler) onSpoilerSaved();
-    toast.success(t(isEdit ? "toast.updated" : "toast.created"));
-    onClose();
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: isChanged,
+    isPending: outcome.isBusy,
+    isUnresolved: outcome.isUnresolved,
   });
+  useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: outcome.isBusy });
+
+  function explainRejection(error: unknown): Nullable<string> {
+    if (isApiErrorStatus(error, HTTP_STATUS.notFound)) return tForm("errors.gone");
+    const { isFullyHandled } = applyMappedFieldErrors({
+      error,
+      form,
+      targetOf: ({ field }) =>
+        field === "personalImpression"
+          ? { message: tForm("errors.invalidValue"), path: "personalImpression" }
+          : null,
+    });
+    return isFullyHandled ? null : failureMessage;
+  }
+
+  function save(values: CharacterImpressionFormValues) {
+    const patch = isEdit
+      ? characterImpressionPatch({ baseline, current: values })
+      : toCharacterImpressionInput(values);
+    if (patch === null) return;
+    const scope = { bookId: appearance.bookId, characterId: character.id };
+    setFormError(null);
+    setLaterInputLeft(false);
+    void outcome.submit({
+      onRejected: ({ error, isMounted }) => {
+        if (isMounted) setFormError(explainRejection(error));
+        else toast.error(failureMessage);
+      },
+      onSaved: ({ hasLaterInput, isMounted }) => {
+        if (values.personalImpressionIsSpoiler) onSpoilerSaved();
+        toast.success(t(isEdit ? "toast.updated" : "toast.created"));
+        if (!isMounted) return;
+        if (hasLaterInput) {
+          setBaseline(values);
+          setEdit(true);
+          setLaterInputLeft(true);
+          return;
+        }
+        onDone();
+      },
+      readInput: () => getValues(),
+      verify: async () => {
+        const saved = await readSavedImpression(scope);
+        return saved !== null && isPatchSaved({ patch, record: saved });
+      },
+      write: () => updateBookCharacter.mutateAsync({ ...scope, input: patch }),
+    });
+  }
 
   return (
-    <>
-      <Dialog
-        onOpenChange={(next) => {
-          if (!next) guard.requestClose();
-        }}
-        open={open}
-      >
-        <DialogContent
-          className="flex max-h-9/10 flex-col overflow-hidden sm:max-w-lg"
-          closeLabel={t("form.close")}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const trigger = firstFocusable([returnFocusRef.current]);
-            if (trigger === null) {
-              focusFallback();
-              return;
-            }
-            trigger.focus();
-          }}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            setFocus("personalImpression");
-          }}
-        >
-          <DialogHeader className="shrink-0 pr-8">
-            <DialogTitle>{isEdit ? t("form.editTitle") : t("form.createTitle")}</DialogTitle>
-            <DialogDescription>{t("form.description")}</DialogDescription>
-          </DialogHeader>
-          <form
-            className="flex min-h-0 flex-1 flex-col gap-4"
-            noValidate
-            onSubmit={(event) => {
-              if (!canSubmit) {
-                event.preventDefault();
-                return;
-              }
-              void submit(event);
-            }}
-          >
-            <div className="-mx-1 flex min-h-0 flex-col gap-4 overflow-x-hidden overflow-y-auto px-1 py-0.5">
-              <ImpressionContext bookTitle={appearance.book.title} character={character} />
-              <CharacterImpressionFormFields
-                control={control}
-                errors={errors}
-                register={register}
-              />
-            </div>
-            <DialogFooter className="shrink-0">
-              <Button
-                disabled={isSubmitting}
-                onClick={guard.requestClose}
-                type="button"
-                variant="secondary"
-              >
-                {t("form.cancel")}
-              </Button>
-              <Button disabled={!canSubmit} loading={isSubmitting} type="submit">
-                {isEdit ? t("form.submitEdit") : t("form.submitCreate")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      <DiscardChangesDialog {...guard.discardDialog} />
-    </>
+    <FormDialogForm
+      isBusy={outcome.isBusy}
+      onSubmit={(event) => void handleSubmit(save)(event)}
+      ref={formRef}
+    >
+      <FormDialogBody>
+        <ImpressionContext bookTitle={appearance.book.title} character={character} />
+        <CharacterImpressionFormFields control={control} errors={errors} register={register} />
+        {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+        {isLaterInputLeft ? <FormBanner variant="success">{tForm("laterInput")}</FormBanner> : null}
+        <UnknownOutcomeNotice state={outcome.notice} />
+      </FormDialogBody>
+      <FormDialogFooter
+        hint={isUnchangedEdit ? tForm("noChanges") : undefined}
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={isUnchangedEdit}
+        onCancel={onCancel}
+        submitLabel={isEdit ? tForm("save") : t("form.submitCreate")}
+      />
+    </FormDialogForm>
   );
 }
 

@@ -1,32 +1,45 @@
 "use client";
 
-import type { FormEvent } from "react";
+import type { Nullable } from "@app/shared";
 
 import { DELIVERY_INPUT_LIMITS } from "@app/shared";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
 
-import { UiIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
+import type { FormDialogControls } from "@/hooks/use-form-dialog";
+
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
+import { UiIcon } from "@/components/icons";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { useReadFreshBook } from "@/features/books/api/use-book";
 import { useUpdateDelivery } from "@/features/books/api/use-delivery";
 import { useDeliveryErrorText } from "@/features/books/hooks/use-delivery-error-text";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
+import { useFormDialog } from "@/hooks/use-form-dialog";
+import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
+import { applyMappedFieldErrors } from "@/lib/api-errors";
 import {
   blockNegativeNumberKeys,
   blockNegativeNumberPaste,
 } from "@/lib/block-negative-number-keys";
 import { formatNumber } from "@/lib/format";
+import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import type { DeliveryOrderBookModel } from "../model/order-card-model";
+
+import { useDeliverySubmission } from "../hooks/use-delivery-submission";
+import { optionalNumber } from "../model/create-book-order-draft";
+import { DeliveryFormNotices } from "./delivery-form-notices";
+import { Field, invalidProps } from "./order-dialog-parts";
 
 const PRICE_INPUT_ID = "order-item-price";
 
@@ -36,96 +49,136 @@ type OrderItemPriceDialogProps = {
   open: boolean;
 };
 
+type PriceFormValues = { price: string };
+
 export function OrderItemPriceDialog({ book, onOpenChange, open }: OrderItemPriceDialogProps) {
   const t = useTranslations("delivery.priceDialog");
+  const dialog = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("description", { title: book.title })}</DialogDescription>
-        </DialogHeader>
-        <PriceForm
-          bookId={book.bookId}
-          currency={book.currency}
-          deliveryId={book.id}
-          onDone={() => onOpenChange(false)}
-          price={book.price}
-          resetsOrderTotal={book.resetsOrderTotal}
-        />
-      </DialogContent>
-    </Dialog>
+    <FormDialogFrame
+      {...dialog.frame}
+      description={t("description", { title: book.title })}
+      size="compact"
+      title={t("title")}
+    >
+      <PriceForm {...dialog.form} book={book} />
+    </FormDialogFrame>
   );
 }
 
 function PriceForm({
-  bookId,
-  currency,
-  deliveryId,
+  book: { bookId, currency, id: deliveryId, price, resetsOrderTotal },
+  onCancel,
   onDone,
-  price,
-  resetsOrderTotal,
-}: {
-  bookId: string;
-  currency: null | string;
-  deliveryId: string;
-  onDone: () => void;
-  price: null | number;
-  resetsOrderTotal: boolean;
-}) {
+  onDraftChange,
+}: FormDialogControls & { book: DeliveryOrderBookModel }) {
   const locale = useLocale();
   const t = useTranslations("delivery.priceDialog");
   const tErrors = useTranslations("books.details.delivery.errors");
+  const tForm = useTranslations("common.form");
   const deliveryErrorText = useDeliveryErrorText();
-  const mutation = useUpdateDelivery();
-  const [value, setValue] = useState(price === null ? "" : String(price));
-  const [error, setError] = useState<null | string>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [baseline, setBaseline] = useState(price);
+  const updateDelivery = useUpdateDelivery();
+  const readFreshBook = useReadFreshBook();
+  const submission = useDeliverySubmission({ onDone });
+  const {
+    control,
+    formState: { errors, submitCount },
+    getValues,
+    handleSubmit,
+    register,
+    setError,
+  } = useForm<PriceFormValues>({
+    defaultValues: { price: price === null ? "" : String(price) },
+    resolver: zodResolver(
+      z.object({
+        price: z
+          .string()
+          .refine((value) => (optionalNumber(value) ?? Infinity) > DELIVERY_INPUT_LIMITS.priceMin, {
+            message: tErrors("price"),
+          })
+          .refine((value) => (optionalNumber(value) ?? 0) <= DELIVERY_INPUT_LIMITS.priceMax, {
+            message: tErrors("priceMax", {
+              max: formatNumber(DELIVERY_INPUT_LIMITS.priceMax, locale),
+            }),
+          }),
+      }),
+    ),
+    shouldFocusError: false,
+  });
+  const isDirty = optionalNumber(useWatch({ control, name: "price" })) !== baseline;
+  const isSubmitDisabled = !isDirty || submission.isRepeatUnsafe;
+  const priceField = { error: errors.price?.message, id: PRICE_INPUT_ID };
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = value.trim();
-    const amount = Number(trimmed);
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty,
+    isPending: submission.isBusy,
+    isUnresolved: submission.isUnresolved,
+  });
+  useInvalidFieldFocus({
+    attempt: submitCount,
+    containerRef: formRef,
+    isBusy: submission.isBusy,
+  });
 
-    if (
-      trimmed.length > 0 &&
-      (!Number.isFinite(amount) || amount <= DELIVERY_INPUT_LIMITS.priceMin)
-    ) {
-      setError(tErrors("price"));
-      return;
-    }
-    if (amount > DELIVERY_INPUT_LIMITS.priceMax) {
-      setError(tErrors("priceMax", { max: formatNumber(DELIVERY_INPUT_LIMITS.priceMax, locale) }));
-      return;
-    }
+  function explainRejection(error: unknown): Nullable<string> {
+    const { isFullyHandled } = applyMappedFieldErrors<PriceFormValues>({
+      error,
+      form: { setError },
+      targetOf: ({ field }) =>
+        field === "price" ? { message: tForm("errors.invalidValue"), path: field } : null,
+    });
+    return isFullyHandled ? null : deliveryErrorText(error);
+  }
 
-    setError(null);
-    mutation.mutate(
-      { deliveryId, id: bookId, payload: { price: trimmed.length === 0 ? null : amount } },
-      { onError: (mutationError) => setError(deliveryErrorText(mutationError)), onSuccess: onDone },
-    );
+  function save(values: PriceFormValues) {
+    const payload = { price: optionalNumber(values.price) };
+    submission.save({
+      announce: ({ isMounted, result }) => {
+        if (isMounted) return;
+        linkSavedToast({ toastId: toast.success(tForm("changesSaved")), write: result });
+      },
+      explain: explainRejection,
+      onLaterInput: () => setBaseline(payload.price),
+      readInput: () => getValues(),
+      verify: async () => {
+        const { active } = (await readFreshBook(bookId)).delivery;
+        return active?.id === deliveryId && active.price === payload.price;
+      },
+      write: () => updateDelivery.mutateAsync({ deliveryId, id: bookId, payload }),
+    });
   }
 
   return (
-    <form className="grid gap-4" noValidate onSubmit={submit}>
-      <div className="grid gap-2">
-        <Label htmlFor={PRICE_INPUT_ID}>{t("price")}</Label>
-        <div className="flex items-center gap-2">
-          <Input
-            id={PRICE_INPUT_ID}
-            inputMode="decimal"
-            min={DELIVERY_INPUT_LIMITS.priceMin}
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={blockNegativeNumberKeys}
-            onPaste={blockNegativeNumberPaste}
-            step="0.01"
-            type="number"
-            value={value}
-          />
-          {currency === null ? null : (
-            <span className="text-sm text-muted-foreground">{currency}</span>
-          )}
-        </div>
+    <FormDialogForm
+      isBusy={submission.isBusy}
+      onSubmit={(event) => {
+        if (!isSubmitDisabled) void handleSubmit(save)(event);
+      }}
+      ref={formRef}
+    >
+      <FormDialogBody>
+        <Field {...priceField} label={t("price")}>
+          <div className="flex items-center gap-2">
+            <Input
+              {...invalidProps(priceField)}
+              className="h-10"
+              id={PRICE_INPUT_ID}
+              inputMode="decimal"
+              min={DELIVERY_INPUT_LIMITS.priceMin}
+              onKeyDown={blockNegativeNumberKeys}
+              onPaste={blockNegativeNumberPaste}
+              step="0.01"
+              type="number"
+              {...register("price")}
+            />
+            {currency === null ? null : (
+              <span className="text-sm text-muted-foreground">{currency}</span>
+            )}
+          </div>
+        </Field>
         <p className="text-xs text-muted-foreground">{t("hint")}</p>
         {resetsOrderTotal ? (
           <p className="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning-soft p-2.5 text-xs text-warning">
@@ -133,20 +186,15 @@ function PriceForm({
             {t("totalResetWarning")}
           </p>
         ) : null}
-        {error === null ? null : (
-          <p className="text-xs text-destructive" role="alert">
-            {error}
-          </p>
-        )}
-      </div>
-      <DialogFooter>
-        <Button disabled={mutation.isPending} onClick={onDone} type="button" variant="outline">
-          {t("cancel")}
-        </Button>
-        <Button loading={mutation.isPending} type="submit">
-          {t("save")}
-        </Button>
-      </DialogFooter>
-    </form>
+        <DeliveryFormNotices submission={submission} />
+      </FormDialogBody>
+      <FormDialogFooter
+        hint={isDirty ? undefined : tForm("noChanges")}
+        isBusy={submission.isBusy}
+        isSubmitDisabled={isSubmitDisabled}
+        onCancel={onCancel}
+        submitLabel={tForm("save")}
+      />
+    </FormDialogForm>
   );
 }

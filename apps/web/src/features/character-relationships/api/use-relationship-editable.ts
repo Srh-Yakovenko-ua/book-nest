@@ -17,6 +17,18 @@ type UseRelationshipEditableArgs = {
   relationshipId: string;
 };
 
+export async function readEditableRelationship({
+  relationshipId,
+  signal,
+}: {
+  relationshipId: string;
+  signal?: AbortSignal;
+}): Promise<CharacterRelationshipDetailsView> {
+  return CharacterRelationshipDetailsViewSchema.parse(
+    await characterRelationshipsControllerGetForEdit(relationshipId, { signal }),
+  );
+}
+
 export function useRelationshipEditable({
   enabled = true,
   relationshipId,
@@ -24,10 +36,7 @@ export function useRelationshipEditable({
   return useQuery({
     enabled,
     gcTime: EDITABLE_RELATIONSHIP.gcTime,
-    queryFn: async ({ signal }): Promise<CharacterRelationshipDetailsView> =>
-      CharacterRelationshipDetailsViewSchema.parse(
-        await characterRelationshipsControllerGetForEdit(relationshipId, { signal }),
-      ),
+    queryFn: ({ signal }) => readEditableRelationship({ relationshipId, signal }),
     queryKey: relationshipKeys.editable(relationshipId),
   });
 }

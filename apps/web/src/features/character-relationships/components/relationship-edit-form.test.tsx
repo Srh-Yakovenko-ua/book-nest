@@ -355,7 +355,7 @@ function roleSearchTerms(): string[] {
 }
 
 function saveButton(): HTMLElement {
-  return screen.getByRole("button", { name: editor.actions.saveChanges });
+  return screen.getByRole("button", { name: messages.common.form.save });
 }
 
 async function saveCanonicalAndDescriptionWithFailingBookState() {
@@ -520,6 +520,7 @@ describe("RelationshipEditorDialog edit: fields", () => {
     await screen.findByRole("combobox", { name: editor.type.label });
 
     expect(saveButton()).toBeDisabled();
+    expect(saveButton()).toHaveAccessibleDescription(messages.common.form.noChanges);
   });
 
   it("R43 R04 keeps the stored canonical flag behind the closed advanced settings and offers no direction for a catalog type", async () => {
@@ -700,13 +701,76 @@ describe("RelationshipEditorDialog edit: saving", () => {
     await userEvent.click(canonicalSwitch());
 
     await userEvent.click(saveButton());
-    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(copy.toast.saveUnconfirmed));
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
     await waitFor(() => expect(saveButton()).toBeEnabled());
 
     expect(writeMethods()).toEqual(["PATCH"]);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
     expect(screen.queryByText(editor.partialSave.title)).not.toBeInTheDocument();
+  });
+
+  it("closes after an unknown PATCH result once the stored relationship matches the edit", async () => {
+    const { onClose } = renderEditor();
+    await openSection(editor.advanced.section);
+    await userEvent.click(canonicalSwitch());
+    failingPatches = 1;
+    stored = { ...stored, isCanonical: !stored.isCanonical };
+
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(toast.success).toHaveBeenCalledWith(copy.toast.updated);
+    expect(writeMethods()).toEqual(["PATCH"]);
+  });
+
+  it("lets the edit be taken back after a lost answer turns out to be saved", async () => {
+    const { onClose } = renderEditor();
+    await openSection(editor.advanced.section);
+    await userEvent.click(canonicalSwitch());
+    failingPatches = 1;
+    await userEvent.click(saveButton());
+    const check = await screen.findByRole("button", { name: messages.common.outcome.check });
+
+    await userEvent.click(canonicalSwitch());
+    stored = { ...stored, isCanonical: !stored.isCanonical };
+    await userEvent.click(check);
+
+    expect(await screen.findByText(messages.common.form.laterInput)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(saveButton()).toBeEnabled();
+
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(writeMethods()).toEqual(["PATCH", "PATCH"]);
+  });
+
+  it("keeps the editor open and its fields locked while a save is pending", async () => {
+    const respond = fetchMock.getMockImplementation();
+    let finishSave: () => void = () => undefined;
+    const pendingSave = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    fetchMock.mockImplementation(async (input, init) => {
+      if (init?.method === "PATCH") await pendingSave;
+      if (respond === undefined) throw new Error("no route");
+      return respond(input, init);
+    });
+    const { onClose } = renderEditor();
+    await openSection(editor.advanced.section);
+    await userEvent.click(canonicalSwitch());
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(canonicalSwitch()).toBeDisabled());
+
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.getByRole("button", { name: messages.common.close })).toBeDisabled();
+    expect(screen.getByRole("dialog", { name: editor.editTitle })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    finishSave();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });
 
   it("T14 keeps the edits and shows a partial save, not success, when the book PUT fails", async () => {
@@ -1570,7 +1634,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
     expect(roleField("source")).not.toHaveAttribute("aria-controls");
     expect(roleField("source")).toHaveValue("охорон");
     expect(
-      screen.queryByRole("alertdialog", { name: editor.discard.title }),
+      screen.queryByRole("alertdialog", { name: messages.common.discardChanges.title }),
     ).not.toBeInTheDocument();
   });
 
@@ -1643,7 +1707,7 @@ describe("RelationshipEditorDialog edit: roles", () => {
     await openSection(editor.advanced.section);
 
     await userEvent.type(roleField("source"), "охоронець");
-    await userEvent.click(screen.getByRole("button", { name: editor.actions.cancel }));
+    await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
     await userEvent.click(
       await screen.findByRole("button", { name: messages.common.discardChanges.confirm }),
     );

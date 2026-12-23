@@ -6,8 +6,6 @@ import { authorSelectionKey } from "./create-book-form";
 
 export type ExistingSeriesSelection = Extract<SeriesSelection, { kind: "existing" }>;
 
-export const SERIES_GONE_ERROR = "seriesGone";
-
 type AuthorSets = {
   bookAuthors: readonly AuthorSelection[];
   seriesAuthors: readonly AuthorSelection[];

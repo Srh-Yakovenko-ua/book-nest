@@ -397,6 +397,15 @@ describe("createBookOrderDraftReducer", () => {
       expect(bookPrices(next)).toEqual([{ id: BOOK_1, price: "100" }]);
     });
 
+    it.each(["pickerSelectionApplied", "pickerSelectionDiscarded"] as const)(
+      "%s leaves no selection behind in the draft",
+      (type) => {
+        const draft = makeDraft({ pickerSelection: [makeBookView({ id: BOOK_1 })] });
+
+        expect(createBookOrderDraftReducer(draft, { type }).pickerSelection).toEqual([]);
+      },
+    );
+
     it("pickerSelectionApplied keeps the prices of books that stay and leaves new books unpriced", () => {
       const draft = makeDraft({
         books: [makeOrderBook(BOOK_1, "100"), makeOrderBook(BOOK_2, "200")],

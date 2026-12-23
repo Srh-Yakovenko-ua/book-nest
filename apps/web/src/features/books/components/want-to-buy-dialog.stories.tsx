@@ -67,7 +67,7 @@ export const InvalidUrlShowsClientError: Story = {
     const body = within(document.body);
     await userEvent.type(body.getByLabelText("Посилання на товар"), "not-a-url");
     await userEvent.click(body.getByRole("button", { name: "Зберегти" }));
-    await waitFor(() => expect(body.getByText("Введіть коректне https-посилання.")).toBeVisible());
+    await waitFor(() => expect(body.getByText("Введіть коректне посилання.")).toBeVisible());
     await expect(body.getByTestId("open-state")).toHaveTextContent("open");
   },
   render: () => <Harness book={buyBook()} />,
