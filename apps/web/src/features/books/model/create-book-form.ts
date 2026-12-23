@@ -1,7 +1,6 @@
 import {
   type BookAuthorReference,
   CreateBookInputSchema,
-  NewSeriesInputSchema,
   type Nullable,
   type SeriesPublisherRef,
   type UpdateBookInput,
@@ -12,7 +11,7 @@ import { z } from "zod";
 import { ownershipUsesDelivery } from "./book-status-fields";
 import { type QueuePriorityFields, validateQueuePriority } from "./queue-priority";
 
-export { CreateBookInputSchema, NewSeriesInputSchema, UpdateBookInputSchema };
+export { CreateBookInputSchema, UpdateBookInputSchema };
 
 const DELIVERY_CURRENCY_REQUIRED_MESSAGE = "delivery-currency-required";
 
