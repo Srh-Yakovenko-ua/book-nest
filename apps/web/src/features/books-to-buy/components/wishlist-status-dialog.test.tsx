@@ -368,6 +368,24 @@ describe("WishlistStatusDialog ordered branch", () => {
     });
   });
 
+  it("shows a rejected currency under the currency until the order becomes free", async () => {
+    respondToCreateDelivery = () =>
+      jsonResponse({ errorsMessages: [{ field: "currency", message: "Invalid currency" }] }, 400);
+    renderDialog();
+    await pickOption("ordered");
+    await submitDialog();
+
+    const currencySelect = screen.getByRole("combobox", { name: "Валюта" });
+    await waitFor(() => expect(currencySelect).toBeInvalid());
+    expect(currencySelect).toHaveAccessibleDescription("Перевірте це поле.");
+    expect(priceInput()).toHaveAttribute("aria-invalid", "false");
+
+    await userEvent.click(freeCheckbox());
+
+    await waitFor(() => expect(currencySelect).toBeValid());
+    expect(screen.queryByText("Перевірте це поле.")).not.toBeInTheDocument();
+  });
+
   it("surfaces the conflict message when the book already has an active delivery", async () => {
     respondToCreateDelivery = () =>
       jsonResponse(
