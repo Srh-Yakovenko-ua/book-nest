@@ -81,6 +81,10 @@
       "checking": "Couldn't confirm the result. Checking changes…",
       "unresolved": "The result is still unconfirmed. Check the changes before trying again.",
       "check": "Check result",
+      "repeat": "Create again",
+      "repeatTitle": "Create another record?",
+      "repeatDescription": "The previous request may have gone through even if no matches were found. In that case creating again adds a duplicate.",
+      "repeatConfirm": "Create anyway",
       "unavailable": "This item is no longer available."
     },
     "filters": {

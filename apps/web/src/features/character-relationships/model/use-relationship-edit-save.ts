@@ -53,6 +53,7 @@ export function useRelationshipEditSave({
   reportSaveError,
   sourceCharacterId,
 }: RelationshipEditSaveOptions) {
+  const tPartialSave = useTranslations("relationships.editor.partialSave");
   const tToast = useTranslations("relationships.toast");
   const queryClient = useQueryClient();
   const updateRelationship = useUpdateRelationship();
@@ -67,6 +68,7 @@ export function useRelationshipEditSave({
   async function save(values: RelationshipFormValues, { confirmWarnings, roles }: SaveOptions) {
     let edge = savedEdge;
     let confirmed: Nullable<CharacterRelationshipDetailsView> = null;
+    let isBookStateUnsent = false;
     let isEdgeAnswerMissing = false;
 
     async function saveEdge() {
@@ -100,10 +102,15 @@ export function useRelationshipEditSave({
     async function isSaved() {
       const stored = await readEditableRelationship({ relationshipId: relationship.id });
       confirmed = stored;
-      return (
+      const isEdgeStored =
         toUpdateRelationshipInput({ confirmWarnings, relationship: stored, roles, values }) ===
-          null && toRelationshipBookStateChange({ relationship: stored, values }) === null
-      );
+        null;
+      const isBookStateStored =
+        toRelationshipBookStateChange({ relationship: stored, values }) === null;
+      if (!isEdgeAnswerMissing) return isEdgeStored && isBookStateStored;
+      isBookStateUnsent =
+        !isBookStateStored && toRelationshipBookStateChange({ relationship, values }) !== null;
+      return isEdgeStored;
     }
 
     await outcome.submit({
@@ -117,6 +124,15 @@ export function useRelationshipEditSave({
         if (!isExplainedByPartialSave) reportSaveError(error);
       },
       onSaved: ({ hasLaterInput, isMounted }) => {
+        if (isBookStateUnsent) {
+          if (!isMounted) {
+            toast.warning(tPartialSave("title"));
+            return;
+          }
+          onEdgeSaved();
+          setSavedEdge(confirmed);
+          return;
+        }
         toast.success(tToast("updated"));
         if (!isMounted) return;
         if (!hasLaterInput) {

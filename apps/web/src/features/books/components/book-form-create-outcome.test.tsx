@@ -79,8 +79,20 @@ async function addAuthor() {
   await userEvent.click(await screen.findByText("Створити «Тест Автор»"));
 }
 
+async function answerRepeat(answer: string) {
+  await userEvent.click(await screen.findByRole("button", { name: outcome.repeat }));
+  const prompt = await screen.findByRole("alertdialog", { name: outcome.repeatTitle });
+  await userEvent.click(within(prompt).getByRole("button", { name: answer }));
+}
+
 function authorField(): HTMLElement {
   return screen.getByPlaceholderText("Почніть вводити імʼя автора…");
+}
+
+async function checkAgain() {
+  const searchesBefore = searchedTitles().length;
+  await userEvent.click(await screen.findByRole("button", { name: outcome.check }));
+  await waitFor(() => expect(searchedTitles().length).toBeGreaterThan(searchesBefore));
 }
 
 function connectionLost(): Promise<Response> {
@@ -146,8 +158,18 @@ function submitButton(): HTMLElement {
   return screen.getByRole("button", { name: messages.books.actions.submit });
 }
 
+function submitDirectly() {
+  const form = titleField().closest("form");
+  if (form === null) throw new Error("the title is outside a form");
+  fireEvent.submit(form);
+}
+
 function titleField(): HTMLElement {
   return screen.getByLabelText(fields.title);
+}
+
+function uploads() {
+  return fetchMock.mock.calls.filter(([input]) => pathOf(input) === "/api/media");
 }
 
 beforeEach(() => {
@@ -171,43 +193,122 @@ afterEach(() => {
 });
 
 describe("CreateBookForm when the answer to a create is lost", () => {
-  it("holds back a repeat until the library was searched for the title", async () => {
+  it("keeps the ordinary submit closed when the search finds nothing", async () => {
     renderWithProviders(<CreateBookForm />);
     await submitBook();
 
     expect(await screen.findByText(outcome.unresolved)).toBeInTheDocument();
     expect(await screen.findByText(messages.common.filters.noResults)).toBeInTheDocument();
     expect(submitButton()).toBeDisabled();
-    expect(screen.getByLabelText(messages.books.fields.title)).toHaveValue(TITLE);
+    expect(titleField()).toHaveValue(TITLE);
     expect(toast.error).not.toHaveBeenCalled();
 
+    await checkAgain();
+    expect(await screen.findByText(messages.common.filters.noResults)).toBeInTheDocument();
+    submitDirectly();
+    await checkAgain();
+
+    expect(await screen.findByText(messages.common.filters.noResults)).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+    expect(titleField()).toHaveValue(TITLE);
+    expect(creates()).toHaveLength(1);
+  });
+
+  it("keeps the ordinary submit closed when the search finds a book with the title", async () => {
     foundTitles = [TITLE];
-    await userEvent.click(screen.getByRole("button", { name: outcome.check }));
+    renderWithProviders(<CreateBookForm />);
+    await submitBook();
 
     expect(await screen.findByRole("link", { name: TITLE })).toHaveAttribute(
       "href",
       "/books/found-0",
     );
     expect(searchedTitles()).toContain(TITLE);
-    await waitFor(() => expect(submitButton()).toBeEnabled());
+    expect(submitButton()).toBeDisabled();
+
+    await checkAgain();
+    expect(await screen.findByRole("link", { name: TITLE })).toBeInTheDocument();
+    submitDirectly();
+    await checkAgain();
+
+    expect(await screen.findByRole("link", { name: TITLE })).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+    expect(titleField()).toHaveValue(TITLE);
     expect(creates()).toHaveLength(1);
   });
 
-  it("says that nothing was found and lets the reader send the book again", async () => {
+  it("sends nothing when the reader backs out of creating the book again", async () => {
     renderWithProviders(<CreateBookForm />);
     await submitBook();
-    await userEvent.click(await screen.findByRole("button", { name: outcome.check }));
-    await waitFor(() => expect(submitButton()).toBeEnabled());
-    expect(screen.getByText(messages.common.filters.noResults)).toBeInTheDocument();
 
+    await answerRepeat(messages.common.confirmation.cancel);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: outcome.repeat })).toHaveFocus());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+    expect(creates()).toHaveLength(1);
+  });
+
+  it("sends the book once more after the reader confirms the repeat", async () => {
+    renderWithProviders(<CreateBookForm />);
+    await submitBook();
+    await screen.findByText(outcome.unresolved);
     createReply = () => json(makeBookView({ id: "book-created", title: TITLE }));
-    await userEvent.click(submitButton());
+
+    await answerRepeat(outcome.repeatConfirm);
 
     await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/books/book-created"));
     expect(creates()).toHaveLength(2);
   });
 
-  it("shows a refusal at the top of the form and leaves the submit open", async () => {
+  it("closes the submit again when the answer to a confirmed repeat is lost too", async () => {
+    renderWithProviders(<CreateBookForm />);
+    await submitBook();
+
+    await answerRepeat(outcome.repeatConfirm);
+    await waitFor(() => expect(creates()).toHaveLength(2));
+
+    expect(await screen.findByRole("button", { name: outcome.repeat })).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+    submitDirectly();
+    await checkAgain();
+    expect(creates()).toHaveLength(2);
+  });
+
+  it("stays unresolved when a confirmed repeat stops at an invalid field", async () => {
+    renderWithProviders(<CreateBookForm />);
+    await submitBook();
+    await screen.findByRole("button", { name: outcome.repeat });
+    await userEvent.clear(titleField());
+
+    await answerRepeat(outcome.repeatConfirm);
+
+    await waitFor(() => expect(titleField()).toBeInvalid());
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(titleField()).toHaveFocus());
+    expect(screen.getByText(outcome.unresolved)).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+    expect(creates()).toHaveLength(1);
+  });
+
+  it("uploads the cover only once across a confirmed repeat", async () => {
+    renderWithProviders(<CreateBookForm />);
+    await pickCover();
+    await submitBook();
+    await screen.findByText(outcome.unresolved);
+    createReply = () => json(makeBookView({ id: "book-created", title: TITLE }));
+
+    await answerRepeat(outcome.repeatConfirm);
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/books/book-created"));
+    expect(creates()).toHaveLength(2);
+    expect(uploads()).toHaveLength(1);
+    const [first, second] = creates().map(([, init]) => String(init?.body));
+    expect(first).toContain(makeMediaView().id);
+    expect(second).toBe(first);
+  });
+
+  it("shows a refusal at the top of the form and lets the reader send the book again", async () => {
     createReply = () => json({ message: "Bad request" }, 400);
     renderWithProviders(<CreateBookForm />);
     await submitBook();
@@ -215,7 +316,13 @@ describe("CreateBookForm when the answer to a create is lost", () => {
     expect(await screen.findByText(messages.books.submit.error)).toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();
     expect(screen.queryByText(outcome.unresolved)).not.toBeInTheDocument();
-    expect(submitButton()).toBeEnabled();
+    await waitFor(() => expect(submitButton()).toBeEnabled());
+
+    createReply = () => json(makeBookView({ id: "book-created", title: TITLE }));
+    await userEvent.click(submitButton());
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/books/book-created"));
+    expect(creates()).toHaveLength(2);
   });
 });
 
@@ -385,11 +492,9 @@ describe("CreateBookForm while leaving the page", () => {
     renderWithProviders(<CreateBookForm />);
     await userEvent.type(titleField(), TITLE);
     await addAuthor();
-    const form = titleField().closest("form");
-    if (form === null) throw new Error("the title is outside a form");
 
-    fireEvent.submit(form);
-    fireEvent.submit(form);
+    submitDirectly();
+    submitDirectly();
 
     await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/books/book-created"));
     expect(creates()).toHaveLength(1);
