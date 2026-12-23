@@ -405,6 +405,13 @@ describe("BookForm publisher submit gate", () => {
       const { queryClient } = renderWithProviders(<BookForm mode="create" />);
       await fillRequiredFields();
       await typePublisher("Час");
+      await waitFor(() =>
+        expect(
+          fetchMock.mock.calls.some(([input]) =>
+            String(input).includes("/api/publishers/duplicate-candidates"),
+          ),
+        ).toBe(true),
+      );
       await waitFor(() => expect(queryClient.isFetching()).toBe(0));
       duplicateLookupStatus = status;
       let isSessionEnded = false;
