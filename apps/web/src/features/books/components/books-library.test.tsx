@@ -1236,7 +1236,7 @@ describe("BooksLibrary selection bar dialogs", () => {
     expect(screen.getByRole("checkbox", { name: pickedCheckboxName })).toBeChecked();
   });
 
-  it("keeps the queue dialog open and the one-book selection when adding that book to the queue fails", async () => {
+  it("keeps the queue dialog open and the one-book selection when the result of adding that book to the queue is unknown", async () => {
     const queueAddFailure = heldFailure();
     respondToQueueAdd = queueAddFailure.reply;
     const { bar, user } = await selectBooks([pickedBook.title]);
@@ -1249,8 +1249,11 @@ describe("BooksLibrary selection bar dialogs", () => {
     await user.click(submit);
     await waitFor(() => expect(submit).toBeDisabled());
     queueAddFailure.release();
-    await waitFor(() => expect(submit).toBeEnabled());
 
+    expect(
+      await within(dialog).findByRole("button", { name: messages.common.outcome.check }),
+    ).toBeInTheDocument();
+    expect(submit).toBeDisabled();
     expect(screen.getByRole("dialog", { name: queueAddTitle })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { hidden: true, name: pickedCheckboxName })).toBeChecked();
   });
