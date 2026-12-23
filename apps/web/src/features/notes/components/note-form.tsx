@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -32,11 +32,12 @@ import {
 } from "./note-form-fields";
 import { NoteChapterSlot, NoteEntitySlot, NoteLocationSlot } from "./note-form-slots";
 
+export type NoteSubmission = NoteDraft & { isRepeatConfirmed: boolean };
+
 type NoteFormProps = Pick<FormDialogControls, "onCancel" | "onDraftChange"> & {
   baseline: NoteFormInput;
-  children: ReactNode;
-  isRepeatBlocked: boolean;
-  onSubmit: (values: NoteFormValues, draft: NoteDraft) => void;
+  children: (actions: { isRepeatDisabled: boolean; submitRepeat: () => void }) => ReactNode;
+  onSubmit: (values: NoteFormValues, submission: NoteSubmission) => void;
   outcome: Pick<ReturnType<typeof useSubmissionOutcome>, "isBusy" | "isUnresolved">;
   submitLabel: string;
   target: NoteFormTarget;
@@ -47,7 +48,6 @@ const BOOK_FIELD_SELECTOR = `#${NOTE_FORM_FIELD_IDS.entity}, [aria-labelledby="$
 export function NoteForm({
   baseline,
   children,
-  isRepeatBlocked,
   onCancel,
   onDraftChange,
   onSubmit,
@@ -99,22 +99,29 @@ export function NoteForm({
     isBusy: outcome.isBusy,
   });
 
-  function submit(values: NoteFormValues) {
-    onSubmit(values, {
-      form,
-      recheckCharacters: bookContext.recheckCharacters,
-      refocusInvalid: () => setRefocusCount((count) => count + 1),
-    });
+  function submit({
+    event,
+    isRepeatConfirmed,
+  }: {
+    event?: FormEvent<HTMLFormElement>;
+    isRepeatConfirmed: boolean;
+  }) {
+    if (bookContext.isUnsettled) return;
+    void handleSubmit((values) =>
+      onSubmit(values, {
+        form,
+        isRepeatConfirmed,
+        recheckCharacters: bookContext.recheckCharacters,
+        refocusInvalid: () => setRefocusCount((count) => count + 1),
+      }),
+    )(event);
   }
 
   return (
     <>
       <FormDialogForm
         isBusy={outcome.isBusy}
-        onSubmit={(event) => {
-          if (bookContext.isUnsettled) return;
-          void handleSubmit(submit)(event);
-        }}
+        onSubmit={(event) => submit({ event, isRepeatConfirmed: false })}
         ref={formRef}
       >
         <FormDialogBody>
@@ -168,12 +175,15 @@ export function NoteForm({
             ) : null}
             <NoteFlagFields control={control} group="preferences" />
           </FormAdditionalOptions>
-          {children}
+          {children({
+            isRepeatDisabled: bookContext.isUnsettled,
+            submitRepeat: () => submit({ isRepeatConfirmed: true }),
+          })}
         </FormDialogBody>
         <FormDialogFooter
           hint={isUnchangedEdit ? tForm("noChanges") : undefined}
           isBusy={outcome.isBusy}
-          isSubmitDisabled={isUnchangedEdit || isRepeatBlocked || bookContext.isUnsettled}
+          isSubmitDisabled={isUnchangedEdit || outcome.isUnresolved || bookContext.isUnsettled}
           onCancel={onCancel}
           submitLabel={submitLabel}
         />

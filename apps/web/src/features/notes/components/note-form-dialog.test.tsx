@@ -15,6 +15,7 @@ import { makeSeriesOverview, makeSeriesView } from "@/features/series/model/seri
 import messages from "@/messages/uk.json";
 import {
   createTestQueryClient,
+  fireEvent,
   renderWithProviders,
   screen,
   userEvent,
@@ -131,6 +132,16 @@ let account: { books: BookView[]; series: SeriesView[] };
 let respondToEntityNotes: () => Response;
 let respondToWrite: (call: WriteCall) => Promise<Response>;
 
+async function answerRepeat(answer: string) {
+  await userEvent.click(
+    await screen.findByRole("button", { name: messages.common.outcome.repeat }),
+  );
+  const prompt = await screen.findByRole("alertdialog", {
+    name: messages.common.outcome.repeatTitle,
+  });
+  await userEvent.click(within(prompt).getByRole("button", { name: answer }));
+}
+
 function bookDetailRequests(): string[] {
   return fetchMock.mock.calls
     .map(([input]) => String(input))
@@ -211,6 +222,13 @@ function libraryOverview(total: number) {
 function noteFromWrite(call: WriteCall): NoteView {
   const base = call.url.startsWith("/api/series/") ? makeSeriesNote() : makeBookNote();
   return { ...base, ...call.body } as NoteView;
+}
+
+function noteReads() {
+  return fetchMock.mock.calls.filter(([input, init]) => {
+    const isRead = (init?.method ?? "GET").toUpperCase() === "GET";
+    return isRead && /\/api\/books\/[^/?]+\/notes$/.test(String(input));
+  });
 }
 
 async function onlyWrite(): Promise<WriteCall> {
@@ -703,11 +721,32 @@ describe("NoteFormDialog when the answer to a create is lost", () => {
     respondToWrite = () => Promise.reject(new TypeError("Failed to fetch"));
   });
 
-  it("holds back a repeat until the notes of the book were read", async () => {
+  async function sendNote() {
     renderDialog({ entityType: "book", mode: "pick" });
     await pickBook(/Дюна/);
     await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
     await submit(NAMES.submitCreate);
+  }
+
+  async function checkAgain() {
+    const readsBefore = noteReads().length;
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.outcome.check }),
+    );
+    await waitFor(() => expect(noteReads()).toHaveLength(readsBefore + 1));
+  }
+
+  async function submitWithoutTheButton() {
+    await openDetails();
+    const title = screen.getByRole("textbox", { name: NAMES.title });
+    await userEvent.type(title, "{Enter}");
+    const form = title.closest("form");
+    if (form === null) throw new Error("the title is outside a form");
+    fireEvent.submit(form);
+  }
+
+  it("keeps the ordinary submit closed when the check finds no such note", async () => {
+    await sendNote();
 
     expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
     expect(await screen.findByText(messages.common.filters.noResults)).toBeInTheDocument();
@@ -715,28 +754,74 @@ describe("NoteFormDialog when the answer to a create is lost", () => {
     expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveValue(DRAFT);
     expect(toast.error).not.toHaveBeenCalled();
 
-    await submit(messages.common.outcome.check);
+    await checkAgain();
+    expect(await screen.findByText(messages.common.filters.noResults)).toBeInTheDocument();
+    await submitWithoutTheButton();
+    await checkAgain();
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeEnabled(),
-    );
+    expect(await screen.findByText(messages.common.filters.noResults)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: NAMES.text })).toHaveValue(DRAFT);
     expect(writes()).toHaveLength(1);
-
-    await submit(NAMES.submitCreate);
-
-    await waitFor(() => expect(writes()).toHaveLength(2));
   });
 
-  it("names the note with the same text that the check found", async () => {
+  it("sends nothing when the reader backs out of creating the note again", async () => {
+    await sendNote();
+
+    await answerRepeat(messages.common.confirmation.cancel);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: messages.common.outcome.repeat })).toHaveFocus(),
+    );
+    expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeDisabled();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it("sends the note once more after the reader confirms the repeat", async () => {
+    await sendNote();
+    await screen.findByText(messages.common.outcome.unresolved);
+    respondToWrite = (call) => Promise.resolve(jsonResponse(noteFromWrite(call)));
+
+    await answerRepeat(messages.common.outcome.repeatConfirm);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: NAMES.createTitle })).not.toBeInTheDocument(),
+    );
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1]).toEqual(writes()[0]);
+  });
+
+  it("closes the submit again when the answer to a confirmed repeat is lost too", async () => {
+    await sendNote();
+
+    await answerRepeat(messages.common.outcome.repeatConfirm);
+    await waitFor(() => expect(writes()).toHaveLength(2));
+
+    expect(
+      await screen.findByRole("button", { name: messages.common.outcome.repeat }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeDisabled();
+    await submitWithoutTheButton();
+    await checkAgain();
+    expect(writes()).toHaveLength(2);
+  });
+
+  it("names the note with the same text that the check found and still sends nothing", async () => {
     respondToEntityNotes = () =>
       jsonResponse({
         notes: [makeBookNote({ text: DRAFT, title: "Щойно збережена" })],
         totalCount: 1,
       });
-    renderDialog({ entityType: "book", mode: "pick" });
-    await pickBook(/Дюна/);
-    await userEvent.type(screen.getByRole("textbox", { name: NAMES.text }), DRAFT);
-    await submit(NAMES.submitCreate);
+    await sendNote();
+
+    expect(await screen.findByText("Щойно збережена")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeDisabled();
+
+    await checkAgain();
+    expect(await screen.findByText("Щойно збережена")).toBeInTheDocument();
+    await submitWithoutTheButton();
+    await checkAgain();
 
     expect(await screen.findByText("Щойно збережена")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: NAMES.submitCreate })).toBeDisabled();
@@ -747,8 +832,6 @@ describe("NoteFormDialog when the answer to a create is lost", () => {
 describe("NoteFormDialog when the answer to an edit is lost", () => {
   it("sends no second save and only reads the notes on a check", async () => {
     respondToWrite = () => Promise.reject(new TypeError("Failed to fetch"));
-    const noteReads = () =>
-      fetchMock.mock.calls.filter(([input]) => /\/api\/books\/[^/?]+\/notes$/.test(String(input)));
     const note = makeBookNote();
     renderDialog({ entity: bookEntity(note), mode: "edit", note });
     const text = await screen.findByRole("textbox", { name: NAMES.text });

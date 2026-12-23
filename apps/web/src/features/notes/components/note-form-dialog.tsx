@@ -12,10 +12,8 @@ import type { FormDialogControls } from "@/hooks/use-form-dialog";
 
 import { FormBanner } from "@/components/form-banner";
 import { FormDialogFrame } from "@/components/form-dialog-frame";
-import {
-  UnknownOutcomeNotice,
-  type UnknownOutcomeState,
-} from "@/components/unknown-outcome-notice";
+import { RepeatCreateAction } from "@/components/repeat-create-action";
+import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useFormDialog } from "@/hooks/use-form-dialog";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { linkSavedToast } from "@/lib/recovery-feedback";
@@ -41,7 +39,7 @@ import {
   initialEntityOf,
   leavesCharacterContext,
 } from "../model/note-form-target";
-import { NoteForm } from "./note-form";
+import { NoteForm, type NoteSubmission } from "./note-form";
 
 type CreateNoteTarget = Exclude<NoteFormTarget, { mode: "edit" }>;
 
@@ -123,16 +121,13 @@ function CreateNoteForm({
     noteFormDefaults({ character: fixedCharacterOf(target), entity: initialEntityOf(target) }),
   );
   const [formError, setFormError] = useState<Nullable<string>>(null);
-  const [isReviewed, setReviewed] = useState(false);
-  const isRepeatBlocked = outcome.isUnresolved && !(isReviewed && createdCheck.isSuccess);
 
-  function create(values: NoteFormValues, draft: NoteDraft) {
-    if (isRepeatBlocked) return;
+  function create(values: NoteFormValues, { isRepeatConfirmed, ...draft }: NoteSubmission) {
+    if (outcome.isUnresolved && !isRepeatConfirmed) return;
     const request = noteCreateRequest(values);
     setFormError(null);
-    setReviewed(false);
     void outcome.submit({
-      allowsRepeat: true,
+      allowsRepeat: isRepeatConfirmed,
       onRejected: ({ error, isMounted }) => {
         const fallback = tToast("createError");
         if (!isMounted) {
@@ -154,23 +149,9 @@ function CreateNoteForm({
     });
   }
 
-  function reviewableNotice(): Nullable<UnknownOutcomeState> {
-    const { notice } = outcome;
-    if (notice?.kind !== "unresolved" || notice.onCheck === null) return notice;
-    const { onCheck } = notice;
-    return {
-      ...notice,
-      onCheck: () => {
-        setReviewed(true);
-        onCheck();
-      },
-    };
-  }
-
   return (
     <NoteForm
       baseline={baseline}
-      isRepeatBlocked={isRepeatBlocked}
       onCancel={onCancel}
       onDraftChange={onDraftChange}
       onSubmit={create}
@@ -178,12 +159,19 @@ function CreateNoteForm({
       submitLabel={t("submitCreate")}
       target={target}
     >
-      {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
-      <UnknownOutcomeNotice state={reviewableNotice()}>
-        {createdCheck.data === undefined ? null : (
-          <SameTextNotes emptyLabel={tFilters("noResults")} notes={createdCheck.data} />
-        )}
-      </UnknownOutcomeNotice>
+      {({ isRepeatDisabled, submitRepeat }) => (
+        <>
+          {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+          <UnknownOutcomeNotice state={outcome.notice}>
+            {createdCheck.data === undefined ? null : (
+              <>
+                <SameTextNotes emptyLabel={tFilters("noResults")} notes={createdCheck.data} />
+                <RepeatCreateAction disabled={isRepeatDisabled} onConfirm={submitRepeat} />
+              </>
+            )}
+          </UnknownOutcomeNotice>
+        </>
+      )}
     </NoteForm>
   );
 }
@@ -274,7 +262,6 @@ function EditNoteForm({
   return (
     <NoteForm
       baseline={baseline}
-      isRepeatBlocked={outcome.isUnresolved}
       onCancel={onCancel}
       onDraftChange={onDraftChange}
       onSubmit={save}
@@ -282,9 +269,15 @@ function EditNoteForm({
       submitLabel={tForm("save")}
       target={opened}
     >
-      {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
-      {isLaterInputLeft ? <FormBanner variant="success">{tForm("laterInput")}</FormBanner> : null}
-      <UnknownOutcomeNotice state={outcome.notice} />
+      {() => (
+        <>
+          {formError === null ? null : <FormBanner variant="error">{formError}</FormBanner>}
+          {isLaterInputLeft ? (
+            <FormBanner variant="success">{tForm("laterInput")}</FormBanner>
+          ) : null}
+          <UnknownOutcomeNotice state={outcome.notice} />
+        </>
+      )}
     </NoteForm>
   );
 }

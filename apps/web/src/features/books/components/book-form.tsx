@@ -27,7 +27,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   Controller,
   type DefaultValues,
@@ -166,7 +166,7 @@ import { BookPreview } from "./book-preview";
 import { BookTypeSection } from "./book-type-section";
 import { ClassificationSection } from "./classification-section";
 import { CoverField } from "./cover-field";
-import { CreatedBookCheck, type UnconfirmedBook } from "./created-book-check";
+import { CreatedBookCheck } from "./created-book-check";
 import { EditionDetailsSection } from "./edition-details-section";
 import { FormSection } from "./form-section";
 import { FormatSection } from "./format-section";
@@ -324,7 +324,7 @@ export function BookForm(props: BookFormProps) {
   const mountedRef = useMountedRef();
   const createBook = useCreateBook();
   const createdBookCheck = useCheckCreatedBook();
-  const [unconfirmedBook, setUnconfirmedBook] = useState<Nullable<UnconfirmedBook>>(null);
+  const [unconfirmedTitle, setUnconfirmedTitle] = useState<Nullable<string>>(null);
   const readFreshBook = useReadFreshBook();
   const readFreshSeries = useReadFreshSeries();
   const outcome = useSubmissionOutcome();
@@ -337,9 +337,7 @@ export function BookForm(props: BookFormProps) {
   const [lateErrorCount, setLateErrorCount] = useState(0);
   const inputOutsideFormRef = useRef(0);
   const typedPublisherRef = useRef("");
-  const isRepeatUnsafe =
-    outcome.isChecking ||
-    (unconfirmedBook !== null && !(unconfirmedBook.isReviewed && createdBookCheck.isSuccess));
+  const isRepeatUnsafe = outcome.isChecking || unconfirmedTitle !== null;
   const updateBook = useUpdateBook(bookId ?? "");
   const syncBookEdit = useBookEditSync();
   const uploadMedia = useUploadMedia();
@@ -879,7 +877,6 @@ export function BookForm(props: BookFormProps) {
   const isSaveBlocked =
     isImagePending ||
     isChildDialogOpen ||
-    isRepeatUnsafe ||
     isRenewingGuards ||
     exit.isLeaving ||
     !isGuardReady ||
@@ -984,22 +981,37 @@ export function BookForm(props: BookFormProps) {
     setFormError(isUnplaced ? tForm("errors.invalidFields") : null);
   }
 
-  const onSubmit = handleSubmit(async (values) => {
-    if (preparingRef.current || isSaveBlocked) return;
-    preparingRef.current = true;
-    setPreparing(true);
-    setFormError(null);
-    setCoverError(null);
-    setSeriesConflict(null);
-    try {
-      await submitBook(values);
-    } finally {
-      preparingRef.current = false;
-      if (mountedRef.current) setPreparing(false);
-    }
-  }, showClientErrors);
+  function submitForm({
+    event,
+    isRepeatConfirmed,
+  }: {
+    event?: FormEvent<HTMLFormElement>;
+    isRepeatConfirmed: boolean;
+  }) {
+    return handleSubmit(async (values) => {
+      if (preparingRef.current || isSaveBlocked) return;
+      if (isRepeatUnsafe && !isRepeatConfirmed) return;
+      preparingRef.current = true;
+      setPreparing(true);
+      setFormError(null);
+      setCoverError(null);
+      setSeriesConflict(null);
+      try {
+        await submitBook({ isRepeatConfirmed, values });
+      } finally {
+        preparingRef.current = false;
+        if (mountedRef.current) setPreparing(false);
+      }
+    }, showClientErrors)(event);
+  }
 
-  async function submitBook(values: CreateBookFormOutput) {
+  async function submitBook({
+    isRepeatConfirmed,
+    values,
+  }: {
+    isRepeatConfirmed: boolean;
+    values: CreateBookFormOutput;
+  }) {
     const session = captureFeedbackSession();
     if (
       seriesSelection?.kind === "existing" &&
@@ -1033,7 +1045,7 @@ export function BookForm(props: BookFormProps) {
     }
 
     if (editSession === null) {
-      await submitCreate(payload);
+      await submitCreate({ isRepeatConfirmed, payload });
       return;
     }
     await submitEdit({
@@ -1063,11 +1075,17 @@ export function BookForm(props: BookFormProps) {
     }
   }
 
-  function submitCreate(payload: CreateBookFormOutput) {
-    setUnconfirmedBook(null);
+  function submitCreate({
+    isRepeatConfirmed,
+    payload,
+  }: {
+    isRepeatConfirmed: boolean;
+    payload: CreateBookFormOutput;
+  }) {
+    setUnconfirmedTitle(null);
     createdBookCheck.reset();
     return outcome.submit({
-      allowsRepeat: true,
+      allowsRepeat: isRepeatConfirmed,
       onRejected: ({ error, isMounted }) => {
         if (isMounted) showServerError(error);
         else toast.error(t("submit.error"));
@@ -1079,7 +1097,7 @@ export function BookForm(props: BookFormProps) {
       refreshVerified: null,
       verify: () => {
         if (mountedRef.current) {
-          setUnconfirmedBook({ isReviewed: false, title: payload.title });
+          setUnconfirmedTitle(payload.title);
           createdBookCheck.mutate(payload.title);
         }
         return Promise.resolve(false);
@@ -1400,7 +1418,7 @@ export function BookForm(props: BookFormProps) {
     <form
       className="grid gap-6 pb-24 sm:pb-0 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start"
       noValidate
-      onSubmit={onSubmit}
+      onSubmit={(event) => void submitForm({ event, isRepeatConfirmed: false })}
       ref={formRef}
     >
       <fieldset className="contents" disabled={isPending} role="presentation">
@@ -1701,8 +1719,9 @@ export function BookForm(props: BookFormProps) {
           ) : (
             <CreatedBookCheck
               check={createdBookCheck}
-              onReview={setUnconfirmedBook}
-              unconfirmed={unconfirmedBook}
+              isRepeatDisabled={isSaveBlocked}
+              onRepeat={() => void submitForm({ isRepeatConfirmed: true })}
+              unconfirmedTitle={unconfirmedTitle}
             />
           )}
 
@@ -1727,7 +1746,7 @@ export function BookForm(props: BookFormProps) {
             <Button
               aria-describedby={saveHint === null ? undefined : SAVE_HINT_ID}
               className="h-11 flex-1 sm:h-10 sm:flex-none"
-              disabled={isPending || isSaveBlocked}
+              disabled={isPending || isSaveBlocked || isRepeatUnsafe}
               loading={isPending}
               ref={saveButtonRef}
               type="submit"

@@ -4,6 +4,7 @@ import type { BookView, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import { RepeatCreateAction } from "@/components/repeat-create-action";
 import {
   UnknownOutcomeNotice,
   type UnknownOutcomeState,
@@ -12,21 +13,28 @@ import { Link } from "@/i18n/navigation";
 
 import type { useCheckCreatedBook } from "../api/use-create-book";
 
-export type UnconfirmedBook = { isReviewed: boolean; title: string };
-
 type CreatedBookCheckProps = {
   check: ReturnType<typeof useCheckCreatedBook>;
-  onReview: (reviewed: UnconfirmedBook) => void;
-  unconfirmed: Nullable<UnconfirmedBook>;
+  isRepeatDisabled: boolean;
+  onRepeat: () => void;
+  unconfirmedTitle: Nullable<string>;
 };
 
-export function CreatedBookCheck({ check, onReview, unconfirmed }: CreatedBookCheckProps) {
+export function CreatedBookCheck({
+  check,
+  isRepeatDisabled,
+  onRepeat,
+  unconfirmedTitle,
+}: CreatedBookCheckProps) {
   const tFilters = useTranslations("common.filters");
 
   return (
-    <UnknownOutcomeNotice state={noticeState({ check, onReview, unconfirmed })}>
+    <UnknownOutcomeNotice state={noticeState({ check, unconfirmedTitle })}>
       {check.data === undefined ? null : (
-        <FoundBooks books={check.data} emptyLabel={tFilters("noResults")} />
+        <>
+          <FoundBooks books={check.data} emptyLabel={tFilters("noResults")} />
+          <RepeatCreateAction disabled={isRepeatDisabled} onConfirm={onRepeat} />
+        </>
       )}
     </UnknownOutcomeNotice>
   );
@@ -53,17 +61,13 @@ function FoundBooks({ books, emptyLabel }: { books: readonly BookView[]; emptyLa
 
 function noticeState({
   check,
-  onReview,
-  unconfirmed,
-}: CreatedBookCheckProps): Nullable<UnknownOutcomeState> {
-  if (unconfirmed === null) return null;
+  unconfirmedTitle,
+}: Pick<CreatedBookCheckProps, "check" | "unconfirmedTitle">): Nullable<UnknownOutcomeState> {
+  if (unconfirmedTitle === null) return null;
   if (check.isPending) return { kind: "checking" };
   return {
     hasCheckFailed: check.isError,
     kind: "unresolved",
-    onCheck: () => {
-      onReview({ isReviewed: true, title: unconfirmed.title });
-      check.mutate(unconfirmed.title);
-    },
+    onCheck: () => check.mutate(unconfirmedTitle),
   };
 }

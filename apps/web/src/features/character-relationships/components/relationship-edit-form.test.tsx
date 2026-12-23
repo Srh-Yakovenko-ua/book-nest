@@ -269,6 +269,15 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+async function openEditorWithLostPatchAnswer() {
+  failingPatches = 1;
+  const view = renderEditor();
+  await rewriteDescription();
+  await openSection(editor.advanced.section);
+  await userEvent.click(canonicalSwitch());
+  return view;
+}
+
 async function openSection(title: string) {
   await userEvent.click(await screen.findByRole("button", { name: title }));
 }
@@ -299,7 +308,7 @@ function renderCharacterEditor() {
 
 function renderEditor() {
   const onClose = vi.fn<() => void>();
-  const { queryClient } = renderWithProviders(
+  const { queryClient, unmount } = renderWithProviders(
     <RelationshipEditorDialog
       bookOptions={[BOOK]}
       onClose={onClose}
@@ -308,7 +317,7 @@ function renderEditor() {
       target={{ mode: "edit", relationshipId: RELATIONSHIP_ID }}
     />,
   );
-  return { onClose, queryClient };
+  return { onClose, queryClient, unmount };
 }
 
 function requestsTo(pathname: string): URL[] {
@@ -380,6 +389,10 @@ function serveSuggestions(page: unknown): Promise<Response> {
     return Promise.resolve(jsonResponse({ message: "Internal server error" }, 500));
   }
   return Promise.resolve(jsonResponse(page));
+}
+
+function storeCanonicalChange() {
+  stored = { ...stored, isCanonical: !stored.isCanonical };
 }
 
 function suggestedRoles(): Nullable<string>[] {
@@ -726,6 +739,109 @@ describe("RelationshipEditorDialog edit: saving", () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(toast.success).toHaveBeenCalledWith(copy.toast.updated);
+    expect(writeMethods()).toEqual(["PATCH"]);
+  });
+
+  it("keeps the unsent book details for a retry when a lost PATCH answer turns out to be saved", async () => {
+    const { onClose } = await openEditorWithLostPatchAnswer();
+    storeCanonicalChange();
+
+    await userEvent.click(saveButton());
+
+    expect(await screen.findByText(editor.partialSave.title)).toBeInTheDocument();
+    expect(descriptionField()).toHaveValue(NEW_DESCRIPTION);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(writeMethods()).toEqual(["PATCH"]);
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+
+    await userEvent.click(screen.getByRole("button", { name: editor.partialSave.retry }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith(copy.toast.updated);
+    expect(writeMethods()).toEqual(["PATCH", "PUT"]);
+    expect(writeRequests().at(-1)?.body).toEqual(
+      expect.objectContaining({ description: NEW_DESCRIPTION }),
+    );
+  });
+
+  it("sends the later description once a repeated check confirms the lost PATCH", async () => {
+    const laterText = " Згодом.";
+    const { onClose } = await openEditorWithLostPatchAnswer();
+    await userEvent.click(saveButton());
+    const check = await screen.findByRole("button", { name: messages.common.outcome.check });
+
+    await userEvent.type(descriptionField(), laterText);
+    storeCanonicalChange();
+    await userEvent.click(check);
+
+    expect(await screen.findByText(editor.partialSave.title)).toBeInTheDocument();
+    expect(descriptionField()).toHaveValue(`${NEW_DESCRIPTION}${laterText}`);
+    expect(toast.success).not.toHaveBeenCalled();
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+
+    await userEvent.click(screen.getByRole("button", { name: editor.partialSave.retry }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(writeMethods()).toEqual(["PATCH", "PUT"]);
+    expect(writeRequests().at(-1)?.body).toEqual(
+      expect.objectContaining({ description: `${NEW_DESCRIPTION}${laterText}` }),
+    );
+  });
+
+  it("offers no further write when the book PUT after a recovered PATCH has no answer either", async () => {
+    const { onClose } = await openEditorWithLostPatchAnswer();
+    storeCanonicalChange();
+    await userEvent.click(saveButton());
+    await screen.findByText(editor.partialSave.title);
+    await waitFor(() => expect(saveButton()).toBeEnabled());
+    failingUpserts = 1;
+    failingUpsertStatus = 500;
+
+    await userEvent.click(screen.getByRole("button", { name: editor.partialSave.retry }));
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: editor.partialSave.retry }),
+    ).not.toBeInTheDocument();
+
+    const readsBeforeCheck = requestsTo(PATHS.editable).length;
+    await userEvent.click(screen.getByRole("button", { name: messages.common.outcome.check }));
+    await waitFor(() =>
+      expect(requestsTo(PATHS.editable).length).toBeGreaterThan(readsBeforeCheck),
+    );
+
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+    expect(writeMethods()).toEqual(["PATCH", "PUT"]);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("warns about the partial save when the editor is gone before the lost PATCH is confirmed", async () => {
+    const respond = fetchMock.getMockImplementation();
+    let losePatchAnswer: () => void = () => undefined;
+    const patchAnswer = new Promise<void>((resolve) => {
+      losePatchAnswer = resolve;
+    });
+    fetchMock.mockImplementation(async (input, init) => {
+      if (init?.method === "PATCH") await patchAnswer;
+      if (respond === undefined) throw new Error("no route");
+      return respond(input, init);
+    });
+    const { unmount } = await openEditorWithLostPatchAnswer();
+    storeCanonicalChange();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(writeMethods()).toEqual(["PATCH"]));
+
+    unmount();
+    losePatchAnswer();
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledExactlyOnceWith(editor.partialSave.title),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
     expect(writeMethods()).toEqual(["PATCH"]);
   });
 
