@@ -77,7 +77,7 @@ export function FormDialogBody({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 sm:px-6",
+        "relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 sm:px-6",
         FRAME_LAYOUT.crampedRegion,
         FRAME_LAYOUT.touchControls,
         className,
