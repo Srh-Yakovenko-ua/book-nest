@@ -494,7 +494,7 @@ describe("TagsView", () => {
       expect(preview.style.color).toBe("var(--tag-sky-foreground)");
     });
 
-    it("keeps the dialog open with a form-level error on an unexpected failure", async () => {
+    it("keeps the dialog open and blocks a repeat when the result is unknown", async () => {
       mockTagsApi({ "POST /api/tags": failure(500) });
       renderTags();
 
@@ -504,8 +504,10 @@ describe("TagsView", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "Додати тег" }));
 
       expect(
-        await within(dialog).findByText(messages.common.form.errors.fallback),
+        await within(dialog).findByText(messages.common.outcome.unresolved),
       ).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Додати тег" })).toBeDisabled();
+      expect(requestsTo("POST /api/tags")).toHaveLength(1);
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
@@ -549,7 +551,7 @@ describe("TagsView", () => {
       });
     });
 
-    it("maps a duplicate name to the name field and closes on cancel without a confirm", async () => {
+    it("maps a duplicate name to the name field and asks before discarding it", async () => {
       mockTagsApi({ "PATCH /api/tags/tag-slow-burn": failure(409) });
       renderTags();
 
@@ -564,8 +566,10 @@ describe("TagsView", () => {
 
       await userEvent.click(within(dialog).getByRole("button", { name: "Скасувати" }));
 
+      const discard = await screen.findByRole("alertdialog", { name: "Відхилити зміни?" });
+      await userEvent.click(within(discard).getByRole("button", { name: "Відхилити зміни" }));
+
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
 
     it("stays open on Escape while the edit is saving and closes once it is saved", async () => {
