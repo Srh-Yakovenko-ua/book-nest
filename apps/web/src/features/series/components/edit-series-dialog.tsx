@@ -20,7 +20,7 @@ import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog"
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
-import { useUpdateSeries } from "../api/use-update-series";
+import { useRefreshChangedSeries, useUpdateSeries } from "../api/use-update-series";
 import { useSeriesRejection } from "../hooks/use-series-rejection";
 
 type EditSeriesDialogProps = {
@@ -62,6 +62,7 @@ function EditSeriesForm({
   const tForm = useTranslations("common.form");
   const tToast = useTranslations("series.toast");
   const updateSeries = useUpdateSeries(series.id);
+  const refreshChangedSeries = useRefreshChangedSeries();
   const readFreshSeries = useReadFreshSeries();
   const outcome = useSubmissionOutcome();
   const explainRejection = useSeriesRejection();
@@ -90,6 +91,7 @@ function EditSeriesForm({
         setHasLaterInput(true);
       },
       readInput: () => form.getValues(),
+      refreshVerified: refreshChangedSeries,
       verify: async () => {
         const saved = seriesFormDefaults(await readFreshSeries(series.id));
         const remaining = seriesFormPatch({ baseline: saved, current: values });

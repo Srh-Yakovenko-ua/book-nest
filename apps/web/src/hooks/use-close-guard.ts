@@ -10,6 +10,11 @@ const HISTORY_SENTINEL = {
   key: "closeGuard",
 } as const;
 
+const historyGuarding: { guards: symbol[]; isReleasing: boolean } = {
+  guards: [],
+  isReleasing: false,
+};
+
 const historyStateSchema = z.record(z.string(), z.unknown()).catch({});
 
 export type CloseGuardDraft = {
@@ -21,7 +26,7 @@ export type CloseGuardDraft = {
 export const CLEAN_CLOSE_GUARD_DRAFT: CloseGuardDraft = { isDirty: false, isPending: false };
 
 type CloseGuard = {
-  close: () => void;
+  close: (exit?: () => void) => void;
   discardDialog: {
     isUnresolved: boolean;
     onCloseAutoFocus: (event: Event) => void;
@@ -35,7 +40,6 @@ type CloseGuard = {
 
 type CloseGuardOptions = CloseGuardDraft & {
   focusFallback: () => void;
-  guardHistory?: boolean;
   isOpen: boolean;
   onClose: () => void;
   onLeave?: () => void;
@@ -47,7 +51,6 @@ type Exit = Nullable<() => void>;
 
 export function useCloseGuard({
   focusFallback,
-  guardHistory = false,
   isDirty,
   isOpen,
   isPending,
@@ -58,7 +61,6 @@ export function useCloseGuard({
   const [discardReason, setDiscardReason] = useState<Nullable<DiscardReason>>(null);
   const focusBeforePromptRef = useRef<Nullable<HTMLElement>>(null);
   const isDraftDiscardedRef = useRef(false);
-  const isSentinelCurrentRef = useRef(false);
   const isHistoryArmedRef = useRef(false);
   const exitAfterReleaseRef = useRef<Exit>(null);
   const needsConfirmation = isDirty || isUnresolved;
@@ -114,7 +116,6 @@ export function useCloseGuard({
 
   const confirmHistoryLeave = useEffectEvent(() => {
     pushHistorySentinel();
-    isSentinelCurrentRef.current = true;
     if (!isPending) openPrompt({ kind: "history" });
   });
 
@@ -131,43 +132,39 @@ export function useCloseGuard({
   }, [isGuarding]);
 
   useEffect(() => {
-    if (!guardHistory || !isGuarding) return;
+    if (!isGuarding) return;
+
+    const guard = Symbol("closeGuard");
+    const guardedPath = window.location.pathname;
 
     function interceptHistoryLeave() {
-      isSentinelCurrentRef.current = hasHistorySentinel();
-      if (isSentinelCurrentRef.current) return;
-      confirmHistoryLeave();
+      if (historyGuarding.isReleasing || hasHistorySentinel()) return;
+      if (historyGuarding.guards.at(-1) === guard) confirmHistoryLeave();
     }
 
-    const guardedPath = window.location.pathname;
-    pushHistorySentinel();
-    isSentinelCurrentRef.current = true;
+    historyGuarding.guards.push(guard);
+    if (!historyGuarding.isReleasing && !hasHistorySentinel()) pushHistorySentinel();
     isHistoryArmedRef.current = true;
     window.addEventListener("popstate", interceptHistoryLeave);
 
     return () => {
       window.removeEventListener("popstate", interceptHistoryLeave);
+      historyGuarding.guards = historyGuarding.guards.filter((other) => other !== guard);
       isHistoryArmedRef.current = false;
       const exit = exitAfterReleaseRef.current;
       exitAfterReleaseRef.current = null;
       const isPageReplaced = window.location.pathname !== guardedPath;
       if (isPageReplaced) forgetSentinelEntryKey();
-      const isSentinelCurrent =
-        !isPageReplaced && isSentinelCurrentRef.current && hasHistorySentinel();
-      isSentinelCurrentRef.current = false;
-
-      if (!isSentinelCurrent) {
+      if (isPageReplaced || historyGuarding.guards.length > 0 || !hasHistorySentinel()) {
         exit?.();
         return;
       }
-
-      if (exit !== null) window.addEventListener("popstate", () => exit(), { once: true });
-      window.history.back();
+      releaseHistorySentinel(exit);
     };
-  }, [guardHistory, isGuarding]);
+  }, [isGuarding]);
 
   return {
-    close: () => finishClose(onLeave ?? null),
+    close: (exit) => finishClose(exit ?? onLeave ?? null),
     discardDialog: {
       isUnresolved,
       onCloseAutoFocus: returnFocusToDraft,
@@ -191,9 +188,9 @@ export function useReleaseOrphanedHistorySentinel() {
   const isReleasedRef = useRef(false);
 
   useEffect(() => {
-    if (isReleasedRef.current || !hasHistorySentinel()) return;
+    if (isReleasedRef.current || historyGuarding.guards.length > 0 || !hasHistorySentinel()) return;
     isReleasedRef.current = true;
-    window.history.back();
+    releaseHistorySentinel(null);
   }, []);
 }
 
@@ -243,6 +240,24 @@ function readSentinelEntryKey(): Nullable<string> {
   } catch {
     return null;
   }
+}
+
+function releaseHistorySentinel(exit: Exit) {
+  if (historyGuarding.isReleasing) {
+    if (exit !== null) window.addEventListener("popstate", () => exit(), { once: true });
+    return;
+  }
+  historyGuarding.isReleasing = true;
+  window.addEventListener(
+    "popstate",
+    () => {
+      historyGuarding.isReleasing = false;
+      if (historyGuarding.guards.length > 0 && !hasHistorySentinel()) pushHistorySentinel();
+      exit?.();
+    },
+    { once: true },
+  );
+  window.history.back();
 }
 
 function rememberSentinelEntryKey() {

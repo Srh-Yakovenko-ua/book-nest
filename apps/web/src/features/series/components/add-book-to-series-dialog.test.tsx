@@ -1,13 +1,32 @@
 import type { ReactNode } from "react";
 
 import { BOOK_SERIES_ERROR_CODES } from "@app/shared";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const routerPush = vi.hoisted(() => vi.fn());
+
 vi.mock("@/i18n/navigation", () => ({
-  Link: ({ children, href }: { children: ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
+  Link: ({
+    children,
+    href,
+    onNavigate,
+  }: {
+    children: ReactNode;
+    href: string;
+    onNavigate?: (event: { preventDefault: () => void }) => void;
+  }) => (
+    <a
+      href={href}
+      onClick={(event) => {
+        event.preventDefault();
+        onNavigate?.({ preventDefault: () => undefined });
+      }}
+    >
+      {children}
+    </a>
   ),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: routerPush, replace: vi.fn() }),
 }));
 
 import {
@@ -292,6 +311,31 @@ describe("AddBookToSeriesDialog", () => {
   });
 });
 
+describe("AddBookToSeriesDialog leaving for a new book", () => {
+  it("asks before a changed part number is dropped, then leaves once", async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(jsonResponse({ ...SOLO_BOOKS_PAGE, items: [], totalCount: 0 }, 200)),
+    );
+    renderWithProviders(<ClosingDialog />);
+    await userEvent.click(searchOptionButton());
+    await userEvent.type(
+      screen.getByRole("spinbutton", { name: addBookDialog.partNumber }),
+      "{ArrowUp}",
+    );
+
+    await userEvent.click(await screen.findByRole("link", { name: addBookDialog.createNew }));
+    expect(routerPush).not.toHaveBeenCalled();
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.discardChanges.confirm }),
+    );
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledOnce());
+    expect(routerPush).toHaveBeenCalledWith(
+      expect.stringContaining(`/books/new?seriesId=${SERIES_ID}`),
+    );
+  });
+});
+
 function answerLinkWith(respondToLink: () => Promise<Response>) {
   fetchMock.mockImplementation((input, init) => {
     const url = String(input);
@@ -317,6 +361,18 @@ async function chooseBookAndSubmit() {
     "{ArrowUp}",
   );
   await userEvent.click(screen.getByRole("button", { name: addBookDialog.submit }));
+}
+
+function ClosingDialog() {
+  const [open, setOpen] = useState(true);
+  return (
+    <AddBookToSeriesDialog
+      defaultPartNumber={2}
+      onOpenChange={setOpen}
+      open={open}
+      seriesId={SERIES_ID}
+    />
+  );
 }
 
 function jsonResponse(body: unknown, status: number): Response {

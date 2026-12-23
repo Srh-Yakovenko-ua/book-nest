@@ -6,6 +6,7 @@ import type {
   OwnershipPurchaseInfoPatch,
 } from "../infrastructure/books.repository.js";
 
+import { BadRequestError } from "../../../core/exceptions/errors.js";
 import { parseIsoDate } from "../../../core/iso-date.js";
 import { buildBookOwnershipFields } from "./book-ownership-fields.js";
 
@@ -29,6 +30,8 @@ type OwnershipTransition =
 type StoredPurchase = Nullable<
   Pick<NonNullable<BookWithRelations["purchaseInfo"]>, "currency" | "expectedPrice">
 >;
+
+const PURCHASE_CURRENCY_REQUIRED_MESSAGE = "Currency is required for a purchase price";
 
 const TRANSITION_TARGET_STATUS: Record<OwnershipTransition["kind"], OwnershipStatus> = {
   "mark-bought": "owned",
@@ -92,14 +95,25 @@ function resolveBoughtCurrency({
 }: {
   fields: MarkBoughtInput;
   storedPurchase: StoredPurchase;
-}): MarkBoughtInput["currency"] {
+}): OwnershipPurchaseInfoPatch["currency"] {
   if (fields.expectedPrice === null) {
     return null;
   }
-  const keepsStoredAmount =
-    fields.expectedPrice === undefined &&
-    storedPurchase !== null &&
-    storedPurchase.expectedPrice !== null &&
-    storedPurchase.currency !== null;
-  return keepsStoredAmount ? undefined : fields.currency;
+  const storedCurrency = storedPurchase?.currency ?? null;
+  if (fields.expectedPrice === undefined) {
+    const storedPrice = storedPurchase?.expectedPrice ?? null;
+    if (storedPrice === null) {
+      return fields.currency;
+    }
+    if (storedCurrency !== null) {
+      return undefined;
+    }
+  }
+  const currency = fields.currency === undefined ? storedCurrency : fields.currency;
+  if (currency === null) {
+    throw new BadRequestError(PURCHASE_CURRENCY_REQUIRED_MESSAGE, {
+      fields: [{ field: "currency", message: PURCHASE_CURRENCY_REQUIRED_MESSAGE }],
+    });
+  }
+  return currency;
 }

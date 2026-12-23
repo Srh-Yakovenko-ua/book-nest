@@ -243,7 +243,7 @@ export function RelationshipEditForm({
   }, bookSections.openErrorSections);
 
   function requestSave() {
-    if (isPending) return;
+    if (isPending || outcome.isUnresolved) return;
     if (!hasDraftChanges && !editSave.isPartiallySaved) return;
     if (saveHold !== null) {
       focusSaveHold(saveHold);
@@ -343,7 +343,7 @@ export function RelationshipEditForm({
         isBusy={isPending}
         notice={
           <>
-            {editSave.isPartiallySaved ? (
+            {editSave.isPartiallySaved && outcome.notice === null ? (
               <RelationshipPartialSaveNotice isPending={isPending} onRetry={requestSave} />
             ) : null}
             {isUnchanged ? (
@@ -365,7 +365,7 @@ export function RelationshipEditForm({
         <RelationshipEditorAction
           aria-describedby={isUnchanged ? unchangedReasonId : saveHold?.reasonId}
           aria-disabled={saveHold === null ? undefined : true}
-          disabled={isPending || isUnchanged}
+          disabled={isPending || isUnchanged || outcome.isUnresolved}
           loading={isPending}
           type="submit"
         >

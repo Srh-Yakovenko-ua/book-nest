@@ -9,6 +9,7 @@ export const listKeys = {
   deletionPreview: (id: string) => [LISTS_ROOT, "deletion-preview", id] as const,
   detail: (id: string) => [...LISTS_DETAILS, id] as const,
   details: LISTS_DETAILS,
+  edit: (id: string) => [LISTS_ROOT, "edit", id] as const,
   facets: (id: string) => [LISTS_ROOT, "facets", id] as const,
   index: LISTS_INDEX,
   list: (params: ListsListParams) => [...LISTS_INDEX, params] as const,

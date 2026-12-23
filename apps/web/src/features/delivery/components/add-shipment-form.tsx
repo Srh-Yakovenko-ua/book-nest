@@ -62,7 +62,7 @@ export function AddShipmentForm({
     shouldFocusError: false,
   });
   const typedTrackingNumber = useWatch({ control, name: "trackingNumber" });
-  const isSubmitDisabled = submission.hasUnsavedLaterInput || submission.isRepeatUnsafe;
+  const isSubmitDisabled = submission.hasUnsavedLaterInput || submission.isUnresolved;
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty: typedTrackingNumber.trim() !== "",

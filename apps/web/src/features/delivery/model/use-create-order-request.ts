@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryState } from "nuqs";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import type { CollectionPresence } from "@/lib/collection-presence";
 
@@ -12,18 +12,16 @@ export function useCreateOrderRequest(orderablePresence: CollectionPresence) {
     DELIVERY_CREATE_ORDER.urlKey,
     DELIVERY_CREATE_ORDER.parser,
   );
+  const [isOpen, setOpen] = useState(false);
   const isRequested = requested !== null;
   const hasOrderableBooks = orderablePresence.kind === "ready" && orderablePresence.total > 0;
-  const isUnfulfillable = isRequested && orderablePresence.kind !== "pending" && !hasOrderableBooks;
+  const isAnswered = isRequested && orderablePresence.kind !== "pending";
+
+  if (isRequested && hasOrderableBooks && !isOpen) setOpen(true);
 
   useEffect(() => {
-    if (isUnfulfillable) void setRequested(null);
-  }, [isUnfulfillable, setRequested]);
+    if (isAnswered) void setRequested(null);
+  }, [isAnswered, setRequested]);
 
-  return {
-    dismiss: () => {
-      if (isRequested) void setRequested(null);
-    },
-    isOpen: isRequested && hasOrderableBooks,
-  };
+  return { dismiss: () => setOpen(false), isOpen };
 }

@@ -61,13 +61,14 @@ type QueueReturn = {
 
 export function useAddToReadingQueue() {
   const queryClient = useQueryClient();
+  const sync = useReadingQueueSync("queueChanged");
 
   return useMutation({
     mutationFn: async (input: AddToReadingQueueInput) =>
       ReadingQueueViewSchema.parse(await readingQueueControllerAddToQueue(input)),
     mutationKey: queueWriteKeys.all,
     onError: (error) => reconcileFailedQueueWrite(queryClient, { change: "queueChanged", error }),
-    onSuccess: (view) => applyReadingQueueView(queryClient, view),
+    onSuccess: (view) => sync(view),
   });
 }
 
@@ -105,8 +106,17 @@ export function useReadingQueueSummary() {
   });
 }
 
+export function useReadingQueueSync(change: BookChange) {
+  const queryClient = useQueryClient();
+
+  return (view?: ReadingQueueView) => {
+    void bookChangeEffects.readingQueueChanged(queryClient, { change, view });
+  };
+}
+
 export function useRemoveFromQueue() {
   const queryClient = useQueryClient();
+  const sync = useReadingQueueSync("queueChanged");
 
   return useMutation({
     mutationFn: async (bookId: string): Promise<QueueRemoval> => {
@@ -117,13 +127,14 @@ export function useRemoveFromQueue() {
     },
     mutationKey: queueWriteKeys.all,
     onError: (error) => reconcileFailedQueueWrite(queryClient, { change: "queueChanged", error }),
-    onSuccess: ({ view }) => applyReadingQueueView(queryClient, view),
+    onSuccess: ({ view }) => sync(view),
   });
 }
 
 export function useReorderReadingQueue(params?: ReadingQueueControllerGetQueueParams) {
   const queryClient = useQueryClient();
   const queueKey = readingQueueKeys.queue(params);
+  const sync = useReadingQueueSync("queueReordered");
 
   return useMutation<ReadingQueueView, Error, string[], QueueReorder>({
     mutationFn: async (order) =>
@@ -144,15 +155,14 @@ export function useReorderReadingQueue(params?: ReadingQueueControllerGetQueuePa
       assertCurrentSession(scope);
       return arrangeQueue(queryClient, { order, queueKey });
     },
-    onSuccess: (view) => {
-      void bookChangeEffects.readingQueueChanged(queryClient, { change: "queueReordered", view });
-    },
+    onSuccess: (view) => sync(view),
     scope: QUEUE_ORDER_SCOPE,
   });
 }
 
 export function useReturnToReadingQueue() {
   const queryClient = useQueryClient();
+  const sync = useReadingQueueSync("queueChanged");
 
   return useMutation({
     mutationFn: async (removed: ReadingQueueRemovedEntry): Promise<QueueReturn> => {
@@ -168,12 +178,13 @@ export function useReturnToReadingQueue() {
     },
     mutationKey: queueWriteKeys.all,
     onError: (error) => reconcileFailedQueueWrite(queryClient, { change: "queueChanged", error }),
-    onSuccess: ({ view }) => applyReadingQueueView(queryClient, view),
+    onSuccess: ({ view }) => sync(view),
   });
 }
 
 export function useStartReadingFromQueue() {
   const queryClient = useQueryClient();
+  const sync = useReadingQueueSync("readingChanged");
 
   return useMutation({
     mutationFn: async ({ bookId, removeFromQueue }: { bookId: string; removeFromQueue: boolean }) =>
@@ -182,14 +193,8 @@ export function useStartReadingFromQueue() {
       ),
     mutationKey: queueWriteKeys.all,
     onError: (error) => reconcileFailedQueueWrite(queryClient, { change: "readingChanged", error }),
-    onSuccess: (view) => {
-      void bookChangeEffects.readingQueueChanged(queryClient, { change: "readingChanged", view });
-    },
+    onSuccess: (view) => sync(view),
   });
-}
-
-function applyReadingQueueView(queryClient: QueryClient, view: ReadingQueueView) {
-  void bookChangeEffects.readingQueueChanged(queryClient, { change: "queueChanged", view });
 }
 
 function arrangeQueue(

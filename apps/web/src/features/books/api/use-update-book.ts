@@ -31,6 +31,12 @@ const TITLE_EDIT_FIELDS: ReadonlySet<string> = new Set<keyof GuardedBookEdit>([
   "title",
 ]);
 
+export function useBookEditSync() {
+  const queryClient = useQueryClient();
+
+  return (input: UpdateBookInput) => applyBookEditEffects({ input, queryClient });
+}
+
 export function useFreshBookEdit({
   id,
   isAsShown,

@@ -3,6 +3,7 @@
 import type { NoteView, Nullable } from "@app/shared";
 import type { RefObject } from "react";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import type { NoteDraft } from "../hooks/use-note-rejection";
 import type { NoteFormInput, NoteFormValues } from "../model/note-form-schema";
 import type { NoteFormTarget } from "../model/note-form-target";
 
+import { applyUpdatedNote, cachedBookNoteCharacterIds } from "../api/note-mutation-effects";
 import { readEntityNotes } from "../api/read-entity-notes";
 import { useCheckCreatedNote } from "../api/use-check-created-note";
 import { useCreateNote } from "../api/use-create-note";
@@ -122,12 +124,15 @@ function CreateNoteForm({
   );
   const [formError, setFormError] = useState<Nullable<string>>(null);
   const [isReviewed, setReviewed] = useState(false);
+  const isRepeatBlocked = outcome.isUnresolved && !(isReviewed && createdCheck.isSuccess);
 
   function create(values: NoteFormValues, draft: NoteDraft) {
+    if (isRepeatBlocked) return;
     const request = noteCreateRequest(values);
     setFormError(null);
     setReviewed(false);
     void outcome.submit({
+      allowsRepeat: true,
       onRejected: ({ error, isMounted }) => {
         const fallback = tToast("createError");
         if (!isMounted) {
@@ -140,6 +145,7 @@ function CreateNoteForm({
         linkSavedToast({ toastId: toast.success(tToast("created")), write: result });
         if (isMounted) onDone();
       },
+      refreshVerified: null,
       verify: async () => {
         await createdCheck.mutateAsync(request);
         return false;
@@ -164,7 +170,7 @@ function CreateNoteForm({
   return (
     <NoteForm
       baseline={baseline}
-      isRepeatBlocked={outcome.isUnresolved && !(isReviewed && createdCheck.isSuccess)}
+      isRepeatBlocked={isRepeatBlocked}
       onCancel={onCancel}
       onDraftChange={onDraftChange}
       onSubmit={create}
@@ -194,6 +200,7 @@ function EditNoteForm({
 }) {
   const tForm = useTranslations("common.form");
   const tToast = useTranslations("notes.toast");
+  const queryClient = useQueryClient();
   const updateNote = useUpdateNote({ refresh: "background" });
   const outcome = useSubmissionOutcome();
   const explainRejection = useNoteRejection();
@@ -206,6 +213,7 @@ function EditNoteForm({
   const { context, entity, note } = opened;
 
   function save(values: NoteFormValues, draft: NoteDraft) {
+    if (outcome.isUnresolved) return;
     const patch = noteFormPatch({ baseline, current: values, entityType: entity.type });
     if (patch === null) return;
     const leavesContext =
@@ -217,6 +225,8 @@ function EditNoteForm({
       });
     setFormError(null);
     setLaterInputLeft(false);
+    const previousCharacterIds = cachedBookNoteCharacterIds(queryClient, { noteId: note.id });
+    let confirmed: Nullable<NoteView> = null;
     void outcome.submit({
       onRejected: ({ error, isMounted }) => {
         const fallback = tToast("updateError");
@@ -239,9 +249,14 @@ function EditNoteForm({
         onDone();
       },
       readInput: () => draft.form.getValues(),
+      refreshVerified: () => {
+        if (confirmed === null) return;
+        void applyUpdatedNote(queryClient, { note: confirmed, previousCharacterIds });
+      },
       verify: async () => {
         const { notes } = await readEntityNotes(entity);
         const fresh = notes.find(({ id }) => id === note.id);
+        confirmed = fresh ?? null;
         return fresh !== undefined && isNotePatchSaved({ note: fresh, patch });
       },
       write: async () => {
@@ -259,7 +274,7 @@ function EditNoteForm({
   return (
     <NoteForm
       baseline={baseline}
-      isRepeatBlocked={false}
+      isRepeatBlocked={outcome.isUnresolved}
       onCancel={onCancel}
       onDraftChange={onDraftChange}
       onSubmit={save}

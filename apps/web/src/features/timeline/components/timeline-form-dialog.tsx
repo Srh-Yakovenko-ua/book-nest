@@ -8,6 +8,7 @@ import {
   TIMELINE_INPUT_LIMITS,
 } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -40,6 +41,7 @@ import { isPatchSaved } from "@/lib/is-patch-saved";
 
 import type { TimelineFormValues } from "../model/timeline-form-schema";
 
+import { invalidateTimelineLineQueries } from "../api/timeline-keys";
 import { readBookTimelines } from "../api/use-book-timelines";
 import { useCreateTimeline } from "../api/use-create-timeline";
 import { useUpdateTimeline } from "../api/use-update-timeline";
@@ -91,6 +93,7 @@ function TimelineForm({
   const tForm = useTranslations("common.form");
   const tErrors = useTranslations("timeline.errors");
   const tToast = useTranslations("timeline.toast");
+  const queryClient = useQueryClient();
   const createTimeline = useCreateTimeline();
   const updateTimeline = useUpdateTimeline();
   const outcome = useSubmissionOutcome();
@@ -164,6 +167,7 @@ function TimelineForm({
         toast.success(tToast("lineCreated"));
         if (isMounted) onDone();
       },
+      refreshVerified: null,
       verify: null,
       write: () => createTimeline.mutateAsync({ bookId, input: timelineFormValuesToInput(values) }),
     });
@@ -185,6 +189,7 @@ function TimelineForm({
         setLaterInput(true);
       },
       readInput: () => form.getValues(),
+      refreshVerified: () => invalidateTimelineLineQueries(queryClient, { bookId }),
       verify: async () => {
         const { timelines: lines } = await readBookTimelines({ bookId, bulk: null });
         const record = lines.find((line) => line.id === timelineId);
@@ -195,6 +200,7 @@ function TimelineForm({
   }
 
   function save(values: TimelineFormValues) {
+    if (outcome.isUnresolved) return;
     setFormError(null);
     setLaterInput(false);
     if (timeline === undefined) create(values);
@@ -277,7 +283,7 @@ function TimelineForm({
       <FormDialogFooter
         hint={isUnchangedEdit ? tForm("noChanges") : undefined}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={isUnchangedEdit || (timeline === undefined && outcome.isUnresolved)}
+        isSubmitDisabled={isUnchangedEdit || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={timeline === undefined ? t("submitCreate") : tForm("save")}
       />

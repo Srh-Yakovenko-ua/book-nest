@@ -184,6 +184,7 @@ let duplicatePatches: number;
 let failingPatches: number;
 let failingSuggestions: number;
 let failingUpserts: number;
+let failingUpsertStatus: number;
 let pairItems: CharacterRelationshipListItemView[];
 let ruleRefusals: RuleRefusal[];
 let savedCustomTypes: CharacterRelationshipCustomTypeView[];
@@ -409,6 +410,7 @@ beforeEach(() => {
   failingPatches = 0;
   failingSuggestions = 0;
   failingUpserts = 0;
+  failingUpsertStatus = 422;
   pairItems = [makeRelationshipListItem()];
   ruleRefusals = [];
   savedCustomTypes = [];
@@ -463,7 +465,7 @@ beforeEach(() => {
     if (method === "PUT" && pathname === PATHS.bookState) {
       if (failingUpserts > 0) {
         failingUpserts -= 1;
-        return Promise.resolve(jsonResponse({ message: "Internal server error" }, 500));
+        return Promise.resolve(jsonResponse({ message: "Save failed" }, failingUpsertStatus));
       }
       return Promise.resolve(jsonResponse(stored));
     }
@@ -701,9 +703,12 @@ describe("RelationshipEditorDialog edit: saving", () => {
     await userEvent.click(canonicalSwitch());
 
     await userEvent.click(saveButton());
+    await userEvent.click(
+      await screen.findByRole("button", { name: messages.common.outcome.check }),
+    );
     expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
-    await waitFor(() => expect(saveButton()).toBeEnabled());
 
+    expect(saveButton()).toBeDisabled();
     expect(writeMethods()).toEqual(["PATCH"]);
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
@@ -782,6 +787,25 @@ describe("RelationshipEditorDialog edit: saving", () => {
     expect(screen.getByText(editor.partialSave.title)).toBeInTheDocument();
     expect(screen.getByText(editor.partialSave.description)).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("offers no retry of the book PUT while its result is unknown", async () => {
+    failingUpserts = 1;
+    failingUpsertStatus = 500;
+    renderEditor();
+    await rewriteDescription();
+    await openSection(editor.advanced.section);
+    await userEvent.click(canonicalSwitch());
+
+    await userEvent.click(saveButton());
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+
+    expect(saveButton()).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: editor.partialSave.retry }),
+    ).not.toBeInTheDocument();
+    expect(descriptionField()).toHaveValue(NEW_DESCRIPTION);
+    expect(writeMethods()).toEqual(["PATCH", "PUT"]);
   });
 
   it("T14 retries only the book PUT once the PATCH has already gone through", async () => {

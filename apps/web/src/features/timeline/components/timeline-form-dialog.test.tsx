@@ -189,6 +189,38 @@ describe("TimelineFormDialog", () => {
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);
   });
 
+  it("sends no second save while the result of an edit is unknown", async () => {
+    const timeline = makeTimelineView({ id: "line-9", name: "Стара назва" });
+    fetchMock.mockImplementation((_input, init) =>
+      Promise.resolve(
+        init?.method === "PATCH"
+          ? jsonResponse({ message: "boom" }, 500)
+          : jsonResponse(makeTimelineListView({ timelines: [timeline] })),
+      ),
+    );
+    const props = mountDialog({ timeline, timelines: [timeline] });
+
+    const nameInput = screen.getByLabelText(/Назва лінії/);
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, "Нова назва");
+    const save = screen.getByRole("button", { name: messages.common.form.save });
+    await userEvent.click(save);
+    const check = await screen.findByRole("button", { name: messages.common.outcome.check });
+
+    expect(save).toBeDisabled();
+    await userEvent.type(nameInput, "{Enter}");
+    await userEvent.click(check);
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method !== "PATCH")).toHaveLength(2),
+    );
+    expect(await screen.findByText(messages.common.outcome.unresolved)).toBeInTheDocument();
+    expect(nameInput).toHaveValue("Нова назва");
+    expect(save).toBeDisabled();
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1);
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
   it("cannot be closed while the line is being saved", async () => {
     fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
     const props = mountDialog();

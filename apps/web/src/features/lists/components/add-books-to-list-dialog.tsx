@@ -23,7 +23,6 @@ import { useLibraryPresence } from "@/features/books/api/use-library-presence";
 import { BookMultiSelectPicker } from "@/features/books/components/book-multi-select-picker";
 import { BOOK_CREATE_PATH } from "@/features/books/model/book-create-href";
 import { bulkAsRequested } from "@/features/books/model/bulk-result";
-import { isRepeatUnsafe } from "@/features/books/model/submission-repeat";
 import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
 import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
@@ -35,6 +34,7 @@ import {
 } from "@/lib/recovery-feedback";
 
 import { listKeys } from "../api/list-keys";
+import { useListCacheInvalidation } from "../api/use-list-cache";
 import { useAddBooksToList } from "../api/use-list-membership";
 
 type AddBooksToListDialogProps = {
@@ -65,13 +65,14 @@ function AddBooksForm({
   const tToast = useTranslations("lists.details.toast");
   const queryClient = useQueryClient();
   const addBooks = useAddBooksToList(listId);
+  const cache = useListCacheInvalidation(listId);
   const { isBusy, isUnresolved, notice, submit } = useSubmissionOutcome();
   const [selected, setSelected] = useState<BookView[]>([]);
   const [isReconciling, setIsReconciling] = useState(false);
   const [formError, setFormError] = useState<Nullable<string>>(null);
   const [hasUnsavedLaterPick, setHasUnsavedLaterPick] = useState(false);
   const isLocked = isReconciling || isBusy;
-  const isSubmitBlocked = selected.length === 0 || isRepeatUnsafe(notice);
+  const isSubmitBlocked = selected.length === 0 || isUnresolved;
   const selectedIds = selected.map(({ id }) => id);
   const latestSelectedIdsRef = useRef(selectedIds);
 
@@ -141,6 +142,7 @@ function AddBooksForm({
           setHasUnsavedLaterPick(true);
         },
         readInput: () => latestSelectedIdsRef.current,
+        refreshVerified: cache.booksChanged,
         verify: async () => {
           const listedIds = await readListedIds();
           if (listedIds.length === selected.length) return true;

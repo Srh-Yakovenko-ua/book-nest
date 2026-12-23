@@ -572,6 +572,37 @@ describe("TagsView", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     });
 
+    it("sends no second save while the result of the edit is unknown", async () => {
+      mockTagsApi({ "PATCH /api/tags/tag-slow-burn": failure(500) });
+      renderTags();
+
+      await openTagAction("slow burn", "Редагувати");
+      const dialog = await screen.findByRole("dialog");
+      const name = within(dialog).getByLabelText("Назва тегу");
+      await userEvent.clear(name);
+      await userEvent.type(name, "slow fire");
+      const save = within(dialog).getByRole("button", { name: messages.common.form.save });
+      await userEvent.click(save);
+      const check = await within(dialog).findByRole("button", {
+        name: messages.common.outcome.check,
+      });
+
+      expect(save).toBeDisabled();
+      await userEvent.type(name, "{Enter}");
+      const readsBefore = requestsTo("GET /api/tags/catalog").length;
+      await userEvent.click(check);
+
+      await waitFor(() =>
+        expect(requestsTo("GET /api/tags/catalog").length).toBeGreaterThan(readsBefore),
+      );
+      expect(
+        await within(dialog).findByText(messages.common.outcome.unresolved),
+      ).toBeInTheDocument();
+      expect(name).toHaveValue("slow fire");
+      expect(save).toBeDisabled();
+      expect(requestsTo("PATCH /api/tags/tag-slow-burn")).toHaveLength(1);
+    });
+
     it("stays open on Escape while the edit is saving and closes once it is saved", async () => {
       const saving = deferred<Response>();
       mockTagsApi({ "PATCH /api/tags/tag-slow-burn": () => saving.promise });

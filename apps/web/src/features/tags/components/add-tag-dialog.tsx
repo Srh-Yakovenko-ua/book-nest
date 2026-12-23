@@ -56,6 +56,7 @@ function AddTagForm({ onCancel, onDone, onDraftChange }: FormDialogControls) {
   const [formError, setFormError] = useState<Nullable<string>>(null);
 
   function create({ description, ...values }: TagFormValues, form: TagFormApi) {
+    if (outcome.isUnresolved) return;
     setFormError(null);
     void outcome.submit({
       onRejected: ({ error, isMounted }) => {
@@ -67,6 +68,7 @@ function AddTagForm({ onCancel, onDone, onDraftChange }: FormDialogControls) {
         if (isMounted) onDone();
       },
       readInput: () => form.getValues(),
+      refreshVerified: null,
       verify: null,
       write: () =>
         createTag.mutateAsync({ ...values, ...(description === "" ? {} : { description }) }),

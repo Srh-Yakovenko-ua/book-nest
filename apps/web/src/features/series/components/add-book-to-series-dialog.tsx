@@ -7,6 +7,7 @@ import {
   BOOK_SERIES_PART_NUMBER_TAKEN_CODE,
   BookPartNumberSchema,
 } from "@app/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -29,6 +30,7 @@ import { FieldError } from "@/components/ui/field-error";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { useFreshBookEdit } from "@/features/books";
+import { bookChangeEffects } from "@/features/books/api/book-change-effects";
 import { useReadFreshBook } from "@/features/books/api/use-book";
 import { BookSingleSelectPicker } from "@/features/books/components/book-single-select-picker";
 import { isBookEditConflict } from "@/features/books/model/book-edit-conflict";
@@ -42,7 +44,7 @@ import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog"
 import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
 import { useLocalizedResolver } from "@/hooks/use-localized-resolver";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
 import { ApiError } from "@/lib/http-client";
 import { linkSavedToast } from "@/lib/recovery-feedback";
@@ -73,6 +75,8 @@ type AddBookToSeriesDialogProps = {
   seriesId: string;
 };
 
+type LinkNavigation = { preventDefault: () => void };
+
 const choiceCardClass =
   "flex w-full cursor-pointer items-center gap-3 rounded-lg border border-border bg-card p-4 text-left transition-colors hover:border-accent-border focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
@@ -84,6 +88,7 @@ export function AddBookToSeriesDialog({
   seriesId,
 }: AddBookToSeriesDialogProps) {
   const t = useTranslations("series.addBookDialog");
+  const router = useRouter();
   const [step, setStep] = useState<AddBookStep>("choose");
   const dialog = useFormDialog({
     onClose: () => {
@@ -119,6 +124,7 @@ export function AddBookToSeriesDialog({
       <AddBookForm
         {...dialog.form}
         defaultPartNumber={defaultPartNumber}
+        onCreateBook={(href) => dialog.requestExit(() => router.push(href))}
         onSearch={() => setStep("search")}
         seriesId={seriesId}
         step={step}
@@ -130,6 +136,7 @@ export function AddBookToSeriesDialog({
 function AddBookForm({
   defaultPartNumber,
   onCancel,
+  onCreateBook,
   onDone,
   onDraftChange,
   onSearch,
@@ -137,6 +144,7 @@ function AddBookForm({
   step,
 }: FormDialogControls & {
   defaultPartNumber: number;
+  onCreateBook: (href: string) => void;
   onSearch: () => void;
   seriesId: string;
   step: AddBookStep;
@@ -171,6 +179,7 @@ function AddBookForm({
     isAsShown: (fresh) => fresh.series === null,
   });
   const readFreshBook = useReadFreshBook();
+  const queryClient = useQueryClient();
   const { isBusy, isUnresolved, notice, submit } = useSubmissionOutcome();
 
   useReportCloseGuardDraft(onDraftChange, {
@@ -182,6 +191,11 @@ function AddBookForm({
 
   const createHref = `/books/new?seriesId=${seriesId}&partNumber=${partNumber}`;
 
+  function createBookInstead(event: LinkNavigation) {
+    event.preventDefault();
+    onCreateBook(createHref);
+  }
+
   function noticeFor({ optionCount }: BrowsedOptions): ReactNode {
     if (optionCount > 0) return null;
     return (
@@ -189,7 +203,7 @@ function AddBookForm({
         <p className="text-sm font-medium text-ink">{t("empty")}</p>
         <p className="text-xs text-muted-foreground">{t("emptyHint")}</p>
         <Button asChild size="sm" variant="secondary">
-          <Link href={createHref}>
+          <Link href={createHref} onNavigate={createBookInstead}>
             <UiIcon name="plus" size={16} />
             {t("createNew")}
           </Link>
@@ -229,6 +243,10 @@ function AddBookForm({
         linkSavedToast({ toastId: toast.success(tToast("bookAdded")), write: result });
         if (isMounted) onDone();
       },
+      refreshVerified: () =>
+        bookChangeEffects.booksChanged(queryClient, {
+          changes: ["edited", "seriesPlacementChanged"],
+        }),
       verify: async () => (await readFreshBook(book.id)).series?.id === seriesId,
       write: () =>
         linkBook.mutateAsync({ bookType: "series_part", partNumber: chosenPartNumber, seriesId }),
@@ -237,7 +255,7 @@ function AddBookForm({
 
   if (step === "choose") {
     return (
-      <ChooseStep defaultPartNumber={defaultPartNumber} onSearch={onSearch} seriesId={seriesId} />
+      <ChooseStep createHref={createHref} onNavigate={createBookInstead} onSearch={onSearch} />
     );
   }
 
@@ -302,22 +320,26 @@ function AddBookForm({
 
         <UnknownOutcomeNotice state={notice} />
       </FormDialogBody>
-      <FormDialogFooter isBusy={isBusy} onCancel={onCancel} submitLabel={t("submit")} />
+      <FormDialogFooter
+        isBusy={isBusy}
+        isSubmitDisabled={isUnresolved}
+        onCancel={onCancel}
+        submitLabel={t("submit")}
+      />
     </FormDialogForm>
   );
 }
 
 function ChooseStep({
-  defaultPartNumber,
+  createHref,
+  onNavigate,
   onSearch,
-  seriesId,
 }: {
-  defaultPartNumber: number;
+  createHref: string;
+  onNavigate: (event: LinkNavigation) => void;
   onSearch: () => void;
-  seriesId: string;
 }) {
   const t = useTranslations("series.addBookDialog");
-  const createHref = `/books/new?seriesId=${seriesId}&partNumber=${defaultPartNumber}`;
 
   return (
     <FormDialogBody className="gap-3">
@@ -337,7 +359,7 @@ function ChooseStep({
         />
       </button>
 
-      <Link className={choiceCardClass} href={createHref}>
+      <Link className={choiceCardClass} href={createHref} onNavigate={onNavigate}>
         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-icon">
           <UiIcon aria-hidden name="sparkles" size={20} />
         </span>

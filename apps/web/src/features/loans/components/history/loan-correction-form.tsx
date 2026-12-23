@@ -34,6 +34,7 @@ export function LoanCorrectionForm({
 }: LoanCorrectionFormProps) {
   const t = useTranslations("common.form");
   const formRef = useRef<HTMLFormElement>(null);
+  const isSubmitDisabled = !isDirty || outcome.isUnresolved;
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty,
@@ -46,7 +47,7 @@ export function LoanCorrectionForm({
     <FormDialogForm
       isBusy={outcome.isBusy}
       onSubmit={() => {
-        if (isDirty) onSubmit();
+        if (!isSubmitDisabled) onSubmit();
       }}
       ref={formRef}
     >
@@ -59,7 +60,7 @@ export function LoanCorrectionForm({
       <FormDialogFooter
         hint={isDirty ? undefined : t("noChanges")}
         isBusy={outcome.isBusy}
-        isSubmitDisabled={!isDirty}
+        isSubmitDisabled={isSubmitDisabled}
         onCancel={onCancel}
         submitLabel={t("save")}
       />

@@ -61,6 +61,7 @@ function CreateListForm({ onCancel, onDone, onDraftChange }: FormDialogControls)
         if (isMounted) onDone();
       },
       readInput: () => form.getValues(),
+      refreshVerified: null,
       verify: null,
       write: () => createList.mutateAsync(toNewListInput(values)),
     });

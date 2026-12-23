@@ -1,4 +1,5 @@
 import type { MoveTimelineEventInput, TimelineEventView } from "@app/shared";
+import type { QueryClient } from "@tanstack/react-query";
 
 import { TimelineEventViewSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,14 @@ type MoveTimelineEventVariables = {
   input: MoveTimelineEventInput;
 };
 
+export function refreshAfterTimelineEventMove(
+  queryClient: QueryClient,
+  { bookId }: { bookId: string },
+): void {
+  void invalidateTimelineEventQueries(queryClient, { bookId });
+  void invalidateTimelineAggregateQueries(queryClient, { bookId });
+}
+
 export function useMoveTimelineEvent() {
   const queryClient = useQueryClient();
 
@@ -28,8 +37,7 @@ export function useMoveTimelineEvent() {
       return TimelineEventViewSchema.parse(response);
     },
     onSuccess: (_event, { bookId }) => {
-      void invalidateTimelineEventQueries(queryClient, { bookId });
-      void invalidateTimelineAggregateQueries(queryClient, { bookId });
+      refreshAfterTimelineEventMove(queryClient, { bookId });
     },
   });
 }

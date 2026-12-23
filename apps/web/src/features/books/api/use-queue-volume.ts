@@ -16,15 +16,21 @@ import { bookChangeEffects } from "./book-change-effects";
 import { readingQueueKeys } from "./reading-queue-keys";
 
 export function useBulkUpdatePagesCount() {
-  const queryClient = useQueryClient();
+  const sync = usePagesCountSync();
 
   return useMutation<BulkPagesCountResult, ApiError, BulkPagesCountInput>({
     mutationFn: async (input) =>
       BulkPagesCountResultSchema.parse(await bulkBooksControllerPagesCount(input)),
-    onSuccess: () => {
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["pagesCounted"] });
-    },
+    onSuccess: sync,
   });
+}
+
+export function usePagesCountSync() {
+  const queryClient = useQueryClient();
+
+  return () => {
+    void bookChangeEffects.booksChanged(queryClient, { changes: ["pagesCounted"] });
+  };
 }
 
 export function useQueueVolumeSummary() {

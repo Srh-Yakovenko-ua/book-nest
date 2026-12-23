@@ -18,7 +18,6 @@ import {
 import { FieldError } from "@/components/ui/field-error";
 import { Label } from "@/components/ui/label";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
-import { isRepeatUnsafe } from "@/features/books";
 import { BookSingleSelectPicker } from "@/features/books/components/book-single-select-picker";
 import { toBookSelectOption } from "@/features/books/model/book-select-option";
 import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
@@ -31,7 +30,7 @@ import { useConfirmCharacterInBook } from "../api/use-confirm-character-in-book"
 import { useCreateCharacterInBook } from "../api/use-create-character-in-book";
 import { toLinkExistingCharacterInBook } from "../model/add-character-schema";
 
-type AddAppearanceFormProps = FormDialogControls &
+type AddAppearanceFormProps = Omit<FormDialogControls, "onDone"> &
   Pick<CharacterAddAppearanceDialogProps, "characterId" | "linkedBookIds" | "onLinked">;
 
 type CharacterAddAppearanceDialogProps = {
@@ -68,13 +67,14 @@ export function CharacterAddAppearanceDialog({
       title={t("title")}
     >
       <AddAppearanceForm
-        {...dialog.form}
         characterId={characterId}
         key={characterId}
         linkedBookIds={linkedBookIds}
+        onCancel={dialog.form.onCancel}
+        onDraftChange={dialog.form.onDraftChange}
         onLinked={(bookId) => {
           linkedRef.current = true;
-          onLinked(bookId);
+          dialog.form.onDone(() => onLinked(bookId));
         }}
       />
     </FormDialogFrame>
@@ -85,7 +85,6 @@ function AddAppearanceForm({
   characterId,
   linkedBookIds,
   onCancel,
-  onDone,
   onDraftChange,
   onLinked,
 }: AddAppearanceFormProps) {
@@ -120,6 +119,7 @@ function AddAppearanceForm({
   useInvalidFieldFocus({ attempt, containerRef: formRef, isBusy });
 
   function linkBook() {
+    if (isUnresolved) return;
     setAttempt((previous) => previous + 1);
     setFormError(null);
     setHasUnsavedLaterInput(false);
@@ -142,9 +142,9 @@ function AddAppearanceForm({
           return;
         }
         onLinked(book.id);
-        onDone();
       },
       readInput: () => latestBookIdRef.current,
+      refreshVerified: null,
       verify: () => confirmInBook({ bookId: book.id, characterId }),
       write: () =>
         linkCharacter.mutateAsync({
@@ -197,7 +197,7 @@ function AddAppearanceForm({
       </FormDialogBody>
       <FormDialogFooter
         isBusy={isBusy}
-        isSubmitDisabled={isRepeatUnsafe(notice)}
+        isSubmitDisabled={isUnresolved}
         onCancel={onCancel}
         submitLabel={t("submit")}
       />

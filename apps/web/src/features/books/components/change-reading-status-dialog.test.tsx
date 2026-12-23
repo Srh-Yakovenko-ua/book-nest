@@ -192,7 +192,7 @@ describe("ChangeReadingStatusDialog server errors", () => {
     expect(screen.queryByText(SERVER_MESSAGE)).not.toBeInTheDocument();
   });
 
-  it("parks focus on the dialog while the save is held, then returns it to the submit button after a 500", async () => {
+  it("parks focus on the dialog while the save is held, then moves it to the unconfirmed result after a 500", async () => {
     let releaseStatus: (response: Response) => void = () => undefined;
     statusResponse = () =>
       new Promise<Response>((resolve) => {
@@ -212,9 +212,9 @@ describe("ChangeReadingStatusDialog server errors", () => {
       releaseStatus(jsonResponse({ message: "Internal server error" }, 500));
     });
 
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: reading.intentSubmit.editStatus })).toHaveFocus(),
-    );
+    const notice = await screen.findByRole("status");
+    await waitFor(() => expect(notice).toHaveTextContent(messages.common.outcome.unresolved));
+    await waitFor(() => expect(notice).toHaveFocus());
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 });

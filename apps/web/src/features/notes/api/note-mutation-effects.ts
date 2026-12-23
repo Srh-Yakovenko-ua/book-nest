@@ -43,6 +43,14 @@ const NOTE_MUTATION_EFFECTS = {
 
 const ARCHIVE_KEY_PARAMS_INDEX = 4;
 
+export function applyUpdatedNote(
+  queryClient: QueryClient,
+  { note, previousCharacterIds }: Omit<Extract<NoteMutation, { kind: "update" }>, "kind">,
+): Promise<void> {
+  writeUpdatedNote(queryClient, note);
+  return refreshAfterNoteMutation(queryClient, { kind: "update", note, previousCharacterIds });
+}
+
 export function cachedBookNoteCharacterIds(
   queryClient: QueryClient,
   { noteId }: { noteId: string },

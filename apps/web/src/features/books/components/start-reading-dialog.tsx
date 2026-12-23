@@ -24,9 +24,8 @@ import { todayIsoDay } from "@/lib/iso-day";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
 import { useReadFreshBook } from "../api/use-book";
-import { useStartReadingFromQueue } from "../api/use-reading-queue";
+import { useReadingQueueSync, useStartReadingFromQueue } from "../api/use-reading-queue";
 import { isStaleQueueStart } from "../model/reading-queue-errors";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 
 const REMOVES_FROM_QUEUE_BY_DEFAULT = true;
 
@@ -68,6 +67,7 @@ function StartReadingForm({
   const today = todayIsoDay(useProfileTimeZone());
   const start = useStartReadingFromQueue();
   const readFreshBook = useReadFreshBook();
+  const syncQueue = useReadingQueueSync("readingChanged");
   const outcome = useSubmissionOutcome();
   const [removeFromQueue, setRemoveFromQueue] = useState(REMOVES_FROM_QUEUE_BY_DEFAULT);
   const [rejection, setRejection] = useState<Nullable<"error" | "stale">>(null);
@@ -79,6 +79,7 @@ function StartReadingForm({
   });
 
   function save() {
+    if (outcome.isUnresolved) return;
     setRejection(null);
     void outcome.submit({
       onRejected: ({ error, isMounted }) => {
@@ -90,6 +91,7 @@ function StartReadingForm({
         linkSavedToast({ toastId: toast.success(t("successToast")), write: result });
         if (isMounted) onDone();
       },
+      refreshVerified: () => syncQueue(),
       verify: async () => {
         const { isInReadingQueue, readingStatus } = await readFreshBook(bookId);
         return readingStatus === "reading" && !(removeFromQueue && isInReadingQueue);
@@ -126,7 +128,7 @@ function StartReadingForm({
       </FormDialogBody>
       <FormDialogFooter
         isBusy={outcome.isBusy}
-        isSubmitDisabled={rejection === "stale" || isRepeatUnsafe(outcome.notice)}
+        isSubmitDisabled={rejection === "stale" || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={t("confirm")}
       />

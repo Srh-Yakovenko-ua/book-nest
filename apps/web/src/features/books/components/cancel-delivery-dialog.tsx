@@ -21,6 +21,7 @@ import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
 
 import { useReadFreshBook } from "../api/use-book";
+import { useBookMutationSync } from "../api/use-book-mutation-sync";
 import { useCancelDelivery } from "../api/use-delivery";
 import { useDeliveryErrorText } from "../hooks/use-delivery-error-text";
 
@@ -81,12 +82,14 @@ function CancelForm({
   const deliveryErrorText = useDeliveryErrorText();
   const cancelDelivery = useCancelDelivery();
   const readFreshBook = useReadFreshBook();
-  const { isChecking, notice, submit } = useSubmissionOutcome();
+  const syncBook = useBookMutationSync();
+  const { isChecking, isUnresolved, notice, submit } = useSubmissionOutcome();
   const [keepAsWantToBuy, setKeepAsWantToBuy] = useState(true);
   const [cancelReason, setCancelReason] = useState("");
   const [serverError, setServerError] = useState<null | string>(null);
 
   function onConfirm() {
+    if (isUnresolved) return;
     setServerError(null);
     onPendingChange(true);
     const trimmedReason = cancelReason.trim();
@@ -106,6 +109,7 @@ function CancelForm({
       onSaved: ({ isMounted }) => {
         if (isMounted) onDone();
       },
+      refreshVerified: () => syncBook({ id: bookId }),
       verify: async () => (await readFreshBook(bookId)).delivery.active?.id !== deliveryId,
       write: () => cancelDelivery.mutateAsync(request).finally(() => onPendingChange(false)),
     });
@@ -168,7 +172,7 @@ function CancelForm({
           {t("keep")}
         </Button>
         <Button
-          disabled={cancelDelivery.isPending || isChecking}
+          disabled={cancelDelivery.isPending || isChecking || isUnresolved}
           loading={cancelDelivery.isPending}
           onClick={onConfirm}
           type="button"

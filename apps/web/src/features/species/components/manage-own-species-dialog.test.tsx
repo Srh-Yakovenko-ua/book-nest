@@ -586,6 +586,27 @@ describe("ManageOwnSpeciesDialog rename", () => {
     expect(requestsMatching("PATCH", /^\/api\/species\//)).toHaveLength(1);
   });
 
+  it("sends no second rename while the result of the first is unknown", async () => {
+    server.rename = () => Promise.resolve(errorResponse(500, "internal_error", {}));
+    setupDialog();
+    await openRowAction("Відьмак", "Перейменувати");
+
+    await renameTo("Відьмачка");
+    const check = await within(dialog()).findByRole("button", { name: "Перевірити результат" });
+    const save = within(dialog()).getByRole("button", { name: "Зберегти зміни" });
+
+    expect(save).toBeDisabled();
+    await userEvent.type(newNameInput(), "{Enter}");
+    await userEvent.click(check);
+
+    expect(
+      await within(dialog()).findByRole("button", { name: "Перевірити результат" }),
+    ).toBeInTheDocument();
+    expect(newNameInput()).toHaveValue("Відьмачка");
+    expect(save).toBeDisabled();
+    expect(requestsMatching("PATCH", /^\/api\/species\//)).toHaveLength(1);
+  });
+
   it("turns a rename onto a taken name into an offer to merge with the holder", async () => {
     server.rename = () =>
       Promise.resolve(errorResponse(409, "species_duplicate", { species: asOption(OWN.sandworm) }));

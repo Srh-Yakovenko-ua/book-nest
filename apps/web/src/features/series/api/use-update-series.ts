@@ -10,8 +10,16 @@ import { seriesControllerUpdate } from "@/shared/api/generated/endpoints/series/
 
 import { seriesWriteKeys } from "./series-keys";
 
-export function useUpdateSeries(id: string) {
+export function useRefreshChangedSeries() {
   const queryClient = useQueryClient();
+
+  return () => {
+    void bookChangeEffects.booksChanged(queryClient, { changes: ["seriesChanged"] });
+  };
+}
+
+export function useUpdateSeries(id: string) {
+  const refreshChangedSeries = useRefreshChangedSeries();
 
   return useMutation({
     mutationFn: async (input: UpdateSeriesInput): Promise<SeriesView> => {
@@ -19,8 +27,6 @@ export function useUpdateSeries(id: string) {
       return SeriesViewSchema.parse(response);
     },
     mutationKey: seriesWriteKeys.one(id),
-    onSuccess: () => {
-      void bookChangeEffects.booksChanged(queryClient, { changes: ["seriesChanged"] });
-    },
+    onSuccess: refreshChangedSeries,
   });
 }

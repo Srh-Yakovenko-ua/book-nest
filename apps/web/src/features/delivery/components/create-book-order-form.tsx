@@ -153,7 +153,7 @@ export function CreateBookOrderForm({
   };
   const unplacedError =
     submitAttempted && !parsedDraft.success && !hasClientErrors ? t("validation.invalid") : null;
-  const isSubmitDisabled = submission.hasUnsavedLaterInput || submission.isRepeatUnsafe;
+  const isSubmitDisabled = submission.hasUnsavedLaterInput || submission.isUnresolved;
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty: hasCreateBookOrderInput(draft),

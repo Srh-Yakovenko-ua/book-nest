@@ -16,8 +16,6 @@ import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import { LoanContactField, LoanTermsFields } from "@/features/loans";
 import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
 
-import { isRepeatUnsafe } from "../model/submission-repeat";
-
 export type LoanRejection = { books: BookView[]; message: string };
 
 type LoanTermsStepProps = {
@@ -57,8 +55,8 @@ export function LoanTermsStep({
     handleSubmit,
     resetField,
   } = form;
-  const isRepeatBlocked = books === null ? isRepeatUnsafe(outcome.notice) : outcome.isUnresolved;
-  const isSubmitDisabled = isRepeatBlocked || isSavedBeforeLaterInput || newContactName !== null;
+  const isSubmitDisabled =
+    outcome.isUnresolved || isSavedBeforeLaterInput || newContactName !== null;
 
   useInvalidFieldFocus({ attempt: submitCount, containerRef: formRef, isBusy: outcome.isBusy });
 

@@ -1,4 +1,5 @@
 import type { TimelineEventView, UpdateTimelineEventInput } from "@app/shared";
+import type { QueryClient } from "@tanstack/react-query";
 
 import { TimelineEventViewSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +18,16 @@ type UpdateTimelineEventVariables = {
   input: UpdateTimelineEventInput;
 };
 
+export function refreshAfterTimelineEventUpdate(
+  queryClient: QueryClient,
+  { bookId }: { bookId: string },
+): void {
+  void invalidateTimelineEventQueries(queryClient, { bookId });
+  void queryClient.invalidateQueries({ queryKey: timelineKeys.timelines(bookId) });
+  void queryClient.invalidateQueries({ queryKey: timelineKeys.overview(bookId) });
+  void invalidateTimelineLocations(queryClient, { bookId });
+}
+
 export function useUpdateTimelineEvent() {
   const queryClient = useQueryClient();
 
@@ -29,10 +40,7 @@ export function useUpdateTimelineEvent() {
       return TimelineEventViewSchema.parse(response);
     },
     onSuccess: (_event, { bookId }) => {
-      void invalidateTimelineEventQueries(queryClient, { bookId });
-      void queryClient.invalidateQueries({ queryKey: timelineKeys.timelines(bookId) });
-      void queryClient.invalidateQueries({ queryKey: timelineKeys.overview(bookId) });
-      void invalidateTimelineLocations(queryClient, { bookId });
+      refreshAfterTimelineEventUpdate(queryClient, { bookId });
     },
   });
 }

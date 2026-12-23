@@ -1,4 +1,4 @@
-import type { BookView, Nullable } from "@app/shared";
+import type { BookView, MarkBoughtInput, Nullable } from "@app/shared";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -8,7 +8,7 @@ import type { BooksRepository } from "../infrastructure/books.repository.js";
 import type { BookViewAssembler } from "./book-view-assembler.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
-import { ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { fakeOf } from "../../../test/fake.js";
 import { computeOwnershipChange } from "../domain/ownership-transition.js";
@@ -21,7 +21,7 @@ const NOW = new Date("2026-02-01T09:15:00.000Z");
 
 const VIEW = { id: BOOK_ID } as unknown as BookView;
 
-type StoredPurchase = { currency: string; expectedPrice: Prisma.Decimal };
+type StoredPurchase = { currency: Nullable<string>; expectedPrice: Prisma.Decimal };
 
 function setup(
   ownershipStatus: string,
@@ -205,6 +205,61 @@ describe("BookOwnershipService.markBought", () => {
       { purchaseInfo: object },
     ];
     expect(patch.purchaseInfo).toStrictEqual({ purchasedAt: new Date("2025-01-15T00:00:00.000Z") });
+  });
+
+  it("writes the stored currency next to a price that arrives alone", async () => {
+    const { applyOwnershipChange, service } = setup("want_to_buy", "applied", {
+      currency: "UAH",
+      expectedPrice: new Prisma.Decimal("299.99"),
+    });
+
+    await service.markBought(USER_ID, BOOK_ID, { expectedPrice: 0, purchasedAt: "2025-01-15" });
+
+    expect(applyOwnershipChange).toHaveBeenCalledWith(
+      USER_ID,
+      BOOK_ID,
+      {
+        book: { ownershipStatus: "owned", wishlistAddedAt: null },
+        purchaseInfo: {
+          currency: "UAH",
+          expectedPrice: 0,
+          purchasedAt: new Date("2025-01-15T00:00:00.000Z"),
+        },
+      },
+      { expectedStatuses: ["want_to_buy"] },
+    );
+  });
+
+  it.each<{ input: MarkBoughtInput; label: string; stored: Nullable<StoredPurchase> }>([
+    { input: { expectedPrice: 180.5 }, label: "a new price without a currency", stored: null },
+    { input: { expectedPrice: 0 }, label: "a zero price without a currency", stored: null },
+    {
+      input: { currency: null, expectedPrice: 180.5 },
+      label: "an explicit null currency next to a price",
+      stored: { currency: "UAH", expectedPrice: new Prisma.Decimal("299.99") },
+    },
+    {
+      input: { storeName: "Yakaboo" },
+      label: "a legacy amount without a currency",
+      stored: { currency: null, expectedPrice: new Prisma.Decimal("299.99") },
+    },
+  ])("rejects $label and leaves the book untouched", async ({ input, stored }) => {
+    const { applyOwnershipChange, loadView, service } = setup("want_to_buy", "applied", stored);
+
+    const result = service.markBought(USER_ID, BOOK_ID, { purchasedAt: "2025-01-15", ...input });
+
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    await expect(result).rejects.toMatchObject({ fields: [{ field: "currency" }] });
+    expect(applyOwnershipChange).not.toHaveBeenCalled();
+    expect(loadView).not.toHaveBeenCalled();
+  });
+
+  it("reports the status conflict before a missing currency", async () => {
+    const { service } = setup("owned");
+
+    await expect(
+      service.markBought(USER_ID, BOOK_ID, { expectedPrice: 180.5 }),
+    ).rejects.toMatchObject({ code: "NOT_IN_WISHLIST" });
   });
 
   it("throws a NOT_IN_WISHLIST conflict when the book is no longer in the wishlist", async () => {

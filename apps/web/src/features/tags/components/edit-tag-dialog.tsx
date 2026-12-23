@@ -2,6 +2,7 @@
 
 import type { Nullable, TagCatalogListItem } from "@app/shared";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import type { TagFormValues } from "../model/tag-form";
 
 import { readFreshTag } from "../api/read-fresh-tag";
+import { tagChangeEffects } from "../api/tag-change-effects";
 import { useUpdateTag } from "../api/use-update-tag";
 import { useTagRejection } from "../hooks/use-tag-rejection";
 import { toTagUpdatePatch } from "../model/tag-form";
@@ -50,6 +52,7 @@ function EditTagForm({
   const t = useTranslations("tags.tagDialog");
   const tErrors = useTranslations("tags.errors");
   const tForm = useTranslations("common.form");
+  const queryClient = useQueryClient();
   const updateTag = useUpdateTag();
   const outcome = useSubmissionOutcome();
   const explainRejection = useTagRejection();
@@ -58,6 +61,7 @@ function EditTagForm({
   const [baseline, setBaseline] = useState(tag);
 
   function save(values: TagFormValues, form: TagFormApi) {
+    if (outcome.isUnresolved) return;
     const input = toTagUpdatePatch(values, baseline);
     if (Object.keys(input).length === 0) return;
     setFormError(null);
@@ -78,6 +82,7 @@ function EditTagForm({
         setHasLaterInput(true);
       },
       readInput: () => form.getValues(),
+      refreshVerified: () => tagChangeEffects.tagsChanged(queryClient, { change: "updated" }),
       verify: async () => {
         const saved = await readFreshTag({ id: tag.id, name: values.name });
         if (saved === null) return false;

@@ -6,7 +6,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useDeliveryErrorText } from "@/features/books/hooks/use-delivery-error-text";
-import { isRepeatUnsafe } from "@/features/books/model/submission-repeat";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 
 import { useDeliverySync } from "../api/delivery-cache";
@@ -45,7 +44,6 @@ export function useDeliverySubmission({ onDone }: { onDone: () => void }) {
         else toast.error(deliveryErrorText(error));
       },
       onSaved: ({ hasLaterInput, isMounted, result }) => {
-        if (result === undefined) sync();
         if (isMounted && hasLaterInput) {
           onLaterInput?.();
           setHasUnsavedLaterInput(true);
@@ -55,6 +53,7 @@ export function useDeliverySubmission({ onDone }: { onDone: () => void }) {
         if (isMounted) onDone();
       },
       readInput,
+      refreshVerified: sync,
       verify,
       write,
     });
@@ -64,7 +63,6 @@ export function useDeliverySubmission({ onDone }: { onDone: () => void }) {
     formError,
     hasUnsavedLaterInput,
     isBusy: outcome.isBusy,
-    isRepeatUnsafe: isRepeatUnsafe(outcome.notice),
     isUnresolved: outcome.isUnresolved,
     notice: outcome.notice,
     save,

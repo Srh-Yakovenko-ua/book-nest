@@ -1,27 +1,33 @@
 "use client";
 
-import type { CustomListCard, Nullable } from "@app/shared";
+import type { CustomListDetail, Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { FormBanner } from "@/components/form-banner";
-import { FormDialogFrame } from "@/components/form-dialog-frame";
+import { FormDialogBody, FormDialogFrame } from "@/components/form-dialog-frame";
+import { RefetchErrorBanner } from "@/components/refetch-error-banner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
+import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
+import { isPatchSaved } from "@/lib/is-patch-saved";
 
 import type { ListFormValues } from "../model/list-form";
 import type { ListFormApi } from "./list-form";
 
 import { readFreshList } from "../api/read-fresh-list";
+import { useListCacheInvalidation } from "../api/use-list-cache";
+import { useListForEdit } from "../api/use-list-for-edit";
 import { useUpdateList } from "../api/use-update-list";
 import { useListRejection } from "../hooks/use-list-rejection";
 import { listFormDefaults, listFormPatch } from "../model/list-form";
 import { ListForm } from "./list-form";
 
 type EditListDialogProps = {
-  list: CustomListCard;
+  list: { id: string };
   onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   open: boolean;
@@ -43,8 +49,42 @@ export function EditListDialog({
       size="standard"
       title={t("title")}
     >
-      <EditListForm {...dialog.form} list={list} />
+      <EditListContent {...dialog.form} key={list.id} listId={list.id} />
     </FormDialogFrame>
+  );
+}
+
+function EditListContent({ listId, ...controls }: FormDialogControls & { listId: string }) {
+  const tErrors = useTranslations("common.form.errors");
+  const query = useListForEdit(listId);
+
+  if (query.data !== undefined) return <EditListForm {...controls} list={query.data} />;
+
+  if (isApiErrorStatus(query.error, HTTP_STATUS.notFound)) {
+    return (
+      <FormDialogBody>
+        <FormBanner variant="error">{tErrors("gone")}</FormBanner>
+      </FormDialogBody>
+    );
+  }
+
+  return (
+    <FormDialogBody aria-busy={query.isFetching}>
+      <RefetchErrorBanner
+        message={tErrors("load")}
+        state={
+          query.isError
+            ? { isRetrying: query.isFetching, onRetry: () => void query.refetch() }
+            : null
+        }
+      />
+      {query.isError ? null : (
+        <>
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </>
+      )}
+    </FormDialogBody>
   );
 }
 
@@ -53,10 +93,11 @@ function EditListForm({
   onCancel,
   onDone,
   onDraftChange,
-}: FormDialogControls & { list: CustomListCard }) {
+}: FormDialogControls & { list: CustomListDetail }) {
   const t = useTranslations("lists.manage");
   const tForm = useTranslations("common.form");
   const updateList = useUpdateList(list.id);
+  const cache = useListCacheInvalidation(list.id);
   const outcome = useSubmissionOutcome();
   const explainRejection = useListRejection();
   const [formError, setFormError] = useState<Nullable<string>>(null);
@@ -84,10 +125,8 @@ function EditListForm({
         setHasLaterInput(true);
       },
       readInput: () => form.getValues(),
-      verify: async () => {
-        const saved = listFormDefaults(await readFreshList(list.id));
-        return listFormPatch({ baseline: saved, current: { ...saved, ...values } }) === null;
-      },
+      refreshVerified: cache.listEdited,
+      verify: async () => isPatchSaved({ patch, record: await readFreshList(list.id) }),
       write: () => updateList.mutateAsync(patch),
     });
   }

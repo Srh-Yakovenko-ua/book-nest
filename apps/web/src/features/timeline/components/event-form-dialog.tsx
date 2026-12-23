@@ -17,6 +17,7 @@ import {
   TIMELINE_IMPORTANCE_LEVELS,
 } from "@app/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -73,7 +74,10 @@ import { useCreateEventRelation } from "../api/use-create-event-relation";
 import { useCreateTimelineEvent } from "../api/use-create-timeline-event";
 import { readTimelineEvent, useTimelineEvent } from "../api/use-timeline-event";
 import { useTimelineLocations } from "../api/use-timeline-locations";
-import { useUpdateTimelineEvent } from "../api/use-update-timeline-event";
+import {
+  refreshAfterTimelineEventUpdate,
+  useUpdateTimelineEvent,
+} from "../api/use-update-timeline-event";
 import { markerStyle } from "../model/color-key";
 import {
   buildEventFormSchema,
@@ -197,6 +201,7 @@ function EventForm({
   const lineLabel = useTimelineLineLabel();
 
   const isEdit = event !== undefined;
+  const queryClient = useQueryClient();
   const createEvent = useCreateTimelineEvent();
   const updateEvent = useUpdateTimelineEvent();
   const outcome = useSubmissionOutcome();
@@ -272,7 +277,7 @@ function EventForm({
       : null;
   const isDirty = isEdit ? eventFormPatch({ baseline, current }) !== null : isNewEventDirty;
   const isUnchangedEdit = isEdit && !isDirty && pendingRelation === null;
-  const isSubmitBlocked = createRelation.isPending || (!isEdit && outcome.isUnresolved);
+  const isSubmitBlocked = createRelation.isPending || outcome.isUnresolved;
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty: isDirty || pendingRelation !== null,
@@ -376,6 +381,7 @@ function EventForm({
         if (intent === "another") startNextEvent(values);
         else onDone();
       },
+      refreshVerified: null,
       verify: null,
       write: () => createEvent.mutateAsync({ bookId, input: eventFormValuesToInput(values) }),
     });
@@ -400,6 +406,7 @@ function EventForm({
         setLaterInput(true);
       },
       readInput: () => form.getValues(),
+      refreshVerified: () => refreshAfterTimelineEventUpdate(queryClient, { bookId }),
       verify: async () =>
         isPatchSaved({ patch, record: await readTimelineEvent({ eventId, projection: null }) }),
       write: () => updateEvent.mutateAsync({ bookId, eventId, input: patch }),
@@ -407,6 +414,7 @@ function EventForm({
   }
 
   function submitForm(intent: EventSubmitIntent) {
+    if (outcome.isUnresolved) return;
     if (pendingRelation !== null) {
       flushSync(() => {
         setRelationDraft({ ...pendingRelation, isRejected: true });

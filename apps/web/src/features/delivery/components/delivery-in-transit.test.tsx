@@ -400,6 +400,19 @@ describe("DeliveryInTransit create-order link", () => {
     ).toBeInTheDocument();
   });
 
+  it("drops the request as soon as the form opens and keeps the form", async () => {
+    const updates: URLSearchParams[] = [];
+    renderPage("?createOrder=1", (event) => {
+      updates.push(event.searchParams);
+    });
+    await screen.findByRole("dialog", { name: messages.delivery.createOrder.title });
+
+    await waitFor(() => expect(updates.at(-1)?.get("createOrder")).toBeNull());
+    expect(
+      screen.getByRole("dialog", { name: messages.delivery.createOrder.title }),
+    ).toBeInTheDocument();
+  });
+
   it("drops the request from the url when the opened order form closes on Escape", async () => {
     const updates: URLSearchParams[] = [];
     renderPage("?createOrder=1", (event) => {

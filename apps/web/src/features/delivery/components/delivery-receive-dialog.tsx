@@ -101,6 +101,7 @@ function ReceiveForm({
   }
 
   function confirm() {
+    if (submission.isUnresolved) return;
     if (target.kind === "shipment") {
       submission.save({
         announce: announceShipment,

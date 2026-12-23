@@ -3,6 +3,7 @@
 import type { Nullable, TimelineEventView, TimelineView } from "@app/shared";
 
 import { TIMELINE_ERROR_CODES } from "@app/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -31,7 +32,10 @@ import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
 import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
 import { HTTP_STATUS, isApiErrorCode, isApiErrorStatus } from "@/lib/api-errors";
 
-import { useMoveTimelineEvent } from "../api/use-move-timeline-event";
+import {
+  refreshAfterTimelineEventMove,
+  useMoveTimelineEvent,
+} from "../api/use-move-timeline-event";
 import { readTimelineEvent } from "../api/use-timeline-event";
 import { markerStyle } from "../model/color-key";
 import { eventMoveTargets } from "../model/event-move-targets";
@@ -88,6 +92,7 @@ function MoveEventForm({
   const t = useTranslations("timeline.moveDialog");
   const tForm = useTranslations("common.form");
   const tToast = useTranslations("timeline.toast");
+  const queryClient = useQueryClient();
   const moveEvent = useMoveTimelineEvent();
   const outcome = useSubmissionOutcome();
   const lineLabel = useTimelineLineLabel();
@@ -125,6 +130,7 @@ function MoveEventForm({
   }
 
   function submit() {
+    if (outcome.isUnresolved) return;
     setAttempt((count) => count + 1);
     if (targetTimelineId === "") {
       setFailure({ kind: "target", message: t("targetRequired") });
@@ -144,6 +150,7 @@ function MoveEventForm({
         else onDone();
       },
       readInput: () => latestTargetRef.current,
+      refreshVerified: () => refreshAfterTimelineEventMove(queryClient, { bookId }),
       verify: async () => {
         const stored = await readTimelineEvent({ eventId: event.id, projection: null });
         confirmed = stored;
@@ -216,7 +223,12 @@ function MoveEventForm({
         ) : null}
         <UnknownOutcomeNotice state={outcome.notice} />
       </FormDialogBody>
-      <FormDialogFooter isBusy={outcome.isBusy} onCancel={onCancel} submitLabel={t("confirm")} />
+      <FormDialogFooter
+        isBusy={outcome.isBusy}
+        isSubmitDisabled={outcome.isUnresolved}
+        onCancel={onCancel}
+        submitLabel={t("confirm")}
+      />
     </FormDialogForm>
   );
 }

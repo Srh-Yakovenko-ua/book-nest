@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { staleFlags } from "@/test-query-cache";
 import {
   createTestQueryClient,
   renderWithProviders,
@@ -36,6 +37,7 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 
 let duplicateCandidates: PublisherDuplicateCandidate[];
 let respondToCandidates: (url: string) => Promise<Response> | Response;
+let respondToDetail: () => Promise<Response> | Response;
 let respondToUpdate: () => Promise<Response> | Response;
 
 function EditHarness({ details }: { details: LibraryPublisherDetail }) {
@@ -81,6 +83,7 @@ function shownNotices(): HTMLElement[] {
 beforeEach(() => {
   duplicateCandidates = [];
   respondToCandidates = () => jsonResponse(duplicateCandidates);
+  respondToDetail = () => jsonResponse(makePublisherDetail({ isCustom: true, name: "Vivat" }));
   respondToUpdate = () => jsonResponse(makePublisherDetail({ isCustom: true, name: "Vivat" }));
 
   fetchMock.mockReset();
@@ -89,6 +92,9 @@ beforeEach(() => {
     if (method === "PATCH") return Promise.resolve(respondToUpdate());
     if (String(input).includes("/api/publishers/duplicate-candidates")) {
       return Promise.resolve(respondToCandidates(String(input)));
+    }
+    if (String(input).includes("/api/publishers/publisher-1")) {
+      return Promise.resolve(respondToDetail());
     }
     return Promise.reject(new Error(`unexpected ${method} ${String(input)}`));
   });
@@ -447,6 +453,35 @@ describe("EditPublisherDialog", () => {
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(lastPatchBody()).toMatchObject({ countryCode: null });
+  });
+
+  it("blocks a repeat of a lost save and refreshes only its data once found", async () => {
+    const saved = makePublisherDetail({ isCustom: true, name: "Vivat!" });
+    const unrelatedKey = ["/api/tags"];
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryDefaults(publisherKeys.detail("publisher-1"), { gcTime: Infinity });
+    queryClient.setQueryDefaults(unrelatedKey, { gcTime: Infinity });
+    queryClient.setQueryData(unrelatedKey, {});
+    respondToUpdate = () => jsonResponse({ message: "boom" }, 500);
+    renderWithProviders(
+      <EditHarness details={makePublisherDetail({ isCustom: true, name: "Vivat" })} />,
+      { queryClient },
+    );
+
+    await userEvent.type(screen.getByLabelText("Назва"), "!");
+    await userEvent.click(screen.getByRole("button", { name: "Зберегти зміни" }));
+    const check = await screen.findByRole("button", { name: "Перевірити результат" });
+    expect(screen.getByRole("button", { name: "Зберегти зміни" })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Назва"), "{Enter}");
+    respondToDetail = () => jsonResponse(saved);
+    await userEvent.click(check);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Видавництво оновлено"));
+    expect(queryClient.getQueryData(publisherKeys.detail("publisher-1"))).toEqual(saved);
+    expect(staleFlags(queryClient, [unrelatedKey])).toEqual([false]);
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method?.toUpperCase() === "PATCH"),
+    ).toHaveLength(1);
   });
 
   it("puts the returned detail into the cache after saving", async () => {

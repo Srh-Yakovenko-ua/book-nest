@@ -64,7 +64,6 @@ export function RelationshipEditorDialog(props: RelationshipEditorDialogProps) {
   const guard = useCloseGuard({
     ...draft,
     focusFallback: focusDraft,
-    guardHistory: true,
     isOpen: open,
     onClose,
   });

@@ -70,6 +70,7 @@ function CreateSeriesForm({ onCancel, onDone, onDraftChange }: FormDialogControl
         if (isMounted) onDone();
       },
       readInput: () => form.getValues(),
+      refreshVerified: null,
       verify: null,
       write: () => createSeries.mutateAsync(toNewSeriesInput(values)),
     });

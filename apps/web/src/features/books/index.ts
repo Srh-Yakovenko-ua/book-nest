@@ -84,4 +84,3 @@ export {
   toStoreSourceDefaults,
   toStoreSourcePrice,
 } from "./model/store-source";
-export { isRepeatUnsafe } from "./model/submission-repeat";

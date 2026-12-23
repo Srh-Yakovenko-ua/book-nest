@@ -194,11 +194,12 @@ function AddCharacterPicker({
   }
 
   function openInBook(characterId: string) {
-    onDone();
     if (completion.inlineSelection === undefined) {
-      completion.onOpenDetails(characterId);
+      const { onOpenDetails } = completion;
+      onDone(() => onOpenDetails(characterId));
       return;
     }
+    onDone();
     completion.inlineSelection.onConfirmed({ characterId, origin: "existing" });
   }
 
@@ -226,6 +227,7 @@ function AddCharacterPicker({
       onSaved: ({ isMounted, result }) => {
         if (result !== undefined) finishCreate({ characterId: result.id, intent, isMounted });
       },
+      refreshVerified: null,
       verify: null,
       write: async () => {
         try {
@@ -254,16 +256,17 @@ function AddCharacterPicker({
       toast.success(tToast("created"));
       return;
     }
-    onDone();
     if (completion.inlineSelection !== undefined) {
+      onDone();
       completion.inlineSelection.onConfirmed({ characterId, origin: "created" });
       return;
     }
     const { onOpenEdit } = completion;
     if (intent === "details") {
-      onOpenEdit(characterId);
+      onDone(() => onOpenEdit(characterId));
       return;
     }
+    onDone();
     toast.success(tToast("created"), {
       action: { label: tToast("fillProfile"), onClick: () => onOpenEdit(characterId) },
       duration: milliseconds({ seconds: 8 }),
@@ -296,6 +299,7 @@ function AddCharacterPicker({
         onDone();
         inlineSelection?.onConfirmed({ characterId, origin: "linked" });
       },
+      refreshVerified: null,
       verify: () => confirmInBook({ bookId: book.id, characterId }),
       write: () =>
         createInBook.mutateAsync({

@@ -32,7 +32,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
-import { isRepeatUnsafe } from "@/features/books";
 import { StoreAutocomplete } from "@/features/books/components/store-autocomplete";
 import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
 import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
@@ -51,7 +50,7 @@ import { formatNumber } from "@/lib/format";
 import { CURRENCY_LABELS } from "@/lib/format-price";
 
 import { useReadFreshStoreLinks } from "../api/use-book-store-links";
-import { useAddStoreLink, useEditStoreLink } from "../api/use-store-links";
+import { useAddStoreLink, useEditStoreLink, useStoreLinksSync } from "../api/use-store-links";
 import {
   buildStoreLinkSchema,
   isStoreLinkSaved,
@@ -83,6 +82,7 @@ export function StoreLinkForm({
   const addLink = useAddStoreLink();
   const editLink = useEditStoreLink();
   const readFreshStoreLinks = useReadFreshStoreLinks();
+  const syncStoreLinks = useStoreLinksSync();
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
   const [link] = useState(currentLink);
@@ -121,7 +121,7 @@ export function StoreLinkForm({
   const isDirty = storeLinkPatch({ baseline, current }) !== null;
   const isUnchangedEdit = isEdit && !isDirty;
   const isSubmitDisabled =
-    isUnchangedEdit || (!isEdit && hasUnsavedLaterInput) || isRepeatUnsafe(outcome.notice);
+    isUnchangedEdit || (!isEdit && hasUnsavedLaterInput) || outcome.isUnresolved;
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty,
@@ -195,6 +195,7 @@ export function StoreLinkForm({
         if (isMounted) onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () => syncStoreLinks(book.id),
       verify: async () => request.isSaved((await readFreshStoreLinks(book.id)).storeLinks),
       write: request.write,
     });

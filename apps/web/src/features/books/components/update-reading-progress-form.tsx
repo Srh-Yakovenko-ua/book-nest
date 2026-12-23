@@ -36,10 +36,10 @@ import type {
 } from "../model/update-progress-form";
 
 import { useReadFreshBook } from "../api/use-book";
+import { useBookMutationSync } from "../api/use-book-mutation-sync";
 import { useChangeReadingStatus, useUpdateReadingProgress } from "../api/use-reading-progress";
 import { READING_CURRENT_PAGE_CEILING } from "../model/reading-progress";
 import { editedReadingReview, READING_FORM_LIMITS } from "../model/reading-status-form";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 import {
   buildUpdateProgressSchema,
   isProgressDraftDirty,
@@ -68,8 +68,10 @@ export function UpdateReadingProgressForm({
   const update = useUpdateReadingProgress();
   const change = useChangeReadingStatus();
   const readFreshBook = useReadFreshBook();
+  const syncBook = useBookMutationSync("readingChanged");
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
+  const pageFieldRef = useRef<HTMLDivElement>(null);
   const today = todayIsoDay(useProfileTimeZone());
   const [opened, setOpened] = useState<OpenedProgress>({ book: currentBook, date: null });
   const [refocusCount, setRefocusCount] = useState(0);
@@ -147,8 +149,12 @@ export function UpdateReadingProgressForm({
 
   function syncFinishWithPage(page: number) {
     if (pagesCount === null) return;
-    if (page === pagesCount) pageBeforeFinishRef.current = page;
-    setValue("markAsFinished", page === pagesCount);
+    const isLastPage = page === pagesCount;
+    if (isLastPage) {
+      pageBeforeFinishRef.current = page;
+      if (pageFieldRef.current?.contains(document.activeElement)) focusFinishToggle();
+    }
+    setValue("markAsFinished", isLastPage);
   }
 
   function finish(lastPage: number) {
@@ -204,6 +210,7 @@ export function UpdateReadingProgressForm({
   }
 
   function save(sent: UpdateProgressValues) {
+    if (outcome.isUnresolved) return;
     const write = progressWriteOf({ book, values: sent });
     let verifiedBook: Nullable<BookView> = null;
     setCheckedPage(null);
@@ -229,6 +236,7 @@ export function UpdateReadingProgressForm({
         onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () => syncBook(book),
       verify: async () => {
         verifiedBook = await readFreshBook(book.id);
         setCheckedPage(savedProgressPage(verifiedBook));
@@ -246,7 +254,7 @@ export function UpdateReadingProgressForm({
         ref={formRef}
       >
         <FormDialogBody>
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2" ref={pageFieldRef}>
             <Label htmlFor="update-current-page">{tFields("currentPage")}</Label>
             <Controller
               control={control}
@@ -389,7 +397,7 @@ export function UpdateReadingProgressForm({
         <FormDialogFooter
           hint={isUnchanged ? tForm("noChanges") : undefined}
           isBusy={outcome.isBusy}
-          isSubmitDisabled={isUnchanged || isRepeatUnsafe(outcome.notice)}
+          isSubmitDisabled={isUnchanged || outcome.isUnresolved}
           onCancel={onCancel}
           submitLabel={tForm("save")}
         />
@@ -401,7 +409,7 @@ export function UpdateReadingProgressForm({
         description={tForm("branch.option.description")}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          document.getElementById("update-finished")?.focus();
+          focusFinishToggle();
         }}
         onConfirm={leaveFinish}
         onOpenChange={setIsLeavingFinish}
@@ -410,4 +418,8 @@ export function UpdateReadingProgressForm({
       />
     </>
   );
+}
+
+function focusFinishToggle() {
+  document.getElementById("update-finished")?.focus();
 }

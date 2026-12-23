@@ -46,6 +46,7 @@ import { linkSavedToast } from "@/lib/recovery-feedback";
 import type { DeliveryFormValues } from "../model/delivery-form";
 
 import { useReadFreshBook } from "../api/use-book";
+import { useBookMutationSync } from "../api/use-book-mutation-sync";
 import { useCreateDelivery, useUpdateDelivery } from "../api/use-delivery";
 import { useDeliveryErrorText } from "../hooks/use-delivery-error-text";
 import {
@@ -57,7 +58,6 @@ import {
   toCreateDeliveryPayload,
 } from "../model/delivery-form";
 import { STORE_SOURCE_CURRENCIES } from "../model/store-source";
-import { isRepeatUnsafe } from "../model/submission-repeat";
 import { DeliveryServiceAutocomplete } from "./delivery-service-autocomplete";
 import { StoreAutocomplete } from "./store-autocomplete";
 
@@ -85,6 +85,7 @@ export function DeliveryForm({
   const createDelivery = useCreateDelivery();
   const updateDelivery = useUpdateDelivery();
   const readFreshBook = useReadFreshBook();
+  const syncBook = useBookMutationSync();
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
   const today = todayIsoDay(useProfileTimeZone());
@@ -147,7 +148,7 @@ export function DeliveryForm({
   const isEdit = delivery !== null;
   const isDirty = deliveryFormPatch({ baseline, current }) !== null;
   const isUnchangedEdit = isEdit && !isDirty;
-  const isSubmitDisabled = isUnchangedEdit || isRepeatUnsafe(outcome.notice);
+  const isSubmitDisabled = isUnchangedEdit || outcome.isUnresolved;
 
   useReportCloseGuardDraft(onDraftChange, {
     isDirty,
@@ -230,6 +231,7 @@ export function DeliveryForm({
         onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () => syncBook(book),
       verify: async () => {
         const { active } = (await readFreshBook(book.id)).delivery;
         if (delivery !== null && active?.id !== delivery.id) return false;

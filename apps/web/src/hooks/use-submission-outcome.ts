@@ -2,7 +2,7 @@
 
 import type { Nullable } from "@app/shared";
 
-import { hashKey, useQueryClient } from "@tanstack/react-query";
+import { hashKey } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
@@ -19,9 +19,11 @@ import {
 import { useMountedRef } from "./use-mounted-ref";
 
 type Submission<Result> = {
+  allowsRepeat?: boolean;
   onRejected: (settled: { error: unknown; isMounted: boolean }) => void;
   onSaved: (settled: { hasLaterInput: boolean; isMounted: boolean; result?: Result }) => void;
   readInput?: () => unknown;
+  refreshVerified: Nullable<() => unknown>;
   verify: Nullable<() => Promise<boolean>>;
   write: () => Promise<Result>;
 };
@@ -37,8 +39,8 @@ type SubmissionRun<Result> = {
 export function useSubmissionOutcome() {
   const tOutcome = useTranslations("common.outcome");
   const mountedRef = useMountedRef();
-  const queryClient = useQueryClient();
   const isRunningRef = useRef(false);
+  const isUnresolvedRef = useRef(false);
   const [isBusy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Nullable<UnknownOutcomeState>>(null);
 
@@ -65,7 +67,8 @@ export function useSubmissionOutcome() {
     if (!isFeedbackSessionCurrent(session)) return;
 
     if (reading === "saved") {
-      void queryClient.invalidateQueries();
+      isUnresolvedRef.current = false;
+      submission.refreshVerified?.();
       if (mountedRef.current) setNotice(null);
       submission.onSaved({
         hasLaterInput: inputHash(submission) !== sentInput,
@@ -81,9 +84,10 @@ export function useSubmissionOutcome() {
       });
       return;
     }
+    isUnresolvedRef.current = true;
     const recheck = () => {
-      if (!beginRun()) return;
-      void check({ sentInput, session: captureFeedbackSession(), submission });
+      if (!isFeedbackSessionCurrent(session) || !beginRun()) return;
+      void check({ sentInput, session, submission });
     };
     setNotice({
       hasCheckFailed: reading === "unreadable",
@@ -93,7 +97,9 @@ export function useSubmissionOutcome() {
   }
 
   async function submit<Result>(submission: Submission<Result>): Promise<void> {
+    if (isUnresolvedRef.current && submission.allowsRepeat !== true) return;
     if (!beginRun()) return;
+    isUnresolvedRef.current = false;
     const sentInput = inputHash(submission);
     const session = captureFeedbackSession();
     setNotice(null);

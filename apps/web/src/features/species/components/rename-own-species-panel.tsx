@@ -123,7 +123,7 @@ export function RenameOwnSpeciesPanel({
   }
 
   function rename(input: SpeciesNameInput) {
-    if (isUnchanged || exact !== null) return;
+    if (isUnchanged || exact !== null || outcome.isUnresolved) return;
     setRejection(null);
     setHasLaterInput(false);
     void outcome.submit({
@@ -144,6 +144,7 @@ export function RenameOwnSpeciesPanel({
         setHasLaterInput(true);
       },
       readInput: () => getValues(),
+      refreshVerified: null,
       verify: () => confirmRename({ name: input.name, speciesId: species.id }),
       write: () => renameSpecies.mutateAsync({ input, speciesId: species.id }),
     });
@@ -212,7 +213,7 @@ export function RenameOwnSpeciesPanel({
           cancelLabel={t("back")}
           hint={isUnchanged ? tForm("noChanges") : undefined}
           isBusy={outcome.isBusy}
-          isSubmitDisabled={isUnchanged || exact !== null}
+          isSubmitDisabled={isUnchanged || exact !== null || outcome.isUnresolved}
           onCancel={goBack}
           submitLabel={tForm("save")}
         />

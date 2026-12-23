@@ -24,7 +24,6 @@ import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
 import {
   hasTypedStorePrice,
   isDeliverySaved,
-  isRepeatUnsafe,
   StoreSourceFields,
   toStoreSourceDefaults,
   toStoreSourcePrice,
@@ -32,6 +31,7 @@ import {
   useDeliveryErrorText,
   useReadFreshBook,
 } from "@/features/books";
+import { useBookMutationSync } from "@/features/books/api/use-book-mutation-sync";
 import { useProfileTimeZone } from "@/features/settings";
 import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
 import { useInvalidFieldFocus } from "@/hooks/use-invalid-field-focus";
@@ -76,6 +76,7 @@ export function OrderDeliveryForm({
   const tOwnershipErrors = useTranslations("books.details.ownership.errors");
   const createDelivery = useCreateDelivery();
   const readFreshBook = useReadFreshBook();
+  const syncBook = useBookMutationSync();
   const deliveryErrorText = useDeliveryErrorText();
   const outcome = useSubmissionOutcome();
   const formRef = useRef<HTMLFormElement>(null);
@@ -199,6 +200,7 @@ export function OrderDeliveryForm({
   }
 
   function save(values: OrderDeliveryValues) {
+    if (outcome.isUnresolved) return;
     const payload = buildOrderDeliveryPayload({ storeLinks, values });
     setFormError(null);
     void outcome.submit({
@@ -218,6 +220,7 @@ export function OrderDeliveryForm({
         onDone();
       },
       readInput: () => getValues(),
+      refreshVerified: () => syncBook(book),
       verify: async () => {
         const { delivery } = await readFreshBook(book.id);
         return isDeliverySaved({ delivery: delivery.active, payload });
@@ -335,7 +338,7 @@ export function OrderDeliveryForm({
       </FormDialogBody>
       <FormDialogFooter
         isBusy={outcome.isBusy}
-        isSubmitDisabled={hasUnsavedLaterInput || isRepeatUnsafe(outcome.notice)}
+        isSubmitDisabled={hasUnsavedLaterInput || outcome.isUnresolved}
         onCancel={onCancel}
         submitLabel={tConfirm("submit")}
       />

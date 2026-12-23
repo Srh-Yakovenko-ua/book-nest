@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { act } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -127,5 +128,42 @@ describe("CreateListDialog", () => {
 
     expect(await screen.findByText("Список із такою назвою вже існує")).toBeInTheDocument();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+describe("CreateListDialog and the browser Back button", () => {
+  const discardChanges = messages.common.discardChanges;
+
+  it("asks before Back throws away a typed name and keeps it on Continue", async () => {
+    const onOpenChange = vi.fn();
+    renderDialog(onOpenChange);
+    const name = screen.getByLabelText("Назва списку");
+    await userEvent.type(name, "Зимове читання");
+
+    act(() => window.history.back());
+    await userEvent.click(await screen.findByRole("button", { name: discardChanges.cancel }));
+
+    expect(name).toHaveValue("Зимове читання");
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("closes once when leaving by Back is confirmed", async () => {
+    const onOpenChange = vi.fn();
+    renderDialog(onOpenChange);
+    await userEvent.type(screen.getByLabelText("Назва списку"), "Зимове читання");
+
+    act(() => window.history.back());
+    await userEvent.click(await screen.findByRole("button", { name: discardChanges.confirm }));
+
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+    expect(createCall()).toBeUndefined();
+  });
+
+  it("adds no history entry while the form is untouched", () => {
+    const pushState = vi.spyOn(window.history, "pushState");
+    renderDialog();
+
+    expect(pushState).not.toHaveBeenCalled();
+    pushState.mockRestore();
   });
 });
