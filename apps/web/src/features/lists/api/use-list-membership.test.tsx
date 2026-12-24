@@ -185,7 +185,7 @@ const BULK_LINK_WRITES: readonly [string, (writes: ListWrites) => Promise<unknow
 
 describe.each(REORDERS)("%s next to bulk list writes", (_reorder, reorder) => {
   it.each(BULK_LINK_WRITES)("holds back a %s of the book being moved", async (_write, write) => {
-    const { list, sent, start } = setupWrites();
+    const { client, list, sent, start } = setupWrites();
     await start((current) => reorder(current, "a"));
     expect(sent()).toBe(1);
     const shown = list();
@@ -195,6 +195,7 @@ describe.each(REORDERS)("%s next to bulk list writes", (_reorder, reorder) => {
     expect(onRefused).toHaveBeenCalledWith(expect.objectContaining(LOCKED));
     expect(sent()).toBe(1);
     expect(list()).toBe(shown);
+    expect(client.getQueryState(DETAIL_KEY)?.isInvalidated).toBe(false);
   });
 
   it.each(BULK_LINK_WRITES)(
