@@ -14,6 +14,7 @@ import type { ShipmentDeliveryServiceResolver } from "./shipment-delivery-servic
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../../../core/exceptions/errors.js";
 import { fakeOf } from "../../../test/fake.js";
+import { digestShipmentContents } from "../domain/shipment-contents-digest.js";
 import { ShipmentService } from "./shipment.service.js";
 
 const USER = "user-1";
@@ -45,6 +46,7 @@ function buildService(overrides: {
     create: vi.fn().mockResolvedValue({ id: SHIPMENT_ID, orderId: ORDER_ID }),
     findOwnedById: vi.fn().mockResolvedValue(shipmentRow),
     lockActive: vi.fn().mockResolvedValue(true),
+    lockActiveMany: vi.fn().mockResolvedValue(undefined),
     receiveActive: vi.fn().mockResolvedValue(1),
     updateActive: vi.fn().mockResolvedValue(1),
     updateActiveStatus: vi.fn().mockResolvedValue(1),
@@ -52,6 +54,9 @@ function buildService(overrides: {
   } as unknown as ShipmentsRepository;
   const items = {
     cancelActiveForShipment: vi.fn().mockResolvedValue([{ bookId: "book-a", id: "item-1" }]),
+    listActiveForShipments: vi.fn().mockResolvedValue([]),
+    lockForMove: vi.fn().mockResolvedValue(undefined),
+    lockUnsettledForShipments: vi.fn().mockResolvedValue(undefined),
     moveToShipment: vi.fn().mockResolvedValue(2),
     receiveForShipment: vi.fn().mockResolvedValue([{ bookId: "book-a", id: "item-1" }]),
     ...overrides.items,
@@ -63,6 +68,7 @@ function buildService(overrides: {
   const books = {
     applyOwnership: vi.fn().mockResolvedValue(1),
     lockActiveForShipment: vi.fn().mockResolvedValue([]),
+    lockActiveForShipments: vi.fn().mockResolvedValue([]),
     ...overrides.books,
   } as unknown as OrderBooksRepository;
   const resolver = {
@@ -334,10 +340,14 @@ describe("ShipmentService.update", () => {
 });
 
 describe("ShipmentService.moveItems", () => {
-  it("locks the target parcel before moving anything into it", async () => {
+  it("locks the target parcel, then the books, before moving anything into it", async () => {
     const calls: string[] = [];
     const { service } = buildService({
       items: {
+        lockForMove: vi.fn(() => {
+          calls.push("lock items");
+          return Promise.resolve();
+        }),
         moveToShipment: vi.fn(() => {
           calls.push("move");
           return Promise.resolve(2);
@@ -345,7 +355,7 @@ describe("ShipmentService.moveItems", () => {
       },
       shipments: {
         lockActive: vi.fn(() => {
-          calls.push("lock");
+          calls.push("lock parcel");
           return Promise.resolve(true);
         }),
       },
@@ -357,7 +367,7 @@ describe("ShipmentService.moveItems", () => {
       userId: USER,
     });
 
-    expect(calls).toEqual(["lock", "move"]);
+    expect(calls).toEqual(["lock parcel", "lock items", "move"]);
   });
 
   it("refuses to move books into a parcel that is no longer active", async () => {
@@ -571,6 +581,7 @@ describe("ShipmentService.receiveMany", () => {
     });
 
     expect(result).toEqual({
+      receivedBookCount: 1,
       receivedShipmentIds: [SHIPMENT_ID, OTHER_SHIPMENT_ID],
       skipped: [],
     });
@@ -666,7 +677,11 @@ describe("ShipmentService.receiveMany", () => {
       userId: USER,
     });
 
-    expect(result).toEqual({ receivedShipmentIds: [SHIPMENT_ID], skipped: [] });
+    expect(result).toEqual({
+      receivedBookCount: 1,
+      receivedShipmentIds: [SHIPMENT_ID],
+      skipped: [],
+    });
     expect(shipments.receiveActive).toHaveBeenCalledTimes(1);
   });
 
@@ -681,15 +696,19 @@ describe("ShipmentService.receiveMany", () => {
     });
 
     expect(result).toEqual({
+      receivedBookCount: 1,
       receivedShipmentIds: [SHIPMENT_ID],
       skipped: [{ reason: "not_found", shipmentId: UNKNOWN_SHIPMENT_ID }],
     });
     expect(shipments.receiveActive).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["received", "cancelled"] as ShipmentStatus[])(
-    "skips a %s parcel without touching its items or its books",
-    async (status) => {
+  it.each([
+    { reason: "already_received", status: "received" },
+    { reason: "not_active", status: "cancelled" },
+  ] as const)(
+    "skips a $status parcel without touching its items or its books",
+    async ({ reason, status }) => {
       const { books, items, service, shipments } = buildService({
         shipments: {
           findOwnedById: findOwnedByStatus({
@@ -705,8 +724,9 @@ describe("ShipmentService.receiveMany", () => {
       });
 
       expect(result).toEqual({
+        receivedBookCount: 1,
         receivedShipmentIds: [SHIPMENT_ID],
-        skipped: [{ reason: "not_active", shipmentId: OTHER_SHIPMENT_ID }],
+        skipped: [{ reason, shipmentId: OTHER_SHIPMENT_ID }],
       });
       expect(shipments.receiveActive).toHaveBeenCalledTimes(1);
       expect(items.receiveForShipment).toHaveBeenCalledWith(
@@ -739,6 +759,7 @@ describe("ShipmentService.receiveMany", () => {
     });
 
     expect(result).toEqual({
+      receivedBookCount: 1,
       receivedShipmentIds: [SHIPMENT_ID],
       skipped: [{ reason: "not_active", shipmentId: OTHER_SHIPMENT_ID }],
     });
@@ -747,5 +768,79 @@ describe("ShipmentService.receiveMany", () => {
       expect.objectContaining({ shipmentId: SHIPMENT_ID }),
       TX,
     );
+  });
+
+  it("locks books, parcels and items of the whole batch before it reads any parcel", async () => {
+    const calls: string[] = [];
+    const { service } = buildService({
+      books: {
+        lockActiveForShipments: vi.fn(() => {
+          calls.push("books");
+          return Promise.resolve([]);
+        }),
+      },
+      items: {
+        lockUnsettledForShipments: vi.fn(() => {
+          calls.push("items");
+          return Promise.resolve();
+        }),
+      },
+      shipments: {
+        findOwnedById: vi.fn(() => {
+          calls.push("read");
+          return Promise.resolve(null);
+        }),
+        lockActiveMany: vi.fn(() => {
+          calls.push("parcels");
+          return Promise.resolve();
+        }),
+      },
+    });
+
+    await service.receiveMany({
+      input: { shipmentIds: [OTHER_SHIPMENT_ID, SHIPMENT_ID] },
+      userId: USER,
+    });
+
+    expect(calls).toEqual(["books", "parcels", "items", "read", "read"]);
+  });
+
+  it.each([
+    {
+      expected: { receivedBookCount: 1, receivedShipmentIds: [SHIPMENT_ID], skipped: [] },
+      lockedBookIds: ["book-a"],
+      name: "receives confirmed contents while every book of the parcel is locked",
+    },
+    {
+      expected: {
+        receivedBookCount: 0,
+        receivedShipmentIds: [],
+        skipped: [{ reason: "contents_changed", shipmentId: SHIPMENT_ID }],
+      },
+      lockedBookIds: [],
+      name: "refuses confirmed contents when a book of the parcel escaped the lock",
+    },
+  ])("$name", async ({ expected, lockedBookIds }) => {
+    const activeItems = [{ bookId: "book-a", id: "item-1", shipmentId: SHIPMENT_ID }];
+    const contentsDigest = digestShipmentContents({
+      items: activeItems,
+      shipmentId: SHIPMENT_ID,
+      status: "in_transit",
+    });
+    const { service, shipments } = buildService({
+      books: { lockActiveForShipments: vi.fn().mockResolvedValue(lockedBookIds) },
+      items: { listActiveForShipments: vi.fn().mockResolvedValue(activeItems) },
+    });
+
+    const result = await service.receiveMany({
+      input: {
+        expectedContents: [{ contentsDigest, shipmentId: SHIPMENT_ID }],
+        shipmentIds: [SHIPMENT_ID],
+      },
+      userId: USER,
+    });
+
+    expect(result).toEqual(expected);
+    expect(shipments.receiveActive).toHaveBeenCalledTimes(expected.receivedShipmentIds.length);
   });
 });

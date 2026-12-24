@@ -31,6 +31,11 @@ type OwnedShipmentRef = {
   userId: string;
 };
 
+type OwnedShipmentsRef = {
+  shipmentIds: string[];
+  userId: string;
+};
+
 @Injectable()
 export class OrderBooksRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -93,13 +98,20 @@ export class OrderBooksRepository {
     return lockActiveOwnedBooks({ bookIds, userId }, client);
   }
 
-  async lockActiveForShipment(
+  lockActiveForShipment(
     { shipmentId, userId }: OwnedShipmentRef,
+    client: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    return this.lockActiveForShipments({ shipmentIds: [shipmentId], userId }, client);
+  }
+
+  async lockActiveForShipments(
+    { shipmentIds, userId }: OwnedShipmentsRef,
     client: Prisma.TransactionClient,
   ): Promise<string[]> {
     const items = await client.bookOrderItem.findMany({
       select: { bookId: true },
-      where: { order: { userId }, shipmentId },
+      where: { order: { userId }, shipmentId: { in: shipmentIds } },
     });
     return lockActiveOwnedBooks({ bookIds: items.map((item) => item.bookId), userId }, client);
   }

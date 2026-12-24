@@ -1,11 +1,15 @@
 "use client";
 
-import type { BulkOwnershipTarget, Nullable, OwnershipStatus } from "@app/shared";
+import type { BulkOwnershipTarget, Nullable } from "@app/shared";
 
 import { BulkOwnershipTargetSchema } from "@app/shared";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
+import type { BulkFormDialogProps } from "@/components/bulk-selection/use-bulk-form";
+
+import { SelectionScopeField } from "@/components/bulk-selection/selection-scope";
+import { useBulkForm } from "@/components/bulk-selection/use-bulk-form";
 import {
   FormDialogBody,
   FormDialogFooter,
@@ -16,150 +20,89 @@ import { UiIcon } from "@/components/icons";
 import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
 import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { ownershipStatuses } from "@/lib/book-status";
+import { focusDialogContent } from "@/lib/dialog-initial-focus";
 
-import type { BulkOwnershipSkipReason } from "../model/bulk-ownership-eligibility";
+import type { StatusTargetConfirmation } from "../hooks/use-status-target";
 
-import { bulkOwnershipEligibility, bulkRemovalLabel } from "../model/bulk-ownership-eligibility";
+import { useStatusTarget } from "../hooks/use-status-target";
 import { StatusChipGroup } from "./status-chip-group";
+import { StatusPreviewSummary } from "./status-preview-summary";
 
-const SKIP_REASON_MESSAGES = [
-  { key: "skippedSame", reason: "same" },
-  { key: "skippedLoan", reason: "loan" },
-  { key: "skippedTransit", reason: "transit" },
-  { key: "skippedTransition", reason: "transition" },
-] as const satisfies readonly { key: string; reason: BulkOwnershipSkipReason }[];
+type BulkOwnershipStatusDialogProps = BulkFormDialogProps<
+  StatusTargetConfirmation<BulkOwnershipTarget>
+>;
 
-type BulkOwnershipStatusDialogProps = {
-  bookCount: number;
-  onConfirm: (ownershipStatus: BulkOwnershipTarget) => Promise<void>;
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
-  sourceStatuses: Nullable<readonly OwnershipStatus[]>;
-};
-
-export function BulkOwnershipStatusDialog({
-  bookCount,
-  onConfirm,
-  onOpenChange,
-  open,
-  sourceStatuses,
-}: BulkOwnershipStatusDialogProps) {
+export function BulkOwnershipStatusDialog(props: BulkOwnershipStatusDialogProps) {
   const t = useTranslations("books.library.ownershipDialog");
-  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
+  const { form, frame } = useFormDialog({ onClose: props.onClose, open: true });
 
   return (
     <FormDialogFrame
       {...frame}
-      description={t("bulkDescription", { count: bookCount })}
+      description={t("bulkDescription", { count: props.candidates.allIds.length })}
+      initialFocus={focusDialogContent}
       size="standard"
       title={t("title")}
     >
-      <BulkOwnershipForm {...form} onConfirm={onConfirm} sourceStatuses={sourceStatuses} />
+      <BulkOwnershipForm {...form} {...props} />
     </FormDialogFrame>
   );
 }
 
 function BulkOwnershipForm({
+  candidates,
   onCancel,
   onConfirm,
   onDone,
   onDraftChange,
-  sourceStatuses,
-}: FormDialogControls & Pick<BulkOwnershipStatusDialogProps, "onConfirm" | "sourceStatuses">) {
+}: BulkOwnershipStatusDialogProps & FormDialogControls) {
   const t = useTranslations("books.library.ownershipDialog");
-  const [value, setValue] = useState<Nullable<BulkOwnershipTarget>>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const isRunningRef = useRef(false);
-
-  useReportCloseGuardDraft(onDraftChange, { isDirty: false, isPending: isSubmitting });
-
-  const targets = BulkOwnershipTargetSchema.options.filter(
-    (target) =>
-      sourceStatuses === null ||
-      bulkOwnershipEligibility({ sources: sourceStatuses, target }).eligible > 0,
-  );
-  const selected = value !== null && targets.includes(value) ? value : null;
-  const eligibility =
-    selected === null || sourceStatuses === null
-      ? null
-      : bulkOwnershipEligibility({ sources: sourceStatuses, target: selected });
-  const isBlocked = targets.length === 0;
-  const removalLabel = bulkRemovalLabel(sourceStatuses);
-
-  const options = targets.flatMap((target) => {
-    const entry = ownershipStatuses.find((status) => status.value === target);
-    if (entry === undefined) return [];
-    const label = target === "none" ? t(`targets.${removalLabel}`) : t(`targets.${target}`);
-    return [{ icon: <UiIcon name={entry.icon} size={16} />, label, value: target }];
+  const tCommon = useTranslations("common");
+  const [target, setTarget] = useState<Nullable<BulkOwnershipTarget>>(null);
+  const { isSubmitting, scopeField, submit, targetIds } = useBulkForm({ candidates, onDone });
+  const { excluded, isAllAlready, isReady, preview } = useStatusTarget({
+    input:
+      target === null || targetIds === null
+        ? null
+        : { bookIds: [...targetIds], kind: "ownership", target },
+    isPaused: isSubmitting,
   });
 
-  async function handleConfirm() {
-    if (selected === null || isRunningRef.current) return;
-    isRunningRef.current = true;
-    setIsSubmitting(true);
-    try {
-      await onConfirm(selected);
-      onDone();
-    } catch {
-      return;
-    } finally {
-      isRunningRef.current = false;
-      setIsSubmitting(false);
-    }
-  }
+  useReportCloseGuardDraft(onDraftChange, { isDirty: target !== null, isPending: isSubmitting });
+
+  const options = BulkOwnershipTargetSchema.options.flatMap((value) => {
+    const entry = ownershipStatuses.find((status) => status.value === value);
+    if (entry === undefined) return [];
+    return [{ icon: <UiIcon name={entry.icon} size={16} />, label: t(`targets.${value}`), value }];
+  });
 
   return (
-    <FormDialogForm isBusy={isSubmitting} onSubmit={() => void handleConfirm()}>
+    <FormDialogForm
+      isBusy={isSubmitting}
+      onSubmit={() => {
+        if (target === null || !isReady) return;
+        void submit((ids) => onConfirm(ids, { excluded, target }));
+      }}
+    >
       <FormDialogBody>
-        {isBlocked ? (
-          <p className="text-sm text-error" role="alert">
-            {t("blocked")}
-          </p>
-        ) : (
-          <>
-            <StatusChipGroup
-              label={t("title")}
-              onValueChange={(next) => {
-                const match = targets.find((target) => target === next);
-                if (match !== undefined) setValue(match);
-              }}
-              options={options}
-              value={selected ?? ""}
-            />
-            <div aria-live="polite" className="flex flex-col gap-1 text-sm text-muted-foreground">
-              {sourceStatuses === null ? <p>{t("unknownSources")}</p> : null}
-              {eligibility === null || sourceStatuses === null ? null : (
-                <>
-                  <p className="font-medium text-foreground">
-                    {t("eligible", {
-                      eligible: eligibility.eligible,
-                      total: sourceStatuses.length,
-                    })}
-                  </p>
-                  {SKIP_REASON_MESSAGES.map(({ key, reason }) =>
-                    eligibility.skipped[reason] > 0 ? (
-                      <p key={reason}>{t(key, { count: eligibility.skipped[reason] })}</p>
-                    ) : null,
-                  )}
-                  {selected === "none" && removalLabel === "removeMixed" ? (
-                    <p>
-                      {t("removeMixedHint", {
-                        owned: sourceStatuses.filter((status) => status === "owned").length,
-                        wanted: sourceStatuses.filter((status) => status === "want_to_buy").length,
-                      })}
-                    </p>
-                  ) : null}
-                </>
-              )}
-              <p>{t("serverCheck")}</p>
-            </div>
-          </>
-        )}
+        <SelectionScopeField {...scopeField} />
+        <StatusChipGroup
+          label={t("title")}
+          onValueChange={(next) => {
+            const match = BulkOwnershipTargetSchema.options.find((value) => value === next);
+            if (match !== undefined) setTarget(match);
+          }}
+          options={options}
+          value={target ?? ""}
+        />
+        <StatusPreviewSummary preview={preview} />
+        <p className="text-sm text-muted-foreground">{t("serverCheck")}</p>
       </FormDialogBody>
       <FormDialogFooter
+        cancelLabel={isAllAlready ? tCommon("close") : undefined}
         isBusy={isSubmitting}
-        isSubmitDisabled={selected === null}
-        onCancel={onCancel}
+        isSubmitDisabled={!isReady}
+        onCancel={isAllAlready ? onDone : onCancel}
         submitLabel={t("confirm")}
       />
     </FormDialogForm>

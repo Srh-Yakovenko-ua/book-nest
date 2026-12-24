@@ -14,6 +14,7 @@ const DELIVERY_ROOTS = {
   history: "/api/delivery/books/history",
   inTransit: "/api/delivery/books/in-transit",
   root: "/api/delivery",
+  shipments: "/api/delivery/shipments",
   statistics: "/api/delivery/orders/statistics",
 } as const;
 
@@ -37,6 +38,10 @@ export const deliveryKeys = {
   },
   orders: {
     detail: (orderId: string) => [`${DELIVERY_ROOTS.root}/orders/${orderId}`] as const,
+  },
+  shipments: {
+    receivePreview: (shipmentIds: readonly string[]) =>
+      [DELIVERY_ROOTS.shipments, "receive-preview", shipmentIds] as const,
   },
   statistics: {
     activeMoneyAge: (params: BookOrdersControllerActiveMoneyAgeParams) =>

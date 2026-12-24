@@ -45,7 +45,6 @@ const actionToast = messages.books.details.actions.toast;
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 
 const fetchMock = vi.fn();
-const onSuccess = vi.fn();
 
 let respondToRead: () => Response;
 let respondToSave: () => Promise<Response> | Response;
@@ -75,14 +74,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function MembershipDialog() {
   const [open, setOpen] = useState(true);
-  return (
-    <BookListMembershipDialog
-      bookId={BOOK_ID}
-      onOpenChange={setOpen}
-      onSuccess={onSuccess}
-      open={open}
-    />
-  );
+  return <BookListMembershipDialog bookId={BOOK_ID} onOpenChange={setOpen} open={open} />;
 }
 
 function removeListLabel(name: string): string {
@@ -142,7 +134,7 @@ describe("BookListMembershipDialog while saving", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("reports success once and closes after a double-clicked save", async () => {
+  it("sends one save and closes after a double-clicked save", async () => {
     const save = deferredResponse();
     respondToSave = () => save.response;
     renderWithProviders(<MembershipDialog />);
@@ -157,7 +149,6 @@ describe("BookListMembershipDialog while saving", () => {
     });
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(onSuccess).toHaveBeenCalledOnce();
     expect(saveRequests()).toEqual([{ listIds: [FANTASY_LIST.id], newLists: [] }]);
   });
 });
@@ -178,7 +169,6 @@ describe("BookListMembershipDialog after a failed save", () => {
     expect(
       screen.queryByRole("button", { name: removeListLabel(CLASSICS_LIST.name) }),
     ).not.toBeInTheDocument();
-    expect(onSuccess).not.toHaveBeenCalled();
   });
 });
 
@@ -224,7 +214,6 @@ describe("BookListMembershipDialog reading the lists", () => {
     await dropClassicsAndSave();
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(onSuccess).toHaveBeenCalledOnce();
     expect(saveRequests()).toHaveLength(1);
   });
 });
@@ -244,7 +233,6 @@ describe("BookListMembershipDialog unchanged selection", () => {
     expect(save).toBeDisabled();
     await userEvent.click(save);
     expect(saveRequests()).toEqual([]);
-    expect(onSuccess).not.toHaveBeenCalled();
   });
 });
 

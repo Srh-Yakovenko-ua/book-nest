@@ -133,6 +133,8 @@ export function shipmentNotActiveError(): ConflictError {
 
 export function shipmentReceiptSkipError(reason: ReceiveShipmentsSkipReason): HttpError {
   switch (reason) {
+    case RECEIVE_SHIPMENT_SKIP_REASON.already_received:
+    case RECEIVE_SHIPMENT_SKIP_REASON.contents_changed:
     case RECEIVE_SHIPMENT_SKIP_REASON.not_active:
       return shipmentNotActiveError();
     case RECEIVE_SHIPMENT_SKIP_REASON.not_found:

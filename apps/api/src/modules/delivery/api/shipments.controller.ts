@@ -1,4 +1,8 @@
-import type { BookOrderView, ReceiveShipmentsResultView } from "@app/shared";
+import type {
+  BookOrderView,
+  ReceiveShipmentsPreview,
+  ReceiveShipmentsResultView,
+} from "@app/shared";
 
 import {
   CancelShipmentInputSchema,
@@ -8,6 +12,7 @@ import {
   MoveBookOrderItemsInputSchema,
   ReceiveShipmentInputSchema,
   ReceiveShipmentsInputSchema,
+  ReceiveShipmentsPreviewInputSchema,
   UpdateShipmentInputSchema,
 } from "@app/shared";
 import { Body, Controller, HttpCode, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
@@ -37,9 +42,11 @@ import { MarkShipmentInTransitInputDto } from "./input-dto/mark-shipment-in-tran
 import { MarkShipmentReadyForPickupInputDto } from "./input-dto/mark-shipment-ready-for-pickup.input-dto.js";
 import { MoveBookOrderItemsInputDto } from "./input-dto/move-book-order-items.input-dto.js";
 import { ReceiveShipmentInputDto } from "./input-dto/receive-shipment.input-dto.js";
+import { ReceiveShipmentsPreviewInputDto } from "./input-dto/receive-shipments-preview.input-dto.js";
 import { ReceiveShipmentsInputDto } from "./input-dto/receive-shipments.input-dto.js";
 import { UpdateShipmentInputDto } from "./input-dto/update-shipment.input-dto.js";
 import { BookOrderViewDto } from "./view-dto/book-order.view-dto.js";
+import { ReceiveShipmentsPreviewDto } from "./view-dto/receive-shipments-preview.view-dto.js";
 import { ReceiveShipmentsResultViewDto } from "./view-dto/receive-shipments-result.view-dto.js";
 
 @ApiTags("shipments")
@@ -84,6 +91,24 @@ export class ShipmentsController {
     @Body(new ZodBodyPipe(MoveBookOrderItemsInputSchema)) body: MoveBookOrderItemsInputDto,
   ): Promise<BookOrderView> {
     return this.shipmentService.moveItems({ input: body, orderId, userId: user.id });
+  }
+
+  @ApiBadRequestResponse({ description: "Validation failed" })
+  @ApiBody({ type: ReceiveShipmentsPreviewInputDto })
+  @ApiOkResponse({
+    description: "What each requested shipment would hand over, with a digest of its contents",
+    type: ReceiveShipmentsPreviewDto,
+  })
+  @ApiOperation({ summary: "Preview receiving many shipments without changing anything" })
+  @HttpCode(HTTP_STATUS.OK)
+  @Post("shipments/receive-preview")
+  @Throttle(MUTATION_THROTTLE)
+  previewReceiveShipments(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodBodyPipe(ReceiveShipmentsPreviewInputSchema))
+    body: ReceiveShipmentsPreviewInputDto,
+  ): Promise<ReceiveShipmentsPreview> {
+    return this.shipmentService.previewReceive({ input: body, userId: user.id });
   }
 
   @ApiBadRequestResponse({ description: "Validation failed" })

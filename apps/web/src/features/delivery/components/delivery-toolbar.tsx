@@ -1,7 +1,7 @@
 "use client";
 
 import type { Nullable } from "@app/shared";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { useTranslations } from "next-intl";
 
@@ -19,7 +19,6 @@ import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
 import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
 import { ResponsiveSortControl } from "@/components/catalog/responsive-sort-control";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
-import { SelectionModeToggle } from "@/components/selection-mode-toggle";
 import { ChipGroup } from "@/components/ui/chip-group";
 
 import type { DeliveryAdvancedState, DeliveryFilterCounts } from "../model/in-transit-params";
@@ -42,8 +41,6 @@ type DeliveryResults = {
   status: CollectionResultsStatusKind;
 };
 
-type DeliverySelectionToggle = { isSelecting: boolean; onToggle: () => void };
-
 type DeliveryToolbarProps = {
   advanced: DeliveryAdvancedState;
   advancedCount: number;
@@ -60,7 +57,7 @@ type DeliveryToolbarProps = {
   searchInputRef: RefObject<Nullable<HTMLInputElement>>;
   searchResetKey: number;
   searchValue: string;
-  selection?: DeliverySelectionToggle;
+  selectionToggle?: ReactNode;
   sort: DeliveryReadControllerInTransitListSort;
 };
 
@@ -92,10 +89,9 @@ export function DeliveryToolbar({
   searchInputRef,
   searchResetKey,
   searchValue,
-  selection,
+  selectionToggle,
   sort,
 }: DeliveryToolbarProps) {
-  const tActions = useTranslations("delivery.actions");
   const tFilters = useTranslations("delivery.filters");
   const tCommonFilters = useTranslations("common.filters");
   const tResults = useTranslations("delivery.results");
@@ -145,16 +141,7 @@ export function DeliveryToolbar({
 
   return (
     <CollectionToolbar
-      actions={
-        selection === undefined ? undefined : (
-          <SelectionModeToggle
-            enterLabel={tActions("select")}
-            exitLabel={tActions("doneSelecting")}
-            isSelecting={selection.isSelecting}
-            onToggle={selection.onToggle}
-          />
-        )
-      }
+      actions={selectionToggle}
       activeFilters={<ActiveFilters chips={activeFilterChips} onClearAll={onClearAll} />}
       filters={
         <DeliveryAdvancedFilters

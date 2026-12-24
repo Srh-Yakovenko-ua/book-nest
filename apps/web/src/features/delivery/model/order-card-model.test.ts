@@ -7,7 +7,11 @@ import type {
 
 import { describe, expect, it } from "vitest";
 
-import type { DeliveryCardLabels, DeliveryOrderCardModel } from "./order-card-model";
+import type {
+  DeliveryCardLabels,
+  DeliveryOrderCardModel,
+  ShipmentPosition,
+} from "./order-card-model";
 
 import { toDeliveryOrderCards, toSelectableShipments } from "./order-card-model";
 
@@ -554,6 +558,8 @@ describe("toDeliveryOrderCards", () => {
 });
 
 describe("toSelectableShipments", () => {
+  const shipmentTitle = ({ count, index }: ShipmentPosition) => `${index + 1}/${count}`;
+
   it("carries the count of books the server still reports as travelling", () => {
     const cards = toDeliveryOrderCards(
       [makeRow({ shipment: makeShipment({ activeItemsCount: 4 }) })],
@@ -561,7 +567,9 @@ describe("toSelectableShipments", () => {
     );
 
     expect(firstCard(cards).shipments[0]?.activeItemsCount).toBe(4);
-    expect(toSelectableShipments(cards)).toEqual([{ activeItemsCount: 4, id: "shipment-1" }]);
+    expect(toSelectableShipments(cards, shipmentTitle)).toEqual([
+      { activeItemsCount: 4, id: "shipment-1", label: "Yakaboo · 1/1 · 20450012345678" },
+    ]);
   });
 
   it("counts a cancelled book out of the parcel it was ordered in", () => {
@@ -578,14 +586,16 @@ describe("toSelectableShipments", () => {
     );
 
     expect(firstCard(cards).shipments[0]?.books).toHaveLength(2);
-    expect(toSelectableShipments(cards)).toEqual([{ activeItemsCount: 2, id: "shipment-1" }]);
+    expect(toSelectableShipments(cards, shipmentTitle)).toEqual([
+      { activeItemsCount: 2, id: "shipment-1", label: "Yakaboo · 1/1 · 20450012345678" },
+    ]);
   });
 
   it("leaves the books that are not in a parcel yet unselectable", () => {
     const cards = toDeliveryOrderCards([makeRow({ shipment: null })], { labels, locale });
 
     expect(firstCard(cards).shipments[0]?.id).toBeNull();
-    expect(toSelectableShipments(cards)).toEqual([]);
+    expect(toSelectableShipments(cards, shipmentTitle)).toEqual([]);
   });
 
   it.each(["received", "cancelled"] as const)("leaves a %s parcel unselectable", (status) => {
@@ -594,7 +604,7 @@ describe("toSelectableShipments", () => {
       locale,
     });
 
-    expect(toSelectableShipments(cards)).toEqual([]);
+    expect(toSelectableShipments(cards, shipmentTitle)).toEqual([]);
   });
 
   it("offers every active parcel of every order on its own", () => {
@@ -607,7 +617,12 @@ describe("toSelectableShipments", () => {
         makeRow({
           book: makeBook({ id: "book-2" }),
           id: "item-2",
-          shipment: makeShipment({ activeItemsCount: 1, id: "shipment-b", status: "ordered" }),
+          shipment: makeShipment({
+            activeItemsCount: 1,
+            id: "shipment-b",
+            status: "ordered",
+            trackingNumber: null,
+          }),
         }),
         makeRow({
           book: makeBook({ id: "book-3" }),
@@ -620,10 +635,10 @@ describe("toSelectableShipments", () => {
       { labels, locale },
     );
 
-    expect(toSelectableShipments(cards)).toEqual([
-      { activeItemsCount: 2, id: "shipment-a" },
-      { activeItemsCount: 1, id: "shipment-b" },
-      { activeItemsCount: 3, id: "shipment-c" },
+    expect(toSelectableShipments(cards, shipmentTitle)).toEqual([
+      { activeItemsCount: 2, id: "shipment-a", label: "Yakaboo · 1/3 · 20450012345678" },
+      { activeItemsCount: 1, id: "shipment-b", label: "Yakaboo · 2/3 · ORD-10241" },
+      { activeItemsCount: 3, id: "shipment-c", label: "Yakaboo · 1/1 · 20450012345678" },
     ]);
   });
 });

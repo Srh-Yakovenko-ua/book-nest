@@ -1,6 +1,12 @@
-import type { ActiveShipmentStatus, Nullable, ShipmentStatus, ValueOf } from "@app/shared";
+import type {
+  ActiveShipmentStatus,
+  Nullable,
+  ReceiveShipmentsSkipReason,
+  ShipmentStatus,
+  ValueOf,
+} from "@app/shared";
 
-import { isActiveShipmentStatus } from "@app/shared";
+import { isActiveShipmentStatus, ShipmentStatusSchema } from "@app/shared";
 
 import { toZonedDayStart } from "../../../core/iso-date.js";
 
@@ -73,4 +79,10 @@ export function resolveShipmentReceivedAt({
   return receivedAt === null || receivedAt === undefined
     ? now
     : toZonedDayStart({ isoDate: receivedAt, timeZone });
+}
+
+export function toSettledShipmentReason(
+  status: ShipmentStatus,
+): Extract<ReceiveShipmentsSkipReason, "already_received" | "not_active"> {
+  return status === ShipmentStatusSchema.enum.received ? "already_received" : "not_active";
 }

@@ -28,6 +28,7 @@ vi.mock("@/i18n/navigation", () => ({
 
 vi.mock("sonner", () => ({
   toast: Object.assign(vi.fn(), {
+    dismiss: vi.fn(),
     error: vi.fn(),
     info: vi.fn(),
     success: vi.fn(),
@@ -45,6 +46,7 @@ let libraryTotal: number;
 let respondToOverview: () => Response;
 
 const library = messages.books.library;
+const selectionMode = messages.common.bulkSelection.mode;
 const FAVORITE_TITLE = "Останнє бажання";
 const collection = messages.common.collection;
 const filterCopy = messages.common.filters;
@@ -540,13 +542,14 @@ describe("FavoritesView bulk delete", () => {
     mockApi();
     renderFavorites();
     const { bulk } = library;
-    await userEvent.click(await screen.findByRole("button", { name: bulk.enterSelection }));
+    await userEvent.click(await screen.findByRole("button", { name: selectionMode.enter }));
     for (const book of favoriteBooks) {
       const name = bulk.selectBook.replace("{title}", book.title);
       await userEvent.click(await screen.findByRole("checkbox", { name }));
     }
-    const bulkBar = screen.getByRole("region", { name: bulk.regionLabel });
-    await userEvent.click(within(bulkBar).getByRole("button", { name: bulk.delete }));
+    const bulkBar = screen.getByRole("region", { name: selectionMode.region });
+    await userEvent.click(within(bulkBar).getByRole("button", { name: selectionMode.more }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: bulk.delete }));
     const confirmation = await screen.findByRole("alertdialog");
     const confirm = await within(confirmation).findByRole("button", { name: THREE_ELIGIBLE });
     await waitFor(() => expect(confirm).toBeEnabled());
@@ -596,7 +599,7 @@ describe("FavoritesView bulk delete", () => {
 
     const { bulkBar } = await selectAllAndConfirm();
 
-    expect(await within(bulkBar).findByText("Обрано 2 книги")).toBeInTheDocument();
+    expect(await within(bulkBar).findByText("Вибрано книг: 2")).toBeInTheDocument();
   });
 
   it("drops deleted and already trashed books from the selection but keeps a blocked one", async () => {
@@ -613,7 +616,7 @@ describe("FavoritesView bulk delete", () => {
 
     const { bulkBar } = await selectAllAndConfirm();
 
-    expect(await within(bulkBar).findByText("Обрано 1 книгу")).toBeInTheDocument();
+    expect(await within(bulkBar).findByText("Вибрано книг: 1")).toBeInTheDocument();
   });
 
   it("keeps the dialog and the whole selection with an inline error when the server rejects the delete", async () => {
@@ -625,7 +628,7 @@ describe("FavoritesView bulk delete", () => {
     expect(
       await within(confirmation).findByText(messages.books.deleteConfirm.bulk.error),
     ).toBeInTheDocument();
-    expect(within(bulkBar).getByText("Обрано 3 книги")).toBeInTheDocument();
+    expect(within(bulkBar).getByText("Вибрано книг: 3")).toBeInTheDocument();
   });
 
   it("reports an unknown outcome and keeps the selection when the delete answers 500", async () => {
@@ -636,11 +639,14 @@ describe("FavoritesView bulk delete", () => {
 
     await waitFor(() =>
       expect(toast.warning).toHaveBeenCalledWith(
-        messages.common.outcome.unknownTitle,
-        expect.objectContaining({ description: messages.common.outcome.unknownDescription }),
+        messages.common.bulkSelection.result.unconfirmedTitle,
+        expect.objectContaining({
+          description: "Не підтверджено: 3",
+          duration: Number.POSITIVE_INFINITY,
+        }),
       ),
     );
-    expect(within(bulkBar).getByText("Обрано 3 книги")).toBeInTheDocument();
+    expect(within(bulkBar).getByText("Вибрано книг: 3")).toBeInTheDocument();
   });
 });
 

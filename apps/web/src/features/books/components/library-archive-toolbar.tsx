@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import type { CollectionResultsStatusKind } from "@/lib/collection-results";
 import type { BooksControllerListSort } from "@/shared/api/generated/model";
 
+import { SelectionModeToggle } from "@/components/bulk-selection/selection-controls";
 import {
   type ActiveFilterChip,
   ActiveFilters,
@@ -20,12 +21,10 @@ import {
 import { CollectionToolbar } from "@/components/catalog/collection-toolbar";
 import { CollectionViewSwitch } from "@/components/catalog/collection-view-switch";
 import { ResponsiveSortControl } from "@/components/catalog/responsive-sort-control";
-import { SelectionModeToggle } from "@/components/selection-mode-toggle";
 
 import type { LibraryViewMode } from "../model/library-query";
 
 import { useLibrarySortOptions } from "../hooks/use-library-sort-options";
-import { useLibrarySelectionStore } from "../model/selection-store";
 import { LibrarySearchInput } from "./library-search-input";
 
 export type LibraryToolbarControls = {
@@ -75,9 +74,6 @@ export function LibraryArchiveToolbar({
   const t = useTranslations("books.library");
   const tFilters = useTranslations("common.filters");
   const sortOptions = useLibrarySortOptions();
-  const selectionMode = useLibrarySelectionStore((state) => state.selectionMode);
-  const enterSelection = useLibrarySelectionStore((state) => state.enterSelection);
-  const exitSelection = useLibrarySelectionStore((state) => state.exitSelection);
   const hasUnchippedCriteria = filterChips.length === 0 && hasActiveSearch && hasActiveFilters;
 
   function clearAllFromResults() {
@@ -87,14 +83,7 @@ export function LibraryArchiveToolbar({
 
   return (
     <CollectionToolbar
-      actions={
-        <SelectionModeToggle
-          enterLabel={t("bulk.enterSelection")}
-          exitLabel={t("bulk.exitSelection")}
-          isSelecting={selectionMode}
-          onToggle={selectionMode ? exitSelection : enterSelection}
-        />
-      }
+      actions={<SelectionModeToggle />}
       activeFilters={<ActiveFilters chips={filterChips} onClearAll={onClearAll} />}
       filters={advancedFilters}
       quickFilters={quickFilters}

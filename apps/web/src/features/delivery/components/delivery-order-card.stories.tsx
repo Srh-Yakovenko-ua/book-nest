@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, waitFor } from "storybook/test";
 
 import { DeliveryOrderCard } from "./delivery-order-card";
+import { DeliverySelectionHarness } from "./delivery-selection.fixtures";
 import { deliveryOrderCards } from "./delivery.fixtures";
 
 const meta = {
@@ -13,16 +14,19 @@ const meta = {
     onEditBook: () => {},
     onManage: () => {},
     onReceiveShipment: () => {},
-    onToggleSelectShipment: () => {},
     preparingEdit: false,
-    selectedShipmentIds: new Set<string>(),
-    selectionMode: false,
   },
   component: DeliveryOrderCard,
   decorators: [
-    (Story) => (
-      <div className="w-full max-w-2xl">
-        <Story />
+    (Story, { args }) => (
+      <div className="flex w-full max-w-2xl flex-col items-start gap-4">
+        <DeliverySelectionHarness
+          shipmentIds={args.model.shipments.flatMap(({ id }) => (id === null ? [] : [id]))}
+        >
+          <div className="w-full">
+            <Story />
+          </div>
+        </DeliverySelectionHarness>
       </div>
     ),
   ],
@@ -78,13 +82,11 @@ export const NotShippedYet: Story = {
 };
 
 export const WithSelectedShipment: Story = {
-  args: {
-    model: deliveryOrderCards.multipleBooks,
-    selectedShipmentIds: new Set(["shipment-2"]),
-    selectionMode: true,
-  },
-  play: async ({ canvas }) => {
-    const checkbox = canvas.getByRole("checkbox", { name: "Вибрати: Посилка" });
+  args: { model: deliveryOrderCards.multipleBooks },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Вибрати" }));
+    const checkbox = canvas.getByRole("checkbox", { name: /Вибрати посилку/ });
+    await userEvent.click(checkbox);
     await waitFor(() => expect(checkbox).toBeChecked());
   },
 };

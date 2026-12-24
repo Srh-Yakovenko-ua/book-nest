@@ -27,6 +27,8 @@ import type {
   MoveBookOrderItemsInputDto,
   ReceiveShipmentInputDto,
   ReceiveShipmentsInputDto,
+  ReceiveShipmentsPreviewDto,
+  ReceiveShipmentsPreviewInputDto,
   ReceiveShipmentsResultViewDto,
   UpdateShipmentInputDto,
 } from "../../model";
@@ -362,6 +364,180 @@ export function useShipmentsControllerMoveItems<
   const queryOptions = getShipmentsControllerMoveItemsQueryOptions(
     orderId,
     moveBookOrderItemsInputDto,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getShipmentsControllerPreviewReceiveShipmentsUrl = () => {
+  return `/api/delivery/shipments/receive-preview`;
+};
+
+/**
+ * @summary Preview receiving many shipments without changing anything
+ */
+export const shipmentsControllerPreviewReceiveShipments = async (
+  receiveShipmentsPreviewInputDto: ReceiveShipmentsPreviewInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<ReceiveShipmentsPreviewDto> => {
+  return customInstance<ReceiveShipmentsPreviewDto>(
+    getShipmentsControllerPreviewReceiveShipmentsUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(receiveShipmentsPreviewInputDto),
+    },
+  );
+};
+
+export const getShipmentsControllerPreviewReceiveShipmentsQueryKey = (
+  receiveShipmentsPreviewInputDto?: ReceiveShipmentsPreviewInputDto,
+) => {
+  return [
+    "POST",
+    `/api/delivery/shipments/receive-preview`,
+    receiveShipmentsPreviewInputDto,
+  ] as const;
+};
+
+export const getShipmentsControllerPreviewReceiveShipmentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+  TError = void,
+>(
+  receiveShipmentsPreviewInputDto: ReceiveShipmentsPreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getShipmentsControllerPreviewReceiveShipmentsQueryKey(receiveShipmentsPreviewInputDto);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>
+  > = ({ signal }) =>
+    shipmentsControllerPreviewReceiveShipments(receiveShipmentsPreviewInputDto, {
+      signal,
+      ...requestOptions,
+    });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ShipmentsControllerPreviewReceiveShipmentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>
+>;
+export type ShipmentsControllerPreviewReceiveShipmentsQueryError = void;
+
+export function useShipmentsControllerPreviewReceiveShipments<
+  TData = Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+  TError = void,
+>(
+  receiveShipmentsPreviewInputDto: ReceiveShipmentsPreviewInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+          TError,
+          Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useShipmentsControllerPreviewReceiveShipments<
+  TData = Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+  TError = void,
+>(
+  receiveShipmentsPreviewInputDto: ReceiveShipmentsPreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+          TError,
+          Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useShipmentsControllerPreviewReceiveShipments<
+  TData = Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+  TError = void,
+>(
+  receiveShipmentsPreviewInputDto: ReceiveShipmentsPreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Preview receiving many shipments without changing anything
+ */
+
+export function useShipmentsControllerPreviewReceiveShipments<
+  TData = Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+  TError = void,
+>(
+  receiveShipmentsPreviewInputDto: ReceiveShipmentsPreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof shipmentsControllerPreviewReceiveShipments>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getShipmentsControllerPreviewReceiveShipmentsQueryOptions(
+    receiveShipmentsPreviewInputDto,
     options,
   );
 

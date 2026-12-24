@@ -64,6 +64,11 @@ type MoveItemsInput = {
   userId: string;
 };
 
+type OwnedShipmentsRef = {
+  shipmentIds: string[];
+  userId: string;
+};
+
 type ReceiveBooksInput = {
   bookIds: string[];
   receivedAt: Date;
@@ -164,6 +169,17 @@ export class BookOrderItemsRepository {
     });
   }
 
+  listActiveForShipments(
+    { shipmentIds, userId }: OwnedShipmentsRef,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<OrderItemShipmentRef[]> {
+    return client.bookOrderItem.findMany({
+      orderBy: { id: "asc" },
+      select: { bookId: true, id: true, shipmentId: true },
+      where: { ...activeItemWhere(userId), shipmentId: { in: shipmentIds } },
+    });
+  }
+
   listForBook(
     { bookId, userId }: { bookId: string; userId: string },
     client: Prisma.TransactionClient = this.prisma,
@@ -173,6 +189,37 @@ export class BookOrderItemsRepository {
       where: { book: SOFT_DELETE_SCOPE.active, bookId, order: { userId } },
       ...bookOrderItemHistory,
     });
+  }
+
+  async lockForMove(
+    { itemIds, orderId }: { itemIds: string[]; orderId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await client.$queryRaw(Prisma.sql`
+      SELECT item.id::text AS "id"
+      FROM book_order_items item
+      WHERE item.id = ANY(${itemIds}::uuid[])
+        AND item.order_id = ${orderId}::uuid
+      ORDER BY item.id
+      FOR UPDATE
+    `);
+  }
+
+  async lockUnsettledForShipments(
+    { shipmentIds, userId }: OwnedShipmentsRef,
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await client.$queryRaw(Prisma.sql`
+      SELECT item.id::text AS "id"
+      FROM book_order_items item
+      JOIN book_orders book_order ON book_order.id = item.order_id
+      WHERE item.shipment_id = ANY(${shipmentIds}::uuid[])
+        AND book_order.user_id = ${userId}::uuid
+        AND item.cancelled_at IS NULL
+        AND item.received_at IS NULL
+      ORDER BY item.id
+      FOR UPDATE OF item
+    `);
   }
 
   async moveToShipment(

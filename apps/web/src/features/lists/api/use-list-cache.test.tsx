@@ -5,6 +5,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useBulkAddToReadingQueue } from "@/features/books/api/use-book-actions";
 import { useChangeReadingStatus } from "@/features/books/api/use-reading-progress";
 import { makeBookView } from "@/features/books/components/book-details.fixtures";
 import { characterKeys } from "@/features/characters/api/character-keys";
@@ -16,7 +17,6 @@ import { queryClientWrapper, staleFlags, watchedQuery } from "@/test-query-cache
 import { makeCustomListCard } from "../model/lists.fixtures";
 import { listKeys } from "./list-keys";
 import { useDeleteList } from "./use-delete-list";
-import { useBulkAddListBooksToQueue } from "./use-list-bulk";
 import { useListCacheInvalidation } from "./use-list-cache";
 import { useRestoreList } from "./use-restore-list";
 
@@ -118,11 +118,11 @@ describe("list mutations and the Genres page", () => {
   it("refreshes Genre analytics after queueing list books", async () => {
     replyWith({ affected: 1 });
     const client = seededClient();
-    const { result } = renderHook(() => useBulkAddListBooksToQueue(), {
+    const { result } = renderHook(() => useBulkAddToReadingQueue(), {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync([BOOK_ID]));
+    await act(() => result.current.mutateAsync({ bookIds: [BOOK_ID], sourceListId: "list-1" }));
 
     expect(derivedInvalidation(client)).toEqual([true, true, true, true]);
   });
@@ -133,11 +133,11 @@ describe("list mutations and the pages a book change feeds", () => {
     const queueKeys = [["/api/reading-queue"], ["/api/reading-queue/summary"]];
     replyWith({ affected: 1 });
     const client = seededClient(queueKeys);
-    const { result } = renderHook(() => useBulkAddListBooksToQueue(), {
+    const { result } = renderHook(() => useBulkAddToReadingQueue(), {
       wrapper: queryClientWrapper(client),
     });
 
-    await act(() => result.current.mutateAsync([BOOK_ID]));
+    await act(() => result.current.mutateAsync({ bookIds: [BOOK_ID], sourceListId: "list-1" }));
 
     expect(staleFlags(client, queueKeys)).toEqual([true, true]);
   });

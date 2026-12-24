@@ -24,12 +24,21 @@ import { useListHeadingFocusStore } from "../model/list-heading-focus-store";
 import { LIST_QUICK_FILTER_KEYS } from "../model/list-quick-filters";
 import { useListDetailQuery } from "../model/use-list-detail-query";
 import { ListDetailsView } from "./list-details-view";
+import { ListSelectionProvider } from "./list-selection-provider";
 
 type ListDetailsProps = {
   id: string;
 };
 
 export function ListDetails({ id }: ListDetailsProps) {
+  return (
+    <ListSelectionProvider listId={id}>
+      <ListDetailsContent id={id} />
+    </ListSelectionProvider>
+  );
+}
+
+function ListDetailsContent({ id }: ListDetailsProps) {
   const t = useTranslations("lists.details.states");
   const tCommon = useTranslations("common");
   const router = useRouter();

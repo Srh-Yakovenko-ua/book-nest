@@ -8,6 +8,11 @@
 import type { ReceiveShipmentsResultViewDtoSkippedItem } from "./receiveShipmentsResultViewDtoSkippedItem";
 
 export interface ReceiveShipmentsResultViewDto {
+  /**
+   * @minimum 0
+   * @maximum 9007199254740991
+   */
+  receivedBookCount?: number;
   receivedShipmentIds: string[];
   skipped: ReceiveShipmentsResultViewDtoSkippedItem[];
 }

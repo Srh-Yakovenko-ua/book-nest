@@ -1,15 +1,30 @@
-import type { BookView, BulkActionResult, OwnershipStatus, ReadingStatus } from "@app/shared";
+import type {
+  BookRestoreReceipt,
+  BookView,
+  BulkActionResult,
+  OwnershipStatus,
+  ReadingStatus,
+} from "@app/shared";
 import type { MutateOptions, QueryClient } from "@tanstack/react-query";
 
 import {
+  BOOK_RESTORE_LIMITS,
   BookDeletionResultSchema,
   BookViewSchema,
   BulkActionResultSchema,
   BulkBookDeleteResultSchema,
+  BulkRestoreResultSchema,
 } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { classifyMutationError } from "@/lib/api-errors";
+import type { BulkItemResult } from "@/components/bulk-selection/operation-model";
+
+import {
+  partitionResults,
+  resultsOf,
+  unknownResult,
+} from "@/components/bulk-selection/operation-model";
+import { classifyMutationError, HTTP_STATUS } from "@/lib/api-errors";
 import { assertCurrentSession, captureSession } from "@/lib/auth-bridge";
 import {
   booksControllerDelete,
@@ -21,6 +36,7 @@ import {
   bulkBooksControllerOwnershipStatus,
   bulkBooksControllerReadingQueue,
   bulkBooksControllerReadingStatus,
+  bulkBooksControllerRestore,
   bulkBooksControllerTags,
 } from "@/shared/api/generated/endpoints/books/books";
 
@@ -29,7 +45,7 @@ import type { ListDraft } from "../model/book-organization-fields";
 import type { BookChange } from "./book-change-families";
 import type { BookFavorite } from "./book-favorite-views";
 
-import { restoreFailureOf } from "../model/book-delete";
+import { restoreFailureOf, restoreItemResult } from "../model/book-delete";
 import { bookChangeEffects } from "./book-change-effects";
 import {
   cancelBookFavoriteReads,
@@ -39,7 +55,7 @@ import {
 import { bookWriteKeys, pendingBookWrites } from "./book-write-keys";
 import { queueWriteKeys } from "./reading-queue-write-keys";
 
-const RESTORE_BATCH_SIZE = 4;
+type BulkBooksInput = { bookIds: readonly string[]; sourceListId?: string };
 
 type FavoriteContext = { patched: ReturnType<typeof patchBookFavorite> };
 
@@ -62,16 +78,13 @@ export function useBulkAddToList() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: {
-      bookIds: readonly string[];
-      listIds: string[];
-      newLists: ListDraft[];
-    }) =>
+    mutationFn: async (input: BulkBooksInput & { listIds: string[]; newLists: ListDraft[] }) =>
       BulkActionResultSchema.parse(
         await bulkBooksControllerLists({
           bookIds: [...input.bookIds],
           listIds: input.listIds,
           newLists: input.newLists,
+          sourceListId: input.sourceListId,
         }),
       ),
     mutationKey: bookWriteKeys.all,
@@ -85,9 +98,9 @@ export function useBulkAddToReadingQueue() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (bookIds: readonly string[]) =>
+    mutationFn: async ({ bookIds, sourceListId }: BulkBooksInput) =>
       BulkActionResultSchema.parse(
-        await bulkBooksControllerReadingQueue({ bookIds: [...bookIds] }),
+        await bulkBooksControllerReadingQueue({ bookIds: [...bookIds], sourceListId }),
       ),
     mutationKey: queueWriteKeys.all,
     onSettled: (result) => {
@@ -123,10 +136,15 @@ export function useBulkOwnershipStatus() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: { bookIds: readonly string[]; ownershipStatus: OwnershipStatus }) =>
+    mutationFn: async (input: {
+      bookIds: readonly string[];
+      expectedSource?: "none";
+      ownershipStatus: OwnershipStatus;
+    }) =>
       BulkActionResultSchema.parse(
         await bulkBooksControllerOwnershipStatus({
           bookIds: [...input.bookIds],
+          expectedSource: input.expectedSource,
           ownershipStatus: input.ownershipStatus,
         }),
       ),
@@ -159,11 +177,12 @@ export function useBulkSetFavorite() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: { bookIds: readonly string[]; isFavorite: boolean }) =>
+    mutationFn: async (input: BulkBooksInput & { isFavorite: boolean }) =>
       BulkActionResultSchema.parse(
         await bulkBooksControllerFavorite({
           bookIds: [...input.bookIds],
           isFavorite: input.isFavorite,
+          sourceListId: input.sourceListId,
         }),
       ),
     mutationKey: bookWriteKeys.all,
@@ -189,12 +208,22 @@ export function useDeleteBook() {
   });
 }
 
+export function useRestoreBook() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: restoreBook,
+    onSettled: () => {
+      void bookChangeEffects.booksChanged(queryClient, { changes: ["restored"] });
+    },
+  });
+}
+
 export function useRestoreBooks() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (receipts: readonly DeletedBookReceipt[]) =>
-      settleInBatches({ items: receipts, run: restoreBook, size: RESTORE_BATCH_SIZE }),
+    mutationFn: restoreInChunks,
     onSettled: () => {
       void bookChangeEffects.booksChanged(queryClient, { changes: ["restored"] });
     },
@@ -246,7 +275,11 @@ export function useToggleFavorite() {
 }
 
 function mayHaveChanged(result: BulkActionResult | undefined): boolean {
-  return result === undefined || result.affected > 0;
+  return (
+    result === undefined ||
+    result.affected > 0 ||
+    result.items?.some(({ reasonCode }) => reasonCode === "unavailable") === true
+  );
 }
 
 function reconcileUnknownRemoval({
@@ -269,6 +302,55 @@ async function restoreBook({ bookId, deletedAt }: DeletedBookReceipt): Promise<R
   }
 }
 
+async function restoreChunk(
+  receipts: readonly BookRestoreReceipt[],
+): Promise<{ isInterrupted: boolean; items: BulkItemResult[] }> {
+  const bookIds = receipts.map(({ bookId }) => bookId);
+  try {
+    const { items } = BulkRestoreResultSchema.parse(
+      await bulkBooksControllerRestore({ receipts: [...receipts] }),
+    );
+    return {
+      isInterrupted: false,
+      items: partitionResults({ items: items.map(restoreItemResult), requestedIds: bookIds }),
+    };
+  } catch (error) {
+    const failure = classifyMutationError(error);
+    if (failure.kind === "unknown") {
+      return { isInterrupted: true, items: bookIds.map((bookId) => unknownResult(bookId)) };
+    }
+    return {
+      isInterrupted: true,
+      items: resultsOf(bookIds, {
+        isRetryable: failure.error.status === HTTP_STATUS.tooManyRequests,
+        outcome: "failed",
+        proof: "response",
+      }),
+    };
+  }
+}
+
+async function restoreInChunks(receipts: readonly BookRestoreReceipt[]): Promise<BulkItemResult[]> {
+  const scope = captureSession();
+  const settled: BulkItemResult[] = [];
+  for (let start = 0; start < receipts.length; start += BOOK_RESTORE_LIMITS.transportMax) {
+    const end = start + BOOK_RESTORE_LIMITS.transportMax;
+    const { isInterrupted, items } = await restoreChunk(receipts.slice(start, end));
+    assertCurrentSession(scope);
+    settled.push(...items);
+    if (isInterrupted) {
+      const waitingIds = receipts.slice(end).map(({ bookId }) => bookId);
+      const notAttempted = resultsOf(waitingIds, {
+        isRetryable: true,
+        outcome: "failed",
+        proof: "not-attempted",
+      });
+      return [...settled, ...notAttempted];
+    }
+  }
+  return settled;
+}
+
 function settleBulkWrite({
   bookIds,
   change,
@@ -285,22 +367,4 @@ function settleBulkWrite({
     return;
   }
   for (const bookId of bookIds) void bookChangeEffects.bookWriteFailed(queryClient, { bookId });
-}
-
-async function settleInBatches<T, R>({
-  items,
-  run,
-  size,
-}: {
-  items: readonly T[];
-  run: (item: T) => Promise<R>;
-  size: number;
-}): Promise<R[]> {
-  const scope = captureSession();
-  const settled: R[] = [];
-  for (let start = 0; start < items.length; start += size) {
-    assertCurrentSession(scope);
-    settled.push(...(await Promise.all(items.slice(start, start + size).map(run))));
-  }
-  return settled;
 }

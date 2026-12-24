@@ -2,11 +2,15 @@
 
 import type { Nullable } from "@app/shared";
 
-import { BOOK_TAGS_MAX, TAG_ERROR_CODES } from "@app/shared";
+import { BOOK_TAGS_MAX } from "@app/shared";
 import { Command as CommandPrimitive } from "cmdk";
 import { useTranslations } from "next-intl";
 import { type KeyboardEvent, useRef, useState } from "react";
 
+import type { BulkFormDialogProps } from "@/components/bulk-selection/use-bulk-form";
+
+import { SelectionScopeField } from "@/components/bulk-selection/selection-scope";
+import { useBulkForm } from "@/components/bulk-selection/use-bulk-form";
 import {
   FormDialogBody,
   FormDialogFooter,
@@ -22,7 +26,6 @@ import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog"
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { hasHighlightedOption, pressButtonOnEnter } from "@/lib/command-keys";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
-import { ApiError } from "@/lib/http-client";
 
 import { useBookTagOptions } from "../model/use-book-tag-options";
 import { BookTagsHint } from "./book-tags-hint";
@@ -33,46 +36,41 @@ const TAGS_DIALOG_IDS = {
   hint: "bulk-tags-hint",
 } as const;
 
-type BookTagsDialogProps = {
-  bookCount: number;
-  onConfirm: (tags: string[]) => Promise<void>;
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
-};
+type BookTagsDialogProps = BulkFormDialogProps<string[]>;
 
-export function BookTagsDialog({ bookCount, onConfirm, onOpenChange, open }: BookTagsDialogProps) {
+export function BookTagsDialog(props: BookTagsDialogProps) {
   const t = useTranslations("books.library.tagsDialog");
-  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
+  const { form, frame } = useFormDialog({ onClose: props.onClose, open: true });
 
   return (
     <FormDialogFrame
       {...frame}
-      description={`${t("description", { count: bookCount })} ${t("limitNote", { max: BOOK_TAGS_MAX })}`}
+      description={`${t("description", { count: props.candidates.allIds.length })} ${t("limitNote", { max: BOOK_TAGS_MAX })}`}
       initialFocus={focusDialogContent}
       size="standard"
       title={t("title")}
     >
-      <BookTagsForm {...form} onConfirm={onConfirm} />
+      <BookTagsForm {...form} {...props} />
     </FormDialogFrame>
   );
 }
 
 function BookTagsForm({
+  candidates,
   onCancel,
   onConfirm,
   onDone,
   onDraftChange,
-}: FormDialogControls & Pick<BookTagsDialogProps, "onConfirm">) {
+}: BookTagsDialogProps & FormDialogControls) {
   const t = useTranslations("books.library.tagsDialog");
   const tClass = useTranslations("books.classification");
   const [tags, setTags] = useState<string[]>([]);
   const [draft, setDraft] = useState("");
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { isSubmitting, scopeField, submit, targetIds } = useBulkForm({ candidates, onDone });
   const [pickedTerm, setPickedTerm] = useState("");
   const [error, setError] = useState<Nullable<string>>(null);
   const [isBrowsing, setIsBrowsing] = useState(false);
-  const isRunningRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -146,31 +144,21 @@ function BookTagsForm({
     }
   }
 
-  async function handleConfirm() {
-    if (isRunningRef.current) return;
+  function handleConfirm() {
     if (isUncommitted) {
       setError(tClass("tagsUncommitted"));
       inputRef.current?.focus();
       return;
     }
     if (tags.length === 0) return;
-    isRunningRef.current = true;
     setError(null);
-    setIsSubmitting(true);
-    try {
-      await onConfirm(tags);
-      onDone();
-    } catch (failure) {
-      if (isTagLimitError(failure)) setError(tClass("tagsLimitReached", { max: BOOK_TAGS_MAX }));
-    } finally {
-      isRunningRef.current = false;
-      setIsSubmitting(false);
-    }
+    void submit((ids) => onConfirm(ids, tags));
   }
 
   return (
-    <FormDialogForm isBusy={isSubmitting} onSubmit={() => void handleConfirm()}>
+    <FormDialogForm isBusy={isSubmitting} onSubmit={handleConfirm}>
       <FormDialogBody>
+        <SelectionScopeField {...scopeField} />
         <CommandPrimitive
           className="flex flex-col gap-2"
           label={tClass("tags")}
@@ -292,17 +280,10 @@ function BookTagsForm({
       </FormDialogBody>
       <FormDialogFooter
         isBusy={isSubmitting}
-        isSubmitDisabled={tags.length === 0 && !isUncommitted}
+        isSubmitDisabled={targetIds === null || (tags.length === 0 && !isUncommitted)}
         onCancel={onCancel}
         submitLabel={t("confirm")}
       />
     </FormDialogForm>
-  );
-}
-
-function isTagLimitError(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false;
-  return (
-    error.fieldErrors?.some(({ code }) => code === TAG_ERROR_CODES.bookTagLimitExceeded) ?? false
   );
 }

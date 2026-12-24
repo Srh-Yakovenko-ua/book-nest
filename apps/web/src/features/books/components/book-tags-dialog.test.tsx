@@ -1,13 +1,20 @@
-import "@testing-library/jest-dom/vitest";
-import { BOOK_TAGS_MAX, TAG_ERROR_CODES } from "@app/shared";
+import type { ComponentProps } from "react";
+
+import { BOOK_TAGS_MAX } from "@app/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "@/lib/http-client";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
 
 import { BookTagsDialog } from "./book-tags-dialog";
 
+type DialogProps = ComponentProps<typeof BookTagsDialog>;
+
+const BOOK_IDS = [
+  "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+  "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+  "aaaaaaaa-aaaa-4aaa-8aaa-000000000003",
+] as const;
 const copy = messages.books.library.tagsDialog;
 const classification = messages.books.classification;
 
@@ -65,23 +72,23 @@ describe("BookTagsDialog", () => {
   });
 
   it("asks before dropping the chosen tags", async () => {
-    const { onOpenChange } = renderDialog();
+    const { onClose } = renderDialog();
     await addCozy();
 
     await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
     expect(await screen.findByText(messages.common.discardChanges.title)).toBeInTheDocument();
-    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("closes without asking while the typed text is not a tag yet", async () => {
-    const { onOpenChange } = renderDialog();
+    const { onClose } = renderDialog();
     await userEvent.type(screen.getByRole("combobox"), "winter");
 
     await userEvent.click(screen.getByRole("button", { name: messages.common.form.cancel }));
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("blocks a new tag at the cap, says why and still lets one go", async () => {
@@ -105,22 +112,26 @@ describe("BookTagsDialog", () => {
     expect(input).not.toHaveAttribute("readonly");
   }, 20_000);
 
-  it("explains a limit rejection and keeps the chosen tags", async () => {
-    const { onConfirm, onOpenChange } = renderDialog();
-    onConfirm.mockRejectedValue(
-      new ApiError(400, "HTTP 400", [
-        { code: TAG_ERROR_CODES.bookTagLimitExceeded, field: "tags", message: "limit" },
-      ]),
-    );
+  it("adds the chosen tags to every selected book and closes", async () => {
+    const { onClose, onConfirm } = renderDialog();
     await addCozy();
 
     await userEvent.click(screen.getByRole("button", { name: copy.confirm }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent(/Досягнуто ліміту: 15/),
-    );
-    expect(onConfirm).toHaveBeenCalledWith(["cozy"]);
-    expect(onOpenChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(BOOK_IDS, ["cozy"]);
+  });
+
+  it("stays open with the chosen tags when the write is rejected", async () => {
+    const { onClose, onConfirm } = renderDialog();
+    onConfirm.mockResolvedValue(false);
+    await addCozy();
+
+    await userEvent.click(screen.getByRole("button", { name: copy.confirm }));
+
+    expect(onConfirm).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.getByRole("button", { name: copy.confirm })).toBeEnabled());
+    expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText("1/15")).toBeInTheDocument();
   });
 });
@@ -134,10 +145,14 @@ async function addCozy() {
 }
 
 function renderDialog() {
-  const onConfirm = vi.fn<(tags: string[]) => Promise<void>>().mockResolvedValue(undefined);
-  const onOpenChange = vi.fn<(open: boolean) => void>();
+  const onClose = vi.fn<DialogProps["onClose"]>();
+  const onConfirm = vi.fn<DialogProps["onConfirm"]>().mockResolvedValue(true);
   renderWithProviders(
-    <BookTagsDialog bookCount={3} onConfirm={onConfirm} onOpenChange={onOpenChange} open />,
+    <BookTagsDialog
+      candidates={{ allIds: BOOK_IDS, loadedIds: BOOK_IDS, unit: "books" }}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    />,
   );
-  return { onConfirm, onOpenChange };
+  return { onClose, onConfirm };
 }

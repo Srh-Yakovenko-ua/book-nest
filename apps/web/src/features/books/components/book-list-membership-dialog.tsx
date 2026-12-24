@@ -60,7 +60,6 @@ type BookListMembershipDialogProps = MembershipTarget & {
 type MembershipTarget = {
   bookId: string;
   excludeListId?: string;
-  onSuccess?: () => void;
 };
 
 export function BookListMembershipDialog({
@@ -68,7 +67,6 @@ export function BookListMembershipDialog({
   excludeListId,
   onCloseAutoFocus,
   onOpenChange,
-  onSuccess,
   open,
 }: BookListMembershipDialogProps) {
   const t = useTranslations("books.library.listDialog");
@@ -83,12 +81,7 @@ export function BookListMembershipDialog({
       size="standard"
       title={t("title")}
     >
-      <MembershipContent
-        {...form}
-        bookId={bookId}
-        excludeListId={excludeListId}
-        onSuccess={onSuccess}
-      />
+      <MembershipContent {...form} bookId={bookId} excludeListId={excludeListId} />
     </FormDialogFrame>
   );
 }
@@ -131,7 +124,6 @@ function MembershipForm({
   onCancel,
   onDone,
   onDraftChange,
-  onSuccess,
   refetchError,
 }: FormDialogControls &
   MembershipTarget & {
@@ -195,7 +187,6 @@ function MembershipForm({
           setHasUnsavedLaterInput(true);
           return;
         }
-        onSuccess?.();
         onDone();
       },
       readInput: () => latestSelectionRef.current,

@@ -48,7 +48,14 @@ import type {
   BulkOwnershipStatusInputDto,
   BulkPagesCountInputDto,
   BulkPagesCountResultDto,
+  BulkReadingQueueInputDto,
   BulkReadingStatusInputDto,
+  BulkRestoreInputDto,
+  BulkRestorePreviewDto,
+  BulkRestorePreviewInputDto,
+  BulkRestoreResultDto,
+  BulkStatusPreviewDto,
+  BulkStatusPreviewInputDto,
   BulkTagsInputDto,
   CancelDeliveryInputDto,
   ChangeReadingStatusInputDto,
@@ -101,6 +108,1687 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getBulkBooksControllerFavoriteUrl = () => {
+  return `/api/books/bulk/favorite`;
+};
+
+/**
+ * @summary Set the favorite flag on the selected books
+ */
+export const bulkBooksControllerFavorite = async (
+  bulkFavoriteInputDto: BulkFavoriteInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkActionResultDto> => {
+  return customInstance<BulkActionResultDto>(getBulkBooksControllerFavoriteUrl(), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkFavoriteInputDto),
+  });
+};
+
+export const getBulkBooksControllerFavoriteQueryKey = (
+  bulkFavoriteInputDto?: BulkFavoriteInputDto,
+) => {
+  return ["PATCH", `/api/books/bulk/favorite`, bulkFavoriteInputDto] as const;
+};
+
+export const getBulkBooksControllerFavoriteQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
+  TError = void,
+>(
+  bulkFavoriteInputDto: BulkFavoriteInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getBulkBooksControllerFavoriteQueryKey(bulkFavoriteInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>> = ({
+    signal,
+  }) => bulkBooksControllerFavorite(bulkFavoriteInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerFavoriteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerFavorite>>
+>;
+export type BulkBooksControllerFavoriteQueryError = void;
+
+export function useBulkBooksControllerFavorite<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
+  TError = void,
+>(
+  bulkFavoriteInputDto: BulkFavoriteInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerFavorite>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerFavorite<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
+  TError = void,
+>(
+  bulkFavoriteInputDto: BulkFavoriteInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerFavorite>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerFavorite<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
+  TError = void,
+>(
+  bulkFavoriteInputDto: BulkFavoriteInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Set the favorite flag on the selected books
+ */
+
+export function useBulkBooksControllerFavorite<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
+  TError = void,
+>(
+  bulkFavoriteInputDto: BulkFavoriteInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerFavoriteQueryOptions(bulkFavoriteInputDto, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerReadingStatusUrl = () => {
+  return `/api/books/bulk/reading-status`;
+};
+
+/**
+ * @summary Change the reading status of the selected books
+ */
+export const bulkBooksControllerReadingStatus = async (
+  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkActionResultDto> => {
+  return customInstance<BulkActionResultDto>(getBulkBooksControllerReadingStatusUrl(), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkReadingStatusInputDto),
+  });
+};
+
+export const getBulkBooksControllerReadingStatusQueryKey = (
+  bulkReadingStatusInputDto?: BulkReadingStatusInputDto,
+) => {
+  return ["PATCH", `/api/books/bulk/reading-status`, bulkReadingStatusInputDto] as const;
+};
+
+export const getBulkBooksControllerReadingStatusQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
+  TError = void,
+>(
+  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getBulkBooksControllerReadingStatusQueryKey(bulkReadingStatusInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>> = ({
+    signal,
+  }) => bulkBooksControllerReadingStatus(bulkReadingStatusInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerReadingStatusQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>
+>;
+export type BulkBooksControllerReadingStatusQueryError = void;
+
+export function useBulkBooksControllerReadingStatus<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
+  TError = void,
+>(
+  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerReadingStatus<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
+  TError = void,
+>(
+  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerReadingStatus<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
+  TError = void,
+>(
+  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Change the reading status of the selected books
+ */
+
+export function useBulkBooksControllerReadingStatus<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
+  TError = void,
+>(
+  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerReadingStatusQueryOptions(
+    bulkReadingStatusInputDto,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerOwnershipStatusUrl = () => {
+  return `/api/books/bulk/ownership-status`;
+};
+
+/**
+ * @summary Change the ownership status of the selected books
+ */
+export const bulkBooksControllerOwnershipStatus = async (
+  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkActionResultDto> => {
+  return customInstance<BulkActionResultDto>(getBulkBooksControllerOwnershipStatusUrl(), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkOwnershipStatusInputDto),
+  });
+};
+
+export const getBulkBooksControllerOwnershipStatusQueryKey = (
+  bulkOwnershipStatusInputDto?: BulkOwnershipStatusInputDto,
+) => {
+  return ["PATCH", `/api/books/bulk/ownership-status`, bulkOwnershipStatusInputDto] as const;
+};
+
+export const getBulkBooksControllerOwnershipStatusQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
+  TError = void,
+>(
+  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getBulkBooksControllerOwnershipStatusQueryKey(bulkOwnershipStatusInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>> = ({
+    signal,
+  }) =>
+    bulkBooksControllerOwnershipStatus(bulkOwnershipStatusInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerOwnershipStatusQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>
+>;
+export type BulkBooksControllerOwnershipStatusQueryError = void;
+
+export function useBulkBooksControllerOwnershipStatus<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
+  TError = void,
+>(
+  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerOwnershipStatus<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
+  TError = void,
+>(
+  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerOwnershipStatus<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
+  TError = void,
+>(
+  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Change the ownership status of the selected books
+ */
+
+export function useBulkBooksControllerOwnershipStatus<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
+  TError = void,
+>(
+  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerOwnershipStatusQueryOptions(
+    bulkOwnershipStatusInputDto,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerPagesCountUrl = () => {
+  return `/api/books/bulk/pages-count`;
+};
+
+/**
+ * @summary Update page counts for the selected books with partial success
+ */
+export const bulkBooksControllerPagesCount = async (
+  bulkPagesCountInputDto: BulkPagesCountInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkPagesCountResultDto> => {
+  return customInstance<BulkPagesCountResultDto>(getBulkBooksControllerPagesCountUrl(), {
+    ...options,
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkPagesCountInputDto),
+  });
+};
+
+export const getBulkBooksControllerPagesCountQueryKey = (
+  bulkPagesCountInputDto?: BulkPagesCountInputDto,
+) => {
+  return ["PATCH", `/api/books/bulk/pages-count`, bulkPagesCountInputDto] as const;
+};
+
+export const getBulkBooksControllerPagesCountQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
+  TError = void,
+>(
+  bulkPagesCountInputDto: BulkPagesCountInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getBulkBooksControllerPagesCountQueryKey(bulkPagesCountInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>> = ({
+    signal,
+  }) => bulkBooksControllerPagesCount(bulkPagesCountInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerPagesCountQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>
+>;
+export type BulkBooksControllerPagesCountQueryError = void;
+
+export function useBulkBooksControllerPagesCount<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
+  TError = void,
+>(
+  bulkPagesCountInputDto: BulkPagesCountInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerPagesCount<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
+  TError = void,
+>(
+  bulkPagesCountInputDto: BulkPagesCountInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerPagesCount<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
+  TError = void,
+>(
+  bulkPagesCountInputDto: BulkPagesCountInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Update page counts for the selected books with partial success
+ */
+
+export function useBulkBooksControllerPagesCount<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
+  TError = void,
+>(
+  bulkPagesCountInputDto: BulkPagesCountInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerPagesCountQueryOptions(
+    bulkPagesCountInputDto,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerTagsUrl = () => {
+  return `/api/books/bulk/tags`;
+};
+
+/**
+ * @summary Add tags to the selected books
+ */
+export const bulkBooksControllerTags = async (
+  bulkTagsInputDto: BulkTagsInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkActionResultDto> => {
+  return customInstance<BulkActionResultDto>(getBulkBooksControllerTagsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkTagsInputDto),
+  });
+};
+
+export const getBulkBooksControllerTagsQueryKey = (bulkTagsInputDto?: BulkTagsInputDto) => {
+  return ["POST", `/api/books/bulk/tags`, bulkTagsInputDto] as const;
+};
+
+export const getBulkBooksControllerTagsQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
+  TError = void,
+>(
+  bulkTagsInputDto: BulkTagsInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getBulkBooksControllerTagsQueryKey(bulkTagsInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerTags>>> = ({
+    signal,
+  }) => bulkBooksControllerTags(bulkTagsInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerTags>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerTagsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerTags>>
+>;
+export type BulkBooksControllerTagsQueryError = void;
+
+export function useBulkBooksControllerTags<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
+  TError = void,
+>(
+  bulkTagsInputDto: BulkTagsInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerTags>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerTags>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerTags<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
+  TError = void,
+>(
+  bulkTagsInputDto: BulkTagsInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerTags>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerTags>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerTags<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
+  TError = void,
+>(
+  bulkTagsInputDto: BulkTagsInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Add tags to the selected books
+ */
+
+export function useBulkBooksControllerTags<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
+  TError = void,
+>(
+  bulkTagsInputDto: BulkTagsInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerTagsQueryOptions(bulkTagsInputDto, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerListsUrl = () => {
+  return `/api/books/bulk/lists`;
+};
+
+/**
+ * @summary Add the selected books to custom lists
+ */
+export const bulkBooksControllerLists = async (
+  bulkListsInputDto: BulkListsInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkActionResultDto> => {
+  return customInstance<BulkActionResultDto>(getBulkBooksControllerListsUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkListsInputDto),
+  });
+};
+
+export const getBulkBooksControllerListsQueryKey = (bulkListsInputDto?: BulkListsInputDto) => {
+  return ["POST", `/api/books/bulk/lists`, bulkListsInputDto] as const;
+};
+
+export const getBulkBooksControllerListsQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
+  TError = void,
+>(
+  bulkListsInputDto: BulkListsInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getBulkBooksControllerListsQueryKey(bulkListsInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerLists>>> = ({
+    signal,
+  }) => bulkBooksControllerLists(bulkListsInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerLists>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerListsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerLists>>
+>;
+export type BulkBooksControllerListsQueryError = void;
+
+export function useBulkBooksControllerLists<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
+  TError = void,
+>(
+  bulkListsInputDto: BulkListsInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerLists>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerLists>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerLists<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
+  TError = void,
+>(
+  bulkListsInputDto: BulkListsInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerLists>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerLists>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerLists<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
+  TError = void,
+>(
+  bulkListsInputDto: BulkListsInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Add the selected books to custom lists
+ */
+
+export function useBulkBooksControllerLists<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
+  TError = void,
+>(
+  bulkListsInputDto: BulkListsInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerListsQueryOptions(bulkListsInputDto, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerReadingQueueUrl = () => {
+  return `/api/books/bulk/reading-queue`;
+};
+
+/**
+ * @summary Add the selected books to the reading queue
+ */
+export const bulkBooksControllerReadingQueue = async (
+  bulkReadingQueueInputDto: BulkReadingQueueInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkActionResultDto> => {
+  return customInstance<BulkActionResultDto>(getBulkBooksControllerReadingQueueUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkReadingQueueInputDto),
+  });
+};
+
+export const getBulkBooksControllerReadingQueueQueryKey = (
+  bulkReadingQueueInputDto?: BulkReadingQueueInputDto,
+) => {
+  return ["POST", `/api/books/bulk/reading-queue`, bulkReadingQueueInputDto] as const;
+};
+
+export const getBulkBooksControllerReadingQueueQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
+  TError = void,
+>(
+  bulkReadingQueueInputDto: BulkReadingQueueInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getBulkBooksControllerReadingQueueQueryKey(bulkReadingQueueInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>> = ({
+    signal,
+  }) => bulkBooksControllerReadingQueue(bulkReadingQueueInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerReadingQueueQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>
+>;
+export type BulkBooksControllerReadingQueueQueryError = void;
+
+export function useBulkBooksControllerReadingQueue<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
+  TError = void,
+>(
+  bulkReadingQueueInputDto: BulkReadingQueueInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerReadingQueue<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
+  TError = void,
+>(
+  bulkReadingQueueInputDto: BulkReadingQueueInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerReadingQueue<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
+  TError = void,
+>(
+  bulkReadingQueueInputDto: BulkReadingQueueInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Add the selected books to the reading queue
+ */
+
+export function useBulkBooksControllerReadingQueue<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
+  TError = void,
+>(
+  bulkReadingQueueInputDto: BulkReadingQueueInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerReadingQueueQueryOptions(
+    bulkReadingQueueInputDto,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerDeletePreviewUrl = () => {
+  return `/api/books/bulk/delete-preview`;
+};
+
+/**
+ * @summary Preview which of the selected books can be moved to the trash
+ */
+export const bulkBooksControllerDeletePreview = async (
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BookDeletePreviewDto> => {
+  return customInstance<BookDeletePreviewDto>(getBulkBooksControllerDeletePreviewUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkBookIdsDto),
+  });
+};
+
+export const getBulkBooksControllerDeletePreviewQueryKey = (bulkBookIdsDto?: BulkBookIdsDto) => {
+  return ["POST", `/api/books/bulk/delete-preview`, bulkBookIdsDto] as const;
+};
+
+export const getBulkBooksControllerDeletePreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getBulkBooksControllerDeletePreviewQueryKey(bulkBookIdsDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>> = ({
+    signal,
+  }) => bulkBooksControllerDeletePreview(bulkBookIdsDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerDeletePreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>
+>;
+export type BulkBooksControllerDeletePreviewQueryError = void;
+
+export function useBulkBooksControllerDeletePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerDeletePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerDeletePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Preview which of the selected books can be moved to the trash
+ */
+
+export function useBulkBooksControllerDeletePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerDeletePreviewQueryOptions(bulkBookIdsDto, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerDeleteUrl = () => {
+  return `/api/books/bulk/delete`;
+};
+
+/**
+ * @summary Move the selected books to the trash
+ */
+export const bulkBooksControllerDelete = async (
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkBookDeleteResultDto> => {
+  return customInstance<BulkBookDeleteResultDto>(getBulkBooksControllerDeleteUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkBookIdsDto),
+  });
+};
+
+export const getBulkBooksControllerDeleteQueryKey = (bulkBookIdsDto?: BulkBookIdsDto) => {
+  return ["POST", `/api/books/bulk/delete`, bulkBookIdsDto] as const;
+};
+
+export const getBulkBooksControllerDeleteQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getBulkBooksControllerDeleteQueryKey(bulkBookIdsDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerDelete>>> = ({
+    signal,
+  }) => bulkBooksControllerDelete(bulkBookIdsDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerDeleteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerDelete>>
+>;
+export type BulkBooksControllerDeleteQueryError = void;
+
+export function useBulkBooksControllerDelete<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerDelete>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerDelete<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerDelete>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerDelete<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Move the selected books to the trash
+ */
+
+export function useBulkBooksControllerDelete<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
+  TError = void,
+>(
+  bulkBookIdsDto: BulkBookIdsDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerDeleteQueryOptions(bulkBookIdsDto, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerStatusPreviewUrl = () => {
+  return `/api/books/bulk/status-preview`;
+};
+
+/**
+ * @summary Preview a reading or ownership status change for the selected books without writing
+ */
+export const bulkBooksControllerStatusPreview = async (
+  bulkStatusPreviewInputDto: BulkStatusPreviewInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkStatusPreviewDto> => {
+  return customInstance<BulkStatusPreviewDto>(getBulkBooksControllerStatusPreviewUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkStatusPreviewInputDto),
+  });
+};
+
+export const getBulkBooksControllerStatusPreviewQueryKey = (
+  bulkStatusPreviewInputDto?: BulkStatusPreviewInputDto,
+) => {
+  return ["POST", `/api/books/bulk/status-preview`, bulkStatusPreviewInputDto] as const;
+};
+
+export const getBulkBooksControllerStatusPreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>,
+  TError = void,
+>(
+  bulkStatusPreviewInputDto: BulkStatusPreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getBulkBooksControllerStatusPreviewQueryKey(bulkStatusPreviewInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>> = ({
+    signal,
+  }) => bulkBooksControllerStatusPreview(bulkStatusPreviewInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerStatusPreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>
+>;
+export type BulkBooksControllerStatusPreviewQueryError = void;
+
+export function useBulkBooksControllerStatusPreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>,
+  TError = void,
+>(
+  bulkStatusPreviewInputDto: BulkStatusPreviewInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerStatusPreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>,
+  TError = void,
+>(
+  bulkStatusPreviewInputDto: BulkStatusPreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerStatusPreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>,
+  TError = void,
+>(
+  bulkStatusPreviewInputDto: BulkStatusPreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Preview a reading or ownership status change for the selected books without writing
+ */
+
+export function useBulkBooksControllerStatusPreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>,
+  TError = void,
+>(
+  bulkStatusPreviewInputDto: BulkStatusPreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerStatusPreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerStatusPreviewQueryOptions(
+    bulkStatusPreviewInputDto,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerRestorePreviewUrl = () => {
+  return `/api/books/bulk/restore-preview`;
+};
+
+/**
+ * @summary Preview which of the deleted books can be restored
+ */
+export const bulkBooksControllerRestorePreview = async (
+  bulkRestorePreviewInputDto: BulkRestorePreviewInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkRestorePreviewDto> => {
+  return customInstance<BulkRestorePreviewDto>(getBulkBooksControllerRestorePreviewUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkRestorePreviewInputDto),
+  });
+};
+
+export const getBulkBooksControllerRestorePreviewQueryKey = (
+  bulkRestorePreviewInputDto?: BulkRestorePreviewInputDto,
+) => {
+  return ["POST", `/api/books/bulk/restore-preview`, bulkRestorePreviewInputDto] as const;
+};
+
+export const getBulkBooksControllerRestorePreviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>,
+  TError = void,
+>(
+  bulkRestorePreviewInputDto: BulkRestorePreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getBulkBooksControllerRestorePreviewQueryKey(bulkRestorePreviewInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>> = ({
+    signal,
+  }) =>
+    bulkBooksControllerRestorePreview(bulkRestorePreviewInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerRestorePreviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>
+>;
+export type BulkBooksControllerRestorePreviewQueryError = void;
+
+export function useBulkBooksControllerRestorePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>,
+  TError = void,
+>(
+  bulkRestorePreviewInputDto: BulkRestorePreviewInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerRestorePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>,
+  TError = void,
+>(
+  bulkRestorePreviewInputDto: BulkRestorePreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerRestorePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>,
+  TError = void,
+>(
+  bulkRestorePreviewInputDto: BulkRestorePreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Preview which of the deleted books can be restored
+ */
+
+export function useBulkBooksControllerRestorePreview<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>,
+  TError = void,
+>(
+  bulkRestorePreviewInputDto: BulkRestorePreviewInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestorePreview>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerRestorePreviewQueryOptions(
+    bulkRestorePreviewInputDto,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getBulkBooksControllerRestoreUrl = () => {
+  return `/api/books/bulk/restore`;
+};
+
+/**
+ * @summary Restore the deleted books from the trash
+ */
+export const bulkBooksControllerRestore = async (
+  bulkRestoreInputDto: BulkRestoreInputDto,
+  options?: Parameters<typeof customInstance>[1],
+): Promise<BulkRestoreResultDto> => {
+  return customInstance<BulkRestoreResultDto>(getBulkBooksControllerRestoreUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(bulkRestoreInputDto),
+  });
+};
+
+export const getBulkBooksControllerRestoreQueryKey = (
+  bulkRestoreInputDto?: BulkRestoreInputDto,
+) => {
+  return ["POST", `/api/books/bulk/restore`, bulkRestoreInputDto] as const;
+};
+
+export const getBulkBooksControllerRestoreQueryOptions = <
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestore>>,
+  TError = void,
+>(
+  bulkRestoreInputDto: BulkRestoreInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestore>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getBulkBooksControllerRestoreQueryKey(bulkRestoreInputDto);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerRestore>>> = ({
+    signal,
+  }) => bulkBooksControllerRestore(bulkRestoreInputDto, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof bulkBooksControllerRestore>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type BulkBooksControllerRestoreQueryResult = NonNullable<
+  Awaited<ReturnType<typeof bulkBooksControllerRestore>>
+>;
+export type BulkBooksControllerRestoreQueryError = void;
+
+export function useBulkBooksControllerRestore<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestore>>,
+  TError = void,
+>(
+  bulkRestoreInputDto: BulkRestoreInputDto,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestore>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerRestore>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerRestore>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerRestore<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestore>>,
+  TError = void,
+>(
+  bulkRestoreInputDto: BulkRestoreInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestore>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bulkBooksControllerRestore>>,
+          TError,
+          Awaited<ReturnType<typeof bulkBooksControllerRestore>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+export function useBulkBooksControllerRestore<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestore>>,
+  TError = void,
+>(
+  bulkRestoreInputDto: BulkRestoreInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestore>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * @summary Restore the deleted books from the trash
+ */
+
+export function useBulkBooksControllerRestore<
+  TData = Awaited<ReturnType<typeof bulkBooksControllerRestore>>,
+  TError = void,
+>(
+  bulkRestoreInputDto: BulkRestoreInputDto,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerRestore>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customInstance>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getBulkBooksControllerRestoreQueryOptions(bulkRestoreInputDto, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getBooksControllerCreateUrl = () => {
   return `/api/books`;
@@ -6374,1256 +8062,6 @@ export function useBookStoreLinkControllerDeleteLink<
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getBookStoreLinkControllerDeleteLinkQueryOptions(id, linkId, options);
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getBulkBooksControllerFavoriteUrl = () => {
-  return `/api/books/bulk/favorite`;
-};
-
-/**
- * @summary Set the favorite flag on the selected books
- */
-export const bulkBooksControllerFavorite = async (
-  bulkFavoriteInputDto: BulkFavoriteInputDto,
-  options?: Parameters<typeof customInstance>[1],
-): Promise<BulkActionResultDto> => {
-  return customInstance<BulkActionResultDto>(getBulkBooksControllerFavoriteUrl(), {
-    ...options,
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(bulkFavoriteInputDto),
-  });
-};
-
-export const getBulkBooksControllerFavoriteQueryKey = (
-  bulkFavoriteInputDto?: BulkFavoriteInputDto,
-) => {
-  return ["PATCH", `/api/books/bulk/favorite`, bulkFavoriteInputDto] as const;
-};
-
-export const getBulkBooksControllerFavoriteQueryOptions = <
-  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
-  TError = void,
->(
-  bulkFavoriteInputDto: BulkFavoriteInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ?? getBulkBooksControllerFavoriteQueryKey(bulkFavoriteInputDto);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>> = ({
-    signal,
-  }) => bulkBooksControllerFavorite(bulkFavoriteInputDto, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type BulkBooksControllerFavoriteQueryResult = NonNullable<
-  Awaited<ReturnType<typeof bulkBooksControllerFavorite>>
->;
-export type BulkBooksControllerFavoriteQueryError = void;
-
-export function useBulkBooksControllerFavorite<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
-  TError = void,
->(
-  bulkFavoriteInputDto: BulkFavoriteInputDto,
-  options: {
-    query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerFavorite>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerFavorite<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
-  TError = void,
->(
-  bulkFavoriteInputDto: BulkFavoriteInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerFavorite>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerFavorite<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
-  TError = void,
->(
-  bulkFavoriteInputDto: BulkFavoriteInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Set the favorite flag on the selected books
- */
-
-export function useBulkBooksControllerFavorite<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerFavorite>>,
-  TError = void,
->(
-  bulkFavoriteInputDto: BulkFavoriteInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerFavorite>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBulkBooksControllerFavoriteQueryOptions(bulkFavoriteInputDto, options);
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getBulkBooksControllerReadingStatusUrl = () => {
-  return `/api/books/bulk/reading-status`;
-};
-
-/**
- * @summary Change the reading status of the selected books
- */
-export const bulkBooksControllerReadingStatus = async (
-  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
-  options?: Parameters<typeof customInstance>[1],
-): Promise<BulkActionResultDto> => {
-  return customInstance<BulkActionResultDto>(getBulkBooksControllerReadingStatusUrl(), {
-    ...options,
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(bulkReadingStatusInputDto),
-  });
-};
-
-export const getBulkBooksControllerReadingStatusQueryKey = (
-  bulkReadingStatusInputDto?: BulkReadingStatusInputDto,
-) => {
-  return ["PATCH", `/api/books/bulk/reading-status`, bulkReadingStatusInputDto] as const;
-};
-
-export const getBulkBooksControllerReadingStatusQueryOptions = <
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
-  TError = void,
->(
-  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ??
-    getBulkBooksControllerReadingStatusQueryKey(bulkReadingStatusInputDto);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>> = ({
-    signal,
-  }) => bulkBooksControllerReadingStatus(bulkReadingStatusInputDto, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type BulkBooksControllerReadingStatusQueryResult = NonNullable<
-  Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>
->;
-export type BulkBooksControllerReadingStatusQueryError = void;
-
-export function useBulkBooksControllerReadingStatus<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
-  TError = void,
->(
-  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
-  options: {
-    query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerReadingStatus<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
-  TError = void,
->(
-  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerReadingStatus<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
-  TError = void,
->(
-  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Change the reading status of the selected books
- */
-
-export function useBulkBooksControllerReadingStatus<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>,
-  TError = void,
->(
-  bulkReadingStatusInputDto: BulkReadingStatusInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingStatus>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBulkBooksControllerReadingStatusQueryOptions(
-    bulkReadingStatusInputDto,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getBulkBooksControllerOwnershipStatusUrl = () => {
-  return `/api/books/bulk/ownership-status`;
-};
-
-/**
- * @summary Change the ownership status of the selected books
- */
-export const bulkBooksControllerOwnershipStatus = async (
-  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
-  options?: Parameters<typeof customInstance>[1],
-): Promise<BulkActionResultDto> => {
-  return customInstance<BulkActionResultDto>(getBulkBooksControllerOwnershipStatusUrl(), {
-    ...options,
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(bulkOwnershipStatusInputDto),
-  });
-};
-
-export const getBulkBooksControllerOwnershipStatusQueryKey = (
-  bulkOwnershipStatusInputDto?: BulkOwnershipStatusInputDto,
-) => {
-  return ["PATCH", `/api/books/bulk/ownership-status`, bulkOwnershipStatusInputDto] as const;
-};
-
-export const getBulkBooksControllerOwnershipStatusQueryOptions = <
-  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
-  TError = void,
->(
-  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ??
-    getBulkBooksControllerOwnershipStatusQueryKey(bulkOwnershipStatusInputDto);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>> = ({
-    signal,
-  }) =>
-    bulkBooksControllerOwnershipStatus(bulkOwnershipStatusInputDto, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type BulkBooksControllerOwnershipStatusQueryResult = NonNullable<
-  Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>
->;
-export type BulkBooksControllerOwnershipStatusQueryError = void;
-
-export function useBulkBooksControllerOwnershipStatus<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
-  TError = void,
->(
-  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
-  options: {
-    query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerOwnershipStatus<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
-  TError = void,
->(
-  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerOwnershipStatus<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
-  TError = void,
->(
-  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Change the ownership status of the selected books
- */
-
-export function useBulkBooksControllerOwnershipStatus<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>,
-  TError = void,
->(
-  bulkOwnershipStatusInputDto: BulkOwnershipStatusInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerOwnershipStatus>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBulkBooksControllerOwnershipStatusQueryOptions(
-    bulkOwnershipStatusInputDto,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getBulkBooksControllerPagesCountUrl = () => {
-  return `/api/books/bulk/pages-count`;
-};
-
-/**
- * @summary Update page counts for the selected books with partial success
- */
-export const bulkBooksControllerPagesCount = async (
-  bulkPagesCountInputDto: BulkPagesCountInputDto,
-  options?: Parameters<typeof customInstance>[1],
-): Promise<BulkPagesCountResultDto> => {
-  return customInstance<BulkPagesCountResultDto>(getBulkBooksControllerPagesCountUrl(), {
-    ...options,
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(bulkPagesCountInputDto),
-  });
-};
-
-export const getBulkBooksControllerPagesCountQueryKey = (
-  bulkPagesCountInputDto?: BulkPagesCountInputDto,
-) => {
-  return ["PATCH", `/api/books/bulk/pages-count`, bulkPagesCountInputDto] as const;
-};
-
-export const getBulkBooksControllerPagesCountQueryOptions = <
-  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
-  TError = void,
->(
-  bulkPagesCountInputDto: BulkPagesCountInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ?? getBulkBooksControllerPagesCountQueryKey(bulkPagesCountInputDto);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>> = ({
-    signal,
-  }) => bulkBooksControllerPagesCount(bulkPagesCountInputDto, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type BulkBooksControllerPagesCountQueryResult = NonNullable<
-  Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>
->;
-export type BulkBooksControllerPagesCountQueryError = void;
-
-export function useBulkBooksControllerPagesCount<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
-  TError = void,
->(
-  bulkPagesCountInputDto: BulkPagesCountInputDto,
-  options: {
-    query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerPagesCount<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
-  TError = void,
->(
-  bulkPagesCountInputDto: BulkPagesCountInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerPagesCount<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
-  TError = void,
->(
-  bulkPagesCountInputDto: BulkPagesCountInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Update page counts for the selected books with partial success
- */
-
-export function useBulkBooksControllerPagesCount<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>,
-  TError = void,
->(
-  bulkPagesCountInputDto: BulkPagesCountInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerPagesCount>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBulkBooksControllerPagesCountQueryOptions(
-    bulkPagesCountInputDto,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getBulkBooksControllerTagsUrl = () => {
-  return `/api/books/bulk/tags`;
-};
-
-/**
- * @summary Add tags to the selected books
- */
-export const bulkBooksControllerTags = async (
-  bulkTagsInputDto: BulkTagsInputDto,
-  options?: Parameters<typeof customInstance>[1],
-): Promise<BulkActionResultDto> => {
-  return customInstance<BulkActionResultDto>(getBulkBooksControllerTagsUrl(), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(bulkTagsInputDto),
-  });
-};
-
-export const getBulkBooksControllerTagsQueryKey = (bulkTagsInputDto?: BulkTagsInputDto) => {
-  return ["POST", `/api/books/bulk/tags`, bulkTagsInputDto] as const;
-};
-
-export const getBulkBooksControllerTagsQueryOptions = <
-  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
-  TError = void,
->(
-  bulkTagsInputDto: BulkTagsInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey = queryOptions?.queryKey ?? getBulkBooksControllerTagsQueryKey(bulkTagsInputDto);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerTags>>> = ({
-    signal,
-  }) => bulkBooksControllerTags(bulkTagsInputDto, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof bulkBooksControllerTags>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type BulkBooksControllerTagsQueryResult = NonNullable<
-  Awaited<ReturnType<typeof bulkBooksControllerTags>>
->;
-export type BulkBooksControllerTagsQueryError = void;
-
-export function useBulkBooksControllerTags<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
-  TError = void,
->(
-  bulkTagsInputDto: BulkTagsInputDto,
-  options: {
-    query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerTags>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerTags>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerTags<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
-  TError = void,
->(
-  bulkTagsInputDto: BulkTagsInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerTags>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerTags>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerTags<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
-  TError = void,
->(
-  bulkTagsInputDto: BulkTagsInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Add tags to the selected books
- */
-
-export function useBulkBooksControllerTags<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerTags>>,
-  TError = void,
->(
-  bulkTagsInputDto: BulkTagsInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerTags>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBulkBooksControllerTagsQueryOptions(bulkTagsInputDto, options);
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getBulkBooksControllerListsUrl = () => {
-  return `/api/books/bulk/lists`;
-};
-
-/**
- * @summary Add the selected books to custom lists
- */
-export const bulkBooksControllerLists = async (
-  bulkListsInputDto: BulkListsInputDto,
-  options?: Parameters<typeof customInstance>[1],
-): Promise<BulkActionResultDto> => {
-  return customInstance<BulkActionResultDto>(getBulkBooksControllerListsUrl(), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(bulkListsInputDto),
-  });
-};
-
-export const getBulkBooksControllerListsQueryKey = (bulkListsInputDto?: BulkListsInputDto) => {
-  return ["POST", `/api/books/bulk/lists`, bulkListsInputDto] as const;
-};
-
-export const getBulkBooksControllerListsQueryOptions = <
-  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
-  TError = void,
->(
-  bulkListsInputDto: BulkListsInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey = queryOptions?.queryKey ?? getBulkBooksControllerListsQueryKey(bulkListsInputDto);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerLists>>> = ({
-    signal,
-  }) => bulkBooksControllerLists(bulkListsInputDto, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof bulkBooksControllerLists>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type BulkBooksControllerListsQueryResult = NonNullable<
-  Awaited<ReturnType<typeof bulkBooksControllerLists>>
->;
-export type BulkBooksControllerListsQueryError = void;
-
-export function useBulkBooksControllerLists<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
-  TError = void,
->(
-  bulkListsInputDto: BulkListsInputDto,
-  options: {
-    query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerLists>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerLists>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerLists<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
-  TError = void,
->(
-  bulkListsInputDto: BulkListsInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerLists>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerLists>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerLists<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
-  TError = void,
->(
-  bulkListsInputDto: BulkListsInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Add the selected books to custom lists
- */
-
-export function useBulkBooksControllerLists<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerLists>>,
-  TError = void,
->(
-  bulkListsInputDto: BulkListsInputDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerLists>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBulkBooksControllerListsQueryOptions(bulkListsInputDto, options);
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getBulkBooksControllerReadingQueueUrl = () => {
-  return `/api/books/bulk/reading-queue`;
-};
-
-/**
- * @summary Add the selected books to the reading queue
- */
-export const bulkBooksControllerReadingQueue = async (
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: Parameters<typeof customInstance>[1],
-): Promise<BulkActionResultDto> => {
-  return customInstance<BulkActionResultDto>(getBulkBooksControllerReadingQueueUrl(), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(bulkBookIdsDto),
-  });
-};
-
-export const getBulkBooksControllerReadingQueueQueryKey = (bulkBookIdsDto?: BulkBookIdsDto) => {
-  return ["POST", `/api/books/bulk/reading-queue`, bulkBookIdsDto] as const;
-};
-
-export const getBulkBooksControllerReadingQueueQueryOptions = <
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ?? getBulkBooksControllerReadingQueueQueryKey(bulkBookIdsDto);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>> = ({
-    signal,
-  }) => bulkBooksControllerReadingQueue(bulkBookIdsDto, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type BulkBooksControllerReadingQueueQueryResult = NonNullable<
-  Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>
->;
-export type BulkBooksControllerReadingQueueQueryError = void;
-
-export function useBulkBooksControllerReadingQueue<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options: {
-    query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerReadingQueue<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerReadingQueue<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Add the selected books to the reading queue
- */
-
-export function useBulkBooksControllerReadingQueue<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerReadingQueue>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBulkBooksControllerReadingQueueQueryOptions(bulkBookIdsDto, options);
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getBulkBooksControllerDeletePreviewUrl = () => {
-  return `/api/books/bulk/delete-preview`;
-};
-
-/**
- * @summary Preview which of the selected books can be moved to the trash
- */
-export const bulkBooksControllerDeletePreview = async (
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: Parameters<typeof customInstance>[1],
-): Promise<BookDeletePreviewDto> => {
-  return customInstance<BookDeletePreviewDto>(getBulkBooksControllerDeletePreviewUrl(), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(bulkBookIdsDto),
-  });
-};
-
-export const getBulkBooksControllerDeletePreviewQueryKey = (bulkBookIdsDto?: BulkBookIdsDto) => {
-  return ["POST", `/api/books/bulk/delete-preview`, bulkBookIdsDto] as const;
-};
-
-export const getBulkBooksControllerDeletePreviewQueryOptions = <
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ?? getBulkBooksControllerDeletePreviewQueryKey(bulkBookIdsDto);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>> = ({
-    signal,
-  }) => bulkBooksControllerDeletePreview(bulkBookIdsDto, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type BulkBooksControllerDeletePreviewQueryResult = NonNullable<
-  Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>
->;
-export type BulkBooksControllerDeletePreviewQueryError = void;
-
-export function useBulkBooksControllerDeletePreview<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options: {
-    query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerDeletePreview<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerDeletePreview<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Preview which of the selected books can be moved to the trash
- */
-
-export function useBulkBooksControllerDeletePreview<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDeletePreview>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBulkBooksControllerDeletePreviewQueryOptions(bulkBookIdsDto, options);
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
-    queryKey: DataTag<QueryKey, TData, TError>;
-  };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export const getBulkBooksControllerDeleteUrl = () => {
-  return `/api/books/bulk/delete`;
-};
-
-/**
- * @summary Move the selected books to the trash
- */
-export const bulkBooksControllerDelete = async (
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: Parameters<typeof customInstance>[1],
-): Promise<BulkBookDeleteResultDto> => {
-  return customInstance<BulkBookDeleteResultDto>(getBulkBooksControllerDeleteUrl(), {
-    ...options,
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...options?.headers },
-    body: JSON.stringify(bulkBookIdsDto),
-  });
-};
-
-export const getBulkBooksControllerDeleteQueryKey = (bulkBookIdsDto?: BulkBookIdsDto) => {
-  return ["POST", `/api/books/bulk/delete`, bulkBookIdsDto] as const;
-};
-
-export const getBulkBooksControllerDeleteQueryOptions = <
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey = queryOptions?.queryKey ?? getBulkBooksControllerDeleteQueryKey(bulkBookIdsDto);
-
-  const queryFn: QueryFunction<Awaited<ReturnType<typeof bulkBooksControllerDelete>>> = ({
-    signal,
-  }) => bulkBooksControllerDelete(bulkBookIdsDto, { signal, ...requestOptions });
-
-  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
-    Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type BulkBooksControllerDeleteQueryResult = NonNullable<
-  Awaited<ReturnType<typeof bulkBooksControllerDelete>>
->;
-export type BulkBooksControllerDeleteQueryError = void;
-
-export function useBulkBooksControllerDelete<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options: {
-    query: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerDelete>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerDelete<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
-          TError,
-          Awaited<ReturnType<typeof bulkBooksControllerDelete>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-export function useBulkBooksControllerDelete<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-/**
- * @summary Move the selected books to the trash
- */
-
-export function useBulkBooksControllerDelete<
-  TData = Awaited<ReturnType<typeof bulkBooksControllerDelete>>,
-  TError = void,
->(
-  bulkBookIdsDto: BulkBookIdsDto,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<Awaited<ReturnType<typeof bulkBooksControllerDelete>>, TError, TData>
-    >;
-    request?: SecondParameter<typeof customInstance>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getBulkBooksControllerDeleteQueryOptions(bulkBookIdsDto, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

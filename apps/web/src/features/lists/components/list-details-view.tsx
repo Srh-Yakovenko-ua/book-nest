@@ -4,12 +4,14 @@ import type { CustomListDetail, ListBookView } from "@app/shared";
 import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { LibraryBookLabels } from "@/features/books/model/library-book";
 import type { InfiniteScrollState } from "@/lib/infinite-scroll-state";
 
+import { usePublishLoaded, useSelection } from "@/components/bulk-selection/selection-context";
+import { SelectionHeader } from "@/components/bulk-selection/selection-controls";
 import { UiIcon } from "@/components/icons";
 import { Illustration } from "@/components/illustration";
 import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
@@ -35,7 +37,6 @@ import { useListRelated } from "../api/use-list-related";
 import { LIST_BOOK_SORT_DEFAULT } from "../model/list-book-sort";
 import { useListHeadingFocusStore } from "../model/list-heading-focus-store";
 import { listBookReorder } from "../model/list-reorder";
-import { useListSelectionStore } from "../model/list-selection-store";
 import { listsCollectionArrival } from "../model/lists-collection-arrival";
 import { useListBookDrag } from "../model/use-list-book-drag";
 import { useListBookRemoval } from "../model/use-list-book-removal";
@@ -132,27 +133,14 @@ export function ListDetailsView({
   const [searchResetKey, setSearchResetKey] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-
-  const enterSelection = useListSelectionStore((state) => state.enterSelection);
-  const exitSelection = useListSelectionStore((state) => state.exitSelection);
-  const selectedIds = useListSelectionStore((state) => state.selectedIds);
-  const selectionMode = useListSelectionStore((state) => state.selectionMode);
-  const toggleSelected = useListSelectionStore((state) => state.toggle);
+  const isSelecting = useSelection((state) => state.mode);
 
   const books: ListBookView[] = pages.flatMap((page) => page.books.items);
-  const loadedIdsKey = books.map((book) => book.id).join("\n");
-  const queryKey = JSON.stringify(listQuery.params);
 
-  useEffect(() => {
-    const ids = loadedIdsKey === "" ? [] : loadedIdsKey.split("\n");
-    useListSelectionStore.getState().setAvailable(ids);
-  }, [loadedIdsKey]);
-
-  useEffect(() => {
-    useListSelectionStore.getState().clear();
-  }, [queryKey]);
-
-  useEffect(() => () => useListSelectionStore.getState().exitSelection(), []);
+  usePublishLoaded({
+    isTransitioning: isRefreshing,
+    items: books.map(({ id: bookId }) => ({ id: bookId })),
+  });
 
   const firstPage = pages[0];
   const bookCount = firstPage?.bookCount ?? 0;
@@ -210,6 +198,7 @@ export function ListDetailsView({
 
   const isListEmpty = bookCount === 0;
   const isTrueEmpty = isListEmpty && !listQuery.hasActiveCriteria;
+  const showToolbar = !isTrueEmpty || isSelecting;
   const isListView = listQuery.state.view === "list";
   const showPosition = listQuery.state.sort === LIST_BOOK_SORT_DEFAULT;
   const pendingBookIds = new Set([
@@ -292,9 +281,6 @@ export function ListDetailsView({
       onRemovedWhileFocused: () => focusAfterRemoval(index),
       onToggleFavorite: () => changeFavorite(book),
       reorder,
-      selection: selectionMode
-        ? { isSelected: selectedIds.has(book.id), onToggle: () => toggleSelected(book.id) }
-        : undefined,
       showPosition,
     };
   }
@@ -387,7 +373,7 @@ export function ListDetailsView({
         />
       )}
 
-      {isTrueEmpty ? null : (
+      {!showToolbar ? null : (
         <ListDetailsToolbar
           chips={chips}
           id={id}
@@ -410,20 +396,14 @@ export function ListDetailsView({
           }}
           searchInputRef={searchInputRef}
           searchResetKey={searchResetKey}
-          selection={{
-            isSelecting: selectionMode,
-            onToggle: selectionMode ? exitSelection : enterSelection,
-          }}
         />
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start lg:gap-8">
         <section className="flex min-w-0 flex-col gap-6 lg:gap-8">
+          <SelectionHeader />
           {renderBooks()}
-
-          {selectionMode && books.length > 0 ? (
-            <ListBulkActions books={books} listId={id} onFocusBook={focusAfterRemoval} />
-          ) : null}
+          <ListBulkActions books={books} listId={id} />
         </section>
 
         <ListSidebar>

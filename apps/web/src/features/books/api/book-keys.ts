@@ -1,3 +1,4 @@
+import type { BulkStatusPreviewInput, Nullable } from "@app/shared";
 import type { QueryKey } from "@tanstack/react-query";
 
 import { hashKey } from "@tanstack/react-query";
@@ -53,6 +54,13 @@ export const bookKeys = {
     [...bookKeys.readingHistoryScope(id), params] as const,
   readingHistoryScope: (id: string) => [`${BOOKS_ROOT}/${id}/reading-history`] as const,
   root: [BOOKS_ROOT] as const,
+  selected: (bookIds: readonly string[]) => [BOOKS_ROOT, "selected", ...bookIds] as const,
+  statusPreview: (input: Nullable<BulkStatusPreviewInput>) =>
+    [
+      BOOKS_ROOT,
+      "status-preview",
+      input === null ? null : { ...input, bookIds: canonicalIdSet(input.bookIds) },
+    ] as const,
   unratedFavorites: [BOOKS_ROOT, "favorites-unrated-preview"] as const,
 };
 

@@ -15,7 +15,6 @@ import { InfiniteScrollFooter } from "@/components/infinite-scroll-footer";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { RefreshingRegion } from "@/components/refreshing-region";
 import { TitleLeaf } from "@/components/title-leaf";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
 import { RETRY_FOCUS_RING } from "@/lib/retry-focus-ring";
@@ -45,7 +44,7 @@ type DeliveryInTransitViewProps = {
   onRetry: () => void;
   refetchError: Nullable<RefetchErrorState>;
   renderCard: (model: DeliveryOrderCardModel) => ReactNode;
-  selectAll?: { checked: "indeterminate" | boolean; count: number; onToggle: () => void };
+  selectionHeader?: ReactNode;
   showToolbar: boolean;
   sidebar?: ReactNode;
   summary: ReactNode;
@@ -69,7 +68,7 @@ export function DeliveryInTransitView({
   onRetry,
   refetchError,
   renderCard,
-  selectAll,
+  selectionHeader,
   showToolbar,
   sidebar,
   summary,
@@ -108,6 +107,7 @@ export function DeliveryInTransitView({
             {t("resultsTitle")}
           </h2>
           <RefetchErrorBanner state={refetchError} />
+          {selectionHeader}
           <DeliveryContentArea
             activity={activity}
             content={
@@ -123,7 +123,6 @@ export function DeliveryInTransitView({
             onRetry={withRetryFocus(onRetry)}
             renderCard={renderCard}
             retryButtonRef={retryButtonRef}
-            selectAll={selectAll}
           />
         </div>
         {sidebar}
@@ -145,7 +144,6 @@ function DeliveryContentArea({
   onRetry,
   renderCard,
   retryButtonRef,
-  selectAll,
 }: Pick<
   DeliveryInTransitViewProps,
   | "activity"
@@ -157,7 +155,6 @@ function DeliveryContentArea({
   | "onLoadMore"
   | "onRetry"
   | "renderCard"
-  | "selectAll"
 > & { retryButtonRef: Ref<HTMLButtonElement> }) {
   const t = useTranslations("delivery");
   const tCommon = useTranslations("common");
@@ -232,13 +229,6 @@ function DeliveryContentArea({
 
   return (
     <div className="flex flex-col gap-4">
-      {selectAll ? (
-        <label className="flex w-fit cursor-pointer items-center gap-2.5 text-sm text-muted-foreground">
-          <Checkbox checked={selectAll.checked} onCheckedChange={selectAll.onToggle} />
-          {t("bulk.selectAllVisible", { count: selectAll.count })}
-        </label>
-      ) : null}
-
       <RefreshingRegion
         className="flex flex-col gap-4"
         isRefreshing={activity.update === "updating-criteria"}

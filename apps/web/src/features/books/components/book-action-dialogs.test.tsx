@@ -1,4 +1,3 @@
-import type { OwnershipStatus } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { defaultUserProfileSettings } from "@app/shared";
@@ -32,24 +31,20 @@ import { useLibraryActions } from "../hooks/use-library-actions";
 import { BookActionDialogs } from "./book-action-dialogs";
 import { makeBookDetailsView, makeBookView } from "./book-details.fixtures";
 
-const BOOK_IDS = [
-  "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-  "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-  "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-] as const;
-const [FIRST_BOOK_ID] = BOOK_IDS;
-const BULK_DELETE_PATH = "/api/books/bulk/delete";
+const FIRST_BOOK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const DELETE_PREVIEW_PATH = "/api/books/bulk/delete-preview";
 const FIRST_BOOK_PATH = `/api/books/${FIRST_BOOK_ID}`;
-const BULK_OWNERSHIP_PATH = "/api/books/bulk/ownership-status";
 const MARK_OWNED_PATH = `/api/books/${FIRST_BOOK_ID}/ownership/mark-owned`;
-const KNOWN_OWNERSHIP: ReadonlyMap<string, OwnershipStatus> = new Map(
-  BOOK_IDS.map((bookId): [string, OwnershipStatus] => [bookId, "none"]),
-);
-const QUEUED_BOOK_ID = BOOK_IDS[1];
+const QUEUED_BOOK_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const LISTS_PATH = `/api/books/${FIRST_BOOK_ID}/lists`;
 const QUEUE_PATH = "/api/reading-queue";
 const QUEUE_REMOVAL_PATH = `/api/reading-queue/${FIRST_BOOK_ID}`;
+const CATALOG_TARGET: SingleTarget = {
+  bookId: FIRST_BOOK_ID,
+  kind: "single",
+  origin: { kind: "catalog" },
+  title: "Останнє бажання",
+};
 const FANTASY_LIST = {
   bookCount: 4,
   id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
@@ -63,43 +58,20 @@ const REREAD_LIST = {
   name: "Перечитати",
 };
 
-const dialogText = messages.books.library.ownershipDialog;
-const bulkResult = messages.books.library.bulkResult;
 const listDialog = messages.books.library.listDialog;
 const actionToast = messages.books.details.actions.toast;
 const queueAdd = messages.readingQueue.add;
 const removeConfirm = messages.readingQueue.remove.confirm;
 const deleteConfirm = messages.books.deleteConfirm;
-const translateResult = createTranslator({
-  locale: "uk",
-  messages,
-  namespace: "books.library.bulkResult",
-});
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
 
 const fetchMock = vi.fn();
-const onClearSelection = vi.fn();
 const onClose = vi.fn();
 
 let respondToBookDelete: () => Promise<Response> | Response;
-let respondToBulkDelete: () => Promise<Response> | Response;
 let respondToDeletePreview: () => Promise<Response> | Response;
-let respondToBulkOwnership: () => Promise<Response> | Response;
 let respondToQueueRemoval: () => Promise<Response> | Response;
 let respondToSetLists: () => Promise<Response> | Response;
-
-async function applyOwnedToSelection() {
-  renderWithProviders(
-    <LibraryActionDialogs
-      pending={{
-        target: { bookIds: BOOK_IDS, kind: "bulk", origin: "library-selection" },
-        type: "ownership",
-      }}
-    />,
-  );
-  await userEvent.click(screen.getByRole("radio", { name: dialogText.targets.owned }));
-  await userEvent.click(screen.getByRole("button", { name: dialogText.confirm }));
-}
 
 async function confirmBookDeletion() {
   const deletion = deferredResponse();
@@ -119,7 +91,7 @@ async function confirmQueueRemoval() {
     <LibraryActionDialogs
       pending={{
         settingsLoss: ["priority"],
-        target: singleTarget({ kind: "catalog" }),
+        target: CATALOG_TARGET,
         type: "queueRemoval",
       }}
     />,
@@ -151,22 +123,15 @@ function LibraryActionDialogs({ pending }: { pending: PendingBookAction }) {
     <BookActionDialogs
       actions={actions}
       knownBooks={new Map()}
-      knownOwnership={KNOWN_OWNERSHIP}
-      onClearSelection={onClearSelection}
       onClose={onClose}
       pending={pending}
     />
   );
 }
 
-async function markFirstBookOwned(origin: SingleTarget["origin"]) {
+async function markFirstBookOwned() {
   renderWithProviders(
-    <LibraryActionDialogs
-      pending={{
-        target: { bookId: FIRST_BOOK_ID, kind: "single", origin, title: "Останнє бажання" },
-        type: "ownership",
-      }}
-    />,
+    <LibraryActionDialogs pending={{ target: CATALOG_TARGET, type: "ownership" }} />,
   );
   await userEvent.click(
     await screen.findByRole("button", { name: messages.books.ownershipActions.commands.markOwned }),
@@ -176,9 +141,7 @@ async function markFirstBookOwned(origin: SingleTarget["origin"]) {
 
 async function openBookDeletion() {
   renderWithProviders(
-    <LibraryActionDialogs
-      pending={{ target: singleTarget({ kind: "catalog" }), type: "delete" }}
-    />,
+    <LibraryActionDialogs pending={{ target: CATALOG_TARGET, type: "delete" }} />,
   );
   return screen.findByRole("alertdialog", { name: deleteConfirm.title });
 }
@@ -199,10 +162,8 @@ function queueView(bookIds: readonly string[]) {
   };
 }
 
-async function removeFantasyFromBookLists(origin: SingleTarget["origin"]) {
-  renderWithProviders(
-    <LibraryActionDialogs pending={{ target: singleTarget(origin), type: "list" }} />,
-  );
+async function removeFantasyFromBookLists() {
+  renderWithProviders(<LibraryActionDialogs pending={{ target: CATALOG_TARGET, type: "list" }} />);
   await userEvent.click(
     await screen.findByRole("button", { name: removeListLabel(FANTASY_LIST.name) }),
   );
@@ -211,10 +172,6 @@ async function removeFantasyFromBookLists(origin: SingleTarget["origin"]) {
 
 function removeListLabel(name: string): string {
   return translateFilters("removeOption", { label: name });
-}
-
-function singleTarget(origin: SingleTarget["origin"]): SingleTarget {
-  return { bookId: FIRST_BOOK_ID, kind: "single", origin, title: "Останнє бажання" };
 }
 
 function writePaths(): string[] {
@@ -237,10 +194,8 @@ beforeEach(() => {
       deletedAt: "2026-12-19T10:00:00.000Z",
       purgeAt: "2027-01-18T10:00:00.000Z",
     });
-  respondToBulkDelete = () => jsonResponse({ affected: 0, items: [] });
   respondToDeletePreview = () =>
     jsonResponse({ items: [{ bookId: FIRST_BOOK_ID, status: "eligible" }] });
-  respondToBulkOwnership = () => jsonResponse({ affected: BOOK_IDS.length });
   respondToQueueRemoval = () => jsonResponse(queueRemovalView([QUEUED_BOOK_ID]));
   respondToSetLists = () =>
     jsonResponse({ lists: [{ ...FANTASY_LIST, isMember: false }, REREAD_LIST] });
@@ -251,14 +206,10 @@ beforeEach(() => {
     const method = (init?.method ?? "GET").toUpperCase();
     if (url.pathname === "/api/profile/settings")
       return Promise.resolve(jsonResponse(defaultUserProfileSettings));
-    if (url.pathname === BULK_DELETE_PATH && method === "POST")
-      return Promise.resolve(respondToBulkDelete());
     if (url.pathname === DELETE_PREVIEW_PATH && method === "POST")
       return Promise.resolve(respondToDeletePreview());
     if (url.pathname === FIRST_BOOK_PATH && method === "DELETE")
       return Promise.resolve(respondToBookDelete());
-    if (url.pathname === BULK_OWNERSHIP_PATH && method === "PATCH")
-      return Promise.resolve(respondToBulkOwnership());
     if (url.pathname === `/api/books/${FIRST_BOOK_ID}` && method === "GET")
       return Promise.resolve(
         jsonResponse(makeBookDetailsView({ id: FIRST_BOOK_ID, ownershipStatus: "none" })),
@@ -286,121 +237,34 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("BookActionDialogs bulk ownership outcome", () => {
-  it("sends one bulk request, confirms every change and clears the selection", async () => {
-    await applyOwnedToSelection();
-
-    await waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(
-        translateResult("ownershipChanged", { count: BOOK_IDS.length }),
-      ),
-    );
-    expect(onClearSelection).toHaveBeenCalledOnce();
-    expect(writeRequests()).toEqual([
-      { body: { bookIds: [...BOOK_IDS], ownershipStatus: "owned" }, path: BULK_OWNERSHIP_PATH },
-    ]);
-  });
-
-  it("warns about a partial change and keeps the selection", async () => {
-    respondToBulkOwnership = () => jsonResponse({ affected: 2 });
-    await applyOwnedToSelection();
-
-    await waitFor(() =>
-      expect(toast.warning).toHaveBeenCalledWith(
-        translateResult("partial", { affected: 2, total: 3 }),
-      ),
-    );
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(onClearSelection).not.toHaveBeenCalled();
-  });
-
-  it("tells that nothing changed and keeps the selection", async () => {
-    respondToBulkOwnership = () => jsonResponse({ affected: 0 });
-    await applyOwnedToSelection();
-
-    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(bulkResult.none));
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(onClearSelection).not.toHaveBeenCalled();
-  });
-
-  it("reports a rejected change, keeps the dialog open and the selection", async () => {
-    respondToBulkOwnership = () => jsonResponse({ message: "Conflict" }, 409);
-    await applyOwnedToSelection();
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(bulkResult.rejected));
-    expect(screen.getByRole("dialog", { name: dialogText.title })).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(onClearSelection).not.toHaveBeenCalled();
-  });
-});
-
 describe("BookActionDialogs single ownership target", () => {
-  it("clears a one-book selection once the ownership command succeeds", async () => {
-    await markFirstBookOwned({ kind: "selection" });
+  it("closes once the ownership command succeeds and changes only that book", async () => {
+    await markFirstBookOwned();
 
-    expect(onClearSelection).toHaveBeenCalledOnce();
     expect(writePaths()).toEqual([MARK_OWNED_PATH]);
-  });
-
-  it("leaves the selection alone when the command was opened from a book card", async () => {
-    await markFirstBookOwned({ kind: "catalog" });
-
-    expect(onClearSelection).not.toHaveBeenCalled();
-    expect(writePaths()).toEqual([MARK_OWNED_PATH]);
-  });
-});
-
-describe("BookActionDialogs bulk confirm", () => {
-  it("sends one request when the confirm is double-clicked", async () => {
-    const ownership = deferredResponse();
-    respondToBulkOwnership = () => ownership.response;
-    renderWithProviders(
-      <LibraryActionDialogs
-        pending={{
-          target: { bookIds: BOOK_IDS, kind: "bulk", origin: "library-selection" },
-          type: "ownership",
-        }}
-      />,
-    );
-    await userEvent.click(screen.getByRole("radio", { name: dialogText.targets.owned }));
-    await userEvent.dblClick(screen.getByRole("button", { name: dialogText.confirm }));
-    await waitFor(() => expect(writePaths()).toEqual([BULK_OWNERSHIP_PATH]));
-
-    await act(async () => {
-      ownership.release(jsonResponse({ affected: BOOK_IDS.length }));
-    });
-
-    await waitFor(() => expect(onClearSelection).toHaveBeenCalledOnce());
-    expect(writePaths()).toEqual([BULK_OWNERSHIP_PATH]);
   });
 });
 
 describe("BookActionDialogs single list target", () => {
-  it("clears a one-book selection once the lists are saved", async () => {
-    await removeFantasyFromBookLists({ kind: "selection" });
+  it("closes once the changed lists are saved", async () => {
+    await removeFantasyFromBookLists();
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(onClearSelection).toHaveBeenCalledOnce();
     expect(writeRequests()).toEqual([{ body: { listIds: [], newLists: [] }, path: LISTS_PATH }]);
   });
 
-  it("keeps the selection and the dialog when saving the lists fails", async () => {
+  it("keeps the dialog open when saving the lists fails", async () => {
     respondToSetLists = () => jsonResponse({ message: "Rejected" }, 400);
-    await removeFantasyFromBookLists({ kind: "selection" });
+    await removeFantasyFromBookLists();
 
     expect(await screen.findByText(actionToast.error)).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: listDialog.title })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
-    expect(onClearSelection).not.toHaveBeenCalled();
   });
 
-  it("keeps the selection when the changed lists are cancelled", async () => {
+  it("closes without a write when the changed lists are discarded", async () => {
     renderWithProviders(
-      <LibraryActionDialogs
-        pending={{ target: singleTarget({ kind: "selection" }), type: "list" }}
-      />,
+      <LibraryActionDialogs pending={{ target: CATALOG_TARGET, type: "list" }} />,
     );
     await userEvent.click(
       await screen.findByRole("button", { name: removeListLabel(FANTASY_LIST.name) }),
@@ -411,41 +275,21 @@ describe("BookActionDialogs single list target", () => {
     );
 
     expect(onClose).toHaveBeenCalledOnce();
-    expect(onClearSelection).not.toHaveBeenCalled();
     expect(writePaths()).toEqual([]);
-  });
-
-  it("leaves the selection alone when the lists were saved from a book card", async () => {
-    await removeFantasyFromBookLists({ kind: "catalog" });
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(onClearSelection).not.toHaveBeenCalled();
-    expect(writePaths()).toEqual([LISTS_PATH]);
   });
 });
 
 describe("BookActionDialogs single queue target", () => {
-  async function addFirstBookToQueue(origin: SingleTarget["origin"]) {
+  it("closes once the book is added to the queue", async () => {
     renderWithProviders(
-      <LibraryActionDialogs pending={{ target: singleTarget(origin), type: "queue" }} />,
+      <LibraryActionDialogs pending={{ target: CATALOG_TARGET, type: "queue" }} />,
     );
     const submit = await screen.findByRole("button", { name: queueAdd.submit });
     await waitFor(() => expect(submit).toBeEnabled());
+
     await userEvent.click(submit);
+
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-  }
-
-  it("clears a one-book selection once the book is added to the queue", async () => {
-    await addFirstBookToQueue({ kind: "selection" });
-
-    expect(onClearSelection).toHaveBeenCalledOnce();
-    expect(writePaths()).toEqual([QUEUE_PATH]);
-  });
-
-  it("leaves the selection alone when the book was queued from a book card", async () => {
-    await addFirstBookToQueue({ kind: "catalog" });
-
-    expect(onClearSelection).not.toHaveBeenCalled();
     expect(writePaths()).toEqual([QUEUE_PATH]);
   });
 });
@@ -579,9 +423,7 @@ describe("BookActionDialogs delete confirm", () => {
         items: [{ bookId: FIRST_BOOK_ID, reasons: ["active_delivery"], status: "blocked" }],
       });
     renderWithProviders(
-      <LibraryActionDialogs
-        pending={{ target: singleTarget({ kind: "catalog" }), type: "delete" }}
-      />,
+      <LibraryActionDialogs pending={{ target: CATALOG_TARGET, type: "delete" }} />,
     );
 
     const blocked = await screen.findByRole("alertdialog", { name: deleteConfirm.blocked.title });

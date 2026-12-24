@@ -18,10 +18,11 @@ import type {
   DeletedBookReceipt,
   NotDeletedReason,
   RestoreOutcome,
+  RestoreTally,
 } from "../model/book-delete";
 
-import { useRestoreBooks } from "../api/use-book-actions";
-import { restoreTally } from "../model/book-delete";
+import { useRestoreBook, useRestoreBooks } from "../api/use-book-actions";
+import { bulkRestoreTally, restoreTally } from "../model/book-delete";
 
 const BULK_RESTORE_LIMIT = 20;
 
@@ -36,6 +37,7 @@ export function useDeletedBooksFeedback() {
   const t = useTranslations("books.deleteConfirm.feedback");
   const tCommon = useTranslations("common");
   const locale = useLocale();
+  const restoreBook = useRestoreBook();
   const restoreBooks = useRestoreBooks();
 
   const unknownOutcome: FeedbackMessage = {
@@ -70,9 +72,13 @@ export function useDeletedBooksFeedback() {
     }
   }
 
-  function bulkRestoreMessage(outcomes: readonly RestoreOutcome[]): FeedbackMessage {
-    const total = outcomes.length;
-    const { alreadyActive, failed, restored, unknown } = restoreTally(outcomes);
+  function bulkRestoreMessage({
+    alreadyActive,
+    failed,
+    restored,
+    unknown,
+  }: RestoreTally): FeedbackMessage {
+    const total = alreadyActive + failed + restored + unknown;
     if (alreadyActive === total) {
       return { title: t("booksAlreadyRestored", { count: alreadyActive }), tone: "info" };
     }
@@ -124,6 +130,18 @@ export function useDeletedBooksFeedback() {
     };
   }
 
+  async function restoreDeleted(deleted: readonly DeletedBookReceipt[]): Promise<RestoreTally> {
+    const [first, ...others] = deleted;
+    if (first !== undefined && others.length === 0) {
+      return restoreTally([await restoreBook.mutateAsync(first)]);
+    }
+    const receipts = deleted.map(({ bookId, deletedAt }) => ({
+      bookId,
+      expectedDeletedAt: deletedAt,
+    }));
+    return bulkRestoreTally(await restoreBooks.mutateAsync(receipts));
+  }
+
   function announceBookDeleted({
     receipt,
     session,
@@ -139,10 +157,7 @@ export function useDeletedBooksFeedback() {
         accessibleLabel: t("restoreBook", { title }),
         label: t("restore"),
         pendingTitle: tCommon("pending.restoring"),
-        run: async () => {
-          const [outcome = "unknown"] = await restoreBooks.mutateAsync([receipt]);
-          return singleRestoreMessage(outcome);
-        },
+        run: async () => singleRestoreMessage(await restoreBook.mutateAsync(receipt)),
       },
       durability: { entityType: "book", fallback: withTrashHint(message), kind: "trash" },
       message,
@@ -174,7 +189,7 @@ export function useDeletedBooksFeedback() {
         accessibleLabel: t("restoreBooks", { count: deleted.length }),
         label: t("restore"),
         pendingTitle: tCommon("pending.restoring"),
-        run: async () => bulkRestoreMessage(await restoreBooks.mutateAsync(deleted)),
+        run: async () => bulkRestoreMessage(await restoreDeleted(deleted)),
       },
       durability: { entityType: "book", fallback: withTrashHint(message), kind: "trash" },
       message,

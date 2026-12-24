@@ -20,7 +20,7 @@ import type {
 import type {
   BulkBookChange,
   BulkBooksRepository,
-  LockedOwnershipSnapshot,
+  OwnershipSnapshot,
   QueueCandidate,
 } from "../infrastructure/bulk-books.repository.js";
 
@@ -61,6 +61,7 @@ type BulkRepository = {
   findQueueCandidates: ReturnType<typeof vi.fn>;
   findTagNamesByBookId: ReturnType<typeof vi.fn>;
   lockOwnershipSnapshots: ReturnType<typeof vi.fn>;
+  lockSourceListMembers: ReturnType<typeof vi.fn>;
   setFavorite: ReturnType<typeof vi.fn>;
 };
 
@@ -93,9 +94,10 @@ function buildService(
     listIds?: string[];
     ownedBook?: BookWithRelations;
     ownedBookIds?: string[];
-    ownershipSnapshots?: LockedOwnershipSnapshot[];
+    ownershipSnapshots?: OwnershipSnapshot[];
     queueCandidates?: QueueCandidate[];
     setFavorite?: BulkBookChange;
+    sourceListMemberIds?: string[];
     tagNamesByBookId?: Record<string, string[]>;
   } = {},
 ): {
@@ -128,6 +130,7 @@ function buildService(
         ),
       ),
     lockOwnershipSnapshots: vi.fn().mockResolvedValue(overrides.ownershipSnapshots ?? []),
+    lockSourceListMembers: vi.fn().mockResolvedValue(overrides.sourceListMemberIds ?? []),
     setFavorite: vi.fn().mockResolvedValue(overrides.setFavorite ?? NO_CHANGE),
   };
   const booksRepository: BooksRepositoryMock = {
@@ -215,8 +218,8 @@ function ownedReadingBook(): BookWithRelations {
 function ownershipSnapshot(
   id: string,
   ownershipStatus: OwnershipStatus,
-  flags: Partial<Omit<LockedOwnershipSnapshot, "id" | "ownershipStatus">> = {},
-): LockedOwnershipSnapshot {
+  flags: Partial<Omit<OwnershipSnapshot, "id" | "ownershipStatus">> = {},
+): OwnershipSnapshot {
   return {
     hasActiveLoan: false,
     hasActiveOrderItem: false,
@@ -316,7 +319,12 @@ describe("BulkBooksService.addTags", () => {
     expect(result).toEqual({
       affected: 1,
       items: [
-        { bookId: BOOK_A, outcome: "skipped", reasonCode: "not_eligible" },
+        {
+          bookId: BOOK_A,
+          detailCode: "tag_limit",
+          outcome: "skipped",
+          reasonCode: "not_eligible",
+        },
         { bookId: BOOK_B, outcome: "succeeded" },
       ],
     });
@@ -344,7 +352,12 @@ describe("BulkBooksService.addTags", () => {
     const result = await service.addTags({ input, userId: USER_ID });
 
     expect(result.items).toEqual([
-      { bookId: BOOK_A, outcome: "skipped", reasonCode: "not_eligible" },
+      {
+        bookId: BOOK_A,
+        detailCode: "tag_limit",
+        outcome: "skipped",
+        reasonCode: "not_eligible",
+      },
       { bookId: BOOK_B, outcome: "skipped", reasonCode: "already_set" },
     ]);
     expect(tagsService.resolveOrCreateMany).not.toHaveBeenCalled();
@@ -462,10 +475,20 @@ describe("BulkBooksService.addToReadingQueue", () => {
       affected: 2,
       items: [
         { bookId: BOOK_B, outcome: "succeeded" },
-        { bookId: BOOK_C, outcome: "skipped", reasonCode: "not_eligible" },
+        {
+          bookId: BOOK_C,
+          detailCode: "not_queueable",
+          outcome: "skipped",
+          reasonCode: "not_eligible",
+        },
         { bookId: BOOK_A, outcome: "succeeded" },
         { bookId: BOOK_D, outcome: "skipped", reasonCode: "already_set" },
-        { bookId: BOOK_E, outcome: "skipped", reasonCode: "not_eligible" },
+        {
+          bookId: BOOK_E,
+          detailCode: "not_queueable",
+          outcome: "skipped",
+          reasonCode: "not_eligible",
+        },
       ],
     });
 
@@ -795,9 +818,24 @@ describe("BulkBooksService.setOwnershipStatus", () => {
       items: [
         { bookId: BOOK_A, outcome: "succeeded" },
         { bookId: BOOK_B, outcome: "skipped", reasonCode: "already_set" },
-        { bookId: BOOK_C, outcome: "skipped", reasonCode: "not_eligible" },
-        { bookId: BOOK_D, outcome: "skipped", reasonCode: "not_eligible" },
-        { bookId: BOOK_E, outcome: "skipped", reasonCode: "not_eligible" },
+        {
+          bookId: BOOK_C,
+          detailCode: "active_loan",
+          outcome: "skipped",
+          reasonCode: "not_eligible",
+        },
+        {
+          bookId: BOOK_D,
+          detailCode: "active_order",
+          outcome: "skipped",
+          reasonCode: "not_eligible",
+        },
+        {
+          bookId: BOOK_E,
+          detailCode: "purchase_info_at_risk",
+          outcome: "skipped",
+          reasonCode: "not_eligible",
+        },
       ],
     });
   });
@@ -849,4 +887,52 @@ describe("BulkBooksService.setOwnershipStatus", () => {
       expect(booksRepository.applyOwnershipChange).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("BulkBooksService with a source list", () => {
+  it("takes the user queue lock before the source list and queues only its members", async () => {
+    const { booksRepository, bulkBooksRepository, service } = buildService({
+      appendToReadingQueue: [BOOK_A],
+      queueCandidates: [{ id: BOOK_A, queuePosition: null, readingStatus: "want_to_read" }],
+      sourceListMemberIds: [BOOK_A],
+    });
+
+    const result = await service.addToReadingQueue({
+      input: { bookIds: [BOOK_A, BOOK_B], sourceListId: LIST_ID },
+      userId: USER_ID,
+    });
+
+    expect(callOrder(booksRepository.acquireUserQueueLock, "first")).toBeLessThan(
+      callOrder(bulkBooksRepository.lockSourceListMembers, "first"),
+    );
+    expect(bulkBooksRepository.findQueueCandidates).toHaveBeenCalledWith(
+      { bookIds: [BOOK_A], userId: USER_ID },
+      TX,
+    );
+    expect(result).toEqual({
+      affected: 1,
+      items: [
+        { bookId: BOOK_A, outcome: "succeeded" },
+        { bookId: BOOK_B, outcome: "skipped", reasonCode: "unavailable" },
+      ],
+    });
+  });
+
+  it("reports every book unavailable when the source list empties before the list locks", async () => {
+    const { service } = buildService({
+      addToLists: NO_CHANGE,
+      listIds: [LIST_ID],
+      ownedBookIds: [BOOK_A],
+    });
+
+    const result = await service.addToLists({
+      input: { bookIds: [BOOK_A], newLists: [{ name: "Summer" }], sourceListId: LIST_ID },
+      userId: USER_ID,
+    });
+
+    expect(result).toEqual({
+      affected: 0,
+      items: [{ bookId: BOOK_A, outcome: "skipped", reasonCode: "unavailable" }],
+    });
+  });
 });
