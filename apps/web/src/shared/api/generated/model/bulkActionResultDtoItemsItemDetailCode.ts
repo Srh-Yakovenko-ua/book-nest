@@ -13,6 +13,7 @@ export const BulkActionResultDtoItemsItemDetailCode = {
   active_loan: "active_loan",
   active_order: "active_order",
   ambiguous_cycle: "ambiguous_cycle",
+  cycle_not_started: "cycle_not_started",
   not_queueable: "not_queueable",
   protected_loss: "protected_loss",
   purchase_info_at_risk: "purchase_info_at_risk",

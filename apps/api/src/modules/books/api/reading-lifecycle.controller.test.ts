@@ -17,6 +17,8 @@ import { BooksModule } from "../books.module.js";
 const DEFAULT_TIMEZONE = "Europe/Kyiv";
 const TODAY = toZonedIsoDate({ instant: new Date(), timeZone: DEFAULT_TIMEZONE });
 const YESTERDAY = addDaysToIsoDate(TODAY, -1);
+const FIVE_DAYS_AGO = addDaysToIsoDate(TODAY, -5);
+const TEN_DAYS_AGO = addDaysToIsoDate(TODAY, -10);
 
 type CycleRow = {
   endedAt: Nullable<string>;
@@ -63,6 +65,22 @@ async function cyclesOf(bookId: string): Promise<CycleRow[]> {
     finishedAt: toNullableIsoDate(row.finishedAt),
     rating: row.rating,
     state: row.state,
+  }));
+}
+
+function editReading(bookId: string, body: Record<string, unknown>) {
+  return patchGuardedBook({ accessToken: reader.accessToken, app, body, bookId });
+}
+
+async function spansOf(bookId: string) {
+  const rows = await prisma.bookReadingCycle.findMany({
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { finishedAt: true, startedAt: true },
+    where: { bookId },
+  });
+  return rows.map(({ finishedAt, startedAt }) => ({
+    finishedAt: toNullableIsoDate(finishedAt),
+    startedAt: toNullableIsoDate(startedAt),
   }));
 }
 
@@ -244,6 +262,60 @@ describe("reading lifecycle through the books API", () => {
     expect(response.status).toBe(200);
     expect(await cyclesOf(bookId)).toEqual([
       { endedAt: null, finishedAt: null, rating: null, state: "active" },
+    ]);
+  });
+
+  it("moves the open cycle to a corrected start date, so an earlier finish is accepted", async () => {
+    const bookId = await createBook({});
+    await changeStatus(bookId, { date: TODAY, status: "reading" });
+
+    const edited = await editReading(bookId, { readingProgress: { startedAt: TEN_DAYS_AGO } });
+    expect(edited.status).toBe(200);
+    expect(await spansOf(bookId)).toEqual([{ finishedAt: null, startedAt: TEN_DAYS_AGO }]);
+
+    await changeStatus(bookId, { date: FIVE_DAYS_AGO, status: "finished" });
+    expect(await spansOf(bookId)).toEqual([{ finishedAt: FIVE_DAYS_AGO, startedAt: TEN_DAYS_AGO }]);
+  });
+
+  it.each(["not_started", "reading"])(
+    "keeps the start date typed while a %s book is edited to finished",
+    async (readingStatus) => {
+      const bookId = await createBook({ readingStatus });
+
+      const edited = await editReading(bookId, {
+        readingProgress: { finishedAt: FIVE_DAYS_AGO, startedAt: TEN_DAYS_AGO },
+        readingStatus: "finished",
+      });
+
+      expect(edited.status).toBe(200);
+      expect(await spansOf(bookId)).toEqual([
+        { finishedAt: FIVE_DAYS_AGO, startedAt: TEN_DAYS_AGO },
+      ]);
+    },
+  );
+
+  it("keeps the open cycle's start when the date is cleared", async () => {
+    const bookId = await createBook({});
+    await changeStatus(bookId, { date: YESTERDAY, status: "reading" });
+
+    const edited = await editReading(bookId, { readingProgress: { startedAt: null } });
+
+    expect(edited.status).toBe(200);
+    expect(await spansOf(bookId)).toEqual([{ finishedAt: null, startedAt: YESTERDAY }]);
+  });
+
+  it("leaves a finished cycle alone when only the reread start is corrected", async () => {
+    const bookId = await createBook({});
+    await changeStatus(bookId, { date: TEN_DAYS_AGO, status: "reading" });
+    await changeStatus(bookId, { date: TEN_DAYS_AGO, status: "finished" });
+    await changeStatus(bookId, { date: TODAY, status: "rereading" });
+
+    const edited = await editReading(bookId, { readingProgress: { startedAt: FIVE_DAYS_AGO } });
+
+    expect(edited.status).toBe(200);
+    expect(await spansOf(bookId)).toEqual([
+      { finishedAt: TEN_DAYS_AGO, startedAt: TEN_DAYS_AGO },
+      { finishedAt: null, startedAt: FIVE_DAYS_AGO },
     ]);
   });
 

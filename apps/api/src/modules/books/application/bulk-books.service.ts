@@ -40,6 +40,7 @@ import { buildProgressEvent } from "../domain/reading-progress-event.js";
 import { SourceListEmptiedError } from "../domain/source-list-emptied.error.js";
 import { BooksRepository } from "../infrastructure/books.repository.js";
 import { BulkBooksRepository } from "../infrastructure/bulk-books.repository.js";
+import { ReadingCycleRepository } from "../infrastructure/reading-cycle.repository.js";
 import { ReadingLifecycleCoordinator } from "./reading-lifecycle.coordinator.js";
 
 const DEFAULT_QUEUE_PRIORITY: QueuePriority = "normal";
@@ -57,6 +58,7 @@ export class BulkBooksService {
     private readonly booksRepository: BooksRepository,
     private readonly readingLifecycleCoordinator: ReadingLifecycleCoordinator,
     private readonly userSettingsContextService: UserSettingsContextService,
+    private readonly readingCycleRepository: ReadingCycleRepository,
   ) {}
 
   async addTags({
@@ -415,9 +417,11 @@ export class BulkBooksService {
     }
 
     const currentStatus = ReadingStatusSchema.parse(book.readingStatus);
+    const { activeCycle } = await this.readingCycleRepository.findContext({ bookId, userId }, tx);
     const decision = decideBulkReadingChange({
       date: today,
       snapshot: {
+        activeCycle,
         pagesCount: book.pagesCount,
         progress: book.readingProgress,
         readingStatus: currentStatus,

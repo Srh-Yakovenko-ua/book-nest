@@ -367,6 +367,56 @@ describe("POST /api/books/bulk/status-preview", () => {
     ]);
   });
 
+  it.each(["finished", "dnf", "not_started", "want_to_read"])(
+    "blocks only the book whose reading starts after today when the batch goes to %s",
+    async (target) => {
+      const { accessToken, userId } = await context.registerVerifyAndLogin();
+      const [current, upcoming] = await Promise.all([
+        seedBook({ readingStatus: "reading", title: "Current", userId }),
+        seedBook({ readingStatus: "reading", title: "Upcoming", userId }),
+      ]);
+      await prisma.bookReadingCycle.createMany({
+        data: [
+          { bookId: current, startedAt: new Date("2026-01-05T00:00:00.000Z") },
+          { bookId: upcoming, startedAt: new Date("2999-01-05T00:00:00.000Z") },
+        ].map((cycle) => ({ ...cycle, state: "active", userId })),
+      });
+      const bookIds = [upcoming, current];
+
+      const predicted = await preview(accessToken, { bookIds, kind: "reading", target });
+      const mutation = await callBulk(accessToken, {
+        body: { bookIds, readingStatus: target },
+        method: "patch",
+        path: "reading-status",
+      });
+
+      expect(mutation.status).toBe(200);
+      expect(mutation.body).toEqual({
+        affected: 1,
+        items: [
+          {
+            bookId: upcoming,
+            detailCode: "cycle_not_started",
+            outcome: "skipped",
+            reasonCode: "not_eligible",
+          },
+          { bookId: current, outcome: "succeeded" },
+        ],
+      });
+      expect(predicted.body.items).toEqual([
+        { bookId: upcoming, detailCode: "cycle_not_started", status: "blocked" },
+        expect.objectContaining({ bookId: current, status: "ready" }),
+      ]);
+      const rows = await prisma.book.findMany({
+        orderBy: { title: "asc" },
+        select: { readingCycles: { select: { state: true } }, readingStatus: true },
+        where: { userId },
+      });
+      expect(rows[0]?.readingStatus).toBe(target);
+      expect(rows[1]).toEqual({ readingCycles: [{ state: "active" }], readingStatus: "reading" });
+    },
+  );
+
   it("predicts the ownership mutation with and without an expected source", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const untouched = await seedBook({ title: "Untouched", userId });

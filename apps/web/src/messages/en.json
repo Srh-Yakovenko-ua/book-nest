@@ -1650,6 +1650,7 @@
           "active_loan": "On loan: loans are handled separately",
           "active_order": "On order: deliveries are handled separately",
           "ambiguous_cycle": "This reading change can only be made on the book page",
+          "cycle_not_started": "The reading start date is still ahead",
           "not_queueable": "A book with this reading status can't be queued",
           "protected_loss": "The rating or impression would be lost",
           "purchase_info_at_risk": "Has purchase details: change the status on the book page",

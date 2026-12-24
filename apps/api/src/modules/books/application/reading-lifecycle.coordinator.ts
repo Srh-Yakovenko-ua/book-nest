@@ -15,6 +15,7 @@ import { ValidationError } from "../../../core/exceptions/errors.js";
 import { toNullableIsoDate } from "../../../core/iso-date.js";
 import { buildReadingCompletionSnapshot } from "../domain/reading-completion-snapshot.js";
 import {
+  endsBeforeStart,
   planReadingCycleCommand,
   READING_CYCLE_METADATA_PROVENANCE,
   READING_CYCLE_STATE,
@@ -28,6 +29,7 @@ const FINISH_BEFORE_START_MESSAGE = "Finish date cannot be earlier than the read
 
 export type ReadingLifecycleTransition = {
   bookId: string;
+  correctedStartedAt?: Date;
   currentStatus: ReadingStatus;
   date: string;
   event: Nullable<ReadingProgressEventData>;
@@ -49,10 +51,7 @@ export class ReadingLifecycleCoordinator {
     transition: ReadingLifecycleTransition,
     client: Prisma.TransactionClient,
   ): Promise<void> {
-    const context = await this.readingCycleRepository.findContext(
-      { bookId: transition.bookId, userId: transition.userId },
-      client,
-    );
+    const context = await this.loadContext(transition, client);
     const command = planReadingCycleCommand({
       activeCycle: context.activeCycle,
       currentStatus: transition.currentStatus,
@@ -79,7 +78,7 @@ export class ReadingLifecycleCoordinator {
     finishedAt: string;
     startedAt: Nullable<string>;
   }): void {
-    if (startedAt !== null && finishedAt < startedAt) {
+    if (endsBeforeStart({ endedOn: finishedAt, startedOn: startedAt })) {
       throw new ValidationError(FINISH_BEFORE_START_MESSAGE);
     }
   }
@@ -242,6 +241,22 @@ export class ReadingLifecycleCoordinator {
       default:
         return assertNever(command);
     }
+  }
+
+  private async loadContext(
+    { bookId, correctedStartedAt, userId }: ReadingLifecycleTransition,
+    client: Prisma.TransactionClient,
+  ): Promise<ReadingCycleContext> {
+    const context = await this.readingCycleRepository.findContext({ bookId, userId }, client);
+    const { activeCycle } = context;
+    if (activeCycle === null || correctedStartedAt === undefined) {
+      return context;
+    }
+    await this.readingCycleRepository.moveActiveCycleStart(
+      { cycleId: activeCycle.id, startedAt: correctedStartedAt, userId },
+      client,
+    );
+    return { ...context, activeCycle: { ...activeCycle, startedAt: correctedStartedAt } };
   }
 }
 

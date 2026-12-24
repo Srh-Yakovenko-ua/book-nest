@@ -67,6 +67,16 @@ export type ReadingCycleTransitionInput = {
 
 export type TerminalReadingCycleState = Exclude<ReadingCycleState, "active">;
 
+export function endsBeforeStart({
+  endedOn,
+  startedOn,
+}: {
+  endedOn: string;
+  startedOn: Nullable<string>;
+}): boolean {
+  return startedOn !== null && endedOn < startedOn;
+}
+
 export function planReadingCycleCommand(input: ReadingCycleTransitionInput): ReadingCycleCommand {
   switch (input.targetStatus) {
     case "dnf":
