@@ -85,7 +85,12 @@ export type DeliveryShipmentGroupModel = {
   trackingUrl: Nullable<string>;
 };
 
-export type SelectableShipment = { activeItemsCount: number; id: string; label: string };
+export type SelectableShipment = {
+  activeItemsCount: number;
+  id: string;
+  label: string;
+  relatedIds: readonly string[];
+};
 
 export type SelectableShipmentGroup = DeliveryShipmentGroupModel & {
   id: string;
@@ -188,6 +193,7 @@ export function toSelectableShipments(
                 order,
                 title: titleOf({ count: order.shipments.length, index }),
               }),
+              relatedIds: [order.id, ...group.books.map(({ bookId }) => bookId)],
             },
           ]
         : [],

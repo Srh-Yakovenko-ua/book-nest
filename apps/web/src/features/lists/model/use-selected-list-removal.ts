@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import type { BulkOperation } from "@/components/bulk-selection/use-bulk-operation";
 
+import { BULK_WRITE } from "@/features/books/api/book-write-conflicts";
 import { useBookReadBack } from "@/features/books/hooks/use-book-bulk-operations";
 import { outcomeOfListRemoval } from "@/features/books/model/book-bulk-outcomes";
 import { bulkAsRequested } from "@/features/books/model/bulk-result";
@@ -26,7 +27,7 @@ export function listBookSource(listId: string) {
 export function useSelectedListRemoval(listId: string) {
   const t = useTranslations("books.library.bulk");
   const tRemoval = useTranslations("lists.details.removal");
-  const removeBooks = useRemoveBooksFromList(listId);
+  const removeBooks = useRemoveBooksFromList(listId, { meta: BULK_WRITE });
   const feedback = useListRemovalFeedback(listId);
   const readBackOf = useBookReadBack(listBookSource(listId));
 
@@ -55,6 +56,7 @@ export function useSelectedListRemoval(listId: string) {
           isAsRequested: bulkAsRequested.unlisted(listId),
           missingOutcome: "already",
         }),
+        retry: (ids) => void remove(operation, ids),
         success: (count) => tRemoval("removed", { count }),
         title: t("removeFromList"),
         write: async (ids) => {

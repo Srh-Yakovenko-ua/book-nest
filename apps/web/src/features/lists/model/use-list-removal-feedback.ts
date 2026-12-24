@@ -17,10 +17,11 @@ import type {
   TransientRecoveryReservation,
 } from "@/lib/recovery-feedback";
 
-import { classifyMutationError } from "@/lib/api-errors";
+import { classifyMutationError, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import {
   FEEDBACK_DURATION,
   isFeedbackSessionCurrent,
+  reserveTransientRecovery,
   showRecoveryCapacityReached,
   showRecoveryToast,
   showUnknownOutcome,
@@ -131,11 +132,23 @@ export function useListRemovalFeedback(listId: string) {
     };
   }
 
-  async function returnRemoved(removedItems: readonly RemovedListMembership[]) {
+  async function returnRemoved({
+    report,
+    session,
+  }: {
+    report: ListRemovalReport;
+    session: FeedbackSession;
+  }) {
+    const { removedItems } = report.result;
     const items = removedItems.map(({ bookId, returnToken }) => ({ bookId, returnToken }));
     try {
       return returnMessage({ removedItems, result: await returnBooks.mutateAsync(items) });
     } catch (error) {
+      if (isApiErrorStatus(error, HTTP_STATUS.locked)) {
+        const reservation = reserveTransientRecovery(session);
+        if (reservation !== null) announceRemoval({ report, reservation, session });
+        return { title: tCommon("outcome.busy"), tone: "info" } satisfies FeedbackMessage;
+      }
       if (classifyMutationError(error).kind === "unknown") return unknownOutcome;
       const message: FeedbackMessage = {
         title: t("notReturnable", { count: items.length }),
@@ -177,7 +190,7 @@ export function useListRemovalFeedback(listId: string) {
             : t("undoBooks", { count: removedItems.length }),
         label: t("undo"),
         pendingTitle: tCommon("pending.returning"),
-        run: () => returnRemoved(removedItems),
+        run: () => returnRemoved({ report, session }),
       },
       durability: { kind: "transient", reservation },
       message,

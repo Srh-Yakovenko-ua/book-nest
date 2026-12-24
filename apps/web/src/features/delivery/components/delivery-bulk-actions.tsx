@@ -32,6 +32,7 @@ export function DeliveryBulkActions({ shipments }: { shipments: readonly Selecta
     onRetry: (ids) =>
       setDialog({ candidates: { allIds: ids, loadedIds: ids, unit }, kind: "receive" }),
     operation,
+    shipments,
   });
   const bookCount = selectedBooksCount({ selectedIds: selected.keys(), shipments });
 

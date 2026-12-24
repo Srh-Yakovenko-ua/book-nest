@@ -3,6 +3,7 @@ import type { BookView, ExtendLoanInput, SetLoanReminderInput, UpdateLoanInput }
 import { BookViewSchema } from "@app/shared";
 import { useMutation } from "@tanstack/react-query";
 
+import { refuseConflictingWrite } from "@/features/books/api/book-write-conflicts";
 import { bookWriteKeys } from "@/features/books/api/book-write-keys";
 import {
   useBookMutationSync,
@@ -24,6 +25,7 @@ export function useEditLoan() {
       BookViewSchema.parse(await bookLoanControllerEditLoan(input.id, input.payload)),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: syncBook,
   });
 }
@@ -37,6 +39,7 @@ export function useExtendLoan() {
       BookViewSchema.parse(await bookLoanControllerExtendLoan(input.id, input.payload)),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: syncBook,
   });
 }
@@ -50,6 +53,7 @@ export function useReturnLoan() {
       BookViewSchema.parse(await bookLoanControllerReturnLoan(id)),
     mutationKey: bookWriteKeys.all,
     onError: (error, id) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: syncBook,
   });
 }
@@ -63,6 +67,7 @@ export function useSetLoanReminder() {
       BookViewSchema.parse(await bookLoanControllerSetLoanReminder(input.id, input.payload)),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: syncBook,
   });
 }

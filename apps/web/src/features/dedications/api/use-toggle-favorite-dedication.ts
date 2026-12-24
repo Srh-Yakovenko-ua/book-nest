@@ -5,6 +5,7 @@ import { BookViewSchema } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { bookChangeEffects } from "@/features/books/api/book-change-effects";
+import { refuseConflictingWrite } from "@/features/books/api/book-write-conflicts";
 import { bookWriteKeys, pendingBookWrites } from "@/features/books/api/book-write-keys";
 import { booksControllerUpdate } from "@/shared/api/generated/endpoints/books/books";
 
@@ -30,6 +31,7 @@ export function useToggleFavoriteDedication() {
     onError: () => {
       void bookChangeEffects.booksChanged(queryClient, { changes: ["dedicationFavorited"] });
     },
+    onMutate: refuseConflictingWrite,
     onSuccess: (book) => {
       const isOnlyWrite = pendingBookWrites(queryClient, { bookId: book.id }).length === 1;
       if (isOnlyWrite) writeDedicationListRow(queryClient, book);

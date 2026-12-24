@@ -22,15 +22,11 @@ import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog"
 import { ownershipStatuses } from "@/lib/book-status";
 import { focusDialogContent } from "@/lib/dialog-initial-focus";
 
-import type { StatusTargetConfirmation } from "../hooks/use-status-target";
-
 import { useStatusTarget } from "../hooks/use-status-target";
 import { StatusChipGroup } from "./status-chip-group";
 import { StatusPreviewSummary } from "./status-preview-summary";
 
-type BulkOwnershipStatusDialogProps = BulkFormDialogProps<
-  StatusTargetConfirmation<BulkOwnershipTarget>
->;
+type BulkOwnershipStatusDialogProps = BulkFormDialogProps<BulkOwnershipTarget>;
 
 export function BulkOwnershipStatusDialog(props: BulkOwnershipStatusDialogProps) {
   const t = useTranslations("books.library.ownershipDialog");
@@ -60,7 +56,7 @@ function BulkOwnershipForm({
   const tCommon = useTranslations("common");
   const [target, setTarget] = useState<Nullable<BulkOwnershipTarget>>(null);
   const { isSubmitting, scopeField, submit, targetIds } = useBulkForm({ candidates, onDone });
-  const { excluded, isAllAlready, isReady, preview } = useStatusTarget({
+  const { isAllAlready, isReady, preview } = useStatusTarget({
     input:
       target === null || targetIds === null
         ? null
@@ -81,7 +77,7 @@ function BulkOwnershipForm({
       isBusy={isSubmitting}
       onSubmit={() => {
         if (target === null || !isReady) return;
-        void submit((ids) => onConfirm(ids, { excluded, target }));
+        void submit((ids) => onConfirm(ids, target));
       }}
     >
       <FormDialogBody>

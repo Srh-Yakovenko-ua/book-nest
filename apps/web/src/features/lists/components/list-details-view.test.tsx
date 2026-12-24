@@ -1160,6 +1160,19 @@ describe("ListDetailsView return after removal", () => {
     expect(screen.getByText("Тепер вона на позиції 1, бо список змінився")).toBeInTheDocument();
   });
 
+  it("keeps the return on offer while another write holds the book", async () => {
+    respondToReturn = () => jsonResponse({ message: "locked" }, 423);
+    await removeSecondBookAndReturn();
+    expect(await screen.findByText(messages.common.outcome.busy)).toBeInTheDocument();
+
+    respondToReturn = () => returnResult({ returned: [{ bookId: "b2", position: 2 }] });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Повернути книгу «Друга» до списку" }),
+    );
+
+    expect(await screen.findByText("Книгу повернуто до списку")).toBeInTheDocument();
+  });
+
   it("says the book is already in the list when someone added it back meanwhile", async () => {
     respondToReturn = () => returnResult({ alreadyPresent: [{ bookId: "b2" }] });
 

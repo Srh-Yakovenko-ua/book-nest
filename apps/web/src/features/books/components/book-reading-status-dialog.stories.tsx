@@ -68,9 +68,7 @@ export const Default: Story = {
 export const ApplySelection: Story = {
   play: async ({ args }) => {
     await applyFinished();
-    await waitFor(() =>
-      expect(args.onConfirm).toHaveBeenCalledWith(BOOK_IDS, { excluded: [], target: "finished" }),
-    );
+    await waitFor(() => expect(args.onConfirm).toHaveBeenCalledWith(BOOK_IDS, "finished"));
     await waitFor(() => expect(args.onClose).toHaveBeenCalled());
   },
 };

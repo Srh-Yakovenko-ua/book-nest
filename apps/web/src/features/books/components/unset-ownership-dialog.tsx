@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
-import { idsWithOutcome, settledIds } from "@/components/bulk-selection/operation-model";
+import { settledIds } from "@/components/bulk-selection/operation-model";
 import { useBulkOperation } from "@/components/bulk-selection/use-bulk-operation";
 import {
   FormDialogBody,
@@ -111,7 +111,7 @@ function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogContr
 
   const outcomes = operation.state?.items ?? [];
   const settled = new Set(settledIds(outcomes));
-  const unconfirmed = new Set(idsWithOutcome(outcomes, "unknown"));
+  const unconfirmed = new Set(operation.unresolvedIds);
   const chosen = selected.filter(({ id }) => !settled.has(id));
   const chosenIds = new Set(chosen.map(({ id }) => id));
   const isUnresolved = chosen.some(({ id }) => unconfirmed.has(id));
@@ -128,7 +128,7 @@ function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogContr
     listedBooks.filter(({ id }) => ambiguousIds.has(id)).map((book) => [book.id, editionOf(book)]),
   );
 
-  const { excluded, isReady, preview } = useStatusTarget({
+  const { isReady, preview } = useStatusTarget({
     input:
       target === null || chosen.length === 0
         ? null
@@ -139,7 +139,7 @@ function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogContr
   useReportCloseGuardDraft(onDraftChange, {
     isDirty: chosen.length > 0 || target !== null,
     isPending: operation.isPending,
-    isUnresolved,
+    isUnresolved: operation.unresolvedIds.length > 0,
   });
 
   const statusOptions = UNSET_OWNERSHIP.bulkStatuses.flatMap((value) => {
@@ -168,7 +168,7 @@ function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogContr
     if (target === null || !isReady || isUnresolved) return;
     setSelected(chosen);
     const run = await operation.run({
-      excluded,
+      hasForm: true,
       ids: [...chosenIds],
       readBack: readBackOf({
         change: "statusChanged",
@@ -193,7 +193,7 @@ function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogContr
     const isFulfilled = run.items.every(
       ({ outcome }) => outcome === "already" || outcome === "changed",
     );
-    if (isFulfilled) onDone();
+    if (isFulfilled && operation.unresolvedIds.length === 0) onDone();
   }
 
   function renderResults(): ReactNode {

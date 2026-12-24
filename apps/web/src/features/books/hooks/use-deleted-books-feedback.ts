@@ -22,7 +22,12 @@ import type {
 } from "../model/book-delete";
 
 import { useRestoreBook, useRestoreBooks } from "../api/use-book-actions";
-import { bulkRestoreTally, restoreTally } from "../model/book-delete";
+import {
+  bulkRestoreTally,
+  restoreFailureOf,
+  restoreTally,
+  unrestoredResults,
+} from "../model/book-delete";
 
 const BULK_RESTORE_LIMIT = 20;
 
@@ -133,13 +138,17 @@ export function useDeletedBooksFeedback() {
   async function restoreDeleted(deleted: readonly DeletedBookReceipt[]): Promise<RestoreTally> {
     const [first, ...others] = deleted;
     if (first !== undefined && others.length === 0) {
-      return restoreTally([await restoreBook.mutateAsync(first)]);
+      return restoreTally([await restoreBook.mutateAsync(first).catch(restoreFailureOf)]);
     }
     const receipts = deleted.map(({ bookId, deletedAt }) => ({
       bookId,
       expectedDeletedAt: deletedAt,
     }));
-    return bulkRestoreTally(await restoreBooks.mutateAsync(receipts));
+    return bulkRestoreTally(
+      await restoreBooks
+        .mutateAsync(receipts)
+        .catch((error: unknown) => unrestoredResults({ error, receipts })),
+    );
   }
 
   function announceBookDeleted({
@@ -157,7 +166,8 @@ export function useDeletedBooksFeedback() {
         accessibleLabel: t("restoreBook", { title }),
         label: t("restore"),
         pendingTitle: tCommon("pending.restoring"),
-        run: async () => singleRestoreMessage(await restoreBook.mutateAsync(receipt)),
+        run: async () =>
+          singleRestoreMessage(await restoreBook.mutateAsync(receipt).catch(restoreFailureOf)),
       },
       durability: { entityType: "book", fallback: withTrashHint(message), kind: "trash" },
       message,

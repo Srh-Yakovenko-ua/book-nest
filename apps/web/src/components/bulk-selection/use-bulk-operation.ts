@@ -3,7 +3,7 @@
 import type { Nullable } from "@app/shared";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { SelectionStore } from "@/lib/create-selection-store";
@@ -32,6 +32,7 @@ import {
 export type BulkOperationRequest = {
   announce?: (items: readonly BulkItemResult[], session: FeedbackSession) => boolean;
   excluded?: readonly BulkItemResult[];
+  hasForm?: boolean;
   ids: readonly string[];
   isRejectionInline?: boolean;
   readBack: (ids: readonly string[]) => Promise<readonly BulkItemResult[]>;
@@ -58,9 +59,13 @@ export type BulkWriteOutcome = {
   reference?: unknown;
 };
 
-type OperationToast = { hasReview: boolean; id: number | string };
+type OperationRecord = BulkOperationState & { key: number; owner: Owner };
 
 type Owner = { generation: number; session: FeedbackSession };
+
+type ToastId = number | string;
+
+type WrittenBatch = BulkWriteOutcome & { isRefused?: boolean };
 
 const SUMMARY_ORDER = [
   "changed",
@@ -77,22 +82,31 @@ export function useBulkOperation(store: Nullable<SelectionStore>) {
   const t = useTranslations("common.bulkSelection.result");
   const isRunningRef = useRef(false);
   const isMountedRef = useRef(true);
-  const toastRef = useRef<Nullable<OperationToast>>(null);
-  const ownerRef = useRef<Nullable<Owner>>(null);
-  const unconfirmedIdsRef = useRef<readonly string[]>([]);
+  const lastKeyRef = useRef(0);
+  const reviewToastsRef = useRef(new Map<number, ToastId>());
+  const summaryToastRef = useRef<Nullable<ToastId>>(null);
+  const recordsRef = useRef<readonly OperationRecord[]>([]);
   const [isPending, setIsPending] = useState(false);
-  const [isReviewOpen, setReviewOpen] = useState(false);
-  const [state, setState] = useState<Nullable<BulkOperationState>>(null);
+  const [records, setRecords] = useState<readonly OperationRecord[]>([]);
+  const [reviewedKey, setReviewedKey] = useState<Nullable<number>>(null);
+
+  const reviewed = records.find(
+    ({ key, owner }) => key === reviewedKey && isFeedbackSessionCurrent(owner.session),
+  );
+
+  const dropFormerOwners = useEffectEvent(() => {
+    keepRecords(({ owner }) => ownsSelection(owner));
+  });
 
   useEffect(() => {
     isMountedRef.current = true;
+    const reviewToasts = reviewToastsRef.current;
+    const stopWatching = store?.subscribe(() => dropFormerOwners());
     return () => {
       isMountedRef.current = false;
-      if (toastRef.current?.hasReview === true) dismissToast();
-      const owner = ownerRef.current;
-      if (owner !== null && store?.isOwner(owner.generation) === true) {
-        store.prune(unconfirmedIdsRef.current);
-      }
+      stopWatching?.();
+      for (const id of reviewToasts.values()) toast.dismiss(id);
+      reviewToasts.clear();
     };
   }, [store]);
 
@@ -103,32 +117,65 @@ export function useBulkOperation(store: Nullable<SelectionStore>) {
     };
   }
 
-  function canReport({ session }: Owner): boolean {
-    const isCollectionOpen = store === null || store.getState().isAlive;
-    return isMountedRef.current && isCollectionOpen && isFeedbackSessionCurrent(session);
+  function ownsSelection({ generation, session }: Owner): boolean {
+    return isFeedbackSessionCurrent(session) && (store === null || store.isOwner(generation));
   }
 
-  function pruneOwned({ generation }: Owner, ids: readonly string[]) {
-    if (store?.isOwner(generation) === true) store.prune(ids);
+  function canReport(owner: Owner): boolean {
+    return isMountedRef.current && ownsSelection(owner);
   }
 
-  function dismissToast() {
-    if (toastRef.current === null) return;
-    toast.dismiss(toastRef.current.id);
-    toastRef.current = null;
+  function pruneOwned(owner: Owner, ids: readonly string[]) {
+    if (store !== null && ownsSelection(owner)) store.prune(ids);
+  }
+
+  function saveRecords(next: readonly OperationRecord[]) {
+    recordsRef.current = next;
+    setRecords(next);
+  }
+
+  function updateRecord(key: number, change: Partial<BulkOperationState>) {
+    saveRecords(
+      recordsRef.current.map((record) => (record.key === key ? { ...record, ...change } : record)),
+    );
+  }
+
+  function keepRecords(isKept: (record: OperationRecord) => boolean) {
+    const dropped = recordsRef.current.filter((record) => !isKept(record));
+    if (dropped.length === 0) return;
+    for (const { key } of dropped) dismissReviewToast(key);
+    saveRecords(recordsRef.current.filter(isKept));
+  }
+
+  function liveRecord(key: number): OperationRecord | undefined {
+    const record = recordsRef.current.find((entry) => entry.key === key);
+    return record !== undefined && canReport(record.owner) ? record : undefined;
+  }
+
+  function dismissReviewToast(key: number) {
+    const id = reviewToastsRef.current.get(key);
+    if (id === undefined) return;
+    reviewToastsRef.current.delete(key);
+    toast.dismiss(id);
+  }
+
+  function dismissSummaryToast() {
+    if (summaryToastRef.current === null) return;
+    toast.dismiss(summaryToastRef.current);
+    summaryToastRef.current = null;
   }
 
   function hold() {
-    if (isRunningRef.current) return false;
+    if (isRunningRef.current || store?.getState().isLocked === true) return false;
     isRunningRef.current = true;
     store?.setLocked(true);
     setIsPending(true);
     return true;
   }
 
-  function release() {
+  function release({ generation }: Owner) {
     isRunningRef.current = false;
-    store?.setLocked(false);
+    if (store?.getState().generation === generation) store.setLocked(false);
     setIsPending(false);
   }
 
@@ -139,71 +186,88 @@ export function useBulkOperation(store: Nullable<SelectionStore>) {
     ).join(" · ");
   }
 
-  function announceUnconfirmed(items: readonly BulkItemResult[]) {
+  function reviewAction(key: number) {
+    return { label: t("review"), onClick: () => openReview(key) };
+  }
+
+  function announceUnconfirmed({ items, key }: Pick<OperationRecord, "items" | "key">) {
     const id = toast.warning(t("unconfirmedTitle"), {
-      action: { label: t("review"), onClick: () => setIsReviewOpen(true) },
+      action: reviewAction(key),
       description: summaryOf(items),
       duration: Number.POSITIVE_INFINITY,
     });
-    toastRef.current = { hasReview: true, id };
+    reviewToastsRef.current.set(key, id);
+  }
+
+  function openReview(key: number) {
+    if (liveRecord(key) === undefined) return;
+    dismissReviewToast(key);
+    setReviewedKey(key);
   }
 
   function setIsReviewOpen(isOpen: boolean) {
-    setReviewOpen(isOpen);
     if (isOpen) {
-      dismissToast();
+      const shown =
+        recordsRef.current.filter(({ items }) => countOutcomes(items).unknown > 0).at(-1) ??
+        recordsRef.current.at(-1);
+      if (shown !== undefined) openReview(shown.key);
       return;
     }
-    const owner = ownerRef.current;
-    if (state === null || owner === null || !canReport(owner)) return;
-    if (countOutcomes(state.items).unknown > 0) announceUnconfirmed(state.items);
+    setReviewedKey(null);
+    const record = reviewed === undefined ? undefined : liveRecord(reviewed.key);
+    if (record !== undefined && countOutcomes(record.items).unknown > 0) {
+      announceUnconfirmed(record);
+    }
   }
 
-  function announce({
-    items,
-    reference,
-    request,
-    session,
-  }: BulkOperationState & Pick<BulkWriteOutcome, "reference"> & Pick<Owner, "session">) {
-    if (request.announce?.(items, session) === true) return;
+  function announceRejected({ items, key, request }: OperationRecord, isRefused: boolean) {
+    if (request.isRejectionInline === true) return;
+    const canRetryHere = request.hasForm !== true && retryableIds(items).length > 0;
+    const id = toast.error(isRefused ? t("busy") : t("rejected"), {
+      action: canRetryHere ? reviewAction(key) : undefined,
+      description: (request.excluded ?? []).length > 0 ? summaryOf(items) : undefined,
+    });
+    if (canRetryHere) reviewToastsRef.current.set(key, id);
+    else summaryToastRef.current = id;
+  }
+
+  function announce({ items, key, owner, request }: OperationRecord, reference: unknown) {
+    if (request.announce?.(items, owner.session) === true) return;
     const counts = countOutcomes(items);
     const total = items.length;
     if (counts.changed === total) {
       const id = toast.success(request.success(total));
-      toastRef.current = { hasReview: false, id };
+      summaryToastRef.current = id;
       linkSavedToast({ toastId: id, write: reference });
       return;
     }
-    const isResolved = counts.already + counts.changed === total;
-    const options = {
-      action: isResolved ? undefined : { label: t("review"), onClick: () => setIsReviewOpen(true) },
-      description: summaryOf(items),
-    };
     if (counts.unknown > 0) {
-      announceUnconfirmed(items);
+      announceUnconfirmed({ items, key });
       return;
     }
     if (counts.already === total) {
-      toastRef.current = { hasReview: false, id: toast.info(t("allSatisfied")) };
+      summaryToastRef.current = toast.info(t("allSatisfied"));
       return;
     }
-    if (counts.changed === 0) {
-      toastRef.current = { hasReview: true, id: toast.info(t("noChange"), options) };
-      return;
-    }
-    if (isResolved) {
-      const id = toast.success(request.success(counts.changed), options);
-      toastRef.current = { hasReview: false, id };
+    const description = summaryOf(items);
+    if (counts.already + counts.changed === total) {
+      const id = toast.success(request.success(counts.changed), { description });
+      summaryToastRef.current = id;
       linkSavedToast({ toastId: id, write: reference });
       return;
     }
-    toastRef.current = { hasReview: true, id: toast.warning(t("partial"), options) };
+    const options = { action: reviewAction(key), description };
+    const id =
+      counts.changed === 0
+        ? toast.info(t("noChange"), options)
+        : toast.warning(t("partial"), options);
+    reviewToastsRef.current.set(key, id);
   }
 
   async function writeOnce(
     request: BulkOperationRequest,
     ids: readonly string[],
-  ): Promise<BulkWriteOutcome> {
+  ): Promise<WrittenBatch> {
     if (ids.length === 0) return { items: [] };
     try {
       const { items, reference } = await request.write(ids);
@@ -216,11 +280,13 @@ export function useBulkOperation(store: Nullable<SelectionStore>) {
       const isDeterministic =
         failure.error.status === HTTP_STATUS.badRequest ||
         failure.error.status === HTTP_STATUS.unprocessableEntity;
+      const isRefused = failure.error.status === HTTP_STATUS.locked;
       return {
+        isRefused,
         items: resultsOf(ids, {
           isRetryable: !isDeterministic,
           outcome: "failed",
-          proof: "response",
+          proof: isRefused ? "not-attempted" : "response",
         }),
       };
     }
@@ -238,81 +304,79 @@ export function useBulkOperation(store: Nullable<SelectionStore>) {
   }
 
   async function run(request: BulkOperationRequest): Promise<Nullable<BulkOperationRun>> {
-    if (!hold()) return null;
     const owner = captureOwner();
-    ownerRef.current = owner;
-    unconfirmedIdsRef.current = [];
-    dismissToast();
-    setState(null);
-    setReviewOpen(false);
+    if (!canReport(owner) || !hold()) return null;
+    dismissSummaryToast();
+    keepRecords(({ items }) => countOutcomes(items).unknown > 0);
+    setReviewedKey(null);
+    lastKeyRef.current += 1;
+    const key = lastKeyRef.current;
     const excluded = request.excluded ?? [];
     const excludedIds = new Set(excluded.map(({ id }) => id));
     const requestedIds = uniqueIds(request.ids);
     const submittedIds = requestedIds.filter((id) => !excludedIds.has(id));
     try {
-      const { items: written, reference } = await writeOnce(request, submittedIds);
-      const isRejected =
-        written.length > 0 &&
-        written.every(({ outcome, proof }) => outcome === "failed" && proof === "response");
-      if (!canReport(owner)) return { isRejected, isStale: true, items: written };
-      const proven = await proveUnknown(request, written);
+      const {
+        isRefused = false,
+        items: written,
+        reference,
+      } = await writeOnce(request, submittedIds);
+      const isRejected = written.length > 0 && written.every(({ outcome }) => outcome === "failed");
+      const proven = canReport(owner) ? await proveUnknown(request, written) : written;
       const items = partitionResults({ items: [...proven, ...excluded], requestedIds });
-      if (!canReport(owner)) return { isRejected, isStale: true, items };
-      if (isRejected) {
-        if (request.isRejectionInline !== true) toast.error(t("rejected"));
-        return { isRejected, isStale: false, items };
-      }
       pruneOwned(owner, settledIds(items));
-      unconfirmedIdsRef.current = idsWithOutcome(items, "unknown");
-      const next: BulkOperationState = { isChecking: false, items, request };
-      setState(next);
-      announce({ ...next, reference, session: owner.session });
+      if (!canReport(owner)) return { isRejected, isStale: true, items };
+      const record: OperationRecord = { isChecking: false, items, key, owner, request };
+      saveRecords([...recordsRef.current, record]);
+      if (isRejected) announceRejected(record, isRefused);
+      else announce(record, reference);
       return { isRejected, isStale: false, items };
     } finally {
-      release();
+      release(owner);
     }
   }
 
   async function check() {
-    const owner = ownerRef.current;
-    if (state === null || owner === null || state.isChecking || !canReport(owner)) return;
-    setState({ ...state, isChecking: true });
-    const items = await proveUnknown(state.request, state.items);
-    if (ownerRef.current !== owner || !canReport(owner)) return;
-    const checkedIds = new Set(idsWithOutcome(state.items, "unknown"));
+    const shown = reviewed ?? records.at(-1);
+    const record = shown === undefined ? undefined : liveRecord(shown.key);
+    if (record === undefined || record.isChecking) return;
+    const { key, owner, request } = record;
+    updateRecord(key, { isChecking: true });
+    const items = await proveUnknown(request, record.items);
+    if (liveRecord(key) === undefined) return;
+    const checkedIds = new Set(idsWithOutcome(record.items, "unknown"));
     pruneOwned(
       owner,
       settledIds(items).filter((id) => checkedIds.has(id)),
     );
-    unconfirmedIdsRef.current = idsWithOutcome(items, "unknown");
-    if (toastRef.current !== null) {
-      dismissToast();
-      if (unconfirmedIdsRef.current.length > 0) announceUnconfirmed(items);
-    }
-    setState((current) =>
-      current?.request === state.request ? { ...current, isChecking: false, items } : current,
-    );
+    updateRecord(key, { isChecking: false, items });
+    if (!reviewToastsRef.current.has(key)) return;
+    dismissReviewToast(key);
+    if (countOutcomes(items).unknown > 0) announceUnconfirmed({ items, key });
   }
 
   function retry() {
-    if (state === null || ownerRef.current === null || !canReport(ownerRef.current)) return;
-    const ids = retryableIds(state.items);
+    const shown = reviewed ?? records.at(-1);
+    const record = shown === undefined ? undefined : liveRecord(shown.key);
+    if (record === undefined) return;
+    const ids = retryableIds(record.items);
     if (ids.length === 0) return;
-    setReviewOpen(false);
-    if (state.request.retry !== undefined) {
-      state.request.retry(ids);
+    setReviewedKey(null);
+    if (record.request.retry !== undefined) {
+      record.request.retry(ids);
       return;
     }
-    void run({ ...state.request, excluded: undefined, ids });
+    void run({ ...record.request, excluded: undefined, ids });
   }
 
   return {
     check,
     isPending,
-    isReviewOpen,
     retry,
+    review: reviewed ?? null,
     run,
     setIsReviewOpen,
-    state,
+    state: records.at(-1) ?? null,
+    unresolvedIds: records.flatMap(({ items }) => idsWithOutcome(items, "unknown")),
   };
 }

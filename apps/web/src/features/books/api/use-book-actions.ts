@@ -24,7 +24,7 @@ import {
   resultsOf,
   unknownResult,
 } from "@/components/bulk-selection/operation-model";
-import { classifyMutationError, HTTP_STATUS } from "@/lib/api-errors";
+import { classifyMutationError, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { assertCurrentSession, captureSession } from "@/lib/auth-bridge";
 import {
   booksControllerDelete,
@@ -52,6 +52,7 @@ import {
   patchBookFavorite,
   revertBookFavorite,
 } from "./book-favorite-views";
+import { BULK_WRITE, refuseConflictingWrite } from "./book-write-conflicts";
 import { bookWriteKeys, pendingBookWrites } from "./book-write-keys";
 import { queueWriteKeys } from "./reading-queue-write-keys";
 
@@ -63,13 +64,15 @@ export function useBulkAddTags() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: async (input: { bookIds: readonly string[]; tags: string[] }) =>
       BulkActionResultSchema.parse(
         await bulkBooksControllerTags({ bookIds: [...input.bookIds], tags: input.tags }),
       ),
     mutationKey: bookWriteKeys.all,
-    onSettled: (result, _error, { bookIds }) => {
-      settleBulkWrite({ bookIds, change: "tagged", queryClient, result });
+    onMutate: refuseConflictingWrite,
+    onSettled: (result, error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "tagged", error, queryClient, result });
     },
   });
 }
@@ -78,6 +81,7 @@ export function useBulkAddToList() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: async (input: BulkBooksInput & { listIds: string[]; newLists: ListDraft[] }) =>
       BulkActionResultSchema.parse(
         await bulkBooksControllerLists({
@@ -88,8 +92,9 @@ export function useBulkAddToList() {
         }),
       ),
     mutationKey: bookWriteKeys.all,
-    onSettled: (result, _error, { bookIds }) => {
-      settleBulkWrite({ bookIds, change: "listed", queryClient, result });
+    onMutate: refuseConflictingWrite,
+    onSettled: (result, error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "listed", error, queryClient, result });
     },
   });
 }
@@ -98,12 +103,15 @@ export function useBulkAddToReadingQueue() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: async ({ bookIds, sourceListId }: BulkBooksInput) =>
       BulkActionResultSchema.parse(
         await bulkBooksControllerReadingQueue({ bookIds: [...bookIds], sourceListId }),
       ),
     mutationKey: queueWriteKeys.all,
-    onSettled: (result) => {
+    onMutate: refuseConflictingWrite,
+    onSettled: (result, error) => {
+      if (isApiErrorStatus(error, HTTP_STATUS.locked)) return;
       if (!mayHaveChanged(result)) {
         void bookChangeEffects.queueWriteFailed(queryClient);
         return;
@@ -117,8 +125,11 @@ export function useBulkDeleteBooks() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: async (bookIds: readonly string[]) =>
       BulkBookDeleteResultSchema.parse(await bulkBooksControllerDelete({ bookIds: [...bookIds] })),
+    mutationKey: bookWriteKeys.presence,
+    onMutate: refuseConflictingWrite,
     onSettled: (result, error) => {
       if (result === undefined) {
         reconcileUnknownRemoval({ error, queryClient });
@@ -136,6 +147,7 @@ export function useBulkOwnershipStatus() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: async (input: {
       bookIds: readonly string[];
       expectedSource?: "none";
@@ -149,8 +161,9 @@ export function useBulkOwnershipStatus() {
         }),
       ),
     mutationKey: bookWriteKeys.all,
-    onSettled: (result, _error, { bookIds }) => {
-      settleBulkWrite({ bookIds, change: "statusChanged", queryClient, result });
+    onMutate: refuseConflictingWrite,
+    onSettled: (result, error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "statusChanged", error, queryClient, result });
     },
   });
 }
@@ -159,6 +172,7 @@ export function useBulkReadingStatus() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: async (input: { bookIds: readonly string[]; readingStatus: ReadingStatus }) =>
       BulkActionResultSchema.parse(
         await bulkBooksControllerReadingStatus({
@@ -167,8 +181,9 @@ export function useBulkReadingStatus() {
         }),
       ),
     mutationKey: bookWriteKeys.all,
-    onSettled: (result, _error, { bookIds }) => {
-      settleBulkWrite({ bookIds, change: "readingChanged", queryClient, result });
+    onMutate: refuseConflictingWrite,
+    onSettled: (result, error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "readingChanged", error, queryClient, result });
     },
   });
 }
@@ -177,6 +192,7 @@ export function useBulkSetFavorite() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: async (input: BulkBooksInput & { isFavorite: boolean }) =>
       BulkActionResultSchema.parse(
         await bulkBooksControllerFavorite({
@@ -186,8 +202,9 @@ export function useBulkSetFavorite() {
         }),
       ),
     mutationKey: bookWriteKeys.all,
-    onSettled: (result, _error, { bookIds }) => {
-      settleBulkWrite({ bookIds, change: "favorited", queryClient, result });
+    onMutate: refuseConflictingWrite,
+    onSettled: (result, error, { bookIds }) => {
+      settleBulkWrite({ bookIds, change: "favorited", error, queryClient, result });
     },
   });
 }
@@ -198,6 +215,8 @@ export function useDeleteBook() {
   return useMutation({
     mutationFn: async (id: string) =>
       BookDeletionResultSchema.parse(await booksControllerDelete(id)),
+    mutationKey: bookWriteKeys.presence,
+    onMutate: refuseConflictingWrite,
     onSettled: (result, error) => {
       if (result === undefined) {
         reconcileUnknownRemoval({ error, queryClient });
@@ -213,6 +232,8 @@ export function useRestoreBook() {
 
   return useMutation({
     mutationFn: restoreBook,
+    mutationKey: bookWriteKeys.presence,
+    onMutate: refuseConflictingWrite,
     onSettled: () => {
       void bookChangeEffects.booksChanged(queryClient, { changes: ["restored"] });
     },
@@ -223,7 +244,10 @@ export function useRestoreBooks() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: restoreInChunks,
+    mutationKey: bookWriteKeys.presence,
+    onMutate: refuseConflictingWrite,
     onSettled: () => {
       void bookChangeEffects.booksChanged(queryClient, { changes: ["restored"] });
     },
@@ -242,7 +266,8 @@ export function useToggleFavorite() {
       if (pendingBookWrites(queryClient, { bookId: id }).length > 1) return;
       revertBookFavorite(context?.patched ?? []);
     },
-    onMutate: async (change) => {
+    onMutate: async (change, context) => {
+      refuseConflictingWrite(change, context);
       const scope = captureSession();
       await cancelBookFavoriteReads(queryClient, change.id);
       assertCurrentSession(scope);
@@ -354,14 +379,17 @@ async function restoreInChunks(receipts: readonly BookRestoreReceipt[]): Promise
 function settleBulkWrite({
   bookIds,
   change,
+  error,
   queryClient,
   result,
 }: {
   bookIds: readonly string[];
   change: BookChange;
+  error: unknown;
   queryClient: QueryClient;
   result: BulkActionResult | undefined;
 }): void {
+  if (isApiErrorStatus(error, HTTP_STATUS.locked)) return;
   if (mayHaveChanged(result)) {
     void bookChangeEffects.booksChanged(queryClient, { changes: [change] });
     return;

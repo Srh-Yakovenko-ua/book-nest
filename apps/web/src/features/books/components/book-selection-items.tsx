@@ -28,7 +28,7 @@ export function BookOperationResult({
   knownBooks: KnownBooks;
   operation: BulkOperation;
 }) {
-  if (operation.state === null || !operation.isReviewOpen) return null;
+  if (operation.review === null) return null;
   return <OpenBookOperationResult knownBooks={knownBooks} operation={operation} />;
 }
 
@@ -81,7 +81,7 @@ function OpenBookOperationResult({
 }) {
   const reasonOf = useBulkReasonLabel();
   const [unknownIds] = useState(() =>
-    namedIds(operation.state?.items ?? []).filter((id) => !knownBooks.has(id)),
+    namedIds(operation.review?.items ?? []).filter((id) => !knownBooks.has(id)),
   );
   const read = useSelectedBooks(unknownIds);
 

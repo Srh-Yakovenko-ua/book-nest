@@ -112,7 +112,7 @@ describe("BulkOwnershipStatusDialog", () => {
     ]);
   });
 
-  it("confirms the chosen target with the books the preview left out and closes", async () => {
+  it("confirms the chosen target for every selected book and closes", async () => {
     openDialog(MIXED_PREVIEW);
     await chooseOwned();
     await waitFor(() => expect(applyButton()).toBeEnabled());
@@ -121,16 +121,7 @@ describe("BulkOwnershipStatusDialog", () => {
 
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
       MIXED_PREVIEW.map(({ bookId }) => bookId),
-      {
-        excluded: [
-          { id: BOOK.already, outcome: "already", proof: "response" },
-          { id: BOOK.lent, outcome: "skipped", proof: "response", reason: "active_loan" },
-          { id: BOOK.borrowed, outcome: "skipped", proof: "response", reason: "active_loan" },
-          { id: BOOK.ordered, outcome: "skipped", proof: "response", reason: "active_order" },
-          { id: BOOK.gone, outcome: "unavailable", proof: "response" },
-        ],
-        target: "owned",
-      },
+      "owned",
     );
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   });

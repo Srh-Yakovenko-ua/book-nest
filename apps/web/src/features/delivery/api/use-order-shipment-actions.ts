@@ -16,6 +16,7 @@ import {
 import { useMutation, useMutationState } from "@tanstack/react-query";
 import { z } from "zod";
 
+import { BULK_WRITE, refuseConflictingWrite } from "@/features/books/api/book-write-conflicts";
 import { bookOrdersControllerUpdate } from "@/shared/api/generated/endpoints/book-orders/book-orders";
 import {
   shipmentsControllerCancelShipment,
@@ -41,6 +42,12 @@ const SET_SHIPMENT_STATUS = {
   variablesSchema: z.object({ shipmentId: z.string(), status: ActiveShipmentStatusSchema }),
 } as const;
 
+type ReceiveShipmentsVariables = {
+  expectedContents: ShipmentContentsReceipt[];
+  relatedIds: readonly string[];
+  shipmentIds: readonly string[];
+};
+
 type SetShipmentStatusVariables = z.infer<typeof SET_SHIPMENT_STATUS.variablesSchema>;
 
 export function useCancelShipment(shipmentId: string) {
@@ -48,7 +55,8 @@ export function useCancelShipment(shipmentId: string) {
   return useMutation({
     mutationFn: async (payload: CancelShipmentInput) =>
       BookOrderViewSchema.parseAsync(await shipmentsControllerCancelShipment(shipmentId, payload)),
-    mutationKey: DELIVERY_WRITES,
+    mutationKey: [...DELIVERY_WRITES, shipmentId],
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -58,7 +66,8 @@ export function useCreateShipment(orderId: string) {
   return useMutation({
     mutationFn: async (payload: CreateShipmentInput) =>
       BookOrderViewSchema.parseAsync(await shipmentsControllerCreateShipment(orderId, payload)),
-    mutationKey: DELIVERY_WRITES,
+    mutationKey: [...DELIVERY_WRITES, orderId],
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -75,9 +84,10 @@ export function usePendingShipmentStatusIds(): string[] {
 export function useReceiveShipment() {
   const sync = useDeliverySync();
   return useMutation({
-    mutationFn: async (shipmentId: string) =>
+    mutationFn: async ({ shipmentId }: { relatedIds: readonly string[]; shipmentId: string }) =>
       BookOrderViewSchema.parseAsync(await shipmentsControllerMarkReceived(shipmentId)),
     mutationKey: DELIVERY_WRITES,
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -85,9 +95,10 @@ export function useReceiveShipment() {
 export function useReceiveShipments() {
   const sync = useDeliverySync();
   return useMutation({
-    mutationFn: async (
-      expectedContents: ShipmentContentsReceipt[],
-    ): Promise<ReceiveShipmentsResultView> =>
+    meta: BULK_WRITE,
+    mutationFn: async ({
+      expectedContents,
+    }: ReceiveShipmentsVariables): Promise<ReceiveShipmentsResultView> =>
       ReceiveShipmentsResultViewSchema.parse(
         await shipmentsControllerReceiveShipments({
           expectedContents,
@@ -95,6 +106,7 @@ export function useReceiveShipments() {
         }),
       ),
     mutationKey: DELIVERY_WRITES,
+    onMutate: refuseConflictingWrite,
     onSettled: sync,
   });
 }
@@ -105,6 +117,7 @@ export function useSetShipmentStatus() {
     mutationFn: async ({ shipmentId, status }: SetShipmentStatusVariables) =>
       BookOrderViewSchema.parseAsync(await STATUS_REQUESTS[status](shipmentId)),
     mutationKey: SET_SHIPMENT_STATUS.mutationKey,
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -114,7 +127,8 @@ export function useUpdateOrder(orderId: string) {
   return useMutation({
     mutationFn: async (payload: UpdateBookOrderInput) =>
       BookOrderViewSchema.parseAsync(await bookOrdersControllerUpdate(orderId, payload)),
-    mutationKey: DELIVERY_WRITES,
+    mutationKey: [...DELIVERY_WRITES, orderId],
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -124,7 +138,8 @@ export function useUpdateShipment(shipmentId: string) {
   return useMutation({
     mutationFn: async (payload: UpdateShipmentInput) =>
       BookOrderViewSchema.parseAsync(await shipmentsControllerUpdateShipment(shipmentId, payload)),
-    mutationKey: DELIVERY_WRITES,
+    mutationKey: [...DELIVERY_WRITES, shipmentId],
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }

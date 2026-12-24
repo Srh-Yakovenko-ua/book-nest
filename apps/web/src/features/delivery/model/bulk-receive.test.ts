@@ -76,8 +76,8 @@ describe("settledByPreview", () => {
 
 describe("selectedBooksCount", () => {
   const shipments = [
-    { activeItemsCount: 3, id: "a", label: "A" },
-    { activeItemsCount: 1, id: "b", label: "B" },
+    { activeItemsCount: 3, id: "a", label: "A", relatedIds: [] },
+    { activeItemsCount: 1, id: "b", label: "B", relatedIds: [] },
   ];
 
   it("adds up the server counts of the selected shipments", () => {

@@ -417,6 +417,42 @@ describe("POST /api/books/bulk/status-preview", () => {
     },
   );
 
+  it("decides by the state at the write, not by an outdated preview", async () => {
+    const { accessToken, userId } = await context.registerVerifyAndLogin();
+    const [ready, already, blocked] = await Promise.all([
+      seedBook({ ownershipStatus: "none", title: "Ready", userId }),
+      seedBook({ ownershipStatus: "owned", title: "Already", userId }),
+      seedBook({ ownershipStatus: "in_transit", title: "Blocked", userId }),
+    ]);
+    const bookIds = [ready, already, blocked];
+    const predicted = await preview(accessToken, { bookIds, kind: "ownership", target: "owned" });
+    expect(predicted.body.items.map(({ status }: { status: string }) => status)).toEqual([
+      "ready",
+      "already",
+      "blocked",
+    ]);
+    await prisma.book.update({ data: { ownershipStatus: "owned" }, where: { id: ready } });
+    await prisma.book.updateMany({
+      data: { ownershipStatus: "none" },
+      where: { id: { in: [already, blocked] } },
+    });
+
+    const mutation = await callBulk(accessToken, {
+      body: { bookIds, ownershipStatus: "owned" },
+      method: "patch",
+      path: "ownership-status",
+    });
+
+    expect(mutation.body).toEqual({
+      affected: 2,
+      items: [
+        { bookId: ready, outcome: "skipped", reasonCode: "already_set" },
+        { bookId: already, outcome: "succeeded" },
+        { bookId: blocked, outcome: "succeeded" },
+      ],
+    });
+  });
+
   it("predicts the ownership mutation with and without an expected source", async () => {
     const { accessToken, userId } = await context.registerVerifyAndLogin();
     const untouched = await seedBook({ title: "Untouched", userId });
