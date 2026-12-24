@@ -4,11 +4,18 @@ import type { InfiniteData } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BULK_WRITE } from "@/features/books/api/book-write-conflicts";
+import { HTTP_STATUS } from "@/lib/api-errors";
 import { queryClientWrapper, seededClient } from "@/test-query-cache";
 
 import { makeCustomListDetail, makeListBookView } from "../model/lists.fixtures";
 import { listKeys } from "./list-keys";
-import { useMoveListBook } from "./use-list-membership";
+import {
+  useMoveListBook,
+  useMoveListBookToPosition,
+  useRemoveBooksFromList,
+  useReturnBooksToList,
+} from "./use-list-membership";
 
 type ListPages = InfiniteData<CustomListDetail>;
 
@@ -109,5 +116,143 @@ describe("useMoveListBook when the server refuses the move", () => {
     await answer(1, new Response(null, { status: 204 }));
 
     await waitFor(() => expect(client.getQueryState(DETAIL_KEY)?.isInvalidated).toBe(true));
+  });
+});
+
+const LOCKED = { status: HTTP_STATUS.locked };
+
+const OTHER_LIST_ID = "list-2";
+
+type ListWrites = ReturnType<typeof useListWrites>;
+
+function setupWrites() {
+  const client = seededClient([]);
+  client.setQueryData<ListPages>(DETAIL_KEY, listOf("a", "b", "c"));
+  const answers: ((response: Response) => void)[] = [];
+  fetchMock.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answers.push(resolve);
+      }),
+  );
+  const { result } = renderHook(useListWrites, { wrapper: queryClientWrapper(client) });
+
+  return {
+    answer: (index: number, response: Response) => act(async () => answers[index]?.(response)),
+    client,
+    list: () => client.getQueryData<ListPages>(DETAIL_KEY),
+    sent: () => answers.length,
+    start: async (write: (writes: ListWrites) => Promise<unknown>) => {
+      const onRefused = vi.fn();
+      await act(async () => {
+        write(result.current).catch(onRefused);
+      });
+      return onRefused;
+    },
+  };
+}
+
+function unlinked(): Response {
+  return new Response(
+    JSON.stringify({ bookCount: 2, removed: 0, removedItems: [], unchanged: [] }),
+    { headers: { "Content-Type": "application/json" }, status: 200 },
+  );
+}
+
+function useListWrites() {
+  return {
+    moveStep: useMoveListBook(LIST_ID),
+    moveToPosition: useMoveListBookToPosition(LIST_ID),
+    undo: useReturnBooksToList(LIST_ID),
+    unlink: useRemoveBooksFromList(LIST_ID, { meta: BULK_WRITE }),
+    unlinkElsewhere: useRemoveBooksFromList(OTHER_LIST_ID, { meta: BULK_WRITE }),
+    unlinkOne: useRemoveBooksFromList(LIST_ID),
+  };
+}
+
+const REORDERS: readonly [string, (writes: ListWrites, bookId: string) => Promise<unknown>][] = [
+  ["a step move", ({ moveStep }, bookId) => moveStep.mutateAsync({ bookId, direction: "down" })],
+  [
+    "a move to a position",
+    ({ moveToPosition }, bookId) => moveToPosition.mutateAsync({ bookId, position: 3 }),
+  ],
+];
+
+const BULK_LINK_WRITES: readonly [string, (writes: ListWrites) => Promise<unknown>][] = [
+  ["bulk unlink", ({ unlink }) => unlink.mutateAsync(["a", "b"])],
+  ["bulk undo", ({ undo }) => undo.mutateAsync([{ bookId: "a", returnToken: "token" }])],
+];
+
+describe.each(REORDERS)("%s next to bulk list writes", (_reorder, reorder) => {
+  it.each(BULK_LINK_WRITES)("holds back a %s of the book being moved", async (_write, write) => {
+    const { list, sent, start } = setupWrites();
+    await start((current) => reorder(current, "a"));
+    expect(sent()).toBe(1);
+    const shown = list();
+
+    const onRefused = await start(write);
+
+    expect(onRefused).toHaveBeenCalledWith(expect.objectContaining(LOCKED));
+    expect(sent()).toBe(1);
+    expect(list()).toBe(shown);
+  });
+
+  it.each(BULK_LINK_WRITES)(
+    "is refused during a %s of the same book and leaves the cache alone",
+    async (_write, write) => {
+      const { client, list, sent, start } = setupWrites();
+      await start(write);
+      expect(sent()).toBe(1);
+      const shown = list();
+
+      const onRefused = await start((current) => reorder(current, "a"));
+
+      expect(onRefused).toHaveBeenCalledWith(expect.objectContaining(LOCKED));
+      expect(sent()).toBe(1);
+      expect(list()).toBe(shown);
+      expect(client.getQueryState(DETAIL_KEY)?.isInvalidated).toBe(false);
+    },
+  );
+
+  it("runs next to an unlink of other books in the same list", async () => {
+    const { sent, start } = setupWrites();
+    await start(({ unlink }) => unlink.mutateAsync(["b"]));
+    await start((current) => reorder(current, "a"));
+
+    expect(sent()).toBe(2);
+  });
+
+  it("runs next to an unlink of the same book from another list", async () => {
+    const { sent, start } = setupWrites();
+    await start((current) => reorder(current, "a"));
+    await start(({ unlinkElsewhere }) => unlinkElsewhere.mutateAsync(["a"]));
+
+    expect(sent()).toBe(2);
+  });
+
+  it("runs next to a single unlink as before", async () => {
+    const { sent, start } = setupWrites();
+    await start(({ unlinkOne }) => unlinkOne.mutateAsync(["a"]));
+    await start((current) => reorder(current, "a"));
+
+    expect(sent()).toBe(2);
+  });
+
+  it("is available again once the unlink has settled", async () => {
+    const { answer, sent, start } = setupWrites();
+    await start(({ unlink }) => unlink.mutateAsync(["a"]));
+    await answer(0, unlinked());
+    await start((current) => reorder(current, "a"));
+
+    expect(sent()).toBe(2);
+  });
+
+  it("lets the unlink run once the move has settled", async () => {
+    const { answer, sent, start } = setupWrites();
+    await start((current) => reorder(current, "a"));
+    await answer(0, new Response(null, { status: 204 }));
+    await start(({ unlink }) => unlink.mutateAsync(["a"]));
+
+    expect(sent()).toBe(2);
   });
 });

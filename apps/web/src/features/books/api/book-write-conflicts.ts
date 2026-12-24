@@ -1,4 +1,9 @@
-import type { Mutation, MutationFunctionContext, MutationMeta } from "@tanstack/react-query";
+import type {
+  Mutation,
+  MutationFunctionContext,
+  MutationKey,
+  MutationMeta,
+} from "@tanstack/react-query";
 
 import { matchMutation } from "@tanstack/react-query";
 import { z } from "zod";
@@ -18,6 +23,7 @@ const WRITE_FAMILIES = [
   bookWriteKeys.presence,
   DELIVERY_WRITES,
   listKeys.memberships,
+  listKeys.moves,
   queueWriteKeys.all,
 ];
 
@@ -46,6 +52,8 @@ const WrittenEntrySchema = z.union([
 
 const KeyIdSchema = z.uuid();
 
+const KeyListSchema = z.object({ listId: z.string() });
+
 const WrittenIdsSchema = z.union([
   z.array(WrittenEntrySchema).transform((entries) => entries.flat()),
   WrittenEntrySchema,
@@ -62,6 +70,7 @@ export function refuseConflictingWrite(
       other.state.variables !== variables &&
       (isBulk || isBulkWrite(other.meta)) &&
       isTrackedWrite(other) &&
+      !isOfAnotherList(mutationKey, other.options.mutationKey) &&
       writtenIds({
         mutationKey: other.options.mutationKey,
         variables: other.state.variables,
@@ -74,6 +83,15 @@ export function refuseConflictingWrite(
 
 function isBulkWrite(meta: MutationMeta | undefined): boolean {
   return meta?.isBulkWrite === true;
+}
+
+function isOfAnotherList(
+  mutationKey: MutationKey | undefined,
+  otherKey: MutationKey | undefined,
+): boolean {
+  const listId = writtenListId(mutationKey);
+  const otherListId = writtenListId(otherKey);
+  return listId !== undefined && otherListId !== undefined && listId !== otherListId;
 }
 
 function isTrackedWrite(mutation: Mutation): boolean {
@@ -90,4 +108,8 @@ function writtenIds({
   const parsed = WrittenIdsSchema.safeParse(variables);
   const keyIds = mutationKey.flatMap((part) => KeyIdSchema.safeParse(part).data ?? []);
   return [...(parsed.success ? parsed.data : []), ...keyIds];
+}
+
+function writtenListId(mutationKey: MutationKey = []): string | undefined {
+  return mutationKey.flatMap((part) => KeyListSchema.safeParse(part).data?.listId ?? []).at(0);
 }
