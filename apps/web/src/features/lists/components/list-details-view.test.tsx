@@ -1056,6 +1056,27 @@ describe("ListDetailsView bulk selection", () => {
     );
   });
 
+  it("keeps the selection when the picked book is still being moved", async () => {
+    const answerOthers = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/position")
+        ? new Promise(() => undefined)
+        : answerOthers?.(input, init),
+    );
+    renderWithProviders(<Toaster />);
+    renderTwoBookList();
+    await userEvent.click(screen.getByRole("button", { name: "Дії з книгою: Друга" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Перемістити вище" }));
+
+    await enterSelection();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу: Друга" }));
+    await chooseFromMore(BULK_COPY.removeFromList);
+
+    expect(await screen.findByText(RESULT_COPY.busy)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Вибрати книгу: Друга" })).toBeChecked();
+    expect(removeRequestBodies()).toEqual([]);
+  });
+
   it("reports a failed return after the bulk remove has closed the selection bar", async () => {
     respondToReturn = () => jsonResponse({ message: "boom" }, 500);
     renderWithProviders(<Toaster />);

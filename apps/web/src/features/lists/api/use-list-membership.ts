@@ -17,6 +17,7 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { BULK_WRITE, refuseConflictingWrite } from "@/features/books/api/book-write-conflicts";
+import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { assertCurrentSession, captureSession } from "@/lib/auth-bridge";
 import {
   listMembershipControllerAddBooks,
@@ -46,7 +47,7 @@ export function useAddBooksToList(listId: string) {
     meta: BULK_WRITE,
     mutationFn: async (input: AddBooksToListInput): Promise<AddBooksToListResult> =>
       AddBooksToListResultSchema.parse(await listMembershipControllerAddBooks(listId, input)),
-    mutationKey: listKeys.memberships,
+    mutationKey: listKeys.membership(listId),
     onMutate: refuseConflictingWrite,
     onSuccess: cache.booksChanged,
   });
@@ -68,13 +69,15 @@ export function useMoveListBook(listId: string) {
         queryClient.setQueryData<InfiniteData<CustomListDetail>>(queryKey, confirmed);
       }
     },
-    onMutate: async (move) => {
+    onMutate: async (move, context) => {
+      refuseConflictingWrite(move, context);
       const scope = captureSession();
       await queryClient.cancelQueries({ queryKey: listKeys.detail(listId) });
       assertCurrentSession(scope);
       return arrangeListViews(queryClient, { listId, move });
     },
-    onSettled: () => {
+    onSettled: (_result, error) => {
+      if (isApiErrorStatus(error, HTTP_STATUS.locked)) return;
       if (hasOtherPendingMove(queryClient, listId)) return;
       cache.positionChanged();
     },
@@ -89,7 +92,9 @@ export function useMoveListBookToPosition(listId: string) {
     mutationFn: ({ bookId, position }: { bookId: string; position: number }) =>
       listMembershipControllerMoveBook(listId, bookId, { kind: "index", position }),
     mutationKey: listKeys.move(listId),
-    onSettled: () => {
+    onMutate: refuseConflictingWrite,
+    onSettled: (_result, error) => {
+      if (isApiErrorStatus(error, HTTP_STATUS.locked)) return;
       if (hasOtherPendingMove(queryClient, listId)) return;
       cache.positionChanged();
     },
@@ -105,7 +110,7 @@ export function useRemoveBooksFromList(listId: string, { meta }: { meta?: Mutati
       RemoveBooksFromListResultSchema.parse(
         await listMembershipControllerRemoveBooks(listId, { bookIds: [...bookIds] }),
       ),
-    mutationKey: listKeys.memberships,
+    mutationKey: listKeys.membership(listId),
     onMutate: refuseConflictingWrite,
     onSettled: cache.booksChanged,
   });
@@ -120,7 +125,7 @@ export function useReturnBooksToList(listId: string) {
       ReturnBooksToListResultSchema.parse(
         await listMembershipControllerReturnBooks(listId, { items: [...items] }),
       ),
-    mutationKey: listKeys.memberships,
+    mutationKey: listKeys.membership(listId),
     onMutate: refuseConflictingWrite,
     onSettled: cache.booksChanged,
   });

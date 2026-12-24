@@ -170,7 +170,7 @@ export function ListDetailsView({
       moveBookToPosition.mutate(
         { bookId, position },
         {
-          onError: () => toast.error(t("toast.error")),
+          onError: (error) => showWriteFailure({ error, rejected: t("toast.error") }),
           onSuccess: (_result, move) => announceMove({ book, move, position }),
         },
       );
@@ -250,7 +250,7 @@ export function ListDetailsView({
     moveBook.mutate(
       { bookId: book.id, direction },
       {
-        onError: () => toast.error(t("toast.error")),
+        onError: (error) => showWriteFailure({ error, rejected: t("toast.error") }),
         onSuccess: (_result, move) => announceMove({ book, move, position: nextPosition }),
       },
     );

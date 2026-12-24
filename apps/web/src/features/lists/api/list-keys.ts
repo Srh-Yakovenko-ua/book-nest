@@ -4,6 +4,8 @@ const LISTS_ROOT = "/api/lists";
 const LISTS_INDEX = [LISTS_ROOT, "list"] as const;
 const LISTS_DETAILS = [LISTS_ROOT, "detail"] as const;
 const LISTS_OVERVIEWS = [LISTS_ROOT, "overview"] as const;
+const LISTS_MEMBERSHIPS = [LISTS_ROOT, "membership", "write"] as const;
+const LISTS_MOVES = [LISTS_ROOT, "move"] as const;
 
 export const listKeys = {
   deletionPreview: (id: string) => [LISTS_ROOT, "deletion-preview", id] as const,
@@ -13,8 +15,10 @@ export const listKeys = {
   facets: (id: string) => [LISTS_ROOT, "facets", id] as const,
   index: LISTS_INDEX,
   list: (params: ListsListParams) => [...LISTS_INDEX, params] as const,
-  memberships: [LISTS_ROOT, "membership", "write"] as const,
-  move: (id: string) => [LISTS_ROOT, "move", id] as const,
+  membership: (listId: string) => [...LISTS_MEMBERSHIPS, { listId }] as const,
+  memberships: LISTS_MEMBERSHIPS,
+  move: (listId: string) => [...LISTS_MOVES, { listId }] as const,
+  moves: LISTS_MOVES,
   name: (id: string) => [LISTS_ROOT, "name", id] as const,
   overview: (id: string) => [...LISTS_OVERVIEWS, id] as const,
   overviews: LISTS_OVERVIEWS,
