@@ -9,6 +9,7 @@ import { renderWithProviders, screen, userEvent, within } from "@/test-utils";
 import type { DeliveryOrderCardModel } from "../model/order-card-model";
 
 import { DeliveryOrderCard } from "./delivery-order-card";
+import { DeliverySelectionHarness } from "./delivery-selection.fixtures";
 import {
   deliveryOrderCards,
   makeDeliveryOrderBookModel,
@@ -26,6 +27,10 @@ function bookListAt(index: number): HTMLElement {
   const list = screen.getAllByRole("list")[index];
   if (list === undefined) throw new Error(`no shipment book list at index ${index}`);
   return list;
+}
+
+async function enterSelection(): Promise<void> {
+  await userEvent.click(screen.getByRole("button", { name: "Вибрати" }));
 }
 
 function makeShortAndLongShipments(): DeliveryOrderCardModel {
@@ -54,20 +59,28 @@ function renderCard(
   model: DeliveryOrderCardModel,
   overrides: Partial<ComponentProps<typeof DeliveryOrderCard>> = {},
 ) {
-  return renderWithProviders(
-    <DeliveryOrderCard
-      model={model}
-      onCancelBook={vi.fn()}
-      onChangeShipmentStatus={vi.fn()}
-      onEditBook={vi.fn()}
-      onManage={vi.fn()}
-      onReceiveShipment={vi.fn()}
-      onToggleSelectShipment={vi.fn()}
-      preparingEdit={false}
-      selectedShipmentIds={new Set<string>()}
-      selectionMode={false}
-      {...overrides}
-    />,
+  return renderWithProviders(selectableCard(model, overrides));
+}
+
+function selectableCard(
+  model: DeliveryOrderCardModel,
+  overrides: Partial<ComponentProps<typeof DeliveryOrderCard>> = {},
+) {
+  return (
+    <DeliverySelectionHarness
+      shipmentIds={model.shipments.flatMap(({ id }) => (id === null ? [] : [id]))}
+    >
+      <DeliveryOrderCard
+        model={model}
+        onCancelBook={vi.fn()}
+        onChangeShipmentStatus={vi.fn()}
+        onEditBook={vi.fn()}
+        onManage={vi.fn()}
+        onReceiveShipment={vi.fn()}
+        preparingEdit={false}
+        {...overrides}
+      />
+    </DeliverySelectionHarness>
   );
 }
 
@@ -447,67 +460,67 @@ describe("DeliveryOrderCard", () => {
     );
   });
 
-  it("toggles the selection of the parcel whose checkbox was clicked", async () => {
-    const onToggleSelectShipment = vi.fn();
-    renderCard(deliveryOrderCards.multiShipment, { onToggleSelectShipment, selectionMode: true });
+  it("selects only the parcel whose checkbox was clicked", async () => {
+    renderCard(deliveryOrderCards.multiShipment);
+    await enterSelection();
 
-    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати: Посилка 2" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Посилка 2/ }));
 
-    expect(onToggleSelectShipment).toHaveBeenCalledTimes(1);
-    expect(onToggleSelectShipment).toHaveBeenCalledWith("shipment-3b");
+    expect(screen.getByRole("checkbox", { name: /Посилка 1/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Посилка 2/ })).toBeChecked();
   });
 
-  it("shows a selected parcel as checked and leaves the other parcels unchecked", () => {
-    renderCard(deliveryOrderCards.multiShipment, {
-      selectedShipmentIds: new Set(["shipment-3a"]),
-      selectionMode: true,
-    });
-
-    expect(screen.getByRole("checkbox", { name: "Вибрати: Посилка 1" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Вибрати: Посилка 2" })).not.toBeChecked();
-  });
-
-  it("offers one checkbox per parcel and none per book", () => {
-    renderCard(deliveryOrderCards.multiShipment, { selectionMode: true });
+  it("offers one named checkbox per parcel and none per book", async () => {
+    renderCard(deliveryOrderCards.multiShipment);
+    await enterSelection();
 
     expect(screen.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"))).toEqual([
-      "Вибрати: Посилка 1",
-      "Вибрати: Посилка 2",
+      "Вибрати посилку: Book Depository · Посилка 1 · 0501234567890",
+      "Вибрати посилку: Book Depository · Посилка 2 · DHL-77120",
     ]);
   });
 
-  it("offers no checkbox for the books that are not in a parcel yet", () => {
-    renderCard(deliveryOrderCards.notShipped, { selectionMode: true });
+  it("suspends the order menu and the parcel contents while selecting", async () => {
+    renderCard(deliveryOrderCards.multiShipment);
+    const orderMenu = screen.getByRole("button", { name: "Дії із замовленням" });
+    expect(orderMenu).toBeEnabled();
+    expect(shipmentSectionAt(0).closest("[inert]")).toBeNull();
+
+    await enterSelection();
+
+    expect(orderMenu).toBeDisabled();
+    expect(shipmentSectionAt(0).closest("[inert]")).not.toBeNull();
+  });
+
+  it("offers no checkbox for the books that are not in a parcel yet", async () => {
+    renderCard(deliveryOrderCards.notShipped);
+    await enterSelection();
 
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
-  it.each(["received", "cancelled"] as const)("offers no checkbox for a %s parcel", (status) => {
-    renderCard(
-      makeDeliveryOrderCardModel({
-        shipments: [makeDeliveryShipmentGroupModel({ id: "shipment-closed", status })],
-      }),
-      { selectionMode: true },
-    );
+  it.each(["received", "cancelled"] as const)(
+    "offers no checkbox for a %s parcel",
+    async (status) => {
+      renderCard(
+        makeDeliveryOrderCardModel({
+          shipments: [makeDeliveryShipmentGroupModel({ id: "shipment-closed", status })],
+        }),
+      );
+      await enterSelection();
 
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  });
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    },
+  );
 
-  it("keeps a parcel selected while its books are collapsed", async () => {
-    const onToggleSelectShipment = vi.fn();
-    renderCard(makeShortAndLongShipments(), {
-      onToggleSelectShipment,
-      selectedShipmentIds: new Set(["shipment-later"]),
-      selectionMode: true,
-    });
-
-    const checkbox = screen.getByRole("checkbox", { name: "Вибрати: Посилка 2" });
-    expect(checkbox).toBeChecked();
+  it("keeps a parcel selected while its books are expanded", async () => {
+    renderCard(makeShortAndLongShipments());
+    await enterSelection();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Посилка 2/ }));
 
     await userEvent.click(screen.getByRole("button", { name: "Показати ще 5 книг" }));
 
-    expect(screen.getByRole("checkbox", { name: "Вибрати: Посилка 2" })).toBeChecked();
-    expect(onToggleSelectShipment).not.toHaveBeenCalled();
+    expect(screen.getByRole("checkbox", { name: /Посилка 2/ })).toBeChecked();
   });
 
   it("labels the group of books that has not been dispatched yet and still lists them", () => {
@@ -539,21 +552,7 @@ describe("DeliveryOrderCard", () => {
 
     expect(within(bookListAt(1)).getAllByRole("listitem")).toHaveLength(3);
 
-    rerender(
-      <DeliveryOrderCard
-        model={model}
-        onCancelBook={vi.fn()}
-        onChangeShipmentStatus={vi.fn()}
-        onEditBook={vi.fn()}
-        onManage={vi.fn()}
-        onReceiveShipment={vi.fn()}
-        onToggleSelectShipment={vi.fn()}
-        preparingEdit={false}
-        revealedShipmentId="shipment-later"
-        selectedShipmentIds={new Set<string>()}
-        selectionMode={false}
-      />,
-    );
+    rerender(selectableCard(model, { revealedShipmentId: "shipment-later" }));
 
     expect(within(bookListAt(1)).getAllByRole("listitem")).toHaveLength(8);
   });

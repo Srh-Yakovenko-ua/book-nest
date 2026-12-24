@@ -9,6 +9,8 @@ import type {
   Nullable,
   ReceiveShipmentInput,
   ReceiveShipmentsInput,
+  ReceiveShipmentsPreview,
+  ReceiveShipmentsPreviewInput,
   ReceiveShipmentsResultView,
   ReceiveShipmentsSkipReason,
   ShipmentStatus,
@@ -23,7 +25,9 @@ import {
 import { Injectable } from "@nestjs/common";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
+import type { OrderItemShipmentRef } from "../infrastructure/book-order-items.repository.js";
 import type {
+  ReceiptPreviewShipmentRow,
   ShipmentPatch,
   ShipmentWithRelations,
 } from "../infrastructure/shipments.repository.js";
@@ -33,10 +37,13 @@ import { BadRequestError, NotFoundError } from "../../../core/exceptions/errors.
 import { toCreateDate, toUpdateDate } from "../../../core/iso-date.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { planShipmentCancellation, planShipmentReceipt } from "../domain/order-item-transition.js";
+import { toReceiveShipmentsPreview } from "../domain/receive-shipments-preview.mapper.js";
+import { digestShipmentContents } from "../domain/shipment-contents-digest.js";
 import {
   evaluateShipmentEdit,
   evaluateShipmentTransition,
   resolveShipmentReceivedAt,
+  toSettledShipmentReason,
 } from "../domain/shipment-transition.js";
 import { BookOrderItemsRepository } from "../infrastructure/book-order-items.repository.js";
 import { BookOrdersRepository } from "../infrastructure/book-orders.repository.js";
@@ -56,8 +63,14 @@ const RECEIVE_SKIP_REASON = ReceiveShipmentsSkipReasonSchema.enum;
 
 const SHIPMENT_STATUS = ShipmentStatusSchema.enum;
 
+type ConfirmedContents = {
+  activeItems: readonly OrderItemShipmentRef[];
+  expectedDigest: string | undefined;
+  lockedBookIds: ReadonlySet<string>;
+};
+
 type ShipmentReceiptOutcome =
-  | { orderId: string; outcome: "received" }
+  | { bookIds: string[]; orderId: string; outcome: "received" }
   | { outcome: "skipped"; reason: ReceiveShipmentsSkipReason };
 
 @Injectable()
@@ -243,8 +256,10 @@ export class ShipmentService {
     const { timezone } = await this.userSettingsContextService.resolve(userId);
 
     return this.transactionRunner.run(async (tx) => {
+      await this.lockForReceipt({ client: tx, shipmentIds: [shipmentId], userId });
       const receipt = await this.receiveOne({
         client: tx,
+        confirmedContents: null,
         now,
         receivedAt: resolveShipmentReceivedAt({
           now,
@@ -299,6 +314,30 @@ export class ShipmentService {
     });
   }
 
+  async previewReceive({
+    input,
+    userId,
+  }: {
+    input: ReceiveShipmentsPreviewInput;
+    userId: string;
+  }): Promise<ReceiveShipmentsPreview> {
+    const { shipmentIds } = input;
+    const [shipments, items] = await Promise.all([
+      this.shipmentsRepository.listForReceiptPreview({ shipmentIds, userId }),
+      this.bookOrderItemsRepository.listActiveForShipments({ shipmentIds, userId }),
+    ]);
+
+    return toReceiveShipmentsPreview({
+      items,
+      requestedShipmentIds: shipmentIds,
+      shipments: shipments.map((shipment) => ({
+        id: shipment.id,
+        label: toShipmentLabel(shipment),
+        status: ShipmentStatusSchema.parse(shipment.status),
+      })),
+    });
+  }
+
   async receiveMany({
     input,
     userId,
@@ -308,6 +347,15 @@ export class ShipmentService {
   }): Promise<ReceiveShipmentsResultView> {
     const now = new Date();
     const requestedShipmentIds = [...new Set(input.shipmentIds)];
+    const expectedDigests =
+      input.expectedContents === undefined
+        ? null
+        : new Map(
+            input.expectedContents.map((contents) => [
+              contents.shipmentId,
+              contents.contentsDigest,
+            ]),
+          );
     const { timezone } = await this.userSettingsContextService.resolve(userId);
 
     return this.transactionRunner.run(async (tx) => {
@@ -316,19 +364,43 @@ export class ShipmentService {
         receivedAt: input.receivedAt,
         timeZone: timezone,
       });
+      const lockedBookIds = new Set(
+        await this.lockForReceipt({ client: tx, shipmentIds: requestedShipmentIds, userId }),
+      );
+      const activeItems =
+        expectedDigests === null
+          ? []
+          : await this.bookOrderItemsRepository.listActiveForShipments(
+              { shipmentIds: requestedShipmentIds, userId },
+              tx,
+            );
+      const receivedBookIds = new Set<string>();
       const receivedShipmentIds: string[] = [];
       const skipped: ReceiveShipmentsResultView["skipped"] = [];
 
       for (const shipmentId of requestedShipmentIds) {
-        const receipt = await this.receiveOne({ client: tx, now, receivedAt, shipmentId, userId });
+        const receipt = await this.receiveOne({
+          client: tx,
+          confirmedContents:
+            expectedDigests === null
+              ? null
+              : { activeItems, expectedDigest: expectedDigests.get(shipmentId), lockedBookIds },
+          now,
+          receivedAt,
+          shipmentId,
+          userId,
+        });
         if (receipt.outcome === "skipped") {
           skipped.push({ reason: receipt.reason, shipmentId });
           continue;
         }
         receivedShipmentIds.push(shipmentId);
+        for (const bookId of receipt.bookIds) {
+          receivedBookIds.add(bookId);
+        }
       }
 
-      return { receivedShipmentIds, skipped };
+      return { receivedBookCount: receivedBookIds.size, receivedShipmentIds, skipped };
     });
   }
 
@@ -439,6 +511,24 @@ export class ShipmentService {
     return shipment;
   }
 
+  private async lockForReceipt({
+    client,
+    shipmentIds,
+    userId,
+  }: {
+    client: Prisma.TransactionClient;
+    shipmentIds: string[];
+    userId: string;
+  }): Promise<string[]> {
+    const lockedBookIds = await this.orderBooksRepository.lockActiveForShipments(
+      { shipmentIds, userId },
+      client,
+    );
+    await this.shipmentsRepository.lockActiveMany({ shipmentIds, userId }, client);
+    await this.bookOrderItemsRepository.lockUnsettledForShipments({ shipmentIds, userId }, client);
+    return lockedBookIds;
+  }
+
   private async moveItemsOrThrow({
     client,
     itemIds,
@@ -452,6 +542,7 @@ export class ShipmentService {
     shipmentId: Nullable<string>;
     userId: string;
   }): Promise<void> {
+    await this.bookOrderItemsRepository.lockForMove({ itemIds, orderId }, client);
     const moved = await this.bookOrderItemsRepository.moveToShipment(
       { itemIds, orderId, shipmentId, userId },
       client,
@@ -465,12 +556,14 @@ export class ShipmentService {
 
   private async receiveOne({
     client,
+    confirmedContents,
     now,
     receivedAt,
     shipmentId,
     userId,
   }: {
     client: Prisma.TransactionClient;
+    confirmedContents: Nullable<ConfirmedContents>;
     now: Date;
     receivedAt: Date;
     shipmentId: string;
@@ -481,15 +574,18 @@ export class ShipmentService {
       return { outcome: "skipped", reason: RECEIVE_SKIP_REASON.not_found };
     }
 
-    const plan = planShipmentReceipt({
-      receivedAt,
-      status: ShipmentStatusSchema.parse(shipment.status),
-    });
+    const status = ShipmentStatusSchema.parse(shipment.status);
+    const plan = planShipmentReceipt({ receivedAt, status });
     if (plan.outcome === "rejected") {
-      return { outcome: "skipped", reason: RECEIVE_SKIP_REASON.not_active };
+      return { outcome: "skipped", reason: toSettledShipmentReason(status) };
+    }
+    if (
+      confirmedContents !== null &&
+      !hasConfirmedContents({ confirmedContents, shipmentId: shipment.id, status })
+    ) {
+      return { outcome: "skipped", reason: RECEIVE_SKIP_REASON.contents_changed };
     }
 
-    await this.orderBooksRepository.lockActiveForShipment({ shipmentId, userId }, client);
     const received = await this.shipmentsRepository.receiveActive(
       { receivedAt: plan.shipment.receivedAt, shipmentId, userId },
       client,
@@ -502,9 +598,10 @@ export class ShipmentService {
       { receivedAt: plan.shipment.receivedAt, shipmentId, userId },
       client,
     );
+    const bookIds = receivedItems.map((item) => item.bookId);
     await this.orderBooksRepository.applyOwnership(
       {
-        bookIds: receivedItems.map((item) => item.bookId),
+        bookIds,
         now,
         ownershipStatus: plan.ownership.ownershipStatus,
         userId,
@@ -512,7 +609,7 @@ export class ShipmentService {
       client,
     );
 
-    return { orderId: shipment.orderId, outcome: "received" };
+    return { bookIds, orderId: shipment.orderId, outcome: "received" };
   }
 
   private updateWhileActive({
@@ -544,4 +641,29 @@ export class ShipmentService {
       client,
     );
   }
+}
+
+function hasConfirmedContents({
+  confirmedContents: { activeItems, expectedDigest, lockedBookIds },
+  shipmentId,
+  status,
+}: {
+  confirmedContents: ConfirmedContents;
+  shipmentId: string;
+  status: ShipmentStatus;
+}): boolean {
+  const items = activeItems.filter((item) => item.shipmentId === shipmentId);
+  return (
+    items.every((item) => lockedBookIds.has(item.bookId)) &&
+    digestShipmentContents({ items, shipmentId, status }) === expectedDigest
+  );
+}
+
+function toShipmentLabel(shipment: ReceiptPreviewShipmentRow): string {
+  return (
+    shipment.trackingNumber ??
+    shipment.deliveryServiceName ??
+    shipment.deliveryService?.name ??
+    shipment.order.storeName
+  );
 }

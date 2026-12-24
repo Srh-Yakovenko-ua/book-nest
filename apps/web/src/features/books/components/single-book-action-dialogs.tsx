@@ -26,21 +26,14 @@ type SingleBookDialogProps = {
   title: string;
 };
 
-export function SingleBookQueueDialog({
-  bookId,
-  onClose,
-  onSuccess,
-  title,
-}: SingleBookDialogProps & { onSuccess?: () => void }) {
+export function SingleBookQueueDialog({ bookId, onClose, title }: SingleBookDialogProps) {
   const t = useTranslations("books.library.actions");
 
   return (
     <CanonicalBookGate
       bookId={bookId}
       onClose={onClose}
-      render={(book) => (
-        <AddToQueueDialog book={book} onAdded={onSuccess} onOpenChange={closeOn(onClose)} open />
-      )}
+      render={(book) => <AddToQueueDialog book={book} onOpenChange={closeOn(onClose)} open />}
       title={title}
       waitingTitle={t("addToQueue")}
     />
@@ -51,9 +44,8 @@ export function SingleBookReadingDialog({
   bookId,
   intent,
   onClose,
-  onSuccess,
   title,
-}: SingleBookDialogProps & { intent: ReadingIntent; onSuccess?: () => void }) {
+}: SingleBookDialogProps & { intent: ReadingIntent }) {
   const tIntents = useTranslations("books.details.reading.intents");
 
   return (
@@ -62,21 +54,13 @@ export function SingleBookReadingDialog({
       onClose={onClose}
       render={(book) => {
         if (intent === "progress") {
-          return (
-            <UpdateReadingProgressDialog
-              book={book}
-              onOpenChange={closeOn(onClose)}
-              onSuccess={onSuccess}
-              open
-            />
-          );
+          return <UpdateReadingProgressDialog book={book} onOpenChange={closeOn(onClose)} open />;
         }
         return (
           <ChangeReadingStatusDialog
             book={book}
             intent={intent}
             onOpenChange={closeOn(onClose)}
-            onSuccess={onSuccess}
             open
           />
         );

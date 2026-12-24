@@ -24,7 +24,9 @@ import { TRASH_ENTITY, trashItemKey } from "./trash-entity";
 export type TrashRowStatus =
   { failure: TrashRowFailure; kind: "failed" } | { kind: "idle" } | { kind: "pending" };
 
-export function useTrashRestore() {
+const GONE_FAILURES = new Set<TrashRestoreFailure["kind"]>(["alreadyActive", "unavailable"]);
+
+export function useTrashRestore({ onGone }: { onGone: (item: TrashItemView) => void }) {
   const t = useTranslations("trash.feedback");
   const tOutcome = useTranslations("common.outcome");
   const restoreItem = useRestoreTrashItem();
@@ -53,6 +55,7 @@ export function useTrashRestore() {
 
     inFlightRef.current.delete(key);
     setPendingKeys((current) => withoutSetKey(current, key));
+    if (failure === null || GONE_FAILURES.has(failure.kind)) onGone(item);
     if (failure === null) {
       if (isFeedbackSessionCurrent(session)) announceRestored(item);
       return;

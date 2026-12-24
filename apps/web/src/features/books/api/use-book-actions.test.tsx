@@ -1,3 +1,4 @@
+import { BulkRestoreInputSchema } from "@app/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,6 +39,78 @@ afterEach(() => {
 });
 
 describe("useRestoreBooks", () => {
+  const receipts = Array.from({ length: 45 }, (_, index) => ({
+    bookId: `${BOOK_ID.slice(0, -2)}${String(index).padStart(2, "0")}`,
+    expectedDeletedAt: DELETION_RECEIPT.deletedAt,
+  }));
+
+  function chunkSizes(): number[] {
+    return fetchMock.mock.calls.map(([, init]) => receiptsIn(init).length);
+  }
+
+  function receiptsIn(init: RequestInit | undefined) {
+    return BulkRestoreInputSchema.parse(JSON.parse(String(init?.body))).receipts;
+  }
+
+  function restoredReply(init: RequestInit | undefined): Response {
+    const items = receiptsIn(init).map(({ bookId }) => ({ bookId, status: "restored" }));
+    return jsonResponse({ affected: items.length, items });
+  }
+
+  function renderRestore() {
+    return renderHook(() => useRestoreBooks(), { wrapper: queryClientWrapper(new QueryClient()) });
+  }
+
+  it("restores 45 books in three consecutive requests and refreshes the cache once", async () => {
+    const booksChanged = vi.spyOn(bookChangeEffects, "booksChanged");
+    const inFlight = { current: 0, peak: 0 };
+    fetchMock.mockImplementation(async (_input, init) => {
+      inFlight.current += 1;
+      inFlight.peak = Math.max(inFlight.peak, inFlight.current);
+      await Promise.resolve();
+      inFlight.current -= 1;
+      return restoredReply(init);
+    });
+    const { result } = renderRestore();
+
+    const items = await act(() => result.current.mutateAsync(receipts));
+
+    expect(chunkSizes()).toEqual([20, 20, 5]);
+    expect(inFlight.peak).toBe(1);
+    expect(items.map(({ outcome }) => outcome)).toEqual(receipts.map(() => "changed"));
+    expect(booksChanged).toHaveBeenCalledTimes(1);
+    booksChanged.mockRestore();
+  });
+
+  it.each([
+    [
+      "a lost response",
+      () => Promise.reject<Response>(new TypeError("Failed to fetch")),
+      { outcome: "unknown", proof: "unconfirmed" },
+    ],
+    [
+      "a throttled request",
+      () => Promise.resolve(jsonResponse({ message: "Too many requests" }, 429)),
+      { isRetryable: true, outcome: "failed", proof: "response" },
+    ],
+  ])("keeps the proven books and stops after %s", async (_label, secondReply, interrupted) => {
+    fetchMock.mockImplementation((_input, init) =>
+      fetchMock.mock.calls.length === 2 ? secondReply() : Promise.resolve(restoredReply(init)),
+    );
+    const { result } = renderRestore();
+
+    const items = await act(() => result.current.mutateAsync(receipts));
+
+    expect(chunkSizes()).toEqual([20, 20]);
+    expect(items).toEqual(
+      receipts.map(({ bookId }, index) => {
+        if (index < 20) return { id: bookId, outcome: "changed", proof: "response" };
+        if (index < 40) return { id: bookId, ...interrupted };
+        return { id: bookId, isRetryable: true, outcome: "failed", proof: "not-attempted" };
+      }),
+    );
+  });
+
   it("sends no further batch once another session has started", async () => {
     const session = { generation: 1 };
     registerAuthBridge({
@@ -46,35 +119,21 @@ describe("useRestoreBooks", () => {
       getUserId: () => "reader-1",
       refresh: () => Promise.resolve("token"),
     });
-    const receipts = Array.from({ length: 40 }, (_, index) => ({
-      ...DELETION_RECEIPT,
-      bookId: `${BOOK_ID.slice(0, -2)}${String(index).padStart(2, "0")}`,
-    }));
-    const answers: (() => void)[] = [];
-    fetchMock.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          answers.push(() => resolve(new Response(null, { status: 204 })));
-        }),
-    );
-    const { result } = renderHook(() => useRestoreBooks(), {
-      wrapper: queryClientWrapper(new QueryClient()),
+    fetchMock.mockImplementation((_input, init) => {
+      session.generation = 2;
+      return Promise.resolve(restoredReply(init));
     });
+    const { result } = renderRestore();
     let failure: unknown;
-    act(() => {
+
+    await act(() =>
       result.current.mutateAsync(receipts).catch((error: unknown) => {
         failure = error;
-      });
-    });
-    await waitFor(() => expect(answers.length).toBeGreaterThan(0));
-    const firstBatchSize = answers.length;
-    expect(firstBatchSize).toBeLessThan(receipts.length);
+      }),
+    );
 
-    session.generation = 2;
-    for (const answer of answers) answer();
-
-    await waitFor(() => expect(failure).toBeInstanceOf(SessionSupersededError));
-    expect(fetchMock).toHaveBeenCalledTimes(firstBatchSize);
+    expect(failure).toBeInstanceOf(SessionSupersededError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -372,10 +431,10 @@ function heldResponse() {
   return { answer: (body: Response) => answer(body), response };
 }
 
-function jsonResponse(body: unknown): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     headers: { "Content-Type": "application/json" },
-    status: 200,
+    status,
   });
 }
 

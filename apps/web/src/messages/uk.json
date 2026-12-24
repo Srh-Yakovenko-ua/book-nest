@@ -286,6 +286,98 @@
         "type": "Цей формат зображення не підтримується.",
         "uploading": "Завантаження зображення…"
       }
+    },
+    "bulkSelection": {
+      "mode": {
+        "enter": "Вибрати",
+        "enterBooksTrash": "Вибрати книги",
+        "done": "Готово",
+        "clear": "Очистити вибір",
+        "region": "Групові дії",
+        "jump": "До групових дій",
+        "more": "Ще",
+        "review": "Переглянути вибір",
+        "selectedBooks": "Вибрано книг: {count, number}",
+        "selectedShipments": "Вибрано посилок: {count, number}",
+        "booksInShipments": "Книг у посилках: {count, number}",
+        "bookCountUnknown": "Кількість книг уточнюється",
+        "outsideLoaded": "Поза завантаженими: {count, number}",
+        "selectAllLoaded": "Вибрати всі завантажені ({count, number})",
+        "selectAllShipments": "Вибрати всі завантажені посилки ({count, number})",
+        "deselectLoaded": "Зняти вибір із завантажених ({count, number})",
+        "selectFirst": "Вибрати перші {count, number} з {total, number} завантажених невибраних",
+        "limit": "Вибрано: {count, number} із {max, number}",
+        "limitReachedBooks": "За раз можна вибрати до {max, plural, one {# книги} other {# книг}}. Зніміть частину вибору.",
+        "limitReachedShipments": "За раз можна вибрати до {max, plural, one {# посилки} other {# посилок}}. Зніміть частину вибору.",
+        "noLoaded": "Немає доступних завантажених елементів.",
+        "loading": "Завантажуємо результати…",
+        "booksOnly": "Масове відновлення доступне лише для книг.",
+        "announcement": "Вибрано: {count, number}. Поза завантаженими: {outside, number}."
+      },
+      "review": {
+        "books": "Вибрані книги",
+        "shipments": "Вибрані посилки",
+        "loadedGroup": "У поточному наборі ({count, number})",
+        "outsideGroup": "Поза поточним набором ({count, number})",
+        "remove": "Зняти вибір",
+        "removeNamed": "Зняти вибір: {name}",
+        "restricted": "Недоступно для перегляду",
+        "checking": "Перевіряємо доступність…",
+        "empty": "Нічого не вибрано",
+        "loadMore": "Перевірити решту",
+        "unavailablePruned": "Недоступні елементи вилучено з вибору: {count, number}"
+      },
+      "scope": {
+        "booksTitle": "Оберіть, до яких книг застосувати дію",
+        "shipmentsTitle": "Оберіть, до яких посилок застосувати дію",
+        "context": "Вибрано: {count, number}. Поза поточним завантаженим набором: {outside, number}.",
+        "all": "Усі вибрані ({count, number})",
+        "allHint": "Включно з {outside, number} поза поточним набором",
+        "loaded": "Лише у поточному наборі ({count, number})",
+        "required": "Оберіть набір для виконання дії."
+      },
+      "form": {
+        "apply": "Застосувати",
+        "retryPreview": "Повторити перевірку",
+        "target": "Вибрано для дії: {count, number}",
+        "eligible": "Буде змінено: {count, number} із {total, number}",
+        "already": "Уже мають потрібний стан: {count, number}",
+        "blocked": "Недоступно для дії: {count, number}",
+        "unavailable": "Недоступно: {count, number}",
+        "checking": "Перевіряємо доступність дії…",
+        "rejected": "Не вдалося перевірити доступність дії."
+      },
+      "result": {
+        "pending": "Виконуємо дію…",
+        "checking": "Перевіряємо, чи виконано дію…",
+        "title": "Результат операції",
+        "review": "Переглянути результат",
+        "changed": "Змінено: {count, number}",
+        "already": "Уже виконано: {count, number}",
+        "skipped": "Пропущено: {count, number}",
+        "unavailable": "Недоступно: {count, number}",
+        "failed": "Помилки: {count, number}",
+        "unknown": "Не підтверджено: {count, number}",
+        "label": {
+          "changed": "Змінено",
+          "already": "Уже виконано",
+          "skipped": "Пропущено",
+          "unavailable": "Недоступно",
+          "failed": "Помилки",
+          "unknown": "Не підтверджено"
+        },
+        "partial": "Дію виконано частково",
+        "noChange": "Жоден запис не змінено",
+        "allSatisfied": "Усі вибрані вже мають потрібний стан.",
+        "rejected": "Не вдалося виконати дію",
+        "unconfirmedTitle": "Результат не підтверджено",
+        "check": "Перевірити стан",
+        "retry": "Повторити невдалі ({count, number})",
+        "noBlindRetry": "Результат ще не підтверджено. Перевірте стан перед повторною дією.",
+        "clearUnknown": "Очищення вибору не скасовує вже запущену дію.",
+        "ineligibleHint": "Оберіть іншу дію або змініть параметри.",
+        "actionUnavailable": "Дія недоступна для цього елемента"
+      }
     }
   },
   "nav": {
@@ -1533,85 +1625,72 @@
         "readingStatusChanged": "{count, plural, =1 {Статус читання оновлено} one {Статус читання оновлено для # книги} few {Статус читання оновлено для # книг} many {Статус читання оновлено для # книг} other {Статус читання оновлено для # книги}}",
         "ownershipChanged": "{count, plural, =1 {Статус володіння оновлено} one {Статус володіння оновлено для # книги} few {Статус володіння оновлено для # книг} many {Статус володіння оновлено для # книг} other {Статус володіння оновлено для # книги}}",
         "addedToList": "{count, plural, =1 {Додано до списку} one {# книгу додано до списку} few {# книги додано до списку} many {# книг додано до списку} other {# книги додано до списку}}",
-        "tagsAdded": "{count, plural, =1 {Теги додано} one {Теги додано до # книги} few {Теги додано до # книг} many {Теги додано до # книг} other {Теги додано до # книги}}",
-        "partial": "Змінено {affected} із {total}",
-        "none": "Жодну книгу не змінено",
-        "rejected": "Не вдалося зберегти зміни. Спробуйте ще раз",
-        "alreadyAsRequested": "Потрібний стан уже встановлено, але невідомо, чи це результат цієї дії",
-        "unknown": "Не вдалося перевірити результат. Оновіть дані",
-        "verifying": "Перевіряємо результат операції…",
-        "retryFailed": "Повторити невдалі",
-        "items": {
-          "succeeded": "Виконано: {count, number} із {total, number}",
-          "alreadyAsRequested": "Уже в потрібному стані: {count, number} із {total, number}",
-          "failed": "Не вдалося: {count, number}",
-          "skipped": "Пропущено: {count, number}",
-          "unknown": "Не підтверджено: {count, number}"
-        }
+        "tagsAdded": "{count, plural, =1 {Теги додано} one {Теги додано до # книги} few {Теги додано до # книг} many {Теги додано до # книг} other {Теги додано до # книги}}"
       },
       "singleBook": {
         "loading": "Завантажуємо дані книги…",
         "loadFailed": "Не вдалося завантажити дані книги. Закрийте вікно й спробуйте ще раз."
       },
       "bulk": {
-        "regionLabel": "Масові дії",
-        "selected": "Обрано {count, plural, one {# книгу} few {# книги} many {# книг} other {# книг}}",
-        "selectBook": "Вибрати книгу «{title}»",
-        "enterSelection": "Вибрати",
-        "exitSelection": "Готово",
-        "clear": "Очистити вибір",
-        "addToList": "Додати до списку",
-        "addToQueue": "Додати в чергу",
-        "changeReadingStatus": "Змінити статус",
-        "more": "Ще",
+        "selectBook": "Вибрати книгу: {title}",
+        "addToList": "Додати до списків",
+        "addToQueue": "Додати до черги",
+        "changeReadingStatus": "Змінити статус читання",
         "changeOwnership": "Змінити статус володіння",
         "addTags": "Додати теги",
-        "addFavorite": "Додати в улюблені",
+        "addFavorite": "Додати до улюблених",
         "removeFavorite": "Прибрати з улюблених",
-        "delete": "Видалити"
+        "removeFromList": "Прибрати з цього списку",
+        "delete": "Перемістити до кошика",
+        "movedToTrash": "Переміщено до кошика книг: {count, number}",
+        "allAlready": "Усі вибрані книги вже мають потрібний стан.",
+        "noEligible": "Немає вибраних книг, для яких доступна ця зміна.",
+        "readingConsequences": "Зміна може вплинути на прогрес, історію читання, чергу та цілі.",
+        "reasons": {
+          "active_loan": "Книга в позиці: позику оформлюють окремо",
+          "active_order": "Книга в замовленні: доставку оформлюють окремо",
+          "ambiguous_cycle": "Цю зміну читання можна зробити лише на сторінці книги",
+          "not_queueable": "Книгу з таким статусом читання не можна додати до черги",
+          "protected_loss": "Зникли б оцінка чи враження",
+          "purchase_info_at_risk": "Книга має дані покупки: змініть статус на її сторінці",
+          "source_changed": "Статус книги вже змінився",
+          "source_not_allowed": "З поточного статусу така зміна недоступна",
+          "tag_limit": "Перевищено максимум тегів на книгу"
+        }
       },
       "readingStatusDialog": {
         "title": "Змінити статус читання",
-        "description": "Оберіть новий статус для {count, plural, one {# книги} few {# книг} many {# книг} other {# книг}}.",
+        "description": "Вибрано книг: {count, number}.",
         "date": "Дата зміни — сьогодні, {date}",
-        "skipped": "Пропустимо книги, які вже мають цей статус, призупинені, прочитані чи покинуті книги, які мали б повернутися до читання, а також книги, у яких зникли б оцінка чи враження.",
-        "confirm": "Застосувати"
+        "confirm": "Застосувати",
+        "chooseStatus": "Оберіть новий статус"
       },
       "ownershipDialog": {
         "title": "Змінити статус володіння",
-        "bulkDescription": "Вибрано {count, plural, one {# книгу} few {# книги} many {# книг} other {# книги}}. Оберіть, що з ними зробити.",
+        "bulkDescription": "Вибрано книг: {count, number}. Оберіть, що з ними зробити.",
         "targets": {
           "want_to_buy": "Хочу купити",
           "owned": "Додати до своїх",
-          "removeMixed": "Прибрати з володіння / бажаних",
-          "removeOwned": "Прибрати зі своїх",
-          "removeWishlist": "Прибрати зі списку бажань"
+          "none": "Прибрати з володіння / бажаних"
         },
-        "removeMixedHint": "Своїх книг: {owned}, у списку бажань: {wanted}. Обидві групи буде прибрано.",
-        "eligible": "Буде змінено: {eligible} із {total}",
-        "skippedSame": "{count, plural, one {# книга вже має} few {# книги вже мають} many {# книг вже мають} other {# книги вже мають}} цей статус",
-        "skippedLoan": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}} у позиці: позику оформлюють окремо",
-        "skippedTransit": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}} в дорозі: доставку оформлюють окремо",
-        "skippedTransition": "{count, plural, one {# книгу} few {# книги} many {# книг} other {# книги}} не можна так змінити масово",
         "serverCheck": "Під час збереження стан кожної книги перевіряється ще раз. Книги з даними покупки, позикою чи замовленням буде пропущено.",
-        "unknownSources": "Статус частини книг невідомий. Сервер перевірить кожну книгу й пропустить ті, які не можна змінити.",
-        "blocked": "Жодну з вибраних книг не можна змінити масово. Позики, покупку з даними й доставку оформлюють на сторінці книги.",
         "confirm": "Застосувати"
       },
       "listDialog": {
         "title": "Додати до списку",
-        "description": "{count, plural, one {# книгу} few {# книги} many {# книг} other {# книг}} буде додано до вибраних списків.",
+        "description": "Вибрано книг: {count, number}. Книги буде додано до вибраних списків без видалення з інших.",
         "membershipDescription": "Оберіть, до яких списків належить ця книга.",
         "listsLabel": "Списки",
         "placeholder": "Оберіть свої списки",
         "search": "Пошук списку…",
         "empty": "Списків не знайдено.",
         "createList": "Новий список",
-        "confirm": "Додати"
+        "confirm": "Додати",
+        "bulkTitle": "Додати до списків"
       },
       "tagsDialog": {
         "title": "Додати теги",
-        "description": "Теги буде додано до {count, plural, one {# книги} few {# книг} many {# книг} other {# книг}}.",
+        "description": "Вибрано книг: {count, number}. Теги буде додано; наявні теги залишаться.",
         "removeTag": "Прибрати тег «{name}»",
         "confirm": "Додати",
         "limitNote": "Книги, у яких стало б більше {max} тегів, буде пропущено."
@@ -1817,15 +1896,14 @@
       "subtitle": "Оберіть книги, у яких статус володіння ще не вказано, і призначте їм спільний статус.",
       "library": "Без статусу",
       "search": "Пошук за назвою або автором…",
-      "selectAll": "Обрати всі",
+      "selectAllShown": "Вибрати всі показані ({count, number})",
+      "selectFirstShown": "Вибрати перші {count, number} із {total, number} показаних невибраних",
       "clear": "Очистити",
       "selected": "Вибрано книг: {count}",
       "empty": "Усі книги мають статус володіння",
       "loadMore": "Показати ще",
       "statusLabel": "Який статус призначити?",
-      "submit": "Призначити статус",
-      "toast": "{count, plural, one {Статус оновлено для # книги} few {Статус оновлено для # книг} many {Статус оновлено для # книг} other {Статус оновлено для # книг}}",
-      "error": "Не вдалося оновити статус. Спробуйте ще раз."
+      "submit": "Призначити статус"
     },
     "purchaseInfo": {
       "title": "Посилання на магазин",
@@ -3263,9 +3341,7 @@
     "loadMoreError": "Не вдалося завантажити ще замовлення",
     "actions": {
       "addOrder": "Додати замовлення",
-      "addToWishlist": "Додати книгу до списку бажань",
-      "select": "Вибрати",
-      "doneSelecting": "Завершити вибір"
+      "addToWishlist": "Додати книгу до списку бажань"
     },
     "orderStatus": {
       "active": "Активне",
@@ -3748,7 +3824,7 @@
       "pickupUntil": "Зберігається до {date}",
       "note": "Коментар до посилки",
       "orderNote": "Коментар до замовлення",
-      "selectShipmentAria": "Вибрати: {title}",
+      "selectShipmentAria": "Вибрати посилку: {title}",
       "addedOn": "Дата додавання: {date}"
     },
     "manage": {
@@ -3802,12 +3878,21 @@
       "positiveTotal": "Сума платного замовлення має бути більшою за нуль. Для безкоштовних книг увімкніть «Отримано безкоштовно»."
     },
     "bulk": {
-      "regionLabel": "Масові дії",
-      "selected": "{count, plural, one {Вибрано # посилку} few {Вибрано # посилки} many {Вибрано # посилок} other {Вибрано # посилок}}",
-      "receive": "Позначити отриманими",
-      "clear": "Скасувати вибір",
-      "selectAllVisible": "Вибрати всі видимі посилки ({count})",
-      "selectedBooks": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книг}}"
+      "receive": "Отримати посилки",
+      "confirm": "Отримати",
+      "eligible": "Буде отримано посилок: {count, number} із {total, number}",
+      "booksToReceive": "Буде отримано книг: {count, number}",
+      "alreadyReceived": "Уже отримано посилок: {count, number}",
+      "notActive": "Посилок, які більше не активні: {count, number}",
+      "noEligible": "Жодну з вибраних посилок зараз не можна отримати.",
+      "wholeGroup": "Буде позначено отриманими всі активні книги у вибраних посилках, зокрема ті, яких немає в поточному списку.",
+      "noUndo": "Цю дію не можна скасувати через Undo.",
+      "received": "Отримано посилок: {count, number}",
+      "contentsChanged": "Вміст посилки змінився. Повторіть дію, щоб перевірити оновлений склад.",
+      "itemBooks": "{count, plural, one {# книга} few {# книги} many {# книг} other {# книги}}",
+      "itemAlreadyReceived": "Уже отримано",
+      "itemNotActive": "Більше не активна",
+      "unnamedShipment": "Посилка без назви"
     },
     "receiveDialog": {
       "title": "Позначити як отримані?",
@@ -3838,9 +3923,7 @@
       "received": "Книгу позначено як отриману",
       "receivedBulk": "{count, plural, one {# книгу позначено як отриману} few {# книги позначено як отримані} many {# книг позначено як отримані} other {# книг позначено як отримані}}",
       "statusUpdated": "Статус посилки оновлено",
-      "error": "Не вдалося виконати дію",
-      "receivedShipments": "{count, plural, one {# посилку позначено отриманою} few {# посилки позначено отриманими} many {# посилок позначено отриманими} other {# посилок позначено отриманими}}",
-      "receivedShipmentsPartial": "Отримано посилок: {received}. Пропущено: {skipped}"
+      "error": "Не вдалося виконати дію"
     },
     "subnav": {
       "label": "Розділи доставки",
@@ -5439,26 +5522,6 @@
         "handlePosition": "Змінити порядок книги «{title}» · позиція {n}",
         "handleHint": "Перетягніть, щоб змінити порядок, або скористайтеся стрілками",
         "hint": "Щоб змінити порядок книг, виберіть сортування «Позиція в списку» та скиньте пошук і фільтри."
-      },
-      "selection": {
-        "addToList": "Додати до іншого списку",
-        "addToQueue": "Додати в чергу",
-        "addedToList": "{count, plural, one {# книгу додано до іншого списку} few {# книги додано до іншого списку} many {# книг додано до іншого списку} other {# книг додано до іншого списку}}",
-        "addedToQueue": "{count, plural, one {# книгу додано в чергу} few {# книги додано в чергу} many {# книг додано в чергу} other {# книг додано в чергу}}",
-        "clear": "Очистити вибір",
-        "enter": "Вибрати",
-        "exit": "Готово",
-        "favorite": "Додати до улюблених",
-        "favoriteDone": "{count, plural, one {# книгу додано до улюблених} few {# книги додано до улюблених} many {# книг додано до улюблених} other {# книг додано до улюблених}}",
-        "favoriteMenu": "Улюблені",
-        "limitHint": "Масові дії за раз обробляють до {max, plural, one {# книги} few {# книг} many {# книг} other {# книг}}",
-        "regionLabel": "Масові дії",
-        "remove": "Прибрати зі списку",
-        "selectAll": "Вибрати все",
-        "selectBook": "Вибрати книгу «{title}»",
-        "selected": "Вибрано {selected, number} із {loaded, plural, one {# завантаженої} few {# завантажених} many {# завантажених} other {# завантажених}}",
-        "unfavorite": "Прибрати з улюблених",
-        "unfavoriteDone": "{count, plural, one {# книгу прибрано з улюблених} few {# книги прибрано з улюблених} many {# книг прибрано з улюблених} other {# книг прибрано з улюблених}}"
       },
       "filters": {
         "button": "Фільтри",
@@ -11009,6 +11072,16 @@
     "retention": "Термін зберігання: {days, plural, one {# день} few {# дні} many {# днів} other {# дня}}.",
     "resultsCount": "{count, plural, one {# запис} few {# записи} many {# записів} other {# запису}}",
     "resultsHeading": "Видалені записи",
+    "bulkRestore": {
+      "title": "Відновити книги",
+      "scope": "Вибрано книг для відновлення: {count, number}",
+      "ready": "Буде відновлено: {count, number} із {total, number}",
+      "nothingReady": "Немає вибраних книг, які можна відновити.",
+      "alreadyActive": "Уже відновлено: {count, number}",
+      "changedRecord": "Запис змінився: {count, number}",
+      "stale": "Запис у кошику змінився. Оновіть список та виберіть актуальний запис.",
+      "restored": "Відновлено книг: {count, number}"
+    },
     "meta": "{type} · {context}",
     "columns": {
       "name": "Назва",

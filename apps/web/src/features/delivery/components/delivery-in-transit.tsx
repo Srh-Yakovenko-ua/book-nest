@@ -2,15 +2,25 @@
 
 import type { ActiveShipmentStatus, InTransitAttentionReason, Nullable } from "@app/shared";
 
-import { IN_TRANSIT_ATTENTION_FILTER } from "@app/shared";
+import { IN_TRANSIT_ATTENTION_FILTER, SHIPMENT_BULK_LIMITS } from "@app/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { CollectionPresence } from "@/lib/collection-presence";
 import type { EmptyReason, ResolvedContentState } from "@/lib/content-state";
 
+import {
+  SelectionProvider,
+  usePublishLoaded,
+  useSelection,
+  useSelectionContext,
+} from "@/components/bulk-selection/selection-context";
+import {
+  SelectionHeader,
+  SelectionModeToggle,
+} from "@/components/bulk-selection/selection-controls";
 import { UiIcon } from "@/components/icons";
 import { SummaryError } from "@/components/summary-error";
 import { Button } from "@/components/ui/button";
@@ -51,8 +61,8 @@ import {
 } from "../api/use-order-shipment-actions";
 import { useOrderableBooksPresence } from "../api/use-orderable-books-presence";
 import { useRevealDeliveryTarget } from "../hooks/use-reveal-delivery-target";
+import { useShipmentTitle } from "../hooks/use-shipment-title";
 import { deliveryScopeTotal } from "../model/delivery-scope-total";
-import { useDeliverySelectionStore } from "../model/delivery-selection-store";
 import {
   toDeliveryAttentionReason,
   toInTransitQuickCountsParams,
@@ -63,7 +73,7 @@ import { toDeliveryOrderCards, toSelectableShipments } from "../model/order-card
 import { useCreateOrderRequest } from "../model/use-create-order-request";
 import { useInTransitParams } from "../model/use-in-transit-params";
 import { CreateBookOrderDialog } from "./create-book-order-dialog";
-import { DeliveryBulkBar } from "./delivery-bulk-bar";
+import { DeliveryBulkActions } from "./delivery-bulk-actions";
 import { DeliveryInTransitSidebar } from "./delivery-in-transit-sidebar";
 import { DeliveryInTransitView } from "./delivery-in-transit-view";
 import { DeliveryOrderCard } from "./delivery-order-card";
@@ -78,6 +88,14 @@ import {
 } from "./order-shipment-action-dialog";
 
 export function DeliveryInTransit() {
+  return (
+    <SelectionProvider cap={SHIPMENT_BULK_LIMITS.shipmentIdsMax} unit="shipments">
+      <DeliveryInTransitCollection />
+    </SelectionProvider>
+  );
+}
+
+function DeliveryInTransitCollection() {
   const t = useTranslations("delivery");
   const tSummary = useTranslations("delivery.summary");
   const tBadge = useTranslations("delivery.badge");
@@ -100,13 +118,9 @@ export function DeliveryInTransit() {
   const setShipmentStatus = useSetShipmentStatus();
   const pendingShipmentIds = usePendingShipmentStatusIds();
 
-  const clearSelection = useDeliverySelectionStore((state) => state.clear);
-  const enterSelection = useDeliverySelectionStore((state) => state.enterSelection);
-  const exitSelection = useDeliverySelectionStore((state) => state.exitSelection);
-  const selectAllShipments = useDeliverySelectionStore((state) => state.selectAll);
-  const selectedIds = useDeliverySelectionStore((state) => state.selectedIds);
-  const selectionMode = useDeliverySelectionStore((state) => state.selectionMode);
-  const toggleSelectShipment = useDeliverySelectionStore((state) => state.toggle);
+  const { store: selectionStore } = useSelectionContext();
+  const selectionMode = useSelection((state) => state.mode);
+  const shipmentTitle = useShipmentTitle();
 
   const [editBook, setEditBook] = useState<Nullable<DeliveryOrderBookModel>>(null);
   const [cancelBook, setCancelBook] = useState<Nullable<DeliveryOrderBookModel>>(null);
@@ -175,7 +189,6 @@ export function DeliveryInTransit() {
     pageCount: listQuery.data?.pages.length,
     request: toContentRequest(listQuery),
   });
-  const isUpdatingCriteria = listState.activity.update === "updating-criteria";
 
   const loadedShipmentIds = loadedItems.flatMap((item) =>
     item.shipment === null ? [] : [item.shipment.id],
@@ -190,25 +203,13 @@ export function DeliveryInTransit() {
   });
   const revealedTarget = reveal.revealed;
 
-  const selectableShipments = toSelectableShipments(orders);
-  const selectableShipmentIdsKey = selectableShipments.map((shipment) => shipment.id).join("\n");
+  const selectableShipments = toSelectableShipments(orders, shipmentTitle);
 
-  useEffect(() => {
-    const ids = selectableShipmentIdsKey === "" ? [] : selectableShipmentIdsKey.split("\n");
-    useDeliverySelectionStore.getState().setAvailable(ids);
-  }, [selectableShipmentIdsKey]);
-
-  useEffect(() => () => useDeliverySelectionStore.getState().exitSelection(), []);
-
-  const selectedShipments = selectableShipments.filter((shipment) => selectedIds.has(shipment.id));
-  const allVisibleSelected =
-    selectableShipments.length > 0 && selectedShipments.length === selectableShipments.length;
-  const selectAllChecked: "indeterminate" | boolean =
-    selectedShipments.length === 0 ? false : allVisibleSelected ? true : "indeterminate";
-  const selectedBooksCount = selectedShipments.reduce(
-    (total, shipment) => total + shipment.activeItemsCount,
-    0,
-  );
+  usePublishLoaded({
+    isTransitioning:
+      listState.activity.update === "updating-criteria" || listState.base.kind === "loading",
+    items: selectableShipments.map(({ id }) => ({ id })),
+  });
 
   function changeShipmentStatus(shipmentId: string, status: ActiveShipmentStatus) {
     const scope = captureSession();
@@ -218,12 +219,6 @@ export function DeliveryInTransit() {
         if (isCurrentSession(scope)) toast.error(deliveryErrorText(error));
       },
     );
-  }
-
-  function toggleSelectAll() {
-    if (isUpdatingCriteria) return;
-    if (allVisibleSelected) clearSelection();
-    else selectAllShipments(selectableShipments.map((shipment) => shipment.id));
   }
 
   const content = inTransitContent({ listState, orderablePresence, orders });
@@ -348,16 +343,11 @@ export function DeliveryInTransit() {
       onChangeShipmentStatus={changeShipmentStatus}
       onEditBook={setEditBook}
       onManage={(action) => void openManageAction(action)}
-      onReceiveShipment={(shipmentId, bookCount) =>
-        setReceiveTarget({ bookCount, kind: "shipment", shipmentId })
-      }
-      onToggleSelectShipment={toggleSelectShipment}
+      onReceiveShipment={(shipmentId, bookCount) => setReceiveTarget({ bookCount, shipmentId })}
       pendingShipmentIds={pendingShipmentIds}
       preparingEdit={preparingOrderId === model.id}
       revealedOrderId={revealedTarget?.kind === "order" ? revealedTarget.id : null}
       revealedShipmentId={revealedTarget?.kind === "shipment" ? revealedTarget.id : null}
-      selectedShipmentIds={selectedIds}
-      selectionMode={selectionMode}
     />
   );
 
@@ -365,22 +355,7 @@ export function DeliveryInTransit() {
     <>
       <DeliveryInTransitView
         activity={listState.activity}
-        bulkBar={
-          selectedShipments.length > 0 && !isUpdatingCriteria ? (
-            <DeliveryBulkBar
-              bookCount={selectedBooksCount}
-              onClear={clearSelection}
-              onReceive={() =>
-                setReceiveTarget({
-                  bookCount: selectedBooksCount,
-                  kind: "shipments",
-                  shipmentIds: selectedShipments.map((shipment) => shipment.id),
-                })
-              }
-              shipmentCount={selectedShipments.length}
-            />
-          ) : null
-        }
+        bulkBar={<DeliveryBulkActions shipments={selectableShipments} />}
         content={content}
         headerActions={
           content.kind === "no-orderable" ? null : (
@@ -409,16 +384,8 @@ export function DeliveryInTransit() {
             : null
         }
         renderCard={renderCard}
-        selectAll={
-          selectionMode && selectableShipments.length > 0 && !isUpdatingCriteria
-            ? {
-                checked: selectAllChecked,
-                count: selectedShipments.length,
-                onToggle: toggleSelectAll,
-              }
-            : undefined
-        }
-        showToolbar={chrome.showTools}
+        selectionHeader={<SelectionHeader />}
+        showToolbar={chrome.showTools || selectionMode}
         sidebar={
           showsSidebar ? (
             <DeliveryInTransitSidebar
@@ -494,13 +461,8 @@ export function DeliveryInTransit() {
             searchInputRef={searchInputRef}
             searchResetKey={searchResetKey}
             searchValue={params.state.q}
-            selection={
-              selectableShipments.length === 0
-                ? undefined
-                : {
-                    isSelecting: selectionMode,
-                    onToggle: () => (selectionMode ? exitSelection() : enterSelection()),
-                  }
+            selectionToggle={
+              selectionMode || selectableShipments.length > 0 ? <SelectionModeToggle /> : undefined
             }
             sort={params.sort}
           />
@@ -549,7 +511,7 @@ export function DeliveryInTransit() {
           onOpenChange={(open) => {
             if (!open) setReceiveTarget(null);
           }}
-          onReceived={clearSelection}
+          onReceived={() => selectionStore.prune([receiveTarget.shipmentId])}
           open
           target={receiveTarget}
         />

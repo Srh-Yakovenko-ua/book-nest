@@ -9,6 +9,7 @@ import {
   BookLanguageSchema,
   BookPartNumberSchema,
   BookTypeSchema,
+  BulkOwnershipTargetSchema,
   CurrencySchema,
   LoanDirectionSchema,
   OwnershipStatusSchema,
@@ -947,11 +948,23 @@ export const BulkBookIdsSchema = z.object({
 
 export type BulkBookIds = z.infer<typeof BulkBookIdsSchema>;
 
+const bulkSourceListFields = {
+  sourceListId: z
+    .uuid()
+    .describe("Restricts the write to books that are still in this list")
+    .optional(),
+};
+
 export const BulkFavoriteInputSchema = BulkBookIdsSchema.extend({
+  ...bulkSourceListFields,
   isFavorite: z.boolean(),
 });
 
 export type BulkFavoriteInput = z.infer<typeof BulkFavoriteInputSchema>;
+
+export const BulkReadingQueueInputSchema = BulkBookIdsSchema.extend(bulkSourceListFields);
+
+export type BulkReadingQueueInput = z.infer<typeof BulkReadingQueueInputSchema>;
 
 export const BulkReadingStatusInputSchema = BulkBookIdsSchema.extend({
   readingStatus: ReadingStatusSchema,
@@ -959,7 +972,15 @@ export const BulkReadingStatusInputSchema = BulkBookIdsSchema.extend({
 
 export type BulkReadingStatusInput = z.infer<typeof BulkReadingStatusInputSchema>;
 
+const bulkExpectedOwnershipFields = {
+  expectedSource: z
+    .literal("none")
+    .describe("Skips books whose ownership status has already been set")
+    .optional(),
+};
+
 export const BulkOwnershipStatusInputSchema = BulkBookIdsSchema.extend({
+  ...bulkExpectedOwnershipFields,
   ownershipStatus: OwnershipStatusSchema,
 });
 
@@ -972,6 +993,7 @@ export const BulkTagsInputSchema = BulkBookIdsSchema.extend({
 export type BulkTagsInput = z.infer<typeof BulkTagsInputSchema>;
 
 export const BulkListsInputSchema = BulkBookIdsSchema.extend({
+  ...bulkSourceListFields,
   listIds: z.array(z.uuid()).max(BOOK_LIST_IDS_MAX).optional(),
   newLists: z.array(NewListInputSchema).max(BOOK_NEW_LISTS_MAX).optional(),
 });
@@ -986,8 +1008,23 @@ export const BulkActionReasonCodeSchema = z.enum(["already_set", "not_eligible",
 
 export type BulkActionReasonCode = z.infer<typeof BulkActionReasonCodeSchema>;
 
+export const BulkActionDetailCodeSchema = z.enum([
+  "active_loan",
+  "active_order",
+  "ambiguous_cycle",
+  "not_queueable",
+  "protected_loss",
+  "purchase_info_at_risk",
+  "source_changed",
+  "source_not_allowed",
+  "tag_limit",
+]);
+
+export type BulkActionDetailCode = z.infer<typeof BulkActionDetailCodeSchema>;
+
 export const BulkActionItemResultSchema = z.object({
   bookId: z.uuid(),
+  detailCode: BulkActionDetailCodeSchema.optional(),
   outcome: BulkActionOutcomeSchema,
   reasonCode: BulkActionReasonCodeSchema.optional(),
 });
@@ -1000,6 +1037,137 @@ export const BulkActionResultSchema = z.object({
 });
 
 export type BulkActionResult = z.infer<typeof BulkActionResultSchema>;
+
+const UniqueBulkBookIdsSchema = BulkBookIdsSchema.shape.bookIds.refine(
+  (bookIds) => new Set(bookIds).size === bookIds.length,
+  "A book can be listed only once",
+);
+
+export const BulkStatusPreviewInputSchema = z.discriminatedUnion("kind", [
+  z.object({
+    bookIds: UniqueBulkBookIdsSchema,
+    kind: z.literal("reading"),
+    target: ReadingStatusSchema,
+  }),
+  z.object({
+    ...bulkExpectedOwnershipFields,
+    bookIds: UniqueBulkBookIdsSchema,
+    kind: z.literal("ownership"),
+    target: BulkOwnershipTargetSchema,
+  }),
+]);
+
+export type BulkStatusPreviewInput = z.infer<typeof BulkStatusPreviewInputSchema>;
+
+export const BulkStatusImpactSchema = z.enum(["cycle", "goals", "progress", "queue"]);
+
+export type BulkStatusImpact = z.infer<typeof BulkStatusImpactSchema>;
+
+export const BulkStatusPreviewItemSchema = z.discriminatedUnion("status", [
+  z.object({
+    bookId: z.uuid(),
+    impacts: z.array(BulkStatusImpactSchema),
+    status: z.literal("ready"),
+  }),
+  z.object({ bookId: z.uuid(), status: z.literal("already") }),
+  z.object({
+    bookId: z.uuid(),
+    detailCode: BulkActionDetailCodeSchema,
+    status: z.literal("blocked"),
+  }),
+  z.object({ bookId: z.uuid(), status: z.literal("unavailable") }),
+]);
+
+export type BulkStatusPreviewItem = z.infer<typeof BulkStatusPreviewItemSchema>;
+
+export const BulkStatusPreviewSchema = z.object({
+  items: z.array(BulkStatusPreviewItemSchema),
+});
+
+export type BulkStatusPreview = z.infer<typeof BulkStatusPreviewSchema>;
+
+export const BOOK_RESTORE_LIMITS = {
+  previewMax: BOOK_BULK_LIMITS.bookIdsMax,
+  transportMax: 20,
+} as const;
+
+export const BookRestoreReceiptSchema = z.object({
+  bookId: z.uuid(),
+  expectedDeletedAt: z.iso.datetime(),
+});
+
+export type BookRestoreReceipt = z.infer<typeof BookRestoreReceiptSchema>;
+
+function bookRestoreReceipts(max: number) {
+  return z
+    .array(BookRestoreReceiptSchema)
+    .min(1)
+    .max(max)
+    .refine(
+      (receipts) => new Set(receipts.map(({ bookId }) => bookId)).size === receipts.length,
+      "A book can be listed only once",
+    );
+}
+
+export const BulkRestorePreviewInputSchema = z.object({
+  receipts: bookRestoreReceipts(BOOK_RESTORE_LIMITS.previewMax),
+});
+
+export type BulkRestorePreviewInput = z.infer<typeof BulkRestorePreviewInputSchema>;
+
+export const BulkRestoreInputSchema = z.object({
+  receipts: bookRestoreReceipts(BOOK_RESTORE_LIMITS.transportMax),
+});
+
+export type BulkRestoreInput = z.infer<typeof BulkRestoreInputSchema>;
+
+export const BookRestoreBlockReasonSchema = z.enum(["part_number_taken"]);
+
+export type BookRestoreBlockReason = z.infer<typeof BookRestoreBlockReasonSchema>;
+
+export const BulkRestorePreviewItemSchema = z.discriminatedUnion("status", [
+  z.object({ bookId: z.uuid(), status: z.literal("ready"), title: z.string() }),
+  z.object({ bookId: z.uuid(), status: z.literal("already_active"), title: z.string() }),
+  z.object({ bookId: z.uuid(), status: z.literal("stale_version"), title: z.string() }),
+  z.object({
+    bookId: z.uuid(),
+    reason: BookRestoreBlockReasonSchema,
+    status: z.literal("blocked"),
+    title: z.string(),
+  }),
+  z.object({ bookId: z.uuid(), status: z.literal("unavailable") }),
+]);
+
+export type BulkRestorePreviewItem = z.infer<typeof BulkRestorePreviewItemSchema>;
+
+export const BulkRestorePreviewSchema = z.object({
+  items: z.array(BulkRestorePreviewItemSchema),
+});
+
+export type BulkRestorePreview = z.infer<typeof BulkRestorePreviewSchema>;
+
+export const BulkRestoreItemResultSchema = z.discriminatedUnion("status", [
+  z.object({ bookId: z.uuid(), status: z.literal("restored") }),
+  z.object({ bookId: z.uuid(), status: z.literal("already_active") }),
+  z.object({ bookId: z.uuid(), status: z.literal("stale_version") }),
+  z.object({
+    bookId: z.uuid(),
+    reason: BookRestoreBlockReasonSchema,
+    status: z.literal("blocked"),
+  }),
+  z.object({ bookId: z.uuid(), status: z.literal("unavailable") }),
+  z.object({ bookId: z.uuid(), status: z.literal("failed") }),
+  z.object({ bookId: z.uuid(), status: z.literal("unknown") }),
+]);
+
+export type BulkRestoreItemResult = z.infer<typeof BulkRestoreItemResultSchema>;
+
+export const BulkRestoreResultSchema = z.object({
+  affected: z.number().int().nonnegative(),
+  items: z.array(BulkRestoreItemResultSchema),
+});
+
+export type BulkRestoreResult = z.infer<typeof BulkRestoreResultSchema>;
 
 export const BookDeleteBlockReasonSchema = z.enum(["active_loan", "active_delivery"]);
 

@@ -269,31 +269,10 @@ describe("DeliveryToolbar advanced filter chips", () => {
 });
 
 describe("DeliveryToolbar selection", () => {
-  it("stays out of the toolbar while nothing on the page can be selected", () => {
-    renderToolbar();
+  it("shows the selection toggle it is given next to the search", () => {
+    renderToolbar({ selectionToggle: <button type="button">selection toggle</button> });
 
-    expect(screen.queryByRole("button", { name: "Вибрати" })).not.toBeInTheDocument();
-  });
-
-  it("offers the selection toggle once a parcel can be selected", async () => {
-    const onToggle = vi.fn();
-    renderToolbar({ selection: { isSelecting: false, onToggle } });
-
-    const toggle = screen.getByRole("button", { name: "Вибрати" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-    await userEvent.click(toggle);
-
-    expect(onToggle).toHaveBeenCalledOnce();
-  });
-
-  it("offers the way out while the page is in selection mode", () => {
-    renderToolbar({ selection: { isSelecting: true, onToggle: vi.fn() } });
-
-    expect(screen.getByRole("button", { name: "Завершити вибір" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.getByRole("button", { name: "selection toggle" })).toBeInTheDocument();
   });
 });
 

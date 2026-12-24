@@ -1,4 +1,7 @@
 import type {
+  BookRestoreReceipt,
+  BulkRestoreItemResult,
+  BulkRestorePreviewItem,
   Nullable,
   TrashEntityType,
   TrashItemView,
@@ -6,6 +9,8 @@ import type {
   TrashSummaryView,
 } from "@app/shared";
 
+import { BulkRestoreInputSchema, BulkRestorePreviewInputSchema } from "@app/shared";
+import { createTranslator } from "next-intl";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { clearRecoveryFeedback } from "@/lib/recovery-feedback";
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import { TrashView } from "./trash-view";
 
@@ -21,17 +26,21 @@ const copy = messages.trash;
 const retentionPrefix = copy.retention.slice(0, copy.retention.indexOf("{"));
 
 type TrashServer = {
+  bulkRestoreStatus: (receipt: BookRestoreReceipt) => BulkRestoreItemResult;
   failNextLists: number;
   holdLists: boolean;
   items: TrashItemView[];
+  previewStatus: (receipt: BookRestoreReceipt) => BulkRestorePreviewItem;
   restore: (id: string) => Promise<Response>;
   summaryFails: boolean;
 };
 
 const server: TrashServer = {
+  bulkRestoreStatus: restoredStatus,
   failNextLists: 0,
   holdLists: false,
   items: [],
+  previewStatus: readyStatus,
   restore: restoreAndRemove,
   summaryFails: false,
 };
@@ -62,6 +71,27 @@ const fixtures = {
   quote: trashItem("quote", "quote-1", "Fear is the mind-killer", DUNE),
   timeline: trashItem("timeline", "timeline-1", "Arrakis timeline"),
 };
+
+const bulkCopy = createTranslator({ locale: "uk", messages, namespace: "trash.bulkRestore" });
+const modeCopy = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.bulkSelection.mode",
+});
+
+function bookId(index: number): string {
+  return `aaaaaaaa-aaaa-4aaa-8aaa-${String(index).padStart(12, "0")}`;
+}
+
+function bulkRestoreReply(init: RequestInit | undefined): Promise<Response> {
+  const { receipts } = BulkRestoreInputSchema.parse(JSON.parse(String(init?.body)));
+  const items = receipts.map((receipt) => server.bulkRestoreStatus(receipt));
+  const restoredIds = new Set(
+    items.flatMap((item) => (item.status === "restored" ? [item.bookId] : [])),
+  );
+  server.items = server.items.filter(({ id }) => !restoredIds.has(id));
+  return Promise.resolve(jsonResponse({ affected: restoredIds.size, items }));
+}
 
 function errorResponse(status: number, code?: string): Response {
   return jsonResponse({ code, message: "restore failed" }, status);
@@ -105,11 +135,41 @@ function listReply(url: URL): Promise<Response> {
   );
 }
 
+function numberedBooks(count: number): TrashItemView[] {
+  return Array.from({ length: count }, (_, index) =>
+    trashItem("book", bookId(index + 1), numberedTitle(index + 1)),
+  );
+}
+
 function numberedTimelines(count: number): TrashItemView[] {
   return Array.from({ length: count }, (_, index) => {
     const number = String(index + 1).padStart(2, "0");
     return trashItem("timeline", `timeline-${number}`, `Timeline ${number}`);
   });
+}
+
+function numberedTitle(index: number): string {
+  return `Book ${String(index).padStart(2, "0")}`;
+}
+
+async function openRestoreDialog() {
+  await userEvent.click(screen.getByRole("button", { name: bulkCopy("title") }));
+  return screen.findByRole("dialog", { name: bulkCopy("title") });
+}
+
+async function pickBook(title: string) {
+  await userEvent.click(await screen.findByRole("checkbox", { name: `Вибрати книгу: ${title}` }));
+}
+
+function previewReply(init: RequestInit | undefined): Promise<Response> {
+  const { receipts } = BulkRestorePreviewInputSchema.parse(JSON.parse(String(init?.body)));
+  return Promise.resolve(
+    jsonResponse({ items: receipts.map((receipt) => server.previewStatus(receipt)) }),
+  );
+}
+
+function readyStatus({ bookId: id }: BookRestoreReceipt): BulkRestorePreviewItem {
+  return { bookId: id, status: "ready", title: titleOf(id) };
 }
 
 function requestedUrls(): { method: string; url: URL }[] {
@@ -124,6 +184,10 @@ function restoreAndRemove(id: string): Promise<Response> {
   return Promise.resolve(new Response(null, { status: 204 }));
 }
 
+function restoredStatus({ bookId: id }: BookRestoreReceipt): BulkRestoreItemResult {
+  return { bookId: id, status: "restored" };
+}
+
 function restoreLabel(name: string): string {
   return copy.restoreItem.replace("{name}", name);
 }
@@ -134,6 +198,14 @@ function restoreRequestCount(): number {
 
 function restoringLabel(name: string): string {
   return copy.restoringItem.replace("{name}", name);
+}
+
+function sentReceipts(pathname: string): unknown[] {
+  return fetchMock.mock.calls.flatMap(([input, init]) =>
+    new URL(String(input), "http://localhost").pathname === pathname
+      ? [JSON.parse(String(init?.body))]
+      : [],
+  );
 }
 
 function showTrash(search = "") {
@@ -165,7 +237,13 @@ function summaryReply(): Promise<Response> {
   return Promise.resolve(jsonResponse(summary));
 }
 
+function titleOf(id: string): string {
+  return server.items.find((item) => item.id === id)?.title ?? "Restored elsewhere";
+}
+
 beforeEach(() => {
+  server.bulkRestoreStatus = restoredStatus;
+  server.previewStatus = readyStatus;
   server.failNextLists = 0;
   server.holdLists = false;
   server.items = [];
@@ -175,6 +253,8 @@ beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockImplementation((input, init) => {
     const url = new URL(String(input), "http://localhost");
+    if (url.pathname === "/api/books/bulk/restore-preview") return previewReply(init);
+    if (url.pathname === "/api/books/bulk/restore") return bulkRestoreReply(init);
     if (init?.method === "POST" && url.pathname.endsWith("/restore")) {
       return server.restore(url.pathname.split("/").at(-2) ?? "");
     }
@@ -451,5 +531,95 @@ describe("TrashView restore failures", () => {
       await screen.findByRole("button", { name: restoreLabel("Arrakis timeline") }),
     ).not.toHaveAttribute("aria-busy");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("TrashView bulk restore", () => {
+  async function enterMode() {
+    await userEvent.click(await screen.findByRole("button", { name: modeCopy("enterBooksTrash") }));
+  }
+
+  it("offers checkboxes for books only and suspends the single restore buttons", async () => {
+    server.items = [...numberedBooks(1), fixtures.timeline];
+    showTrash();
+    await enterMode();
+
+    expect(screen.getAllByRole("checkbox", { name: /^Вибрати книгу/ })).toHaveLength(1);
+    expect(screen.getByText(modeCopy("booksOnly"))).toBeInTheDocument();
+    for (const title of ["Book 01", "Arrakis timeline"]) {
+      expect(
+        screen.getByRole("button", { name: restoreLabel(title) }).closest("[inert]"),
+      ).not.toBeNull();
+    }
+  });
+
+  it("hides the mode toggle for a type that has no bulk restore", async () => {
+    server.items = [...numberedBooks(1), fixtures.timeline];
+    showTrash("?type=timeline");
+    await screen.findByRole("button", { name: restoreLabel("Arrakis timeline") });
+
+    expect(
+      screen.queryByRole("button", { name: modeCopy("enterBooksTrash") }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps a selected book when the page changes and restores it by its receipt", async () => {
+    server.items = numberedBooks(21);
+    showTrash();
+    await enterMode();
+    await pickBook("Book 01");
+    await userEvent.click(screen.getByRole("link", { name: copy.pagination.nextLabel }));
+    await pickBook("Book 21");
+
+    const dialog = await openRestoreDialog();
+    await userEvent.click(within(dialog).getByRole("radio", { name: /^Усі вибрані/ }));
+    const confirm = within(dialog).getByRole("button", { name: copy.restore });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await userEvent.click(confirm);
+
+    expect(await screen.findByText(bulkCopy("restored", { count: 2 }))).toBeInTheDocument();
+    expect(sentReceipts("/api/books/bulk/restore")).toEqual([
+      {
+        receipts: [1, 21].map((index) => ({
+          bookId: bookId(index),
+          expectedDeletedAt: "2026-12-10T09:00:00.000Z",
+        })),
+      },
+    ]);
+  });
+
+  it("sends only the ready books and leaves a changed record selected", async () => {
+    server.items = numberedBooks(2);
+    server.previewStatus = (receipt) =>
+      receipt.bookId === bookId(2)
+        ? { bookId: receipt.bookId, status: "stale_version", title: "Book 02" }
+        : readyStatus(receipt);
+    showTrash();
+    await enterMode();
+    await pickBook("Book 01");
+    await pickBook("Book 02");
+
+    const dialog = await openRestoreDialog();
+    expect(await within(dialog).findByText(bulkCopy("stale"))).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: copy.restore }));
+
+    expect(await screen.findByText(modeCopy("selectedBooks", { count: 1 }))).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Book 02$/ })).toBeChecked();
+    expect(sentReceipts("/api/books/bulk/restore")).toEqual([
+      { receipts: [expect.objectContaining({ bookId: bookId(1) })] },
+    ]);
+  });
+
+  it("does not let the reader confirm when no book is ready", async () => {
+    server.items = numberedBooks(1);
+    server.previewStatus = ({ bookId: id }) => ({ bookId: id, status: "unavailable" });
+    showTrash();
+    await enterMode();
+    await pickBook("Book 01");
+
+    const dialog = await openRestoreDialog();
+
+    expect(await within(dialog).findByText(bulkCopy("nothingReady"))).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: copy.restore })).toBeDisabled();
   });
 });

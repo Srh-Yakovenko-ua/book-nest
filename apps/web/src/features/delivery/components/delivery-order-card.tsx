@@ -6,9 +6,10 @@ import { SHIPMENT_ACTIVE_STATUSES } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { SelectableSurface } from "@/components/bulk-selection/selectable-surface";
+import { useSelection } from "@/components/bulk-selection/selection-context";
 import { UiIcon, type UiIconName } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,7 +32,8 @@ import type {
 } from "../model/order-card-model";
 import type { OrderShipmentAction } from "./order-shipment-action-dialog";
 
-import { isSelectableShipment, ORDER_CARD_LAYOUT } from "../model/order-card-model";
+import { useShipmentTitle } from "../hooks/use-shipment-title";
+import { isSelectableShipment, ORDER_CARD_LAYOUT, shipmentLabel } from "../model/order-card-model";
 import {
   OrderBookList,
   OrderBookRow,
@@ -50,13 +52,10 @@ type DeliveryOrderCardProps = {
   onEditBook: (book: DeliveryOrderBookModel) => void;
   onManage: (action: OrderShipmentAction) => void;
   onReceiveShipment: (shipmentId: string, bookCount: number) => void;
-  onToggleSelectShipment: (shipmentId: string) => void;
   pendingShipmentIds?: readonly string[];
   preparingEdit: boolean;
   revealedOrderId?: Nullable<string>;
   revealedShipmentId?: Nullable<string>;
-  selectedShipmentIds: ReadonlySet<string>;
-  selectionMode: boolean;
 };
 
 type ShipmentNextStep =
@@ -92,18 +91,15 @@ const SHIPMENT_NEXT_STEP = {
 type ShipmentSectionProps = {
   books: DeliveryOrderBookModel[];
   group: DeliveryShipmentGroupModel;
-  index: number;
+  label: string;
   onCancelBook: (book: DeliveryOrderBookModel) => void;
   onChangeShipmentStatus: (shipmentId: string, status: ActiveShipmentStatus) => void;
   onEditBook: (book: DeliveryOrderBookModel) => void;
   onManage: (action: OrderShipmentAction) => void;
   onReceiveShipment: (shipmentId: string, bookCount: number) => void;
-  onToggleSelectShipment: (shipmentId: string) => void;
   revealed: boolean;
-  selected: boolean;
-  selectionMode: boolean;
-  shipmentCount: number;
   statusPending: boolean;
+  title: string;
 };
 
 export function DeliveryOrderCard({
@@ -113,15 +109,14 @@ export function DeliveryOrderCard({
   onEditBook,
   onManage,
   onReceiveShipment,
-  onToggleSelectShipment,
   pendingShipmentIds = [],
   preparingEdit,
   revealedOrderId = null,
   revealedShipmentId = null,
-  selectedShipmentIds,
-  selectionMode,
 }: DeliveryOrderCardProps) {
   const t = useTranslations("delivery.card");
+  const shipmentTitle = useShipmentTitle();
+  const selectionMode = useSelection((state) => state.mode);
 
   const books = useExpandableBooks({
     booksCount: model.booksCount,
@@ -136,7 +131,7 @@ export function DeliveryOrderCard({
     <OrderCard
       actions={
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+          <DropdownMenuTrigger asChild disabled={selectionMode}>
             <Button
               aria-label={t("orderActionsAria")}
               className="max-sm:col-start-2 max-sm:row-start-1 max-sm:mt-0.5"
@@ -185,25 +180,25 @@ export function DeliveryOrderCard({
       totalText={model.totalText}
     >
       <OrderCardBooksRegion containerRef={books.containerRef} contentRef={books.contentRef}>
-        {model.shipments.map((group, index) => (
-          <ShipmentSection
-            books={group.books.slice(0, books.visibleLimit)}
-            group={group}
-            index={index}
-            key={group.id ?? "not-shipped"}
-            onCancelBook={onCancelBook}
-            onChangeShipmentStatus={onChangeShipmentStatus}
-            onEditBook={onEditBook}
-            onManage={onManage}
-            onReceiveShipment={onReceiveShipment}
-            onToggleSelectShipment={onToggleSelectShipment}
-            revealed={group.id !== null && group.id === revealedShipmentId}
-            selected={group.id !== null && selectedShipmentIds.has(group.id)}
-            selectionMode={selectionMode}
-            shipmentCount={model.shipments.length}
-            statusPending={group.id !== null && pendingShipmentIds.includes(group.id)}
-          />
-        ))}
+        {model.shipments.map((group, index) => {
+          const title = shipmentTitle({ count: model.shipments.length, index });
+          return (
+            <ShipmentSection
+              books={group.books.slice(0, books.visibleLimit)}
+              group={group}
+              key={group.id ?? "not-shipped"}
+              label={shipmentLabel({ group, order: model, title })}
+              onCancelBook={onCancelBook}
+              onChangeShipmentStatus={onChangeShipmentStatus}
+              onEditBook={onEditBook}
+              onManage={onManage}
+              onReceiveShipment={onReceiveShipment}
+              revealed={group.id !== null && group.id === revealedShipmentId}
+              statusPending={group.id !== null && pendingShipmentIds.includes(group.id)}
+              title={title}
+            />
+          );
+        })}
       </OrderCardBooksRegion>
     </OrderCard>
   );
@@ -270,23 +265,19 @@ function countHiddenBooks(shipments: DeliveryShipmentGroupModel[]): number {
 function ShipmentSection({
   books,
   group,
-  index,
+  label,
   onCancelBook,
   onChangeShipmentStatus,
   onEditBook,
   onManage,
   onReceiveShipment,
-  onToggleSelectShipment,
   revealed,
-  selected,
-  selectionMode,
-  shipmentCount,
   statusPending,
+  title,
 }: ShipmentSectionProps) {
   const t = useTranslations("delivery.card");
   const tStatus = useTranslations("books.deliveryStatus.labels");
-  const shipmentTitle =
-    shipmentCount === 1 ? t("shipment") : t("shipmentNumber", { number: index + 1 });
+  const selectionMode = useSelection((state) => state.mode);
   const activeShipment = isSelectableShipment(group)
     ? { id: group.id, nextStep: SHIPMENT_NEXT_STEP[group.status], status: group.status }
     : null;
@@ -298,143 +289,141 @@ function ShipmentSection({
     activeShipment?.status === "ready_for_pickup" ? group.pickupUntilText : null;
 
   return (
-    <OrderShipmentSection
-      actions={
-        activeShipment === null ? null : (
-          <>
-            <Button
-              className={SHIPMENT_HEADER_SLOTS.action}
-              loading={statusPending}
-              onClick={() =>
-                activeShipment.nextStep.kind === "receive"
-                  ? onReceiveShipment(activeShipment.id, group.books.length)
-                  : onChangeShipmentStatus(activeShipment.id, activeShipment.nextStep.status)
-              }
-              size="sm"
-              variant={activeShipment.nextStep.kind === "receive" ? "default" : "secondary"}
-            >
-              {statusPending ? null : <UiIcon name={activeShipment.nextStep.icon} size={16} />}
-              {t(activeShipment.nextStep.labelKey)}
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  aria-label={t("shipmentActionsAria", { title: shipmentTitle })}
-                  className={SHIPMENT_HEADER_SLOTS.menu}
-                  size="icon"
-                  variant="ghost"
-                >
-                  <UiIcon name="more" size={18} />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-max whitespace-nowrap">
-                <DropdownMenuItem
-                  onSelect={() => onManage({ kind: "edit-shipment", shipment: group })}
-                >
-                  <UiIcon name="edit" size={16} />
-                  {t("editShipment")}
-                </DropdownMenuItem>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <UiIcon name="truck" size={16} />
-                    {t("statusMenu")}
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    <DropdownMenuRadioGroup value={activeShipment.status}>
-                      {SHIPMENT_ACTIVE_STATUSES.map((option) => (
-                        <DropdownMenuRadioItem
-                          disabled={statusPending}
-                          key={option}
-                          onSelect={() => {
-                            if (option === activeShipment.status) return;
-                            onChangeShipmentStatus(activeShipment.id, option);
-                          }}
-                          value={option}
-                        >
-                          {tStatus(option)}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                {activeShipment.nextStep.kind === "receive" ? null : (
-                  <DropdownMenuItem
-                    onSelect={() => onReceiveShipment(activeShipment.id, group.books.length)}
+    <SelectableSurface
+      className={selectionMode ? "m-0.5" : undefined}
+      id={group.id ?? ""}
+      isSelectable={activeShipment !== null}
+      label={t("selectShipmentAria", { title: label })}
+      layout="leading"
+    >
+      <OrderShipmentSection
+        actions={
+          activeShipment === null ? null : (
+            <>
+              <Button
+                className={SHIPMENT_HEADER_SLOTS.action}
+                loading={statusPending}
+                onClick={() =>
+                  activeShipment.nextStep.kind === "receive"
+                    ? onReceiveShipment(activeShipment.id, group.books.length)
+                    : onChangeShipmentStatus(activeShipment.id, activeShipment.nextStep.status)
+                }
+                size="sm"
+                variant={activeShipment.nextStep.kind === "receive" ? "default" : "secondary"}
+              >
+                {statusPending ? null : <UiIcon name={activeShipment.nextStep.icon} size={16} />}
+                {t(activeShipment.nextStep.labelKey)}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    aria-label={t("shipmentActionsAria", { title })}
+                    className={SHIPMENT_HEADER_SLOTS.menu}
+                    size="icon"
+                    variant="ghost"
                   >
-                    <UiIcon name="check-circle" size={16} />
-                    {t("receiveShipmentMenu")}
+                    <UiIcon name="more" size={18} />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-max whitespace-nowrap">
+                  <DropdownMenuItem
+                    onSelect={() => onManage({ kind: "edit-shipment", shipment: group })}
+                  >
+                    <UiIcon name="edit" size={16} />
+                    {t("editShipment")}
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={() => onManage({ kind: "cancel-shipment", shipment: group })}
-                  variant="destructive"
-                >
-                  <UiIcon name="x-circle" size={16} />
-                  {t("cancelShipment")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
-        )
-      }
-      badge={
-        <div className="contents max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-2">
-          <StatusBadge className="max-sm:max-w-full" entry={group.badge} />
-          {statusText === null ? null : (
-            <span className="text-xs text-muted-foreground">{statusText}</span>
-          )}
-          {group.id === null ? (
-            <span className="text-xs text-muted-foreground">{t("notShipped")}</span>
-          ) : null}
-        </div>
-      }
-      books={
-        <OrderBookList
-          books={books}
-          renderBook={(book) => (
-            <BookRow
-              book={book}
-              onCancel={() => onCancelBook(book)}
-              onEdit={() => onEditBook(book)}
-            />
-          )}
-        />
-      }
-      details={
-        <>
-          {group.expectedDateText === null ? null : (
-            <p className="text-xs text-muted-foreground">
-              {t("expectedDeliveryDate", { date: group.expectedDateText })}
-            </p>
-          )}
-          {pickupUntilText === null ? null : (
-            <p className="text-xs text-muted-foreground">
-              {t("pickupUntil", { date: pickupUntilText })}
-            </p>
-          )}
-          <OrderCardNote label={t("note")} text={group.note} tone="inline" />
-        </>
-      }
-      leading={
-        selectionMode && activeShipment !== null ? (
-          <Checkbox
-            aria-label={t("selectShipmentAria", { title: shipmentTitle })}
-            checked={selected}
-            onCheckedChange={() => onToggleSelectShipment(activeShipment.id)}
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <UiIcon name="truck" size={16} />
+                      {t("statusMenu")}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      <DropdownMenuRadioGroup value={activeShipment.status}>
+                        {SHIPMENT_ACTIVE_STATUSES.map((option) => (
+                          <DropdownMenuRadioItem
+                            disabled={statusPending}
+                            key={option}
+                            onSelect={() => {
+                              if (option === activeShipment.status) return;
+                              onChangeShipmentStatus(activeShipment.id, option);
+                            }}
+                            value={option}
+                          >
+                            {tStatus(option)}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  {activeShipment.nextStep.kind === "receive" ? null : (
+                    <DropdownMenuItem
+                      onSelect={() => onReceiveShipment(activeShipment.id, group.books.length)}
+                    >
+                      <UiIcon name="check-circle" size={16} />
+                      {t("receiveShipmentMenu")}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={() => onManage({ kind: "cancel-shipment", shipment: group })}
+                    variant="destructive"
+                  >
+                    <UiIcon name="x-circle" size={16} />
+                    {t("cancelShipment")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          )
+        }
+        badge={
+          <div className="contents max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-2">
+            <StatusBadge className="max-sm:max-w-full" entry={group.badge} />
+            {statusText === null ? null : (
+              <span className="text-xs text-muted-foreground">{statusText}</span>
+            )}
+            {group.id === null ? (
+              <span className="text-xs text-muted-foreground">{t("notShipped")}</span>
+            ) : null}
+          </div>
+        }
+        books={
+          <OrderBookList
+            books={books}
+            renderBook={(book) => (
+              <BookRow
+                book={book}
+                onCancel={() => onCancelBook(book)}
+                onEdit={() => onEditBook(book)}
+              />
+            )}
           />
-        ) : null
-      }
-      metadata={[
-        { label: t("service"), value: group.serviceName },
-        { label: t("trackingNumber"), value: group.trackingNumber },
-      ].flatMap(({ label, value }) => (value === null ? [] : [{ label, value }]))}
-      openTrackingLabel={t("openTracking")}
-      revealed={revealed}
-      selected={selected}
-      shipmentId={group.id}
-      title={shipmentTitle}
-      trackingHref={group.trackingHref}
-    />
+        }
+        details={
+          <>
+            {group.expectedDateText === null ? null : (
+              <p className="text-xs text-muted-foreground">
+                {t("expectedDeliveryDate", { date: group.expectedDateText })}
+              </p>
+            )}
+            {pickupUntilText === null ? null : (
+              <p className="text-xs text-muted-foreground">
+                {t("pickupUntil", { date: pickupUntilText })}
+              </p>
+            )}
+            <OrderCardNote label={t("note")} text={group.note} tone="inline" />
+          </>
+        }
+        metadata={[
+          { label: t("service"), value: group.serviceName },
+          { label: t("trackingNumber"), value: group.trackingNumber },
+        ].flatMap(({ label, value }) => (value === null ? [] : [{ label, value }]))}
+        openTrackingLabel={t("openTracking")}
+        revealed={revealed}
+        shipmentId={group.id}
+        title={title}
+        trackingHref={group.trackingHref}
+      />
+    </SelectableSurface>
   );
 }

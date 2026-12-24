@@ -9,15 +9,14 @@ import type { ConfirmationPhase } from "@/components/destructive-confirmation";
 
 import { DestructiveConfirmation } from "@/components/destructive-confirmation";
 import { UiIcon } from "@/components/icons";
+import { useDialogReturnFocus } from "@/hooks/use-dialog-return-focus";
 
 import type { BookDeleteConsent, BulkDeleteOutcome, NotDeletedReason } from "../model/book-delete";
-import type { LibraryBook } from "../model/library-book";
+import type { KnownBook } from "../model/known-book";
 
 import { useBookDeletePreview } from "../api/use-book-delete-preview";
 import { eligibleBookIds, notDeletedReasonsOf } from "../model/book-delete";
 import { BookDeleteConsequences } from "./book-delete-consequences";
-
-export type KnownBook = Pick<LibraryBook, "isInReadingQueue" | "title">;
 
 type DeleteBooksDialogProps = {
   bookIds: readonly string[];
@@ -43,6 +42,7 @@ export function DeleteBooksDialog({
 }: DeleteBooksDialogProps) {
   const t = useTranslations("books.deleteConfirm.bulk");
   const tCommon = useTranslations("common");
+  const returnFocus = useDialogReturnFocus({ open: true });
   const preview = useBookDeletePreview({ bookIds, enabled: true });
   const [submission, setSubmission] = useState<"failed" | "idle" | "submitting">("idle");
 
@@ -65,7 +65,7 @@ export function DeleteBooksDialog({
   async function confirmDelete() {
     if (items === undefined || eligibleIds.length === 0) return;
     setSubmission("submitting");
-    const outcome = await onConfirm({ eligibleIds, preview: items });
+    const outcome = await onConfirm({ preview: items });
     if (outcome === "rejected") {
       setSubmission("failed");
       return;
@@ -79,6 +79,7 @@ export function DeleteBooksDialog({
       canConfirm={eligibleIds.length > 0}
       confirmLabel={t("confirm", { count: eligibleIds.length })}
       description={nothingEligible ? t("blockedDescription") : t("description")}
+      onCloseAutoFocus={returnFocus}
       onConfirm={confirmDelete}
       onOpenChange={(open) => {
         if (!open) onClose();

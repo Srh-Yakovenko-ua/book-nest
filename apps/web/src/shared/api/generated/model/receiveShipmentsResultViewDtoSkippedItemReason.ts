@@ -10,6 +10,8 @@ export type ReceiveShipmentsResultViewDtoSkippedItemReason =
   (typeof ReceiveShipmentsResultViewDtoSkippedItemReason)[keyof typeof ReceiveShipmentsResultViewDtoSkippedItemReason];
 
 export const ReceiveShipmentsResultViewDtoSkippedItemReason = {
+  already_received: "already_received",
+  contents_changed: "contents_changed",
   not_active: "not_active",
   not_found: "not_found",
 } as const;

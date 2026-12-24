@@ -3,6 +3,7 @@ import type {
   CancelShipmentInput,
   CreateShipmentInput,
   ReceiveShipmentsResultView,
+  ShipmentContentsReceipt,
   UpdateBookOrderInput,
   UpdateShipmentInput,
 } from "@app/shared";
@@ -84,12 +85,17 @@ export function useReceiveShipment() {
 export function useReceiveShipments() {
   const sync = useDeliverySync();
   return useMutation({
-    mutationFn: async (shipmentIds: string[]): Promise<ReceiveShipmentsResultView> =>
+    mutationFn: async (
+      expectedContents: ShipmentContentsReceipt[],
+    ): Promise<ReceiveShipmentsResultView> =>
       ReceiveShipmentsResultViewSchema.parse(
-        await shipmentsControllerReceiveShipments({ shipmentIds }),
+        await shipmentsControllerReceiveShipments({
+          expectedContents,
+          shipmentIds: expectedContents.map(({ shipmentId }) => shipmentId),
+        }),
       ),
     mutationKey: DELIVERY_WRITES,
-    onSuccess: sync,
+    onSettled: sync,
   });
 }
 

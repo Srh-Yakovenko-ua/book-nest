@@ -9,6 +9,7 @@ import type { CollectionResultCounts } from "@/components/catalog/collection-res
 import type { CollectionSortOption } from "@/components/catalog/responsive-sort-control";
 import type { CollectionResultsStatusKind } from "@/lib/collection-results";
 
+import { SelectionModeToggle } from "@/components/bulk-selection/selection-controls";
 import {
   type ActiveFilterChip,
   ActiveFilters,
@@ -21,7 +22,6 @@ import { QuickFiltersRow } from "@/components/catalog/quick-filters-row";
 import { ResponsiveSortControl } from "@/components/catalog/responsive-sort-control";
 import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { UiIcon } from "@/components/icons";
-import { SelectionModeToggle } from "@/components/selection-mode-toggle";
 
 import type { ListBookSortOption } from "../model/list-book-sort";
 import type { ListQuickFilterCounts } from "../model/list-quick-filters";
@@ -46,7 +46,6 @@ type ListDetailsToolbarProps = {
   results: ListDetailsResults;
   searchInputRef: RefObject<Nullable<HTMLInputElement>>;
   searchResetKey: number;
-  selection: { isSelecting: boolean; onToggle: () => void };
 };
 
 const LIST_BOOK_SORT_GROUP = {
@@ -74,7 +73,6 @@ export function ListDetailsToolbar({
   results,
   searchInputRef,
   searchResetKey,
-  selection,
 }: ListDetailsToolbarProps) {
   const t = useTranslations("lists.details");
   const tFilters = useTranslations("common.filters");
@@ -100,14 +98,7 @@ export function ListDetailsToolbar({
   return (
     <div className="flex flex-col gap-3">
       <CollectionToolbar
-        actions={
-          <SelectionModeToggle
-            enterLabel={t("selection.enter")}
-            exitLabel={t("selection.exit")}
-            isSelecting={selection.isSelecting}
-            onToggle={selection.onToggle}
-          />
-        }
+        actions={<SelectionModeToggle />}
         activeFilters={<ActiveFilters chips={chips} onClearAll={onClearAll} />}
         filters={<ListAdvancedFilters id={id} setState={query.setState} state={query.state} />}
         quickFilters={

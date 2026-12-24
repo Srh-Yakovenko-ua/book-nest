@@ -1,5 +1,5 @@
 export { useBook, useReadFreshBook } from "./api/use-book";
-export { useToggleFavorite } from "./api/use-book-actions";
+export { useRestoreBooks, useToggleFavorite } from "./api/use-book-actions";
 export { useBookFacets } from "./api/use-book-facets";
 export { useBookFilterFacets } from "./api/use-book-filter-facets";
 export { useCreateDelivery } from "./api/use-delivery";

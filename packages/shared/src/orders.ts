@@ -385,18 +385,100 @@ export const BulkReceiveOrderItemsResultViewSchema = z.object({
 
 export type BulkReceiveOrderItemsResultView = z.infer<typeof BulkReceiveOrderItemsResultViewSchema>;
 
-export const ReceiveShipmentsInputSchema = z.object({
-  receivedAt: notInFutureDate("Received date must not be in the future").optional(),
-  shipmentIds: z.array(z.uuid()).min(1).max(LIST_PAGE_SIZE_MAX),
+export const SHIPMENT_BULK_LIMITS = {
+  contentsDigestMax: 128,
+  shipmentIdsMax: LIST_PAGE_SIZE_MAX,
+} as const;
+
+const BulkShipmentIdsSchema = z.array(z.uuid()).min(1).max(SHIPMENT_BULK_LIMITS.shipmentIdsMax);
+
+export const ShipmentContentsReceiptSchema = z.object({
+  contentsDigest: z.string().min(1).max(SHIPMENT_BULK_LIMITS.contentsDigestMax),
+  shipmentId: z.uuid(),
 });
+
+export type ShipmentContentsReceipt = z.infer<typeof ShipmentContentsReceiptSchema>;
+
+export const ReceiveShipmentsInputSchema = z
+  .object({
+    expectedContents: z
+      .array(ShipmentContentsReceiptSchema)
+      .max(SHIPMENT_BULK_LIMITS.shipmentIdsMax)
+      .describe("Contents confirmed in the preview; when sent, one entry per shipment is required")
+      .optional(),
+    receivedAt: notInFutureDate("Received date must not be in the future").optional(),
+    shipmentIds: BulkShipmentIdsSchema,
+  })
+  .refine(
+    ({ expectedContents, shipmentIds }) => {
+      if (expectedContents === undefined) return true;
+      const requested = new Set(shipmentIds);
+      const confirmed = new Set(expectedContents.map(({ shipmentId }) => shipmentId));
+      return (
+        confirmed.size === expectedContents.length &&
+        confirmed.size === requested.size &&
+        [...confirmed].every((shipmentId) => requested.has(shipmentId))
+      );
+    },
+    {
+      message: "Expected contents must cover every requested shipment exactly once",
+      path: ["expectedContents"],
+    },
+  );
 
 export type ReceiveShipmentsInput = z.infer<typeof ReceiveShipmentsInputSchema>;
 
-export const ReceiveShipmentsSkipReasonSchema = z.enum(["not_active", "not_found"]);
+export const ReceiveShipmentsSkipReasonSchema = z.enum([
+  "already_received",
+  "contents_changed",
+  "not_active",
+  "not_found",
+]);
 
 export type ReceiveShipmentsSkipReason = z.infer<typeof ReceiveShipmentsSkipReasonSchema>;
 
+export const ReceiveShipmentsPreviewInputSchema = z.object({
+  shipmentIds: BulkShipmentIdsSchema.refine(
+    (shipmentIds) => new Set(shipmentIds).size === shipmentIds.length,
+    "A shipment can be listed only once",
+  ),
+});
+
+export type ReceiveShipmentsPreviewInput = z.infer<typeof ReceiveShipmentsPreviewInputSchema>;
+
+export const ReceiveShipmentsPreviewItemSchema = z.discriminatedUnion("status", [
+  z.object({
+    activeBookCount: z.number().int().nonnegative(),
+    contentsDigest: ShipmentContentsReceiptSchema.shape.contentsDigest,
+    label: z.string().nullable(),
+    shipmentId: z.uuid(),
+    status: z.literal("ready"),
+  }),
+  z.object({
+    label: z.string().nullable(),
+    shipmentId: z.uuid(),
+    status: z.literal("already_received"),
+  }),
+  z.object({
+    label: z.string().nullable(),
+    shipmentId: z.uuid(),
+    status: z.literal("not_active"),
+  }),
+  z.object({ shipmentId: z.uuid(), status: z.literal("unavailable") }),
+]);
+
+export type ReceiveShipmentsPreviewItem = z.infer<typeof ReceiveShipmentsPreviewItemSchema>;
+
+export const ReceiveShipmentsPreviewSchema = z.object({
+  activeBookCount: z.number().int().nonnegative(),
+  eligibleShipmentCount: z.number().int().nonnegative(),
+  items: z.array(ReceiveShipmentsPreviewItemSchema),
+});
+
+export type ReceiveShipmentsPreview = z.infer<typeof ReceiveShipmentsPreviewSchema>;
+
 export const ReceiveShipmentsResultViewSchema = z.object({
+  receivedBookCount: z.number().int().nonnegative().optional(),
   receivedShipmentIds: z.array(z.string()),
   skipped: z.array(z.object({ reason: ReceiveShipmentsSkipReasonSchema, shipmentId: z.string() })),
 });

@@ -5,17 +5,27 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { BookTagsDialog } from "./book-tags-dialog";
 
+const BOOK_IDS = [
+  "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+  "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+  "aaaaaaaa-aaaa-4aaa-8aaa-000000000003",
+];
+
 function Harness() {
   const [open, setOpen] = useState(true);
   const [confirmed, setConfirmed] = useState<null | string[]>(null);
   return (
     <>
-      <BookTagsDialog
-        bookCount={3}
-        onConfirm={async (tags) => setConfirmed(tags)}
-        onOpenChange={setOpen}
-        open={open}
-      />
+      {open ? (
+        <BookTagsDialog
+          candidates={{ allIds: BOOK_IDS, loadedIds: BOOK_IDS, unit: "books" }}
+          onClose={() => setOpen(false)}
+          onConfirm={async (_bookIds, tags) => {
+            setConfirmed(tags);
+            return true;
+          }}
+        />
+      ) : null}
       <p data-testid="confirmed">{confirmed === null ? "none" : confirmed.join(",")}</p>
     </>
   );
@@ -36,7 +46,11 @@ function mockTagsSearch(items: { id: string; name: string }[]) {
 }
 
 const meta = {
-  args: { bookCount: 3, onConfirm: async () => {}, onOpenChange: () => {}, open: true },
+  args: {
+    candidates: { allIds: BOOK_IDS, loadedIds: BOOK_IDS, unit: "books" },
+    onClose: () => {},
+    onConfirm: async () => true,
+  },
   component: BookTagsDialog,
   tags: ["ai-generated"],
   title: "Books/BookTagsDialog",

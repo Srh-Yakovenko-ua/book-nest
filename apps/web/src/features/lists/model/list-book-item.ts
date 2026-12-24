@@ -16,11 +16,5 @@ export type ListBookItemProps = {
   onRemovedWhileFocused: () => void;
   onToggleFavorite: () => void;
   reorder: ListBookReorder;
-  selection?: ListBookSelection;
   showPosition: boolean;
-};
-
-export type ListBookSelection = {
-  isSelected: boolean;
-  onToggle: () => void;
 };

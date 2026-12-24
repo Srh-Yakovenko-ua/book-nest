@@ -1687,6 +1687,18 @@ const CHANGELOG_ENTRIES: ChangelogSeedEntry[] = [
     titleUk: "Нотатки, пов'язані з персонажами",
     version: null,
   },
+  {
+    bodyEn:
+      "Selecting several items now works the same way in All books, Favorites, My library, a list, Books in transit and the Trash. Chosen books and parcels stay selected while you search, filter or turn pages, and you can review the whole selection. If some of them are not in the current results, the app asks whether to apply the action to all selected items or only to the ones shown. In the Trash you can now restore several books at once. Before you change a status, receive parcels or restore books, you see how many items will change and why some will not. You can select up to 100 items at a time.",
+    bodyUk:
+      "Вибір кількох елементів тепер працює однаково на сторінках «Усі книги», «Улюблені», «Моя бібліотека», «Книги в дорозі» та «Кошик», а також в окремому списку. Вибрані книги й посилки лишаються вибраними, коли ви шукаєте, фільтруєте чи гортаєте сторінки, і весь вибір можна переглянути. Якщо частини вибраного немає в поточних результатах, застосунок запитає, застосувати дію до всього вибраного чи лише до показаного. У кошику тепер можна відновити кілька книг одразу. Перед зміною статусу, отриманням посилок або відновленням книг видно, скільки елементів зміниться і чому деякі не зміняться. За раз можна вибрати до 100 елементів.",
+    category: "improvement",
+    publishedAt: "2026-12-24T00:00:00.000Z",
+    slug: "unified-bulk-selection",
+    titleEn: "Selecting several items at once",
+    titleUk: "Вибір кількох елементів одразу",
+    version: null,
+  },
 ];
 
 type PrismaClientInstance = InstanceType<typeof PrismaClient>;

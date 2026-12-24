@@ -1,6 +1,7 @@
 import type { BookOrderView } from "@app/shared";
 import type { INestApplication } from "@nestjs/common";
 
+import { DELIVERY_ERROR_CODES } from "@app/shared";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { AuthenticatedUser, AuthTestContext } from "../../../test/auth-test-context.js";
@@ -216,6 +217,28 @@ describe("POST /api/delivery/shipments/:shipmentId/receive", () => {
     ).toBe(true);
     await expect(ownershipsOf(firstParcel)).resolves.toEqual(["owned", "owned", "owned"]);
   });
+
+  it("answers a received, a cancelled and an unknown parcel with the same errors as before", async () => {
+    const { parcelThree, parcelTwo } = await seedThreeParcelOrder();
+    await receiveParcel(parcelTwo);
+    await cancelParcel(parcelThree);
+
+    const responses = [];
+    for (const shipmentId of [parcelTwo, parcelThree, UNKNOWN_SHIPMENT_ID]) {
+      const { body, status } = await postJson({
+        accessToken: reader.accessToken,
+        app,
+        path: ORDER_ROUTES.receiveShipment(shipmentId),
+      });
+      responses.push({ code: body.code, status });
+    }
+
+    expect(responses).toEqual([
+      { code: DELIVERY_ERROR_CODES.shipmentNotActive, status: 409 },
+      { code: DELIVERY_ERROR_CODES.shipmentNotActive, status: 409 },
+      { code: undefined, status: 404 },
+    ]);
+  });
 });
 
 describe("POST /api/delivery/shipments/receive", () => {
@@ -230,7 +253,11 @@ describe("POST /api/delivery/shipments/receive", () => {
     });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ receivedShipmentIds: [parcelA, parcelB], skipped: [] });
+    expect(res.body).toEqual({
+      receivedBookCount: 5,
+      receivedShipmentIds: [parcelA, parcelB],
+      skipped: [],
+    });
   });
 
   it("closes every parcel of the batch and hands over all of their books", async () => {
@@ -342,9 +369,10 @@ describe("POST /api/delivery/shipments/receive", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
+      receivedBookCount: 1,
       receivedShipmentIds: [parcelOne],
       skipped: [
-        { reason: "not_active", shipmentId: parcelTwo },
+        { reason: "already_received", shipmentId: parcelTwo },
         { reason: "not_active", shipmentId: parcelThree },
         { reason: "not_found", shipmentId: UNKNOWN_SHIPMENT_ID },
       ],
@@ -379,6 +407,7 @@ describe("POST /api/delivery/shipments/receive", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
+      receivedBookCount: 0,
       receivedShipmentIds: [],
       skipped: [{ reason: "not_found", shipmentId: parcelA }],
     });

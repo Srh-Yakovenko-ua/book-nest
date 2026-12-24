@@ -24,6 +24,7 @@ import {
   makeRelatedListView,
 } from "../model/lists.fixtures";
 import { ListDetailsView } from "./list-details-view";
+import { ListSelectionProvider } from "./list-selection-provider";
 
 vi.mock("@/i18n/navigation", () => ({
   Link: ({ children, href }: { children: ReactNode; href: string }) => (
@@ -37,7 +38,9 @@ const translateFilters = createTranslator({ locale: "uk", messages, namespace: "
 const SEARCH_CLEAR = messages.common.collection.search.clear;
 const QUICK_COPY = messages.lists.details.quickFilters;
 const SEARCH_LABEL = messages.lists.details.toolbar.searchLabel;
-const SELECTION_COPY = messages.lists.details.selection;
+const BULK_COPY = messages.books.library.bulk;
+const RESULT_COPY = messages.common.bulkSelection.result;
+const SELECTION_COPY = messages.common.bulkSelection.mode;
 
 const fetchMock = vi.fn();
 
@@ -62,6 +65,12 @@ type RenderViewOptions = {
 };
 
 type ViewProps = Parameters<typeof ListDetailsView>[0];
+
+async function chooseFromMore(label: string) {
+  const bar = within(screen.getByRole("region", { name: SELECTION_COPY.region }));
+  await userEvent.click(bar.getByRole("button", { name: SELECTION_COPY.more }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: label }));
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -194,7 +203,9 @@ function renderView(pages: CustomListDetail[], options: RenderViewOptions = {}) 
       onUrlUpdate={options.onUrlUpdate}
       searchParams={options.searchParams}
     >
-      <ListDetailsView {...props} />
+      <ListSelectionProvider listId="list-1">
+        <ListDetailsView {...props} />
+      </ListSelectionProvider>
     </NuqsTestingAdapter>,
   );
 }
@@ -908,63 +919,80 @@ describe("ListDetailsView bulk selection", () => {
     await userEvent.click(screen.getByRole("button", { name: "Вибрати" }));
   }
 
-  it("marks the selection toggle as pressed while selecting", async () => {
+  it("turns the selection toggle into Done and shows no bar until a book is picked", async () => {
     renderTwoBookList();
-    expect(
-      screen.getByRole("button", { name: SELECTION_COPY.enter, pressed: false }),
-    ).toBeInTheDocument();
 
     await enterSelection();
 
-    expect(
-      screen.getByRole("button", { name: SELECTION_COPY.exit, pressed: true }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: SELECTION_COPY.done })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: SELECTION_COPY.enter })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: SELECTION_COPY.region })).not.toBeInTheDocument();
   });
 
-  it("selects only the loaded books and captions how many that is", async () => {
-    renderView(
-      [
-        makeCustomListDetail({
-          bookCount: 20,
-          books: {
-            items: [
-              makeListBookView({ id: "b1", position: 1, title: "Перша" }),
-              makeListBookView({ id: "b2", position: 2, title: "Друга" }),
-            ],
-            totalCount: 20,
-          },
-          quickCounts: quickCounts({ all: 20, not_started: 20 }),
-        }),
-      ],
-      { hasMemory: true },
+  it("selects only the loaded books of a longer list", async () => {
+    renderView([
+      makeCustomListDetail({
+        bookCount: 20,
+        books: {
+          items: [
+            makeListBookView({ id: "b1", position: 1, title: "Перша" }),
+            makeListBookView({ id: "b2", position: 2, title: "Друга" }),
+          ],
+          totalCount: 20,
+        },
+        quickCounts: quickCounts({ all: 20, not_started: 20 }),
+      }),
+    ]);
+
+    await enterSelection();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу: Перша" }));
+
+    expect(screen.getByText("Вибрано книг: 1")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати всі завантажені (2)" }));
+
+    expect(screen.getByText("Вибрано книг: 2")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Зняти вибір із завантажених (2)" })).toBeChecked();
+  });
+
+  it("keeps the selected book when the filter no longer shows it", async () => {
+    const book = {
+      first: makeListBookView({ id: "b1", position: 1, title: "Перша" }),
+      second: makeListBookView({ id: "b2", position: 2, title: "Друга" }),
+    };
+    const listOf = (items: ListBookView[]) => (
+      <NuqsTestingAdapter hasMemory>
+        <ListSelectionProvider listId="list-1">
+          <ListDetailsView
+            id="list-1"
+            isFetching={false}
+            isRefreshing={false}
+            loadMoreState="none"
+            onLoadMore={vi.fn()}
+            pages={[
+              makeCustomListDetail({
+                bookCount: 2,
+                books: { items, totalCount: items.length },
+                quickCounts: quickCounts({ all: 2, finished: 1, not_started: 1 }),
+              }),
+            ]}
+          />
+        </ListSelectionProvider>
+      </NuqsTestingAdapter>
     );
-
+    const view = renderWithProviders(listOf([book.first, book.second]));
     await enterSelection();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Перша»" }));
-
-    expect(screen.getByText("Вибрано 1 із 2 завантажених")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Вибрати все" }));
-
-    expect(screen.getByText("Вибрано 2 із 2 завантажених")).toBeInTheDocument();
-  });
-
-  it("drops the selection when the filtering conditions change", async () => {
-    renderTwoBookList({ hasMemory: true });
-
-    await enterSelection();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Перша»" }));
-
-    expect(screen.getByText("Вибрано 1 із 2 завантажених")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу: Перша" }));
 
     await userEvent.click(screen.getByRole("radio", { name: "Завершені 1" }));
+    view.rerender(listOf([book.second]));
 
-    await waitFor(() =>
-      expect(screen.queryByText("Вибрано 1 із 2 завантажених")).not.toBeInTheDocument(),
-    );
+    expect(await screen.findByText("Поза завантаженими: 1")).toBeInTheDocument();
+    expect(screen.getByText("Вибрано книг: 1")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Вибрати книгу: Друга" })).not.toBeChecked();
   });
 
-  it("keeps the unchanged books selected after a partial favorite and retries only the failed one", async () => {
+  it("keeps the failed book selected after a partial favorite and retries only it for the same list", async () => {
     const bookIds = {
       changed: "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
       failed: "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
@@ -1002,22 +1030,30 @@ describe("ListDetailsView bulk selection", () => {
     ]);
 
     await enterSelection();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Перша»" }));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Друга»" }));
-    const bar = within(screen.getByRole("region", { name: SELECTION_COPY.regionLabel }));
-    await userEvent.click(bar.getByRole("button", { name: SELECTION_COPY.favoriteMenu }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: SELECTION_COPY.favorite }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу: Перша" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу: Друга" }));
+    await chooseFromMore(BULK_COPY.addFavorite);
 
-    expect(await screen.findByText("Виконано: 1 із 2 · Не вдалося: 1")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Вибрати книгу «Перша»" })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Вибрати книгу «Друга»" })).toBeChecked();
+    expect(await screen.findByText("Змінено: 1 · Помилки: 1")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Вибрати книгу: Перша" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Вибрати книгу: Друга" })).toBeChecked();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: messages.books.library.bulkResult.retryFailed }),
+    await userEvent.click(screen.getByRole("button", { name: RESULT_COPY.review }));
+    await userEvent.click(await screen.findByRole("button", { name: "Повторити невдалі (1)" }));
+
+    await waitFor(() =>
+      expect(favoriteBodies).toEqual([
+        {
+          bookIds: [bookIds.changed, bookIds.failed],
+          isFavorite: true,
+          sourceListId: "list-1",
+        },
+        { bookIds: [bookIds.failed], isFavorite: true, sourceListId: "list-1" },
+      ]),
     );
-
-    await waitFor(() => expect(favoriteBodies).toHaveLength(2));
-    expect(favoriteBodies[1]).toEqual({ bookIds: [bookIds.failed], isFavorite: true });
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: SELECTION_COPY.region })).not.toBeInTheDocument(),
+    );
   });
 
   it("reports a failed return after the bulk remove has closed the selection bar", async () => {
@@ -1026,17 +1062,13 @@ describe("ListDetailsView bulk selection", () => {
     renderTwoBookList({ hasMemory: true });
 
     await enterSelection();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Перша»" }));
-    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу «Друга»" }));
-    await userEvent.click(
-      within(screen.getByRole("region", { name: "Масові дії" })).getByRole("button", {
-        name: "Прибрати зі списку",
-      }),
-    );
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу: Перша" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Вибрати книгу: Друга" }));
+    await chooseFromMore(BULK_COPY.removeFromList);
 
     expect(await screen.findByText("2 книги прибрано зі списку")).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Масові дії" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("region", { name: SELECTION_COPY.region })).not.toBeInTheDocument(),
     );
 
     await userEvent.click(screen.getByRole("button", { name: "Повернути 2 книги до списку" }));
@@ -1095,13 +1127,9 @@ describe("ListDetailsView return after removal", () => {
   async function removeSelected(titles: readonly string[]) {
     await userEvent.click(screen.getByRole("button", { name: "Вибрати" }));
     for (const title of titles) {
-      await userEvent.click(screen.getByRole("checkbox", { name: `Вибрати книгу «${title}»` }));
+      await userEvent.click(screen.getByRole("checkbox", { name: `Вибрати книгу: ${title}` }));
     }
-    await userEvent.click(
-      within(screen.getByRole("region", { name: "Масові дії" })).getByRole("button", {
-        name: "Прибрати зі списку",
-      }),
-    );
+    await chooseFromMore(BULK_COPY.removeFromList);
   }
 
   it("returns exactly the removed items with their tokens", async () => {
@@ -1159,7 +1187,7 @@ describe("ListDetailsView return after removal", () => {
     expect(await screen.findByText(messages.common.outcome.unknownTitle)).toBeInTheDocument();
   });
 
-  it("reports a partial bulk removal and keeps only the unavailable book selected", async () => {
+  it("reports a partial bulk removal and lets absent and unavailable books leave the selection", async () => {
     respondToRemoval = () => ({
       bookCount: 2,
       removed: 3,
@@ -1179,8 +1207,13 @@ describe("ListDetailsView return after removal", () => {
     await removeSelected(FIVE_TITLES);
 
     expect(await screen.findByText("Прибрано 3 з 5 книг")).toBeInTheDocument();
-    expect(await screen.findByText(/^Вибрано 1 із/)).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Вибрати книгу «П’ята»" })).toBeChecked();
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: SELECTION_COPY.region })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: SELECTION_COPY.done })).toBeInTheDocument();
+    for (const title of FIVE_TITLES) {
+      expect(screen.getByRole("checkbox", { name: `Вибрати книгу: ${title}` })).not.toBeChecked();
+    }
   });
 
   it("offers no return when the bulk removal removed nothing", async () => {
@@ -1213,14 +1246,16 @@ describe("ListDetailsView focus after a single removal", () => {
   function viewOf(items: ListBookView[]) {
     return (
       <NuqsTestingAdapter>
-        <ListDetailsView
-          id="list-1"
-          isFetching={false}
-          isRefreshing={false}
-          loadMoreState="none"
-          onLoadMore={vi.fn()}
-          pages={[makeCustomListDetail({ books: { items, totalCount: items.length } })]}
-        />
+        <ListSelectionProvider listId="list-1">
+          <ListDetailsView
+            id="list-1"
+            isFetching={false}
+            isRefreshing={false}
+            loadMoreState="none"
+            onLoadMore={vi.fn()}
+            pages={[makeCustomListDetail({ books: { items, totalCount: items.length } })]}
+          />
+        </ListSelectionProvider>
       </NuqsTestingAdapter>
     );
   }

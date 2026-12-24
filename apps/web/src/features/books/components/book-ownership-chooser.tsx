@@ -26,7 +26,6 @@ import { OwnershipCommandList } from "./ownership-command-list";
 
 type BookOwnershipChooserProps = {
   onClose: () => void;
-  onSuccess: () => void;
   target: SingleTarget;
 };
 
@@ -35,7 +34,7 @@ type CanonicalBook =
 
 type ChosenForm = { book: BookDetailsView; command: OwnershipFormCommand };
 
-export function BookOwnershipChooser({ onClose, onSuccess, target }: BookOwnershipChooserProps) {
+export function BookOwnershipChooser({ onClose, target }: BookOwnershipChooserProps) {
   const t = useTranslations("books.ownershipActions.chooser");
   const tOptions = useTranslations("books.ownershipStatus.options");
   const query = useBook(target.bookId, { refetchOnMount: "always" });
@@ -47,14 +46,7 @@ export function BookOwnershipChooser({ onClose, onSuccess, target }: BookOwnersh
   const isBusy = direct.pending !== null;
 
   if (form !== null) {
-    return (
-      <OwnershipCommandForm
-        book={form.book}
-        command={form.command}
-        onClose={onClose}
-        onSuccess={onSuccess}
-      />
-    );
+    return <OwnershipCommandForm book={form.book} command={form.command} onClose={onClose} />;
   }
 
   return (
@@ -113,10 +105,7 @@ export function BookOwnershipChooser({ onClose, onSuccess, target }: BookOwnersh
             <OwnershipCommandList
               book={canonical.book}
               direct={direct}
-              onDirectSuccess={() => {
-                onSuccess();
-                onClose();
-              }}
+              onDirectSuccess={onClose}
               onOpenForm={(command) => setForm({ book: canonical.book, command })}
             />
           </div>

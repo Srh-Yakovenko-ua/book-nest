@@ -1,6 +1,6 @@
 "use client";
 
-import type { BookOrderView, ReceiveShipmentsResultView } from "@app/shared";
+import type { BookOrderView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -12,13 +12,11 @@ import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
 import { useFormDialog } from "@/hooks/use-form-dialog";
 import { linkSavedToast } from "@/lib/recovery-feedback";
 
-import { useReceiveShipment, useReceiveShipments } from "../api/use-order-shipment-actions";
+import { useReceiveShipment } from "../api/use-order-shipment-actions";
 import { useDeliverySubmission } from "../hooks/use-delivery-submission";
 import { DeliveryFormNotices } from "./delivery-form-notices";
 
-export type DeliveryReceiveTarget =
-  | { bookCount: number; kind: "shipment"; shipmentId: string }
-  | { bookCount: number; kind: "shipments"; shipmentIds: string[] };
+export type DeliveryReceiveTarget = { bookCount: number; shipmentId: string };
 
 type DeliveryReceiveDialogProps = {
   onOpenChange: (open: boolean) => void;
@@ -65,7 +63,6 @@ function ReceiveForm({
   const t = useTranslations("delivery.receiveDialog");
   const tToast = useTranslations("delivery.toast");
   const receiveShipment = useReceiveShipment();
-  const receiveShipments = useReceiveShipments();
   const submission = useDeliverySubmission({
     onDone: () => {
       onReceived?.();
@@ -86,34 +83,12 @@ function ReceiveForm({
     });
   }
 
-  function announceShipments({ result }: { result?: ReceiveShipmentsResultView }) {
-    if (result === undefined) return;
-    const received = result.receivedShipmentIds.length;
-    const skipped = result.skipped.length;
-    if (skipped > 0) {
-      toast.warning(tToast("receivedShipmentsPartial", { received, skipped }));
-      return;
-    }
-    linkSavedToast({
-      toastId: toast.success(tToast("receivedShipments", { count: received })),
-      write: result,
-    });
-  }
-
   function confirm() {
     if (submission.isUnresolved) return;
-    if (target.kind === "shipment") {
-      submission.save({
-        announce: announceShipment,
-        verify: null,
-        write: () => receiveShipment.mutateAsync(target.shipmentId),
-      });
-      return;
-    }
     submission.save({
-      announce: announceShipments,
+      announce: announceShipment,
       verify: null,
-      write: () => receiveShipments.mutateAsync(target.shipmentIds),
+      write: () => receiveShipment.mutateAsync(target.shipmentId),
     });
   }
 

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { LibraryBookLabels } from "@/features/books/model/library-book";
 
+import { SelectionProvider } from "@/components/bulk-selection/selection-context";
 import messages from "@/messages/uk.json";
 import { renderWithProviders, screen, userEvent } from "@/test-utils";
 
@@ -51,24 +52,26 @@ function renderCard(
   const { bookCount = 3, canReorder = true, ...overrides } = options;
   const book = makeListBookView(bookOverrides);
   return renderWithProviders(
-    <ListBookCard
-      book={book}
-      isPending={false}
-      labels={labels}
-      listId="list-1"
-      onMove={vi.fn()}
-      onRemove={vi.fn()}
-      onRemovedWhileFocused={vi.fn()}
-      onToggleFavorite={vi.fn()}
-      reorder={listBookReorder({
-        bookCount,
-        isFetching: !canReorder,
-        position: book.position,
-        state: makeListDetailQueryState(),
-      })}
-      showPosition
-      {...overrides}
-    />,
+    <SelectionProvider cap={100} unit="books">
+      <ListBookCard
+        book={book}
+        isPending={false}
+        labels={labels}
+        listId="list-1"
+        onMove={vi.fn()}
+        onRemove={vi.fn()}
+        onRemovedWhileFocused={vi.fn()}
+        onToggleFavorite={vi.fn()}
+        reorder={listBookReorder({
+          bookCount,
+          isFetching: !canReorder,
+          position: book.position,
+          state: makeListDetailQueryState(),
+        })}
+        showPosition
+        {...overrides}
+      />
+    </SelectionProvider>,
   );
 }
 

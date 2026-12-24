@@ -85,12 +85,14 @@ export type DeliveryShipmentGroupModel = {
   trackingUrl: Nullable<string>;
 };
 
-export type SelectableShipment = { activeItemsCount: number; id: string };
+export type SelectableShipment = { activeItemsCount: number; id: string; label: string };
 
 export type SelectableShipmentGroup = DeliveryShipmentGroupModel & {
   id: string;
   status: ActiveShipmentStatus;
 };
+
+export type ShipmentPosition = { count: number; index: number };
 
 type CardOptions = { labels: DeliveryCardLabels; locale: string };
 
@@ -125,6 +127,20 @@ export function isSelectableShipment(
   return group.id !== null && group.status !== null && isActiveShipmentStatus(group.status);
 }
 
+export function shipmentLabel({
+  group,
+  order,
+  title,
+}: {
+  group: DeliveryShipmentGroupModel;
+  order: Pick<DeliveryOrderCardModel, "orderNumber" | "storeName">;
+  title: string;
+}): string {
+  return [order.storeName, title, group.trackingNumber ?? order.orderNumber]
+    .filter((part) => part !== null)
+    .join(" · ");
+}
+
 export function toDeliveryOrderCards(
   items: BookOrderItemRowView[],
   options: CardOptions,
@@ -156,11 +172,26 @@ export function toDeliveryOrderCards(
   });
 }
 
-export function toSelectableShipments(orders: DeliveryOrderCardModel[]): SelectableShipment[] {
+export function toSelectableShipments(
+  orders: DeliveryOrderCardModel[],
+  titleOf: (position: ShipmentPosition) => string,
+): SelectableShipment[] {
   return orders.flatMap((order) =>
-    order.shipments
-      .filter(isSelectableShipment)
-      .map((group) => ({ activeItemsCount: group.activeItemsCount, id: group.id })),
+    order.shipments.flatMap((group, index) =>
+      isSelectableShipment(group)
+        ? [
+            {
+              activeItemsCount: group.activeItemsCount,
+              id: group.id,
+              label: shipmentLabel({
+                group,
+                order,
+                title: titleOf({ count: order.shipments.length, index }),
+              }),
+            },
+          ]
+        : [],
+    ),
   );
 }
 

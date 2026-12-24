@@ -121,7 +121,7 @@ export function FormDialogFooter({
         <Button
           className={FRAME_LAYOUT.action}
           disabled={isBusy}
-          onClick={onCancel}
+          onClick={() => onCancel()}
           type="button"
           variant="secondary"
         >

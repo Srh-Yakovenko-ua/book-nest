@@ -1,11 +1,22 @@
 "use client";
 
-import type { Nullable, PaginatedTrash } from "@app/shared";
+import type { Nullable, PaginatedTrash, TrashItemView } from "@app/shared";
 import type { ReactNode } from "react";
 
+import { BOOK_RESTORE_LIMITS } from "@app/shared";
 import { useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useRef } from "react";
 
+import {
+  SelectionProvider,
+  usePublishLoaded,
+  useSelection,
+  useSelectionContext,
+} from "@/components/bulk-selection/selection-context";
+import {
+  SelectionHeader,
+  SelectionModeToggle,
+} from "@/components/bulk-selection/selection-controls";
 import { UiIcon } from "@/components/icons";
 import { RefetchErrorBanner } from "@/components/refetch-error-banner";
 import { RefreshingRegion } from "@/components/refreshing-region";
@@ -23,17 +34,35 @@ import { useTrashList, useTrashSummary } from "../api/use-trash";
 import { trashItemKey } from "../model/trash-entity";
 import { useTrashQuery } from "../model/use-trash-query";
 import { useTrashRestore } from "../model/use-trash-restore";
+import { TrashBulkRestore } from "./trash-bulk-restore";
 import { TrashPagination } from "./trash-pagination";
 import { TRASH_RESTORE_SELECTOR, TrashRow, TrashRowsHeader } from "./trash-row";
 import { TrashEmpty, TrashFilteredEmpty, TrashLoadError, TrashRowsSkeleton } from "./trash-states";
 import { TrashTypeFilter } from "./trash-type-filter";
 
 export function TrashView() {
+  return (
+    <SelectionProvider cap={BOOK_RESTORE_LIMITS.previewMax} unit="books">
+      <TrashContent />
+    </SelectionProvider>
+  );
+}
+
+function overflowPageOf(data: PaginatedTrash | undefined, page: number): Nullable<number> {
+  if (data === undefined || data.items.length > 0 || data.totalCount === 0) return null;
+  return data.pagesCount < page ? Math.max(1, data.pagesCount) : null;
+}
+
+function TrashContent() {
   const t = useTranslations("trash");
+  const tMode = useTranslations("common.bulkSelection.mode");
+  const { store } = useSelectionContext();
+  const mode = useSelection((selection) => selection.mode);
+  const isSelectionLocked = useSelection((selection) => selection.isLocked);
   const query = useTrashQuery();
   const list = useTrashList(query.listParams);
   const summary = useTrashSummary();
-  const { restore, statusOf } = useTrashRestore();
+  const { restore, statusOf } = useTrashRestore({ onGone: deselectRestored });
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const { retryButtonRef, withRetryFocus } = useRetryFocus(headingRef);
@@ -43,6 +72,19 @@ export function TrashView() {
   useEffect(() => {
     if (overflowPage !== null) clampPage(overflowPage);
   }, [overflowPage]);
+
+  const isBookSelectionAllowed = query.type === null || query.type === "book";
+  const books = (list.data?.items ?? []).filter(({ entityType }) => entityType === "book");
+  const hasOtherTypes = list.data !== undefined && books.length < list.data.items.length;
+
+  usePublishLoaded({
+    isTransitioning: list.data === undefined || list.isPlaceholderData || overflowPage !== null,
+    items: books.map(({ deletedAt, id }) => ({ id, version: deletedAt })),
+  });
+
+  useEffect(() => {
+    if (mode && !isBookSelectionAllowed && !isSelectionLocked) store.exit();
+  }, [isBookSelectionAllowed, isSelectionLocked, mode, store]);
 
   const state = resolveContentState({
     base: countEvidence(summary.data?.totalCount),
@@ -57,10 +99,14 @@ export function TrashView() {
     (base.kind === "loading" && base.reason === "criteria") ||
     (base.kind === "empty" && base.reason !== "initial");
 
+  function deselectRestored({ deletedAt, id }: TrashItemView) {
+    if (store.getState().selected.get(id) === deletedAt) store.prune([id]);
+  }
+
   function focusAfterRemoval(index: number) {
     const buttons = Array.from(
       listRef.current?.querySelectorAll<HTMLElement>(TRASH_RESTORE_SELECTOR) ?? [],
-    );
+    ).filter((button) => button.closest("[inert]") === null);
     (buttons.at(index) ?? headingRef.current)?.focus();
   }
 
@@ -91,19 +137,29 @@ export function TrashView() {
       </header>
 
       {isFirstLoad ? <Skeleton className="h-8 w-full rounded-lg sm:w-56" /> : null}
-      {showsToolbar ? (
+      {showsToolbar || mode ? (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <TrashTypeFilter
             countsByType={summary.data?.countsByType ?? null}
             onChange={query.setType}
             value={query.type}
           />
-          {list.data === undefined ? null : (
-            <p className="text-xs text-muted-foreground tabular-nums" role="status">
-              {t("resultsCount", { count: list.data.totalCount })}
-            </p>
-          )}
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            {list.data === undefined ? null : (
+              <p className="text-xs text-muted-foreground tabular-nums" role="status">
+                {t("resultsCount", { count: list.data.totalCount })}
+              </p>
+            )}
+            {isBookSelectionAllowed ? (
+              <SelectionModeToggle enterLabel={tMode("enterBooksTrash")} />
+            ) : null}
+          </div>
         </div>
+      ) : null}
+
+      <SelectionHeader />
+      {mode && hasOtherTypes ? (
+        <p className="text-sm text-muted-foreground">{tMode("booksOnly")}</p>
       ) : null}
 
       <RefetchErrorBanner
@@ -115,6 +171,7 @@ export function TrashView() {
       />
 
       {contentSlot()}
+      <TrashBulkRestore books={books} />
     </div>
   );
 
@@ -152,7 +209,7 @@ export function TrashView() {
       <div className="flex flex-col gap-4">
         <RefreshingRegion isRefreshing={state.activity.update === "updating-criteria"}>
           <div className="md:overflow-hidden md:rounded-xl md:border md:border-border md:bg-card">
-            <TrashRowsHeader />
+            <TrashRowsHeader isSelecting={mode} />
             <ul
               aria-label={t("resultsHeading")}
               className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-border"
@@ -160,6 +217,7 @@ export function TrashView() {
             >
               {page.items.map((item, index) => (
                 <TrashRow
+                  isSelecting={mode}
                   item={item}
                   key={trashItemKey(item)}
                   onRemovedWhileFocused={() => focusAfterRemoval(index)}
@@ -179,9 +237,4 @@ export function TrashView() {
       </div>
     );
   }
-}
-
-function overflowPageOf(data: PaginatedTrash | undefined, page: number): Nullable<number> {
-  if (data === undefined || data.items.length > 0 || data.totalCount === 0) return null;
-  return data.pagesCount < page ? Math.max(1, data.pagesCount) : null;
 }

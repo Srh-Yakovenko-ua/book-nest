@@ -106,15 +106,8 @@ const summaryCards: SummaryCard[] = [
 
 const noopActions: LibraryActions = {
   isBookPending: () => false,
-  onAddTags: async () => ({ affected: 0 }),
-  onAddToList: async () => ({ affected: 0 }),
-  onAddToQueue: async () => ({ affected: 0 }),
-  onChangeOwnership: async () => ({ affected: 0 }),
-  onChangeReadingStatus: async () => ({ affected: 0 }),
-  onDelete: async () => "settled",
   onEdit: () => {},
   onRemoveFromQueue: async () => true,
-  onSetFavorite: async () => ({ affected: 0 }),
   onToggleFavorite: () => {},
 };
 
@@ -257,13 +250,13 @@ export const BulkSelection: Story = {
   play: async ({ canvas }) => {
     await waitFor(() => expect(canvas.getByText("Двір срібного полум'я")).toBeVisible());
     await userEvent.click(canvas.getByRole("button", { name: "Вибрати" }));
-    const [firstCheckbox] = canvas.getAllByRole("checkbox");
-    if (firstCheckbox === undefined) throw new Error("expected a selection checkbox");
-    await userEvent.click(firstCheckbox);
-    await waitFor(() => expect(canvas.getAllByText("Обрано 1 книгу").length).toBeGreaterThan(1));
-    await waitFor(() =>
-      expect(canvas.getByRole("button", { name: "Додати до списку" })).toBeVisible(),
+    await userEvent.click(
+      canvas.getByRole("checkbox", { name: "Вибрати книгу: Двір срібного полум'я" }),
     );
+    const bar = within(await canvas.findByRole("region", { name: "Групові дії" }));
+    await waitFor(() => expect(bar.getByText("Вибрано книг: 1")).toBeVisible());
+    await expect(bar.getByRole("button", { name: "Додати до списків" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Готово" })).toBeVisible();
   },
 };
 

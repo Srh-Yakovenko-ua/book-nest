@@ -3,6 +3,7 @@ import type {
   BookDeleteEligibility,
   BookDeleteItemResult,
   BulkBookDeleteResult,
+  BulkRestoreItemResult,
   Nullable,
 } from "@app/shared";
 
@@ -13,23 +14,23 @@ import {
   TRASH_RESTORE_ERROR_CODES,
 } from "@app/shared";
 
+import type { BulkItemResult } from "@/components/bulk-selection/operation-model";
 import type { ApiError } from "@/lib/http-client";
 
+import { countOutcomes } from "@/components/bulk-selection/operation-model";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 
 export type BookDeleteConsent = {
-  eligibleIds: readonly string[];
   preview: readonly BookDeleteEligibility[];
 };
 
-export type BulkDeleteOutcome = "rejected" | "settled" | "unknown";
+export type BulkDeleteOutcome = "rejected" | "settled";
 
 export type BulkDeleteReport = {
   deleted: readonly DeletedBookReceipt[];
   notDeleted: number;
   reasons: readonly NotDeletedReason[];
-  settledIds: readonly string[];
   total: number;
 };
 
@@ -82,9 +83,6 @@ export function bulkDeleteReport({
   const deleted = result.items.flatMap((item) =>
     item.status === "deleted" ? [{ bookId: item.bookId, deletedAt: item.deletedAt }] : [],
   );
-  const settledIds = result.items.flatMap((item) =>
-    item.status === "deleted" || item.status === "already_trashed" ? [item.bookId] : [],
-  );
   const excluded = consent.preview.filter((item) => item.status !== "eligible");
   const found = new Set([...excluded, ...result.items].flatMap(notDeletedReasonsOf));
   const total = consent.preview.length;
@@ -93,8 +91,17 @@ export function bulkDeleteReport({
     deleted,
     notDeleted: total - deleted.length,
     reasons: NOT_DELETED_REASON_ORDER.filter((reason) => found.has(reason)),
-    settledIds,
     total,
+  };
+}
+
+export function bulkRestoreTally(items: readonly BulkItemResult[]): RestoreTally {
+  const { already, changed, failed, skipped, unavailable, unknown } = countOutcomes(items);
+  return {
+    alreadyActive: already,
+    failed: failed + skipped + unavailable,
+    restored: changed,
+    unknown,
   };
 }
 
@@ -140,6 +147,28 @@ export function restoreFailureOf(error: unknown): RestoreOutcome {
       return "unavailable";
     default:
       return "rejected";
+  }
+}
+
+export function restoreItemResult(item: BulkRestoreItemResult): BulkItemResult {
+  const id = item.bookId;
+  switch (item.status) {
+    case "already_active":
+      return { id, outcome: "already", proof: "response" };
+    case "blocked":
+      return { id, outcome: "skipped", proof: "response", reason: item.reason };
+    case "failed":
+      return { id, isRetryable: true, outcome: "failed", proof: "response" };
+    case "restored":
+      return { id, outcome: "changed", proof: "response" };
+    case "stale_version":
+      return { id, outcome: "skipped", proof: "response", reason: item.status };
+    case "unavailable":
+      return { id, outcome: "unavailable", proof: "response" };
+    case "unknown":
+      return { id, outcome: "unknown", proof: "unconfirmed" };
+    default:
+      return assertNever(item);
   }
 }
 

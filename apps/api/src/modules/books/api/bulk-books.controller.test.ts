@@ -1097,7 +1097,12 @@ describe("POST /api/books/bulk/tags", () => {
     expect(res.body).toEqual({
       affected: 1,
       items: [
-        { bookId: full.id, outcome: "skipped", reasonCode: "not_eligible" },
+        {
+          bookId: full.id,
+          detailCode: "tag_limit",
+          outcome: "skipped",
+          reasonCode: "not_eligible",
+        },
         { bookId: roomy.id, outcome: "succeeded" },
       ],
     });

@@ -1,4 +1,4 @@
-import type { BulkOwnershipTarget, OwnershipStatus } from "@app/shared";
+import type { BulkOwnershipStatusInput, BulkOwnershipTarget, OwnershipStatus } from "@app/shared";
 
 import { bulkOwnershipSourceAllowed } from "@app/shared";
 
@@ -12,7 +12,12 @@ export type BulkOwnershipDecision =
   | { outcome: "skip"; reason: BulkOwnershipSkipReason };
 
 export type BulkOwnershipSkipReason =
-  "active-loan" | "active-order" | "purchase-info-at-risk" | "same-status" | "source-not-allowed";
+  | "active-loan"
+  | "active-order"
+  | "purchase-info-at-risk"
+  | "same-status"
+  | "source-changed"
+  | "source-not-allowed";
 
 export type BulkOwnershipSnapshot = {
   hasActiveLoan: boolean;
@@ -25,15 +30,20 @@ export type BulkOwnershipTransitionKind =
   "mark-owned" | "remove-from-wishlist" | "remove-owned" | "want-to-buy";
 
 export function decideBulkOwnershipChange({
+  expectedSource,
   now,
   snapshot,
   target,
 }: {
+  expectedSource?: BulkOwnershipStatusInput["expectedSource"];
   now: Date;
   snapshot: BulkOwnershipSnapshot;
   target: BulkOwnershipTarget;
 }): BulkOwnershipDecision {
   const current = snapshot.ownershipStatus;
+  if (expectedSource !== undefined && current !== expectedSource) {
+    return { outcome: "skip", reason: "source-changed" };
+  }
   if (current === target) {
     return { outcome: "skip", reason: "same-status" };
   }

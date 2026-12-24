@@ -1,83 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import { makeBookView } from "../components/book-details.fixtures";
-import {
-  bulkAsRequested,
-  bulkItemsReport,
-  unconfirmedBulkReport,
-  unconfirmedBulkResult,
-} from "./bulk-result";
+import { bulkAsRequested } from "./bulk-result";
 
-const BOOK = {
-  alreadySet: "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
-  changed: "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
-  failed: "aaaaaaaa-aaaa-4aaa-8aaa-000000000004",
-  gone: "aaaaaaaa-aaaa-4aaa-8aaa-000000000003",
-  unanswered: "aaaaaaaa-aaaa-4aaa-8aaa-000000000005",
-} as const;
-
-describe("bulkItemsReport", () => {
-  it("counts every requested book once and settles only changed and unavailable books", () => {
-    const report = bulkItemsReport({
-      bookIds: [BOOK.changed, BOOK.alreadySet, BOOK.gone, BOOK.failed, BOOK.unanswered],
-      result: {
-        affected: 1,
-        items: [
-          { bookId: BOOK.changed, outcome: "succeeded" },
-          { bookId: BOOK.alreadySet, outcome: "skipped", reasonCode: "already_set" },
-          { bookId: BOOK.gone, outcome: "skipped", reasonCode: "unavailable" },
-          { bookId: BOOK.failed, outcome: "failed" },
-        ],
-      },
-    });
-
-    expect(report).toEqual({
-      counts: {
-        alreadyAsRequested: 0,
-        failed: 1,
-        skipped: 2,
-        succeeded: 1,
-        total: 5,
-        unknown: 1,
-      },
-      failedIds: [BOOK.failed],
-      settledIds: [BOOK.changed, BOOK.gone],
-    });
-  });
-
-  it("returns nothing to report when the server sends only a count", () => {
-    expect(bulkItemsReport({ bookIds: [BOOK.changed], result: { affected: 1 } })).toBeNull();
-  });
-});
-
-describe("a bulk write without an answer", () => {
-  const bookIds = [BOOK.alreadySet, BOOK.unanswered];
-
-  it("never counts a book in the wanted state as changed by this write", () => {
-    expect(unconfirmedBulkReport({ asRequestedIds: [BOOK.alreadySet], bookIds })).toEqual({
-      counts: {
-        alreadyAsRequested: 1,
-        failed: 0,
-        skipped: 0,
-        succeeded: 0,
-        total: 2,
-        unknown: 1,
-      },
-      failedIds: [],
-      settledIds: [BOOK.alreadySet],
-    });
-  });
-
-  it("tells its caller that nothing is confirmed", () => {
-    expect(unconfirmedBulkResult(bookIds)).toEqual({
-      affected: 0,
-      items: [
-        { bookId: BOOK.alreadySet, outcome: "unknown" },
-        { bookId: BOOK.unanswered, outcome: "unknown" },
-      ],
-    });
-  });
-});
+const AUTUMN_LIST = {
+  description: null,
+  id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  name: "Осіннє читання",
+};
+const WINTER_LIST = {
+  description: null,
+  id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+  name: "Зимове читання",
+};
 
 describe("bulkAsRequested", () => {
   it("recognizes a cleared ownership status only on books without one", () => {
@@ -92,5 +27,38 @@ describe("bulkAsRequested", () => {
 
     expect(bulkAsRequested.tagged(["класика"])(book)).toBe(true);
     expect(bulkAsRequested.tagged(["класика", "подарунок"])(book)).toBe(false);
+  });
+
+  it("matches a requested tag to the stored one regardless of case and extra spaces", () => {
+    const book = makeBookView({ tags: [{ color: "sky", id: "tag-1", name: "темне фентезі" }] });
+
+    expect(bulkAsRequested.tagged(["Темне  Фентезі"])(book)).toBe(true);
+  });
+
+  it("proves a list change only when the book is in every requested list", () => {
+    const book = makeBookView({ lists: [AUTUMN_LIST] });
+
+    expect(bulkAsRequested.listed({ listIds: [AUTUMN_LIST.id], newLists: [] })(book)).toBe(true);
+    expect(
+      bulkAsRequested.listed({ listIds: [AUTUMN_LIST.id, WINTER_LIST.id], newLists: [] })(book),
+    ).toBe(false);
+  });
+
+  it("never proves a newly created list by its name", () => {
+    const book = makeBookView({ lists: [AUTUMN_LIST, WINTER_LIST] });
+
+    expect(
+      bulkAsRequested.listed({
+        listIds: [AUTUMN_LIST.id],
+        newLists: [{ name: WINTER_LIST.name }],
+      })(book),
+    ).toBe(false);
+  });
+
+  it("proves a list removal only when the book has left that list", () => {
+    const isUnlisted = bulkAsRequested.unlisted(AUTUMN_LIST.id);
+
+    expect(isUnlisted(makeBookView({ lists: [WINTER_LIST] }))).toBe(true);
+    expect(isUnlisted(makeBookView({ lists: [AUTUMN_LIST, WINTER_LIST] }))).toBe(false);
   });
 });

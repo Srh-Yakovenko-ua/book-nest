@@ -41,7 +41,6 @@ const statusLabels = messages.books.ownershipStatus.options;
 
 const fetchMock = vi.fn();
 const onClose = vi.fn();
-const onSuccess = vi.fn();
 
 let serverBook: BookDetailsView;
 let respondToBook: () => Promise<Response>;
@@ -59,7 +58,6 @@ async function openChooser(book: BookDetailsView): Promise<HTMLElement> {
   renderWithProviders(
     <BookOwnershipChooser
       onClose={onClose}
-      onSuccess={onSuccess}
       target={{ bookId: BOOK_ID, kind: "single", origin: { kind: "details" }, title: BOOK_TITLE }}
     />,
   );
@@ -145,7 +143,6 @@ describe("BookOwnershipChooser", () => {
     answerMarkOwned(jsonResponse(makeBookView({ ownershipStatus: "owned" })));
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(onSuccess).toHaveBeenCalledOnce();
     expect(toast.success).toHaveBeenCalledWith(messages.books.details.ownership.toast.updated);
     expect(writeRequests()).toEqual([MARK_OWNED_PATH]);
   });
@@ -196,7 +193,6 @@ describe("BookOwnershipChooser", () => {
     renderWithProviders(
       <BookOwnershipChooser
         onClose={onClose}
-        onSuccess={onSuccess}
         target={{ bookId: BOOK_ID, kind: "single", origin: { kind: "details" }, title: BOOK_TITLE }}
       />,
       { queryClient },
@@ -229,7 +225,6 @@ describe("BookOwnershipChooser focus once the commands load", () => {
     return renderWithProviders(
       <BookOwnershipChooser
         onClose={onClose}
-        onSuccess={onSuccess}
         target={{ bookId: BOOK_ID, kind: "single", origin: { kind: "details" }, title: BOOK_TITLE }}
       />,
     );

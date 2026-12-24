@@ -286,6 +286,98 @@
         "type": "This image format isn't supported.",
         "uploading": "Uploading image…"
       }
+    },
+    "bulkSelection": {
+      "mode": {
+        "enter": "Select",
+        "enterBooksTrash": "Select books",
+        "done": "Done",
+        "clear": "Clear selection",
+        "region": "Bulk actions",
+        "jump": "Go to bulk actions",
+        "more": "More",
+        "review": "Review selection",
+        "selectedBooks": "{count, number} selected {count, plural, one {book} other {books}}",
+        "selectedShipments": "{count, number} selected {count, plural, one {shipment} other {shipments}}",
+        "booksInShipments": "Books in selected shipments: {count, number}",
+        "bookCountUnknown": "Checking book count",
+        "outsideLoaded": "Outside loaded results: {count, number}",
+        "selectAllLoaded": "Select all loaded ({count, number})",
+        "selectAllShipments": "Select all loaded shipments ({count, number})",
+        "deselectLoaded": "Deselect loaded ({count, number})",
+        "selectFirst": "Select the first {count, number} of {total, number} unselected loaded items",
+        "limit": "Selected: {count, number} of {max, number}",
+        "limitReachedBooks": "You can select up to {max, plural, one {# book} other {# books}} at a time. Deselect some books.",
+        "limitReachedShipments": "You can select up to {max, plural, one {# shipment} other {# shipments}} at a time. Deselect some shipments.",
+        "noLoaded": "No selectable loaded items.",
+        "loading": "Loading results…",
+        "booksOnly": "Bulk restore is available for books only.",
+        "announcement": "Selected: {count, number}. Outside loaded results: {outside, number}."
+      },
+      "review": {
+        "books": "Selected books",
+        "shipments": "Selected shipments",
+        "loadedGroup": "In loaded results ({count, number})",
+        "outsideGroup": "Outside loaded results ({count, number})",
+        "remove": "Deselect",
+        "removeNamed": "Deselect: {name}",
+        "restricted": "Unavailable to view",
+        "checking": "Checking availability…",
+        "empty": "Nothing selected",
+        "loadMore": "Check the rest",
+        "unavailablePruned": "Unavailable items removed from selection: {count, number}"
+      },
+      "scope": {
+        "booksTitle": "Choose which books to apply this action to",
+        "shipmentsTitle": "Choose which shipments to apply this action to",
+        "context": "Selected: {count, number}. Outside current loaded results: {outside, number}.",
+        "all": "All selected ({count, number})",
+        "allHint": "Including {outside, number} outside loaded results",
+        "loaded": "Loaded selection only ({count, number})",
+        "required": "Choose a set for this action."
+      },
+      "form": {
+        "apply": "Apply",
+        "retryPreview": "Check again",
+        "target": "Selected for this action: {count, number}",
+        "eligible": "Will change: {count, number} of {total, number}",
+        "already": "Already in the requested state: {count, number}",
+        "blocked": "Ineligible for this action: {count, number}",
+        "unavailable": "Unavailable: {count, number}",
+        "checking": "Checking action eligibility…",
+        "rejected": "Could not check action eligibility."
+      },
+      "result": {
+        "pending": "Applying action…",
+        "checking": "Checking whether the action was applied…",
+        "title": "Action result",
+        "review": "Review result",
+        "changed": "Changed: {count, number}",
+        "already": "Already satisfied: {count, number}",
+        "skipped": "Skipped: {count, number}",
+        "unavailable": "Unavailable: {count, number}",
+        "failed": "Failed: {count, number}",
+        "unknown": "Unconfirmed: {count, number}",
+        "label": {
+          "changed": "Changed",
+          "already": "Already satisfied",
+          "skipped": "Skipped",
+          "unavailable": "Unavailable",
+          "failed": "Failed",
+          "unknown": "Unconfirmed"
+        },
+        "partial": "Action partially completed",
+        "noChange": "No items were changed",
+        "allSatisfied": "All selected items are already in the requested state.",
+        "rejected": "Could not complete the action",
+        "unconfirmedTitle": "The result is unconfirmed",
+        "check": "Check status",
+        "retry": "Retry failed ({count, number})",
+        "noBlindRetry": "The result is still unconfirmed. Check its status before repeating the action.",
+        "clearUnknown": "Clearing selection does not cancel an action that has already started.",
+        "ineligibleHint": "Choose a different action or change its settings.",
+        "actionUnavailable": "This action is not available for this item"
+      }
     }
   },
   "nav": {
@@ -1533,85 +1625,72 @@
         "readingStatusChanged": "{count, plural, =1 {Reading status updated} one {Reading status updated for # book} other {Reading status updated for # books}}",
         "ownershipChanged": "{count, plural, =1 {Ownership status updated} one {Ownership status updated for # book} other {Ownership status updated for # books}}",
         "addedToList": "{count, plural, =1 {Added to list} one {# book added to the list} other {# books added to the list}}",
-        "tagsAdded": "{count, plural, =1 {Tags added} one {Tags added to # book} other {Tags added to # books}}",
-        "partial": "Changed {affected} of {total}",
-        "none": "No books were changed",
-        "rejected": "Couldn't save the changes. Please try again",
-        "alreadyAsRequested": "Everything is already as requested, but we can't tell if this action did it",
-        "unknown": "Couldn't confirm the result. Refresh the data",
-        "verifying": "Checking the operation result…",
-        "retryFailed": "Retry failed",
-        "items": {
-          "succeeded": "Completed: {count, number} of {total, number}",
-          "alreadyAsRequested": "Already as requested: {count, number} of {total, number}",
-          "failed": "Failed: {count, number}",
-          "skipped": "Skipped: {count, number}",
-          "unknown": "Unconfirmed: {count, number}"
-        }
+        "tagsAdded": "{count, plural, =1 {Tags added} one {Tags added to # book} other {Tags added to # books}}"
       },
       "singleBook": {
         "loading": "Loading the book…",
         "loadFailed": "Couldn't load the book. Close this window and try again."
       },
       "bulk": {
-        "regionLabel": "Bulk actions",
-        "selected": "{count, plural, one {# book selected} other {# books selected}}",
-        "selectBook": "Select “{title}”",
-        "enterSelection": "Select",
-        "exitSelection": "Done",
-        "clear": "Clear selection",
-        "addToList": "Add to list",
+        "selectBook": "Select book: {title}",
+        "addToList": "Add to lists",
         "addToQueue": "Add to queue",
-        "changeReadingStatus": "Change status",
-        "more": "More",
+        "changeReadingStatus": "Change reading status",
         "changeOwnership": "Change ownership status",
         "addTags": "Add tags",
         "addFavorite": "Add to favorites",
         "removeFavorite": "Remove from favorites",
-        "delete": "Delete"
+        "removeFromList": "Remove from this list",
+        "delete": "Move to trash",
+        "movedToTrash": "Books moved to trash: {count, number}",
+        "allAlready": "All selected books are already in the requested state.",
+        "noEligible": "None of the selected books can be changed this way.",
+        "readingConsequences": "This may affect progress, reading history, the queue and goals.",
+        "reasons": {
+          "active_loan": "On loan: loans are handled separately",
+          "active_order": "On order: deliveries are handled separately",
+          "ambiguous_cycle": "This reading change can only be made on the book page",
+          "not_queueable": "A book with this reading status can't be queued",
+          "protected_loss": "The rating or impression would be lost",
+          "purchase_info_at_risk": "Has purchase details: change the status on the book page",
+          "source_changed": "The book's status has already changed",
+          "source_not_allowed": "This change isn't available from the current status",
+          "tag_limit": "Exceeds the maximum number of tags per book"
+        }
       },
       "readingStatusDialog": {
         "title": "Change reading status",
-        "description": "Choose a new status for {count, plural, one {# book} other {# books}}.",
+        "description": "Books selected: {count, number}.",
         "date": "Change date: today, {date}",
-        "skipped": "We skip books that already have this status, paused, finished or abandoned books that would go back to reading, and books that would lose their rating or impression.",
-        "confirm": "Apply"
+        "confirm": "Apply",
+        "chooseStatus": "Choose a new status"
       },
       "ownershipDialog": {
         "title": "Change ownership status",
-        "bulkDescription": "{count, plural, one {# book selected} other {# books selected}}. Choose what to do with them.",
+        "bulkDescription": "Books selected: {count, number}. Choose what to do with them.",
         "targets": {
           "want_to_buy": "Want to buy",
           "owned": "Add to owned",
-          "removeMixed": "Remove from owned / wishlist",
-          "removeOwned": "Remove from owned",
-          "removeWishlist": "Remove from wishlist"
+          "none": "Remove from owned / wishlist"
         },
-        "removeMixedHint": "Owned books: {owned}, on the wishlist: {wanted}. Both groups will be removed.",
-        "eligible": "Will change: {eligible} of {total}",
-        "skippedSame": "{count, plural, one {# book already has} other {# books already have}} this status",
-        "skippedLoan": "{count, plural, one {# book is} other {# books are}} on loan: loans are handled separately",
-        "skippedTransit": "{count, plural, one {# book is} other {# books are}} in transit: deliveries are handled separately",
-        "skippedTransition": "{count, plural, one {# book} other {# books}} can't be changed this way in bulk",
         "serverCheck": "Each book is checked again on save. Books with purchase details, a loan or an order are skipped.",
-        "unknownSources": "Some statuses aren't known. The server checks each book and skips the ones that can't change.",
-        "blocked": "None of the selected books can be changed in bulk. Loans, purchases with details and deliveries are handled on the book page.",
         "confirm": "Apply"
       },
       "listDialog": {
         "title": "Add to list",
-        "description": "{count, plural, one {# book} other {# books}} will be added to the selected lists.",
+        "description": "Books selected: {count, number}. They will be added to the chosen lists without removing them from other lists.",
         "membershipDescription": "Choose which lists this book belongs to.",
         "listsLabel": "Lists",
         "placeholder": "Choose your lists",
         "search": "Search lists…",
         "empty": "No lists found.",
         "createList": "New list",
-        "confirm": "Add"
+        "confirm": "Add",
+        "bulkTitle": "Add to lists"
       },
       "tagsDialog": {
         "title": "Add tags",
-        "description": "Tags will be added to {count, plural, one {# book} other {# books}}.",
+        "description": "Books selected: {count, number}. Tags will be added; existing tags will be kept.",
         "removeTag": "Remove tag “{name}”",
         "confirm": "Add",
         "limitNote": "Books that would end up with more than {max} tags are skipped."
@@ -1817,15 +1896,14 @@
       "subtitle": "Pick the books whose ownership status is still unset and give them a shared status.",
       "library": "No status",
       "search": "Search by title or author…",
-      "selectAll": "Select all",
+      "selectAllShown": "Select all shown ({count, number})",
+      "selectFirstShown": "Select the first {count, number} of {total, number} shown unselected",
       "clear": "Clear",
       "selected": "Books selected: {count}",
       "empty": "Every book has an ownership status",
       "loadMore": "Show more",
       "statusLabel": "Which status should they get?",
-      "submit": "Apply status",
-      "toast": "{count, plural, one {Status updated for # book} other {Status updated for # books}}",
-      "error": "Could not update the status. Please try again."
+      "submit": "Apply status"
     },
     "purchaseInfo": {
       "title": "Store link",
@@ -3263,9 +3341,7 @@
     "loadMoreError": "Couldn't load more orders",
     "actions": {
       "addOrder": "Add order",
-      "addToWishlist": "Add a book to your wishlist",
-      "select": "Select",
-      "doneSelecting": "Done selecting"
+      "addToWishlist": "Add a book to your wishlist"
     },
     "orderStatus": {
       "active": "Active",
@@ -3748,7 +3824,7 @@
       "pickupUntil": "Held until {date}",
       "note": "Shipment note",
       "orderNote": "Order note",
-      "selectShipmentAria": "Select: {title}",
+      "selectShipmentAria": "Select shipment: {title}",
       "addedOn": "Date added: {date}"
     },
     "manage": {
@@ -3802,12 +3878,21 @@
       "positiveTotal": "A paid order must cost more than zero. For free books, switch on \"Received for free\"."
     },
     "bulk": {
-      "regionLabel": "Bulk actions",
-      "selected": "{count, plural, one {# parcel selected} other {# parcels selected}}",
-      "receive": "Mark as received",
-      "clear": "Clear selection",
-      "selectAllVisible": "Select all visible parcels ({count})",
-      "selectedBooks": "{count, plural, one {# book} other {# books}}"
+      "receive": "Receive shipments",
+      "confirm": "Receive",
+      "eligible": "Shipments to receive: {count, number} of {total, number}",
+      "booksToReceive": "Books to receive: {count, number}",
+      "alreadyReceived": "Shipments already received: {count, number}",
+      "notActive": "Shipments no longer active: {count, number}",
+      "noEligible": "None of the selected shipments can be received right now.",
+      "wholeGroup": "All active books in the selected shipments will be marked as received, including those outside the current list.",
+      "noUndo": "This action cannot be undone.",
+      "received": "Shipments received: {count, number}",
+      "contentsChanged": "The shipment contents changed. Repeat the action to review what is in it now.",
+      "itemBooks": "{count, plural, one {# book} other {# books}}",
+      "itemAlreadyReceived": "Already received",
+      "itemNotActive": "No longer active",
+      "unnamedShipment": "Unnamed shipment"
     },
     "receiveDialog": {
       "title": "Mark as received?",
@@ -3838,9 +3923,7 @@
       "received": "Book marked as received",
       "receivedBulk": "{count, plural, one {# book marked as received} other {# books marked as received}}",
       "statusUpdated": "Shipment status updated",
-      "error": "Could not complete the action",
-      "receivedShipments": "{count, plural, one {# parcel marked as received} other {# parcels marked as received}}",
-      "receivedShipmentsPartial": "Received: {received}. Skipped: {skipped}"
+      "error": "Could not complete the action"
     },
     "subnav": {
       "label": "Delivery sections",
@@ -5439,26 +5522,6 @@
         "handlePosition": "Reorder “{title}” · position {n}",
         "handleHint": "Drag to reorder, or use the arrow keys",
         "hint": "To reorder the books, choose the “Position in list” sorting and clear the search and filters."
-      },
-      "selection": {
-        "addToList": "Add to another list",
-        "addToQueue": "Add to queue",
-        "addedToList": "{count, plural, one {# book added to the other list} other {# books added to the other list}}",
-        "addedToQueue": "{count, plural, one {# book added to the queue} other {# books added to the queue}}",
-        "clear": "Clear selection",
-        "enter": "Select",
-        "exit": "Done",
-        "favorite": "Add to favorites",
-        "favoriteDone": "{count, plural, one {# book added to favorites} other {# books added to favorites}}",
-        "favoriteMenu": "Favorites",
-        "limitHint": "Bulk actions handle up to {max, plural, one {# book} other {# books}} at a time",
-        "regionLabel": "Bulk actions",
-        "remove": "Remove from list",
-        "selectAll": "Select all",
-        "selectBook": "Select “{title}”",
-        "selected": "Selected {selected, number} of {loaded, plural, one {# loaded book} other {# loaded books}}",
-        "unfavorite": "Remove from favorites",
-        "unfavoriteDone": "{count, plural, one {# book removed from favorites} other {# books removed from favorites}}"
       },
       "filters": {
         "button": "Filters",
@@ -11009,6 +11072,16 @@
     "retention": "Items are kept for {days, plural, one {# day} other {# days}}.",
     "resultsCount": "{count, plural, one {# item} other {# items}}",
     "resultsHeading": "Deleted items",
+    "bulkRestore": {
+      "title": "Restore books",
+      "scope": "Books selected for restore: {count, number}",
+      "ready": "Will be restored: {count, number} of {total, number}",
+      "nothingReady": "None of the selected books can be restored.",
+      "alreadyActive": "Already restored: {count, number}",
+      "changedRecord": "Record changed: {count, number}",
+      "stale": "The trash record has changed. Refresh the list and select the current record.",
+      "restored": "Books restored: {count, number}"
+    },
     "meta": "{type} · {context}",
     "columns": {
       "name": "Name",

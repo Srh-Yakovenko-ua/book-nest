@@ -16,15 +16,8 @@ const HEART_NAME = library.actions.favoriteName.replace("{title}", TITLE);
 
 const actions: LibraryActions = {
   isBookPending: () => false,
-  onAddTags: vi.fn(),
-  onAddToList: vi.fn(),
-  onAddToQueue: vi.fn(),
-  onChangeOwnership: vi.fn(),
-  onChangeReadingStatus: vi.fn(),
-  onDelete: vi.fn(),
   onEdit: vi.fn(),
   onRemoveFromQueue: vi.fn(),
-  onSetFavorite: vi.fn(),
   onToggleFavorite: vi.fn(),
 };
 

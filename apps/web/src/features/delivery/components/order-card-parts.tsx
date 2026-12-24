@@ -82,7 +82,7 @@ export function OrderBookRow({
   return (
     <div className="group flex min-h-20 items-center gap-3 py-3 transition-colors max-sm:min-h-0 max-sm:py-2">
       <Link
-        className="relative h-16 w-12 shrink-0 overflow-hidden rounded bg-accent shadow-soft"
+        className="relative h-16 w-12 shrink-0 overflow-hidden rounded-sm bg-accent shadow-soft"
         href={book.bookHref}
       >
         {book.coverSrc === undefined ? (
@@ -270,11 +270,9 @@ export function OrderShipmentSection({
   badge,
   books,
   details,
-  leading,
   metadata,
   openTrackingLabel,
   revealed = false,
-  selected = false,
   shipmentId,
   title,
   trackingHref,
@@ -283,11 +281,9 @@ export function OrderShipmentSection({
   badge: ReactNode;
   books: ReactNode;
   details?: ReactNode;
-  leading?: ReactNode;
   metadata: OrderCardMetadataEntry[];
   openTrackingLabel: string;
   revealed?: boolean;
-  selected?: boolean;
   shipmentId: Nullable<string>;
   title: string;
   trackingHref: Nullable<string>;
@@ -297,8 +293,7 @@ export function OrderShipmentSection({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-md border border-border transition-colors max-sm:border-0",
-        selected ? "bg-primary/5" : "bg-card",
+        "overflow-hidden rounded-md border border-border bg-card max-sm:border-0",
         "motion-safe:transition-shadow motion-safe:duration-500",
         revealed && "ring-2 ring-primary ring-offset-2 ring-offset-background",
       )}
@@ -308,7 +303,6 @@ export function OrderShipmentSection({
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-start">
             <div className="contents max-sm:flex max-sm:w-full max-sm:min-w-0 max-sm:items-center max-sm:gap-2">
-              {leading}
               <UiIcon className="shrink-0 text-icon" name="package" size={16} />
               <h4 className="min-w-0 truncate font-heading text-sm font-semibold text-ink">
                 {title}

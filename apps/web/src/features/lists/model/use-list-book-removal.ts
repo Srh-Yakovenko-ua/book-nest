@@ -10,12 +10,6 @@ import {
 import { useRemoveBooksFromList } from "../api/use-list-membership";
 import { useListRemovalFeedback } from "./use-list-removal-feedback";
 
-export type ListRemovalSettlement =
-  | { kind: "rejected" }
-  | { kind: "sessionEnded" }
-  | { kind: "settled"; resolvedIds: readonly string[] }
-  | { kind: "unknown" };
-
 export function useListBookRemoval(listId: string) {
   const removeBooks = useRemoveBooksFromList(listId);
   const feedback = useListRemovalFeedback(listId);
@@ -26,33 +20,25 @@ export function useListBookRemoval(listId: string) {
   }: {
     bookIds: readonly string[];
     title?: string;
-  }): Promise<ListRemovalSettlement> {
+  }): Promise<void> {
     const requestedIds = [...new Set(bookIds)];
     const session = captureFeedbackSession();
     const reservation = reserveTransientRecovery(session);
     if (reservation === null) {
       feedback.announceCapacityReached();
-      return { kind: "rejected" };
+      return;
     }
     try {
       const result = await removeBooks.mutateAsync(requestedIds);
-      if (!isFeedbackSessionCurrent(session)) return { kind: "sessionEnded" };
+      if (!isFeedbackSessionCurrent(session)) return;
       feedback.announceRemoval({ report: { requestedIds, result, title }, reservation, session });
-      const alreadyAbsentIds = result.unchanged
-        .filter((item) => item.reason === "already_absent")
-        .map((item) => item.bookId);
-      return {
-        kind: "settled",
-        resolvedIds: [...result.removedItems.map((item) => item.bookId), ...alreadyAbsentIds],
-      };
     } catch (error) {
-      if (!isFeedbackSessionCurrent(session)) return { kind: "sessionEnded" };
+      if (!isFeedbackSessionCurrent(session)) return;
       if (classifyMutationError(error).kind === "unknown") {
         feedback.announceRemovalUnknown(session);
-        return { kind: "unknown" };
+        return;
       }
       feedback.announceRemovalFailed();
-      return { kind: "rejected" };
     } finally {
       reservation.release();
     }

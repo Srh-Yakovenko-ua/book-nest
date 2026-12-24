@@ -190,8 +190,109 @@ export const ShipmentsControllerMoveItemsResponse = zod.object({
 });
 
 /**
+ * @summary Preview receiving many shipments without changing anything
+ */
+export const shipmentsControllerPreviewReceiveShipmentsBodyShipmentIdsItemRegExp = new RegExp(
+  "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+);
+export const shipmentsControllerPreviewReceiveShipmentsBodyShipmentIdsMax = 100;
+
+export const ShipmentsControllerPreviewReceiveShipmentsBody = zod.object({
+  shipmentIds: zod
+    .array(zod.uuid().regex(shipmentsControllerPreviewReceiveShipmentsBodyShipmentIdsItemRegExp))
+    .min(1)
+    .max(shipmentsControllerPreviewReceiveShipmentsBodyShipmentIdsMax),
+});
+
+export const shipmentsControllerPreviewReceiveShipmentsResponseActiveBookCountMin = 0;
+export const shipmentsControllerPreviewReceiveShipmentsResponseActiveBookCountMax = 9007199254740991;
+
+export const shipmentsControllerPreviewReceiveShipmentsResponseEligibleShipmentCountMin = 0;
+export const shipmentsControllerPreviewReceiveShipmentsResponseEligibleShipmentCountMax = 9007199254740991;
+
+export const shipmentsControllerPreviewReceiveShipmentsResponseItemsItemOneActiveBookCountMin = 0;
+export const shipmentsControllerPreviewReceiveShipmentsResponseItemsItemOneActiveBookCountMax = 9007199254740991;
+
+export const shipmentsControllerPreviewReceiveShipmentsResponseItemsItemOneContentsDigestMax = 128;
+
+export const shipmentsControllerPreviewReceiveShipmentsResponseItemsItemOneShipmentIdRegExp =
+  new RegExp(
+    "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+  );
+export const shipmentsControllerPreviewReceiveShipmentsResponseItemsItemTwoShipmentIdRegExp =
+  new RegExp(
+    "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+  );
+export const shipmentsControllerPreviewReceiveShipmentsResponseItemsItemThreeShipmentIdRegExp =
+  new RegExp(
+    "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+  );
+export const shipmentsControllerPreviewReceiveShipmentsResponseItemsItemFourShipmentIdRegExp =
+  new RegExp(
+    "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+  );
+
+export const ShipmentsControllerPreviewReceiveShipmentsResponse = zod.object({
+  activeBookCount: zod
+    .int()
+    .min(shipmentsControllerPreviewReceiveShipmentsResponseActiveBookCountMin)
+    .max(shipmentsControllerPreviewReceiveShipmentsResponseActiveBookCountMax),
+  eligibleShipmentCount: zod
+    .int()
+    .min(shipmentsControllerPreviewReceiveShipmentsResponseEligibleShipmentCountMin)
+    .max(shipmentsControllerPreviewReceiveShipmentsResponseEligibleShipmentCountMax),
+  items: zod.array(
+    zod.union([
+      zod.object({
+        activeBookCount: zod
+          .int()
+          .min(shipmentsControllerPreviewReceiveShipmentsResponseItemsItemOneActiveBookCountMin)
+          .max(shipmentsControllerPreviewReceiveShipmentsResponseItemsItemOneActiveBookCountMax),
+        contentsDigest: zod
+          .string()
+          .min(1)
+          .max(shipmentsControllerPreviewReceiveShipmentsResponseItemsItemOneContentsDigestMax),
+        label: zod.string().nullable(),
+        shipmentId: zod
+          .uuid()
+          .regex(shipmentsControllerPreviewReceiveShipmentsResponseItemsItemOneShipmentIdRegExp),
+        status: zod.enum(["ready"]),
+      }),
+      zod.object({
+        label: zod.string().nullable(),
+        shipmentId: zod
+          .uuid()
+          .regex(shipmentsControllerPreviewReceiveShipmentsResponseItemsItemTwoShipmentIdRegExp),
+        status: zod.enum(["already_received"]),
+      }),
+      zod.object({
+        label: zod.string().nullable(),
+        shipmentId: zod
+          .uuid()
+          .regex(shipmentsControllerPreviewReceiveShipmentsResponseItemsItemThreeShipmentIdRegExp),
+        status: zod.enum(["not_active"]),
+      }),
+      zod.object({
+        shipmentId: zod
+          .uuid()
+          .regex(shipmentsControllerPreviewReceiveShipmentsResponseItemsItemFourShipmentIdRegExp),
+        status: zod.enum(["unavailable"]),
+      }),
+    ]),
+  ),
+});
+
+/**
  * @summary Mark many shipments as received in one batch, marking their books as owned
  */
+export const shipmentsControllerReceiveShipmentsBodyExpectedContentsItemContentsDigestMax = 128;
+
+export const shipmentsControllerReceiveShipmentsBodyExpectedContentsItemShipmentIdRegExp =
+  new RegExp(
+    "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+  );
+export const shipmentsControllerReceiveShipmentsBodyExpectedContentsMax = 100;
+
 export const shipmentsControllerReceiveShipmentsBodyReceivedAtRegExp = new RegExp(
   "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
 );
@@ -201,6 +302,21 @@ export const shipmentsControllerReceiveShipmentsBodyShipmentIdsItemRegExp = new 
 export const shipmentsControllerReceiveShipmentsBodyShipmentIdsMax = 100;
 
 export const ShipmentsControllerReceiveShipmentsBody = zod.object({
+  expectedContents: zod
+    .array(
+      zod.object({
+        contentsDigest: zod
+          .string()
+          .min(1)
+          .max(shipmentsControllerReceiveShipmentsBodyExpectedContentsItemContentsDigestMax),
+        shipmentId: zod
+          .uuid()
+          .regex(shipmentsControllerReceiveShipmentsBodyExpectedContentsItemShipmentIdRegExp),
+      }),
+    )
+    .max(shipmentsControllerReceiveShipmentsBodyExpectedContentsMax)
+    .optional()
+    .describe("Contents confirmed in the preview; when sent, one entry per shipment is required"),
   receivedAt: zod.iso
     .date()
     .regex(shipmentsControllerReceiveShipmentsBodyReceivedAtRegExp)
@@ -211,11 +327,19 @@ export const ShipmentsControllerReceiveShipmentsBody = zod.object({
     .max(shipmentsControllerReceiveShipmentsBodyShipmentIdsMax),
 });
 
+export const shipmentsControllerReceiveShipmentsResponseReceivedBookCountMin = 0;
+export const shipmentsControllerReceiveShipmentsResponseReceivedBookCountMax = 9007199254740991;
+
 export const ShipmentsControllerReceiveShipmentsResponse = zod.object({
+  receivedBookCount: zod
+    .int()
+    .min(shipmentsControllerReceiveShipmentsResponseReceivedBookCountMin)
+    .max(shipmentsControllerReceiveShipmentsResponseReceivedBookCountMax)
+    .optional(),
   receivedShipmentIds: zod.array(zod.string()),
   skipped: zod.array(
     zod.object({
-      reason: zod.enum(["not_active", "not_found"]),
+      reason: zod.enum(["already_received", "contents_changed", "not_active", "not_found"]),
       shipmentId: zod.string(),
     }),
   ),

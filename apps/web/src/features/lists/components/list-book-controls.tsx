@@ -7,10 +7,8 @@ import { useTranslations } from "next-intl";
 import { UiIcon } from "@/components/icons";
 import { TooltipHint } from "@/components/tooltip-hint";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 
-import type { ListBookSelection } from "../model/list-book-item";
 import type { ListBookReorder } from "../model/list-reorder";
 import type { ListBookDrag } from "../model/use-list-book-drag";
 
@@ -96,25 +94,5 @@ export function ListBookFavoriteButton({
         <UiIcon name={isFavorite ? "heart-fill" : "heart"} size={18} />
       </Button>
     </TooltipHint>
-  );
-}
-
-export function ListBookSelectionCheckbox({
-  selection,
-  title,
-}: {
-  selection: ListBookSelection;
-  title: string;
-}) {
-  const t = useTranslations("lists.details.selection");
-
-  return (
-    <span className="grid size-9 cursor-pointer place-items-center rounded-2xl border border-[color:var(--book-overlay-pill-border)] bg-[var(--book-overlay-pill-surface)] shadow-[var(--book-overlay-pill-shadow)] backdrop-blur-md">
-      <Checkbox
-        aria-label={t("selectBook", { title })}
-        checked={selection.isSelected}
-        onCheckedChange={selection.onToggle}
-      />
-    </span>
   );
 }

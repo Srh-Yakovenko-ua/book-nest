@@ -15,6 +15,17 @@ const shipmentRelations = {
   include: { deliveryService: true, order: true },
 } satisfies Prisma.ShipmentDefaultArgs;
 
+const receiptPreviewShipment = {
+  select: {
+    deliveryService: { select: { name: true } },
+    deliveryServiceName: true,
+    id: true,
+    order: { select: { storeName: true } },
+    status: true,
+    trackingNumber: true,
+  },
+} satisfies Prisma.ShipmentDefaultArgs;
+
 const LockedShipmentRowsSchema = z.array(z.object({ id: z.uuid() }));
 
 const pendingItemWhere = {
@@ -22,6 +33,8 @@ const pendingItemWhere = {
   cancelledAt: null,
   receivedAt: null,
 } satisfies Prisma.BookOrderItemWhereInput;
+
+export type ReceiptPreviewShipmentRow = Prisma.ShipmentGetPayload<typeof receiptPreviewShipment>;
 
 export type ShipmentPatch = {
   deliveryServiceId?: Nullable<string>;
@@ -50,6 +63,11 @@ type CreateShipmentInput = {
 
 type OwnedShipmentRef = {
   shipmentId: string;
+  userId: string;
+};
+
+type OwnedShipmentsRef = {
+  shipmentIds: string[];
   userId: string;
 };
 
@@ -106,6 +124,16 @@ export class ShipmentsRepository {
     });
   }
 
+  listForReceiptPreview(
+    { shipmentIds, userId }: OwnedShipmentsRef,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<ReceiptPreviewShipmentRow[]> {
+    return client.shipment.findMany({
+      where: { id: { in: shipmentIds }, order: { userId } },
+      ...receiptPreviewShipment,
+    });
+  }
+
   async lockActive(
     { orderId, shipmentId, userId }: OwnedShipmentRef & { orderId: string },
     client: Prisma.TransactionClient,
@@ -122,6 +150,22 @@ export class ShipmentsRepository {
     `);
 
     return LockedShipmentRowsSchema.parse(rows).length === 1;
+  }
+
+  async lockActiveMany(
+    { shipmentIds, userId }: OwnedShipmentsRef,
+    client: Prisma.TransactionClient,
+  ): Promise<void> {
+    await client.$queryRaw(Prisma.sql`
+      SELECT shipment.id::text AS "id"
+      FROM shipments shipment
+      JOIN book_orders book_order ON book_order.id = shipment.order_id
+      WHERE shipment.id = ANY(${shipmentIds}::uuid[])
+        AND book_order.user_id = ${userId}::uuid
+        AND shipment.status = ANY(${[...SHIPMENT_ACTIVE_STATUSES]}::text[])
+      ORDER BY shipment.id
+      FOR UPDATE OF shipment
+    `);
   }
 
   receiveActive(

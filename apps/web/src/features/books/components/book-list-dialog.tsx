@@ -1,8 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
+import type { BulkFormDialogProps } from "@/components/bulk-selection/use-bulk-form";
+
+import { SelectionScopeField } from "@/components/bulk-selection/selection-scope";
+import { useBulkForm } from "@/components/bulk-selection/use-bulk-form";
 import {
   FormDialogBody,
   FormDialogFooter,
@@ -22,42 +26,37 @@ import { BOOK_LIST_IDS_MAX, BOOK_NEW_LISTS_MAX } from "../model/book-organizatio
 import { CreateListDialog } from "./create-list-dialog";
 import { ListMultiselect } from "./list-multiselect";
 
-type BookListDialogProps = {
-  bookCount: number;
-  onConfirm: (input: { listIds: string[]; newLists: ListDraft[] }) => Promise<void>;
-  onOpenChange: (open: boolean) => void;
-  open: boolean;
-};
+type BookListDialogProps = BulkFormDialogProps<{ listIds: string[]; newLists: ListDraft[] }>;
 
-export function BookListDialog({ bookCount, onConfirm, onOpenChange, open }: BookListDialogProps) {
+export function BookListDialog(props: BookListDialogProps) {
   const t = useTranslations("books.library.listDialog");
-  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
+  const { form, frame } = useFormDialog({ onClose: props.onClose, open: true });
 
   return (
     <FormDialogFrame
       {...frame}
-      description={t("description", { count: bookCount })}
+      description={t("description", { count: props.candidates.allIds.length })}
       initialFocus={focusDialogContent}
       size="standard"
-      title={t("title")}
+      title={t("bulkTitle")}
     >
-      <BookListForm {...form} onConfirm={onConfirm} />
+      <BookListForm {...form} {...props} />
     </FormDialogFrame>
   );
 }
 
 function BookListForm({
+  candidates,
   onCancel,
   onConfirm,
   onDone,
   onDraftChange,
-}: FormDialogControls & Pick<BookListDialogProps, "onConfirm">) {
+}: BookListDialogProps & FormDialogControls) {
   const t = useTranslations("books.library.listDialog");
   const listFieldId = useId();
-  const isRunningRef = useRef(false);
   const [listIds, setListIds] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<ListDraft[]>([]);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { isSubmitting, scopeField, submit, targetIds } = useBulkForm({ candidates, onDone });
   const [createOpen, setCreateOpen] = useState(false);
 
   const atMax = listIds.length + drafts.length >= BOOK_LIST_IDS_MAX;
@@ -66,25 +65,16 @@ function BookListForm({
 
   useReportCloseGuardDraft(onDraftChange, { isDirty: hasSelection, isPending: isSubmitting });
 
-  async function handleConfirm() {
-    if (!hasSelection || isRunningRef.current) return;
-    isRunningRef.current = true;
-    setIsSubmitting(true);
-    try {
-      await onConfirm({ listIds, newLists: drafts });
-      onDone();
-    } catch {
-      return;
-    } finally {
-      isRunningRef.current = false;
-      setIsSubmitting(false);
-    }
-  }
-
   return (
     <>
-      <FormDialogForm isBusy={isSubmitting} onSubmit={() => void handleConfirm()}>
+      <FormDialogForm
+        isBusy={isSubmitting}
+        onSubmit={() => {
+          if (hasSelection) void submit((ids) => onConfirm(ids, { listIds, newLists: drafts }));
+        }}
+      >
         <FormDialogBody>
+          <SelectionScopeField {...scopeField} />
           <Label htmlFor={listFieldId}>{t("listsLabel")}</Label>
           <ListMultiselect
             disabled={isSubmitting}
@@ -111,7 +101,7 @@ function BookListForm({
         </FormDialogBody>
         <FormDialogFooter
           isBusy={isSubmitting}
-          isSubmitDisabled={!hasSelection}
+          isSubmitDisabled={targetIds === null || !hasSelection}
           onCancel={onCancel}
           submitLabel={t("confirm")}
         />

@@ -6,6 +6,7 @@ import type {
   BookOrderView,
   InTransitQuickCounts,
   Nullable,
+  ReceiveShipmentsPreviewItem,
 } from "@app/shared";
 import type { OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import type { ReactNode } from "react";
@@ -26,7 +27,6 @@ import {
 
 import { deliveryKeys, matchesDeliveryKey } from "../api/delivery-keys";
 import { bookOrderQueryOptions } from "../api/use-book-order";
-import { useDeliverySelectionStore } from "../model/delivery-selection-store";
 import { DeliveryInTransit } from "./delivery-in-transit";
 import {
   makeDeliveryInTransitPage,
@@ -45,21 +45,32 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const { toastMock } = vi.hoisted(() => ({
-  toastMock: { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() },
+  toastMock: {
+    dismiss: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  },
 }));
 
 vi.mock("sonner", () => ({ toast: toastMock }));
 
+const PARCEL = {
+  travelling: "0b0f3a52-6a55-4a3c-9d0b-0f6d2c1a7e01",
+  waiting: "0b0f3a52-6a55-4a3c-9d0b-0f6d2c1a7e02",
+} as const;
+
 const travellingParcel = makeDeliveryItemRowShipment({
   activeItemsCount: 3,
-  id: "shipment-a",
+  id: PARCEL.travelling,
   status: "in_transit",
 });
 
 const waitingParcel = makeDeliveryItemRowShipment({
   activeItemsCount: 1,
   expectedDeliveryDate: null,
-  id: "shipment-b",
+  id: PARCEL.waiting,
   pickupUntil: "2026-07-20",
   status: "ready_for_pickup",
   trackingNumber: null,
@@ -72,7 +83,9 @@ let orderableTotal: number;
 let respondToBooks: (url: string) => Promise<Response>;
 let respondToList: (url: string) => Promise<Response> | Response;
 let respondToOrder: (url: string) => Promise<Response>;
+let respondToPreview: () => Promise<Response>;
 let respondToQuickCounts: (url: string) => Promise<Response>;
+let respondToReceive: () => Promise<Response>;
 let respondToStatusChange: (url: string) => Promise<Response>;
 let respondToSummary: () => Promise<Response>;
 
@@ -96,11 +109,20 @@ function asksForOrderableBooks(url: string): boolean {
 }
 
 function bulkBar(): HTMLElement {
-  return screen.getByRole("region", { name: "Масові дії" });
+  return screen.getByRole("region", { name: "Групові дії" });
 }
 
 function chipNames(): string[] {
   return screen.getAllByRole("radio").map((chip) => chip.textContent ?? "");
+}
+
+async function confirmReceive(): Promise<void> {
+  await userEvent.click(within(bulkBar()).getByRole("button", { name: "Отримати посилки" }));
+  const confirm = within(await screen.findByRole("dialog")).getByRole("button", {
+    name: "Отримати",
+  });
+  await waitFor(() => expect(confirm).toBeEnabled());
+  await userEvent.click(confirm);
 }
 
 function deferred() {
@@ -183,7 +205,7 @@ function orderDetail(storeName: string): BookOrderView {
 }
 
 function parcelCheckbox(title: string): HTMLElement {
-  return screen.getByRole("checkbox", { name: `Вибрати: ${title}` });
+  return screen.getByRole("checkbox", { name: new RegExp(`^Вибрати посилку: .*${title}`) });
 }
 
 function quickCountsRequests(): URLSearchParams[] {
@@ -193,9 +215,26 @@ function quickCountsRequests(): URLSearchParams[] {
     .map((url) => new URL(url, "http://localhost").searchParams);
 }
 
-function receiveCall(): undefined | unknown[] {
-  return fetchMock.mock.calls.find(([url]) =>
-    String(url).includes("/api/delivery/shipments/receive"),
+function readyParcel(shipmentId: string): ReceiveShipmentsPreviewItem {
+  return {
+    activeBookCount: 1,
+    contentsDigest: `digest-of-${shipmentId}`,
+    label: "NP-1",
+    shipmentId,
+    status: "ready",
+  };
+}
+
+function receiveBodies(): unknown[] {
+  return fetchMock.mock.calls
+    .filter(([url]) => String(url).endsWith("/api/delivery/shipments/receive"))
+    .map(([, init]) => JSON.parse(String(init?.body)));
+}
+
+function receivePreview(items: ReceiveShipmentsPreviewItem[]): Promise<Response> {
+  const readyCount = items.filter(({ status }) => status === "ready").length;
+  return Promise.resolve(
+    jsonResponse({ activeBookCount: readyCount, eligibleShipmentCount: readyCount, items }),
   );
 }
 
@@ -208,7 +247,7 @@ function renderPage(searchParams = "", onUrlUpdate?: OnUrlUpdateFunction) {
 }
 
 function selectAllCheckbox(): HTMLElement {
-  return within(screen.getByText(/Вибрати всі видимі посилки/)).getByRole("checkbox");
+  return screen.getByRole("checkbox", { name: /завантажен/ });
 }
 
 function statusChangeRequests(): string[] {
@@ -226,8 +265,6 @@ function summaryWithActiveOrders(): Promise<Response> {
 }
 
 beforeEach(() => {
-  useDeliverySelectionStore.getState().exitSelection();
-
   orderableTotal = 3;
   respondToBooks = () => Promise.resolve(jsonResponse(orderableBooksPage(orderableTotal)));
   respondToList = () =>
@@ -241,6 +278,9 @@ beforeEach(() => {
     );
 
   respondToOrder = (url) => Promise.reject(new Error(`unexpected ${url}`));
+  respondToPreview = () =>
+    receivePreview([readyParcel(PARCEL.travelling), readyParcel(PARCEL.waiting)]);
+  respondToReceive = () => Promise.reject(new Error("unexpected receive"));
   respondToQuickCounts = () => Promise.resolve(jsonResponse(QUICK_COUNTS));
   respondToStatusChange = (url) => Promise.reject(new Error(`unexpected ${url}`));
   respondToSummary = () => Promise.resolve(jsonResponse(makeDeliveryInTransitSummary()));
@@ -251,8 +291,10 @@ beforeEach(() => {
     if (url.includes("/in-transit/summary")) return respondToSummary();
     if (url.includes("/in-transit/quick-counts")) return respondToQuickCounts(url);
     if (url.includes("/in-transit/impact")) return Promise.resolve(jsonResponse({ items: [] }));
-    if (url.includes("/shipments/receive")) {
-      return Promise.resolve(jsonResponse({ receivedShipmentIds: ["shipment-b"], skipped: [] }));
+    if (url.endsWith("/shipments/receive-preview")) return respondToPreview();
+    if (url.endsWith("/shipments/receive")) return respondToReceive();
+    if (url.endsWith(`/shipments/${PARCEL.waiting}/receive`)) {
+      return Promise.resolve(jsonResponse(orderDetail("Yakaboo")));
     }
     if (url.includes("/api/delivery/orders/order-1")) return respondToOrder(url);
     if (url.includes("/purchase-stores")) return Promise.resolve(jsonResponse([]));
@@ -457,60 +499,116 @@ describe("DeliveryInTransit selection", () => {
     expect(selectAllCheckbox()).toBeInTheDocument();
     expect(parcelCheckbox("Посилка 1")).toBeInTheDocument();
     expect(parcelCheckbox("Посилка 2")).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: "Вибрати: Посилка 3" })).not.toBeInTheDocument();
   });
 
   it("picks the parcels of one order independently", async () => {
     renderPage();
     await enterSelection();
 
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Вибрати: Посилка 1" }));
+    await userEvent.click(parcelCheckbox("Посилка 1"));
 
     expect(parcelCheckbox("Посилка 1")).toBeChecked();
     expect(parcelCheckbox("Посилка 2")).not.toBeChecked();
-    expect(within(bulkBar()).getByText("Вибрано 1 посилку")).toBeInTheDocument();
-    expect(within(bulkBar()).getByText("3 книги")).toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(within(bulkBar()).getByText("Вибрано посилок: 1")).toBeInTheDocument();
+    expect(within(bulkBar()).getByText("Книг у посилках: 3")).toBeInTheDocument();
   });
 
-  it("walks select-all-visible from none through mixed to all and back", async () => {
+  it("walks select-all-loaded from none through mixed to all and back", async () => {
     renderPage();
     await enterSelection();
-
-    expect(await screen.findByText("Вибрати всі видимі посилки (0)")).toBeInTheDocument();
     expect(selectAllCheckbox()).not.toBeChecked();
 
     await userEvent.click(parcelCheckbox("Посилка 1"));
     expect(selectAllCheckbox()).toBePartiallyChecked();
 
     await userEvent.click(selectAllCheckbox());
-    expect(parcelCheckbox("Посилка 1")).toBeChecked();
-    expect(parcelCheckbox("Посилка 2")).toBeChecked();
-    expect(screen.getByText("Вибрати всі видимі посилки (2)")).toBeInTheDocument();
-    expect(within(bulkBar()).getByText("Вибрано 2 посилки")).toBeInTheDocument();
-    expect(within(bulkBar()).getByText("4 книги")).toBeInTheDocument();
+    expect(within(bulkBar()).getByText("Вибрано посилок: 2")).toBeInTheDocument();
+    expect(within(bulkBar()).getByText("Книг у посилках: 4")).toBeInTheDocument();
 
     await userEvent.click(selectAllCheckbox());
     expect(parcelCheckbox("Посилка 1")).not.toBeChecked();
-    expect(screen.queryByRole("region", { name: "Масові дії" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Групові дії" })).not.toBeInTheDocument();
   });
 
-  it("receives exactly the parcels that were picked", async () => {
+  it("receives only the ready parcels with the contents the preview confirmed", async () => {
+    respondToPreview = () =>
+      receivePreview([
+        readyParcel(PARCEL.travelling),
+        { label: "NP-2", shipmentId: PARCEL.waiting, status: "already_received" },
+      ]);
+    respondToReceive = () =>
+      Promise.resolve(jsonResponse({ receivedShipmentIds: [PARCEL.travelling], skipped: [] }));
     renderPage();
     await enterSelection();
+    await userEvent.click(selectAllCheckbox());
 
-    await userEvent.click(await screen.findByRole("checkbox", { name: "Вибрати: Посилка 2" }));
-    await userEvent.click(within(bulkBar()).getByRole("button", { name: "Позначити отриманими" }));
+    await confirmReceive();
+
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Групові дії" })).not.toBeInTheDocument(),
+    );
+    expect(receiveBodies()).toEqual([
+      {
+        expectedContents: [
+          { contentsDigest: `digest-of-${PARCEL.travelling}`, shipmentId: PARCEL.travelling },
+        ],
+        shipmentIds: [PARCEL.travelling],
+      },
+    ]);
+  });
+
+  it("keeps a parcel selected when its contents changed after the preview", async () => {
+    respondToPreview = () => receivePreview([readyParcel(PARCEL.waiting)]);
+    respondToReceive = () =>
+      Promise.resolve(
+        jsonResponse({
+          receivedShipmentIds: [],
+          skipped: [{ reason: "contents_changed", shipmentId: PARCEL.waiting }],
+        }),
+      );
+    renderPage();
+    await enterSelection();
+    await userEvent.click(parcelCheckbox("Посилка 2"));
+
+    await confirmReceive();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(toastMock.info).toHaveBeenCalledWith("Жоден запис не змінено", expect.anything());
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(parcelCheckbox("Посилка 2")).toBeChecked();
+  });
+
+  it("proves a lost answer with a preview and never repeats the receive", async () => {
+    respondToPreview = () => receivePreview([readyParcel(PARCEL.waiting)]);
+    respondToReceive = () => {
+      respondToPreview = () =>
+        receivePreview([{ label: "NP-1", shipmentId: PARCEL.waiting, status: "already_received" }]);
+      return Promise.reject(new TypeError("connection lost"));
+    };
+    renderPage();
+    await enterSelection();
+    await userEvent.click(parcelCheckbox("Посилка 2"));
+
+    await confirmReceive();
+
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Групові дії" })).not.toBeInTheDocument(),
+    );
+    expect(receiveBodies()).toHaveLength(1);
+    expect(toastMock.success).not.toHaveBeenCalled();
+  });
+
+  it("keeps the other parcels selected when one parcel is received on its own", async () => {
+    renderPage();
+    await enterSelection();
+    await userEvent.click(parcelCheckbox("Посилка 1"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Позначити отриманою" }));
     await userEvent.click(await screen.findByRole("button", { name: "Позначити як отримані" }));
 
-    await waitFor(() => expect(receiveCall()).toBeDefined());
-    expect(receiveCall()?.[1]).toMatchObject({
-      body: JSON.stringify({ shipmentIds: ["shipment-b"] }),
-      method: "POST",
-    });
-    await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "Масові дії" })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(parcelCheckbox("Посилка 1")).toBeChecked();
+    expect(within(bulkBar()).getByText("Вибрано посилок: 1")).toBeInTheDocument();
   });
 
   it("keeps the single-parcel receive on the card itself", async () => {
@@ -523,23 +621,18 @@ describe("DeliveryInTransit selection", () => {
     );
   });
 
-  it("drops the parcels a new quick filter took off the page", async () => {
+  it("keeps the parcels a new quick filter took off the page selected", async () => {
     renderPage();
     await enterSelection();
-
-    await screen.findByText(/Вибрати всі видимі посилки/);
     await userEvent.click(selectAllCheckbox());
-    expect(within(bulkBar()).getByText("Вибрано 2 посилки")).toBeInTheDocument();
 
     respondToList = () =>
       jsonResponse(makeDeliveryInTransitPage([itemRow("item-3", "Нічний цирк", waitingParcel)]));
-
     await userEvent.click(screen.getByRole("radio", { name: /Готові до отримання/ }));
 
-    await waitFor(() =>
-      expect(within(bulkBar()).getByText("Вибрано 1 посилку")).toBeInTheDocument(),
-    );
-    expect(within(bulkBar()).getByText("1 книга")).toBeInTheDocument();
+    expect(await within(bulkBar()).findByText("Поза завантаженими: 1")).toBeInTheDocument();
+    expect(within(bulkBar()).getByText("Вибрано посилок: 2")).toBeInTheDocument();
+    expect(within(bulkBar()).getByText("Кількість книг уточнюється")).toBeInTheDocument();
   });
 });
 

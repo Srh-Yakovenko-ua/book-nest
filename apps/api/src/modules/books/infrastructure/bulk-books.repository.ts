@@ -1,4 +1,4 @@
-import type { Nullable, OwnershipStatus, QueuePriority, ReadingStatus } from "@app/shared";
+import type { Nullable, QueuePriority, ReadingStatus } from "@app/shared";
 
 import { LoanStatusSchema, OwnershipStatusSchema, ReadingStatusSchema } from "@app/shared";
 import { Injectable } from "@nestjs/common";
@@ -6,6 +6,9 @@ import { Injectable } from "@nestjs/common";
 import type { TrashStamp } from "../../../core/trash-retention.js";
 import type { Prisma } from "../../../generated/prisma/client.js";
 import type { BookDeletionSnapshot, TrashedBookStamp } from "../domain/book-deletion.js";
+import type { BulkOwnershipSnapshot } from "../domain/bulk-ownership-decision.js";
+import type { BookRestoreSnapshot, SeriesSlot } from "../domain/bulk-restore-preview.js";
+import type { ReadingPreviewSnapshot } from "../domain/bulk-status-preview.js";
 
 import { lockActiveOwnedBooks } from "../../../core/database/active-book-lock.js";
 import { PrismaService } from "../../../core/database/prisma.service.js";
@@ -13,6 +16,7 @@ import { runInClient } from "../../../core/database/run-in-client.js";
 import { isTrashed, SOFT_DELETE_SCOPE } from "../../../core/database/soft-delete.js";
 import { NotFoundError } from "../../../core/exceptions/errors.js";
 import { BookOrderItemsRepository } from "../../delivery/index.js";
+import { READING_CYCLE_STATE } from "../domain/reading-cycle.js";
 import { ListMembershipRepository } from "./list-membership.repository.js";
 import { resequenceQueue } from "./queue-invariant.js";
 
@@ -23,13 +27,7 @@ export type BulkBookChange = {
   changedBookIds: string[];
 };
 
-export type LockedOwnershipSnapshot = {
-  hasActiveLoan: boolean;
-  hasActiveOrderItem: boolean;
-  hasPurchaseInfo: boolean;
-  id: string;
-  ownershipStatus: OwnershipStatus;
-};
+export type OwnershipSnapshot = BulkOwnershipSnapshot & { id: string };
 
 export type PagesCountSnapshot = {
   currentPage: Nullable<number>;
@@ -73,11 +71,13 @@ export class BulkBooksRepository {
       bookIds,
       listIds,
       now,
+      sourceListId,
       userId,
     }: {
       bookIds: string[];
       listIds: string[];
       now: Date;
+      sourceListId?: string;
       userId: string;
     },
     client?: Prisma.TransactionClient,
@@ -94,17 +94,27 @@ export class BulkBooksRepository {
       const ownedIds = new Set(ownedBooks.map((book) => book.id));
       const orderedOwnedIds = [...new Set(bookIds)].filter((bookId) => ownedIds.has(bookId));
 
-      const sortedListIds = await this.membershipRepository.lockOwnedActiveLists(tx, {
-        listIds,
+      const targetListIds = new Set(listIds);
+      const lockedListIds = await this.membershipRepository.lockOwnedActiveLists(tx, {
+        listIds: sourceListId === undefined ? listIds : [...listIds, sourceListId],
         userId,
       });
-      if (sortedListIds.length !== new Set(listIds).size) {
+      const selectedIds =
+        sourceListId === undefined
+          ? orderedOwnedIds
+          : await this.findOwnedIds({ bookIds: orderedOwnedIds, sourceListId, userId }, tx);
+      if (selectedIds.length === 0) {
+        return { activeBookIds: [], changedBookIds: [] };
+      }
+
+      const sortedListIds = lockedListIds.filter((listId) => targetListIds.has(listId));
+      if (sortedListIds.length !== targetListIds.size) {
         throw new NotFoundError(LIST_NOT_FOUND_MESSAGE);
       }
       const affectedBookIds = new Set<string>();
       for (const listId of sortedListIds) {
         const appendedBookIds = await this.membershipRepository.appendMany(tx, {
-          bookIds: orderedOwnedIds,
+          bookIds: selectedIds,
           listId,
         });
         if (appendedBookIds.length > 0) {
@@ -115,7 +125,7 @@ export class BulkBooksRepository {
         }
       }
 
-      return { activeBookIds: orderedOwnedIds, changedBookIds: [...affectedBookIds] };
+      return { activeBookIds: selectedIds, changedBookIds: [...affectedBookIds] };
     });
   }
 
@@ -180,22 +190,65 @@ export class BulkBooksRepository {
     );
   }
 
+  async findOccupiedSeriesSlots({
+    slots,
+    userId,
+  }: {
+    slots: SeriesSlot[];
+    userId: string;
+  }): Promise<SeriesSlot[]> {
+    if (slots.length === 0) {
+      return [];
+    }
+    const books = await this.prisma.book.findMany({
+      select: { partNumber: true, seriesId: true },
+      where: {
+        ...SOFT_DELETE_SCOPE.active,
+        OR: slots.map(({ partNumber, seriesId }) => ({ partNumber, seriesId })),
+        userId,
+      },
+    });
+    return books.flatMap(({ partNumber, seriesId }) =>
+      partNumber === null || seriesId === null ? [] : [{ partNumber, seriesId }],
+    );
+  }
+
   async findOwnedIds(
     {
       bookIds,
+      sourceListId,
       userId,
     }: {
       bookIds: string[];
+      sourceListId?: string;
       userId: string;
     },
     client: Prisma.TransactionClient = this.prisma,
   ): Promise<string[]> {
     const ownedBooks = await client.book.findMany({
       select: { id: true },
-      where: { ...SOFT_DELETE_SCOPE.active, id: { in: bookIds }, userId },
+      where: {
+        ...SOFT_DELETE_SCOPE.active,
+        id: { in: bookIds },
+        lists:
+          sourceListId === undefined
+            ? undefined
+            : { some: { list: { ...SOFT_DELETE_SCOPE.active, userId }, listId: sourceListId } },
+        userId,
+      },
     });
     const ownedIds = new Set(ownedBooks.map((book) => book.id));
     return [...new Set(bookIds)].filter((id) => ownedIds.has(id));
+  }
+
+  findOwnershipSnapshots({
+    bookIds,
+    userId,
+  }: {
+    bookIds: string[];
+    userId: string;
+  }): Promise<OwnershipSnapshot[]> {
+    return this.readOwnershipSnapshots({ bookIds, userId }, this.prisma);
   }
 
   async findPagesCountSnapshots(
@@ -232,6 +285,68 @@ export class BulkBooksRepository {
       queuePosition: book.queuePosition,
       readingStatus: ReadingStatusSchema.parse(book.readingStatus),
     }));
+  }
+
+  async findReadingPreviewSnapshots({
+    bookIds,
+    userId,
+  }: {
+    bookIds: string[];
+    userId: string;
+  }): Promise<ReadingPreviewSnapshot[]> {
+    const books = await this.prisma.book.findMany({
+      select: {
+        id: true,
+        pagesCount: true,
+        queuePosition: true,
+        readingCycles: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { endedAt: true, finishedAt: true, id: true, startedAt: true },
+          take: 1,
+          where: { state: READING_CYCLE_STATE.active, userId },
+        },
+        readingProgress: {
+          select: {
+            abandonedAt: true,
+            currentPage: true,
+            finishedAt: true,
+            impression: true,
+            lastProgressUpdateAt: true,
+            note: true,
+            pausedAt: true,
+            rating: true,
+            startedAt: true,
+          },
+        },
+        readingStatus: true,
+      },
+      where: { ...SOFT_DELETE_SCOPE.active, id: { in: bookIds }, userId },
+    });
+    return books.map((book) => {
+      const activeCycle = book.readingCycles.at(0);
+      return {
+        activeCycle:
+          activeCycle === undefined ? null : { ...activeCycle, state: READING_CYCLE_STATE.active },
+        id: book.id,
+        pagesCount: book.pagesCount,
+        progress: book.readingProgress,
+        queuePosition: book.queuePosition,
+        readingStatus: ReadingStatusSchema.parse(book.readingStatus),
+      };
+    });
+  }
+
+  findRestoreSnapshots({
+    bookIds,
+    userId,
+  }: {
+    bookIds: string[];
+    userId: string;
+  }): Promise<BookRestoreSnapshot[]> {
+    return this.prisma.book.findMany({
+      select: { deletedAt: true, id: true, partNumber: true, seriesId: true, title: true },
+      where: { id: { in: bookIds }, userId },
+    });
   }
 
   async findTagNamesByBookId(
@@ -274,33 +389,24 @@ export class BulkBooksRepository {
   async lockOwnershipSnapshots(
     { bookIds, userId }: { bookIds: string[]; userId: string },
     client: Prisma.TransactionClient,
-  ): Promise<LockedOwnershipSnapshot[]> {
+  ): Promise<OwnershipSnapshot[]> {
     const lockedIds = await lockActiveOwnedBooks({ bookIds, userId }, client);
     if (lockedIds.length === 0) {
       return [];
     }
+    return this.readOwnershipSnapshots({ bookIds: lockedIds, userId }, client);
+  }
 
-    const books = await client.book.findMany({
-      orderBy: { id: "asc" },
-      select: {
-        id: true,
-        loans: { select: { id: true }, take: 1, where: { status: "active" } },
-        ownershipStatus: true,
-        purchaseInfo: { select: { id: true } },
-      },
-      where: { id: { in: lockedIds } },
+  async lockSourceListMembers(
+    { bookIds, sourceListId, userId }: { bookIds: string[]; sourceListId: string; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    await lockActiveOwnedBooks({ bookIds, userId }, client);
+    await this.membershipRepository.lockOwnedActiveLists(client, {
+      listIds: [sourceListId],
+      userId,
     });
-    const activeOrderBookIds = new Set(
-      await this.bookOrderItemsRepository.findActiveBookIds({ bookIds: lockedIds, userId }, client),
-    );
-
-    return books.map((book) => ({
-      hasActiveLoan: book.loans.length > 0,
-      hasActiveOrderItem: activeOrderBookIds.has(book.id),
-      hasPurchaseInfo: book.purchaseInfo !== null,
-      id: book.id,
-      ownershipStatus: OwnershipStatusSchema.parse(book.ownershipStatus),
-    }));
+    return this.findOwnedIds({ bookIds, sourceListId, userId }, client);
   }
 
   async markPagesCountUnavailable(
@@ -327,16 +433,21 @@ export class BulkBooksRepository {
       bookIds,
       isFavorite,
       now,
+      sourceListId,
       userId,
     }: {
       bookIds: string[];
       isFavorite: boolean;
       now: Date;
+      sourceListId?: string;
       userId: string;
     },
     client: Prisma.TransactionClient,
   ): Promise<BulkBookChange> {
-    const activeBookIds = await lockActiveOwnedBooks({ bookIds, userId }, client);
+    const activeBookIds =
+      sourceListId === undefined
+        ? await lockActiveOwnedBooks({ bookIds, userId }, client)
+        : await this.lockSourceListMembers({ bookIds, sourceListId, userId }, client);
     const changedBooks = await client.book.updateManyAndReturn({
       data: { favoriteAddedAt: isFavorite ? now : null, isFavorite },
       select: { id: true },
@@ -456,5 +567,32 @@ export class BulkBooksRepository {
       activeLoanBookIds: new Set(activeLoans.map((loan) => loan.bookId)),
       activeOrderBookIds: new Set(activeOrderBookIds),
     };
+  }
+
+  private async readOwnershipSnapshots(
+    { bookIds, userId }: { bookIds: string[]; userId: string },
+    client: Prisma.TransactionClient,
+  ): Promise<OwnershipSnapshot[]> {
+    const books = await client.book.findMany({
+      orderBy: { id: "asc" },
+      select: {
+        id: true,
+        loans: { select: { id: true }, take: 1, where: { status: "active" } },
+        ownershipStatus: true,
+        purchaseInfo: { select: { id: true } },
+      },
+      where: { ...SOFT_DELETE_SCOPE.active, id: { in: bookIds }, userId },
+    });
+    const activeOrderBookIds = new Set(
+      await this.bookOrderItemsRepository.findActiveBookIds({ bookIds, userId }, client),
+    );
+
+    return books.map((book) => ({
+      hasActiveLoan: book.loans.length > 0,
+      hasActiveOrderItem: activeOrderBookIds.has(book.id),
+      hasPurchaseInfo: book.purchaseInfo !== null,
+      id: book.id,
+      ownershipStatus: OwnershipStatusSchema.parse(book.ownershipStatus),
+    }));
   }
 }

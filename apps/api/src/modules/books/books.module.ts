@@ -46,6 +46,7 @@ import { BookStoreLinkService } from "./application/book-store-link.service.js";
 import { BookViewAssembler } from "./application/book-view-assembler.js";
 import { BooksService } from "./application/books.service.js";
 import { BulkBooksService } from "./application/bulk-books.service.js";
+import { BulkPreviewService } from "./application/bulk-preview.service.js";
 import { DedicationsService } from "./application/dedications.service.js";
 import { ListDetailsService } from "./application/list-details.service.js";
 import { ListFacetsService } from "./application/list-facets.service.js";
@@ -73,6 +74,7 @@ import { ReadingHistoryStateRepository } from "./infrastructure/reading-history-
 
 @Module({
   controllers: [
+    BulkBooksController,
     BooksController,
     BookReadingController,
     BookOwnershipController,
@@ -80,7 +82,6 @@ import { ReadingHistoryStateRepository } from "./infrastructure/reading-history-
     BookLoanController,
     BookDeliveryController,
     BookStoreLinkController,
-    BulkBooksController,
     ListDetailsController,
     ListMembershipController,
     BookListsController,
@@ -137,6 +138,7 @@ import { ReadingHistoryStateRepository } from "./infrastructure/reading-history-
     BookStoreLinkRepository,
     BulkBooksService,
     BulkBooksRepository,
+    BulkPreviewService,
     ListDetailsService,
     ListBooksRepository,
     ListFacetsService,

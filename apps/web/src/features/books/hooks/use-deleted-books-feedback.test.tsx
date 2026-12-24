@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { TRASH_RESTORE_ERROR_CODES } from "@app/shared";
+import { BulkRestoreInputSchema, TRASH_RESTORE_ERROR_CODES } from "@app/shared";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { createTranslator, NextIntlClientProvider } from "next-intl";
@@ -40,6 +40,16 @@ const READERS = {
 const TONES = ["error", "info", "success", "warning"] as const;
 const ALREADY_ACTIVE = { code: TRASH_RESTORE_ERROR_CODES.alreadyActive, message: "Active" };
 
+const BULK_RESTORE_PATH = "/api/books/bulk/restore";
+
+const BULK_STATUS = {
+  alreadyActive: "already_active",
+  networkError: "unknown",
+  rejected: "failed",
+  restored: "restored",
+  serverError: "unknown",
+} as const satisfies Record<RestoreReply, string>;
+
 type RestoreReply = "alreadyActive" | "networkError" | "rejected" | "restored" | "serverError";
 
 const RESTORE_REPLY: Record<RestoreReply, (bookId: string) => Promise<Response>> = {
@@ -64,6 +74,16 @@ function bookIdAt(index: number): string {
   return `aaaaaaaa-aaaa-4aaa-8aaa-${String(index + 1).padStart(12, "0")}`;
 }
 
+function bulkRestoreReply(init: RequestInit | undefined): Promise<Response> {
+  const { receipts } = BulkRestoreInputSchema.parse(JSON.parse(String(init?.body)));
+  const items = receipts.map(({ bookId }) => ({
+    bookId,
+    status: BULK_STATUS[restoreReplies.get(bookId) ?? "serverError"],
+  }));
+  const affected = items.filter(({ status }) => status === "restored").length;
+  return Promise.resolve(jsonResponse({ affected, items }));
+}
+
 function deletedBatch(replies: readonly RestoreReply[]): BulkDeleteReport {
   const deleted = replies.map((reply, index) => {
     const bookId = bookIdAt(index);
@@ -74,7 +94,6 @@ function deletedBatch(replies: readonly RestoreReply[]): BulkDeleteReport {
     deleted,
     notDeleted: 0,
     reasons: [],
-    settledIds: deleted.map(({ bookId }) => bookId),
     total: deleted.length,
   };
 }
@@ -129,6 +148,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockImplementation((input, init) => {
     const { pathname } = new URL(String(input), "http://localhost");
+    if (pathname === BULK_RESTORE_PATH) return bulkRestoreReply(init);
     const bookId = [...restoreReplies.keys()].find((id) => pathname === `/api/books/${id}/restore`);
     const reply = bookId === undefined ? undefined : restoreReplies.get(bookId);
     if (init?.method !== "POST" || bookId === undefined || reply === undefined) {
@@ -193,7 +213,6 @@ describe("useDeletedBooksFeedback after a bulk delete", () => {
       deleted: [],
       notDeleted: 2,
       reasons: ["activeLoan"],
-      settledIds: [],
       total: 2,
     };
 
@@ -242,15 +261,21 @@ describe("useDeletedBooksFeedback bulk restore result", () => {
     expect(toast.warning).toHaveBeenLastCalledWith(outcomeCopy.unknownTitle, expect.anything());
   });
 
-  it("sends one restore per book and does not retry the unconfirmed ones", async () => {
+  it("sends one request for several books and does not retry the unconfirmed ones", async () => {
     await restoreBatch(["serverError", "networkError"]);
 
     await screen.findByText(outcomeCopy.unknownTitle);
 
-    expect(restoreRequestPaths()).toEqual([
-      `/api/books/${bookIdAt(0)}/restore`,
-      `/api/books/${bookIdAt(1)}/restore`,
-    ]);
+    expect(restoreRequestPaths()).toEqual([BULK_RESTORE_PATH]);
+  });
+
+  it("restores a single deleted book through its own endpoint", async () => {
+    await restoreBatch(["restored"]);
+
+    expect(
+      await screen.findByText(feedbackCopy("booksRestored", { count: 1 })),
+    ).toBeInTheDocument();
+    expect(restoreRequestPaths()).toEqual([`/api/books/${bookIdAt(0)}/restore`]);
   });
 
   it("warns with the already restored and unconfirmed books when nothing else happened", async () => {

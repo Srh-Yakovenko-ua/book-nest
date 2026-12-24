@@ -1,12 +1,11 @@
 import type {
-  BulkActionReasonCode,
   BulkActionResult,
-  BulkBookIds,
   BulkFavoriteInput,
   BulkListsInput,
   BulkOwnershipStatusInput,
   BulkPagesCountInput,
   BulkPagesCountResult,
+  BulkReadingQueueInput,
   BulkReadingStatusInput,
   BulkTagsInput,
   QueuePriority,
@@ -23,6 +22,8 @@ import { Injectable } from "@nestjs/common";
 import { parseISO } from "date-fns";
 
 import type { Prisma } from "../../../generated/prisma/client.js";
+import type { BulkActionSkip } from "../domain/bulk-action-result.js";
+import type { BulkBookChange } from "../infrastructure/bulk-books.repository.js";
 
 import { TransactionRunner } from "../../../core/database/transaction-runner.js";
 import { BadRequestError } from "../../../core/exceptions/errors.js";
@@ -31,15 +32,12 @@ import { UserSettingsContextService } from "../../profile/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
 import { TagsService } from "../../tags/index.js";
 import { resolveBookTagsAddition } from "../domain/book-tag-limit.js";
-import {
-  buildBulkActionResult,
-  skipReasonForBooks,
-  toBulkReasonCode,
-} from "../domain/bulk-action-result.js";
+import { buildBulkActionResult, skipForBooks, toBulkSkip } from "../domain/bulk-action-result.js";
 import { decideBulkOwnershipChange } from "../domain/bulk-ownership-decision.js";
 import { canBulkAddToReadingQueue } from "../domain/bulk-queue-eligibility.js";
 import { decideBulkReadingChange } from "../domain/bulk-reading-decision.js";
 import { buildProgressEvent } from "../domain/reading-progress-event.js";
+import { SourceListEmptiedError } from "../domain/source-list-emptied.error.js";
 import { BooksRepository } from "../infrastructure/books.repository.js";
 import { BulkBooksRepository } from "../infrastructure/bulk-books.repository.js";
 import { ReadingLifecycleCoordinator } from "./reading-lifecycle.coordinator.js";
@@ -78,7 +76,7 @@ export class BulkBooksService {
       );
 
       const missingNamesByBookId = new Map<string, string[]>();
-      const skipReasonByBookId = new Map<string, BulkActionReasonCode>();
+      const skipByBookId = new Map<string, BulkActionSkip>();
       for (const bookId of activeBookIds) {
         const addition = resolveBookTagsAddition({
           currentNames: currentNamesByBookId.get(bookId) ?? new Set<string>(),
@@ -88,7 +86,12 @@ export class BulkBooksService {
           missingNamesByBookId.set(bookId, addition.missingNames);
           continue;
         }
-        skipReasonByBookId.set(bookId, addition.kind);
+        skipByBookId.set(
+          bookId,
+          addition.kind === "already_set"
+            ? { reasonCode: "already_set" }
+            : { detailCode: "tag_limit", reasonCode: "not_eligible" },
+        );
       }
 
       const changedBookIds = await this.linkMissingTags(
@@ -98,7 +101,7 @@ export class BulkBooksService {
       return buildBulkActionResult({
         changedBookIds,
         requestedBookIds: input.bookIds,
-        skipReasonByBookId,
+        skipByBookId,
       });
     });
   }
@@ -110,34 +113,14 @@ export class BulkBooksService {
     input: BulkListsInput;
     userId: string;
   }): Promise<BulkActionResult> {
-    const now = new Date();
-    const { activeBookIds, changedBookIds } = await this.transactionRunner.run(async (tx) => {
-      const ownedBookIds = await this.bulkBooksRepository.findOwnedIds(
-        { bookIds: input.bookIds, userId },
-        tx,
-      );
-      if (ownedBookIds.length === 0) {
-        return { activeBookIds: [], changedBookIds: [] };
-      }
-      const listIds = await this.listsService.resolveListsForBook(
-        { input: { listIds: input.listIds, newLists: input.newLists }, userId },
-        tx,
-      );
-      if (listIds.length === 0) {
-        return { activeBookIds: ownedBookIds, changedBookIds: [] };
-      }
-      return this.bulkBooksRepository.addToLists(
-        { bookIds: ownedBookIds, listIds, now, userId },
-        tx,
-      );
-    });
+    const { activeBookIds, changedBookIds } = await this.writeListMemberships({ input, userId });
 
     return buildBulkActionResult({
       changedBookIds,
       requestedBookIds: input.bookIds,
-      skipReasonByBookId: skipReasonForBooks({
+      skipByBookId: skipForBooks({
         bookIds: activeBookIds,
-        reasonCode: "already_set",
+        skip: { reasonCode: "already_set" },
       }),
     });
   }
@@ -146,7 +129,7 @@ export class BulkBooksService {
     input,
     userId,
   }: {
-    input: BulkBookIds;
+    input: BulkReadingQueueInput;
     userId: string;
   }): Promise<BulkActionResult> {
     const orderedBookIds = [...new Set(input.bookIds)];
@@ -154,20 +137,29 @@ export class BulkBooksService {
     return this.transactionRunner.run(async (tx) => {
       await this.booksRepository.acquireUserQueueLock(userId, tx);
 
+      const selectableBookIds =
+        input.sourceListId === undefined
+          ? orderedBookIds
+          : await this.bulkBooksRepository.lockSourceListMembers(
+              { bookIds: orderedBookIds, sourceListId: input.sourceListId, userId },
+              tx,
+            );
       const candidates = await this.bulkBooksRepository.findQueueCandidates(
-        { bookIds: orderedBookIds, userId },
+        { bookIds: selectableBookIds, userId },
         tx,
       );
       const eligibleIds = new Set<string>();
-      const skipReasonByBookId = new Map<string, BulkActionReasonCode>();
+      const skipByBookId = new Map<string, BulkActionSkip>();
       for (const candidate of candidates) {
         if (canBulkAddToReadingQueue(candidate)) {
           eligibleIds.add(candidate.id);
           continue;
         }
-        skipReasonByBookId.set(
+        skipByBookId.set(
           candidate.id,
-          candidate.queuePosition === null ? "not_eligible" : "already_set",
+          candidate.queuePosition === null
+            ? { detailCode: "not_queueable", reasonCode: "not_eligible" }
+            : { reasonCode: "already_set" },
         );
       }
 
@@ -183,7 +175,7 @@ export class BulkBooksService {
       return buildBulkActionResult({
         changedBookIds: appendedBookIds,
         requestedBookIds: orderedBookIds,
-        skipReasonByBookId,
+        skipByBookId,
       });
     });
   }
@@ -198,7 +190,13 @@ export class BulkBooksService {
     const now = new Date();
     const { activeBookIds, changedBookIds } = await this.transactionRunner.run((tx) =>
       this.bulkBooksRepository.setFavorite(
-        { bookIds: input.bookIds, isFavorite: input.isFavorite, now, userId },
+        {
+          bookIds: input.bookIds,
+          isFavorite: input.isFavorite,
+          now,
+          sourceListId: input.sourceListId,
+          userId,
+        },
         tx,
       ),
     );
@@ -206,9 +204,9 @@ export class BulkBooksService {
     return buildBulkActionResult({
       changedBookIds,
       requestedBookIds: input.bookIds,
-      skipReasonByBookId: skipReasonForBooks({
+      skipByBookId: skipForBooks({
         bookIds: activeBookIds,
-        reasonCode: "already_set",
+        skip: { reasonCode: "already_set" },
       }),
     });
   }
@@ -235,11 +233,16 @@ export class BulkBooksService {
       );
 
       const changedBookIds: string[] = [];
-      const skipReasonByBookId = new Map<string, BulkActionReasonCode>();
+      const skipByBookId = new Map<string, BulkActionSkip>();
       for (const snapshot of snapshots) {
-        const decision = decideBulkOwnershipChange({ now, snapshot, target });
+        const decision = decideBulkOwnershipChange({
+          expectedSource: input.expectedSource,
+          now,
+          snapshot,
+          target,
+        });
         if (decision.outcome === "skip") {
-          skipReasonByBookId.set(snapshot.id, toBulkReasonCode(decision.reason));
+          skipByBookId.set(snapshot.id, toBulkSkip(decision.reason));
           continue;
         }
         const outcome = await this.booksRepository.applyOwnershipChange(
@@ -253,13 +256,18 @@ export class BulkBooksService {
           changedBookIds.push(snapshot.id);
           continue;
         }
-        skipReasonByBookId.set(snapshot.id, "not_eligible");
+        skipByBookId.set(
+          snapshot.id,
+          outcome === "status-conflict"
+            ? toBulkSkip("source-changed")
+            : { reasonCode: "not_eligible" },
+        );
       }
 
       return buildBulkActionResult({
         changedBookIds,
         requestedBookIds: input.bookIds,
-        skipReasonByBookId,
+        skipByBookId,
       });
     });
   }
@@ -279,7 +287,7 @@ export class BulkBooksService {
       return buildBulkActionResult({
         changedBookIds: [],
         requestedBookIds: input.bookIds,
-        skipReasonByBookId: new Map(),
+        skipByBookId: new Map(),
       });
     }
 
@@ -296,14 +304,14 @@ export class BulkBooksService {
       }
 
       const changedBookIds: string[] = [];
-      const skipReasonByBookId = new Map<string, BulkActionReasonCode>();
+      const skipByBookId = new Map<string, BulkActionSkip>();
       for (const bookId of orderedBookIds) {
         const outcome = await this.applyReadingStatus({ bookId, target, today, tx, userId });
         if (outcome === "changed") {
           changedBookIds.push(bookId);
           continue;
         }
-        skipReasonByBookId.set(bookId, outcome);
+        skipByBookId.set(bookId, outcome);
       }
 
       if (changedBookIds.length > 0) {
@@ -317,7 +325,7 @@ export class BulkBooksService {
       return buildBulkActionResult({
         changedBookIds,
         requestedBookIds: input.bookIds,
-        skipReasonByBookId,
+        skipByBookId,
       });
     });
   }
@@ -400,10 +408,10 @@ export class BulkBooksService {
     today: string;
     tx: Prisma.TransactionClient;
     userId: string;
-  }): Promise<"changed" | BulkActionReasonCode> {
+  }): Promise<"changed" | BulkActionSkip> {
     const book = await this.booksRepository.findOwnedById(userId, bookId, tx);
     if (book === null) {
-      return "unavailable";
+      return { reasonCode: "unavailable" };
     }
 
     const currentStatus = ReadingStatusSchema.parse(book.readingStatus);
@@ -417,7 +425,7 @@ export class BulkBooksService {
       target,
     });
     if (decision.outcome === "skip") {
-      return toBulkReasonCode(decision.reason);
+      return toBulkSkip(decision.reason);
     }
 
     await this.booksRepository.applyReadingChange(userId, bookId, decision.patch, tx);
@@ -480,5 +488,47 @@ export class BulkBooksService {
       await this.booksRepository.acquireBookLock(bookId, tx);
     }
     return this.booksRepository.lockActiveOwnedBooks({ bookIds: ownedBookIds, userId }, tx);
+  }
+
+  private async writeListMemberships({
+    input,
+    userId,
+  }: {
+    input: BulkListsInput;
+    userId: string;
+  }): Promise<BulkBookChange> {
+    const { sourceListId } = input;
+    const now = new Date();
+    try {
+      return await this.transactionRunner.run(async (tx) => {
+        const ownedBookIds = await this.bulkBooksRepository.findOwnedIds(
+          { bookIds: input.bookIds, sourceListId, userId },
+          tx,
+        );
+        if (ownedBookIds.length === 0) {
+          return { activeBookIds: [], changedBookIds: [] };
+        }
+        const listIds = await this.listsService.resolveListsForBook(
+          { input: { listIds: input.listIds, newLists: input.newLists }, userId },
+          tx,
+        );
+        if (listIds.length === 0) {
+          return { activeBookIds: ownedBookIds, changedBookIds: [] };
+        }
+        const change = await this.bulkBooksRepository.addToLists(
+          { bookIds: ownedBookIds, listIds, now, sourceListId, userId },
+          tx,
+        );
+        if (sourceListId !== undefined && change.activeBookIds.length === 0) {
+          throw new SourceListEmptiedError();
+        }
+        return change;
+      });
+    } catch (error) {
+      if (error instanceof SourceListEmptiedError) {
+        return { activeBookIds: [], changedBookIds: [] };
+      }
+      throw error;
+    }
   }
 }

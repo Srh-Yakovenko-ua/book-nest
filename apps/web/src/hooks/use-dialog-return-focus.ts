@@ -6,6 +6,8 @@ import { useLayoutEffect, useRef } from "react";
 
 const PAGE_LANDMARK = "main h1, main h2, main";
 
+export const RETURN_FOCUS_ATTRIBUTE = "data-return-focus";
+
 export function useDialogReturnFocus({
   onCloseAutoFocus,
   open,
@@ -26,6 +28,13 @@ export function useDialogReturnFocus({
     const opener = openerRef.current;
     if (opener?.isConnected && !opener.matches(":disabled")) {
       opener.focus({ preventScroll: true });
+      return;
+    }
+    const fallback = document.querySelector<HTMLElement>(
+      `[${RETURN_FOCUS_ATTRIBUTE}]:not(:disabled)`,
+    );
+    if (fallback !== null) {
+      fallback.focus({ preventScroll: true });
       return;
     }
     focusLandmark(document.querySelector<HTMLElement>(PAGE_LANDMARK));

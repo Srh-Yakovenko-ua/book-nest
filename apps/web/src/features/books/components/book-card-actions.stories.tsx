@@ -16,15 +16,8 @@ const cardActionLabels = messages.books.library.actions;
 
 const noopActions: LibraryActions = {
   isBookPending: () => false,
-  onAddTags: async () => ({ affected: 0 }),
-  onAddToList: async () => ({ affected: 0 }),
-  onAddToQueue: async () => ({ affected: 0 }),
-  onChangeOwnership: async () => ({ affected: 0 }),
-  onChangeReadingStatus: async () => ({ affected: 0 }),
-  onDelete: async () => "settled",
   onEdit: () => {},
   onRemoveFromQueue: async () => true,
-  onSetFavorite: async () => ({ affected: 0 }),
   onToggleFavorite: () => {},
 };
 

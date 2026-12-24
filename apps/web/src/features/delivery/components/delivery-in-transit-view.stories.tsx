@@ -4,8 +4,11 @@ import { expect, waitFor } from "storybook/test";
 
 import type { ContentActivity } from "@/lib/content-state";
 
+import { SelectionHeader } from "@/components/bulk-selection/selection-controls";
+
 import { DeliveryInTransitView } from "./delivery-in-transit-view";
 import { DeliveryOrderCard } from "./delivery-order-card";
+import { DeliverySelectionHarness } from "./delivery-selection.fixtures";
 import { DeliverySummaryCards } from "./delivery-summary-cards";
 import { deliveryOrderCardModels } from "./delivery.fixtures";
 
@@ -51,10 +54,7 @@ const meta = {
         onEditBook={() => {}}
         onManage={() => {}}
         onReceiveShipment={() => {}}
-        onToggleSelectShipment={() => {}}
         preparingEdit={false}
-        selectedShipmentIds={new Set()}
-        selectionMode={false}
       />
     ),
     showToolbar: false,
@@ -62,6 +62,17 @@ const meta = {
     toolbar: null,
   },
   component: DeliveryInTransitView,
+  decorators: [
+    (Story) => (
+      <DeliverySelectionHarness
+        shipmentIds={deliveryOrderCardModels.flatMap(({ shipments }) =>
+          shipments.flatMap(({ id }) => (id === null ? [] : [id])),
+        )}
+      >
+        <Story />
+      </DeliverySelectionHarness>
+    ),
+  ],
   parameters: { layout: "fullscreen" },
   tags: ["ai-generated"],
   title: "Delivery/DeliveryInTransitView",
@@ -113,14 +124,15 @@ export const FilteredEmpty: Story = {
 export const Ready: Story = {
   args: {
     content: { items: deliveryOrderCardModels, kind: "ready" },
-    selectAll: { checked: false, count: 0, onToggle: () => {} },
+    selectionHeader: <SelectionHeader />,
     showToolbar: true,
     toolbar: <div />,
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await waitFor(() => expect(canvas.getByText("Таємна історія")).toBeVisible());
     await expect(canvas.getByText("Американські боги")).toBeVisible();
     await expect(canvas.getByText("Ще не відправлено")).toBeVisible();
-    await expect(canvas.getByText(/Вибрати всі видимі посилки/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Вибрати" }));
+    await expect(canvas.getByText(/Вибрати всі завантажені посилки/)).toBeVisible();
   },
 };

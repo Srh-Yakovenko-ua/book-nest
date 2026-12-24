@@ -1,41 +1,43 @@
 "use client";
 
-import type { BookView, BulkActionResult } from "@app/shared";
+import type { BookView, Nullable } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 
+import { idsWithOutcome, settledIds } from "@/components/bulk-selection/operation-model";
+import { useBulkOperation } from "@/components/bulk-selection/use-bulk-operation";
+import {
+  FormDialogBody,
+  FormDialogFooter,
+  FormDialogForm,
+  FormDialogFrame,
+} from "@/components/form-dialog-frame";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { UnknownOutcomeNotice } from "@/components/unknown-outcome-notice";
+import { useReportCloseGuardDraft } from "@/hooks/use-close-guard";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { useSubmissionOutcome } from "@/hooks/use-submission-outcome";
-import { assertNever } from "@/lib/assert-never";
+import { type FormDialogControls, useFormDialog } from "@/hooks/use-form-dialog";
 import { ownershipStatuses } from "@/lib/book-status";
-import { keepFocusInDialogWhileDisabled } from "@/lib/dialog-initial-focus";
-import { linkSavedToast } from "@/lib/recovery-feedback";
+import { focusDialogContent } from "@/lib/dialog-initial-focus";
 import { cn } from "@/lib/utils";
 
+import type { LibraryBooksPage } from "../api/use-books";
 import type { UnsetOwnershipTarget } from "../model/unset-ownership";
 
-import { useReadFreshBook } from "../api/use-book";
+import { bookKeys } from "../api/book-keys";
 import { useBulkOwnershipStatus } from "../api/use-book-actions";
-import { useBookMutationSync } from "../api/use-book-mutation-sync";
 import { useLibraryBooks } from "../api/use-books";
-import { useMarkOwned, useWantToBuy } from "../api/use-ownership";
+import { useBookReadBack } from "../hooks/use-book-bulk-operations";
+import { useStatusTarget } from "../hooks/use-status-target";
+import { outcomeOfWrite } from "../model/book-bulk-outcomes";
 import { booksSharingIdentity } from "../model/book-edition";
-import { UNSET_OWNERSHIP, unsetOwnershipParams } from "../model/unset-ownership";
+import { bulkAsRequested } from "../model/bulk-result";
+import { toKnownBook } from "../model/known-book";
+import { shownBooksToAdd, UNSET_OWNERSHIP, unsetOwnershipParams } from "../model/unset-ownership";
 import { useBookEdition } from "../model/use-book-edition";
 import {
   BookPickerLoadError,
@@ -43,10 +45,17 @@ import {
   BookPickerResults,
   BookPickerSelected,
 } from "./book-picker";
+import { BookOperationResult } from "./book-selection-items";
 import { StatusChipGroup } from "./status-chip-group";
+import { StatusPreviewSummary } from "./status-preview-summary";
 
 const PICKER_SCROLL_AREA =
   "rounded-lg border border-border [&>[data-slot=scroll-area-viewport]>div]:block!";
+
+const UNSET_SOURCE = {
+  booksOf: (page: LibraryBooksPage) => page.items,
+  queryKey: bookKeys.lists,
+} as const;
 
 export function UnsetOwnershipDialog({
   onOpenChange,
@@ -56,53 +65,39 @@ export function UnsetOwnershipDialog({
   open: boolean;
 }) {
   const t = useTranslations("books.unsetOwnership");
-  const [isSaving, setIsSaving] = useState(false);
+  const { form, frame } = useFormDialog({ onClose: () => onOpenChange(false), open });
 
   return (
-    <Dialog onOpenChange={(next) => !isSaving && onOpenChange(next)} open={open}>
-      <DialogContent
-        aria-busy={isSaving}
-        className="sm:max-w-3xl"
-        onOpenAutoFocus={keepFocusInDialogWhileDisabled}
-      >
-        <DialogHeader>
-          <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("subtitle")}</DialogDescription>
-        </DialogHeader>
-        {open ? (
-          <UnsetOwnershipForm onDone={() => onOpenChange(false)} onPendingChange={setIsSaving} />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <FormDialogFrame
+      {...frame}
+      description={t("subtitle")}
+      initialFocus={focusDialogContent}
+      size="wide"
+      title={t("title")}
+    >
+      <UnsetOwnershipForm {...form} />
+    </FormDialogFrame>
   );
 }
 
-function UnsetOwnershipForm({
-  onDone,
-  onPendingChange,
-}: {
-  onDone: () => void;
-  onPendingChange: (isPending: boolean) => void;
-}) {
+function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogControls) {
   const t = useTranslations("books.unsetOwnership");
+  const tMode = useTranslations("common.bulkSelection.mode");
+  const tResult = useTranslations("common.bulkSelection.result");
+  const tSaved = useTranslations("books.library.bulkResult");
   const tOptions = useTranslations("books.ownershipStatus.options");
   const tPicker = useTranslations("books.singlePicker");
   const editionOf = useBookEdition();
+  const readBackOf = useBookReadBack(UNSET_SOURCE);
   const selectedPaneRef = useRef<HTMLElement>(null);
 
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<BookView[]>([]);
-  const [status, setStatus] = useState<UnsetOwnershipTarget>(UNSET_OWNERSHIP.defaultStatus);
-  const [isSelectingAll, setIsSelectingAll] = useState(false);
+  const [target, setTarget] = useState<Nullable<UnsetOwnershipTarget>>(null);
   const debouncedSearch = useDebouncedValue(search, UNSET_OWNERSHIP.searchDebounceMs);
 
+  const operation = useBulkOperation(null);
   const setOwnership = useBulkOwnershipStatus();
-  const markOwned = useMarkOwned();
-  const wantToBuy = useWantToBuy();
-  const readFreshBook = useReadFreshBook();
-  const syncBook = useBookMutationSync();
-  const { isChecking, isUnresolved, notice, submit } = useSubmissionOutcome();
-  const isSaving = setOwnership.isPending || markOwned.isPending || wantToBuy.isPending;
   const {
     data,
     fetchNextPage,
@@ -114,14 +109,38 @@ function UnsetOwnershipForm({
     refetch,
   } = useLibraryBooks(unsetOwnershipParams(debouncedSearch));
 
-  const results = (data?.pages ?? []).flatMap((page) => page.items);
+  const outcomes = operation.state?.items ?? [];
+  const settled = new Set(settledIds(outcomes));
+  const unconfirmed = new Set(idsWithOutcome(outcomes, "unknown"));
+  const chosen = selected.filter(({ id }) => !settled.has(id));
+  const chosenIds = new Set(chosen.map(({ id }) => id));
+  const isUnresolved = chosen.some(({ id }) => unconfirmed.has(id));
+  const isAtLimit = chosen.length >= UNSET_OWNERSHIP.selectedMax;
+
+  const results = (data?.pages ?? [])
+    .flatMap((page) => page.items)
+    .filter(({ id }) => !settled.has(id));
   const isStale = isPlaceholderData || search.trim() !== debouncedSearch.trim();
-  const selectedIds = new Set(selected.map((book) => book.id));
-  const knownBooks = [...results, ...selected];
-  const ambiguousIds = booksSharingIdentity(knownBooks);
+  const { fitting, missingCount } = shownBooksToAdd({ chosen, shown: results });
+  const listedBooks = [...results, ...selected];
+  const ambiguousIds = booksSharingIdentity(listedBooks);
   const editionById = new Map(
-    knownBooks.filter(({ id }) => ambiguousIds.has(id)).map((book) => [book.id, editionOf(book)]),
+    listedBooks.filter(({ id }) => ambiguousIds.has(id)).map((book) => [book.id, editionOf(book)]),
   );
+
+  const { excluded, isReady, preview } = useStatusTarget({
+    input:
+      target === null || chosen.length === 0
+        ? null
+        : { bookIds: [...chosenIds], expectedSource: "none", kind: "ownership", target },
+    isPaused: operation.isPending,
+  });
+
+  useReportCloseGuardDraft(onDraftChange, {
+    isDirty: chosen.length > 0 || target !== null,
+    isPending: operation.isPending,
+    isUnresolved,
+  });
 
   const statusOptions = UNSET_OWNERSHIP.bulkStatuses.flatMap((value) => {
     const entry = ownershipStatuses.find((option) => option.value === value);
@@ -130,12 +149,51 @@ function UnsetOwnershipForm({
   });
 
   function pick(book: BookView) {
-    if (isStale || selectedIds.has(book.id)) return;
-    setSelected([...selected, book]);
+    if (isStale || isAtLimit || chosenIds.has(book.id)) return;
+    setSelected([...chosen, book]);
   }
 
   function remove(book: BookView) {
-    setSelected(selected.filter((entry) => entry.id !== book.id));
+    setSelected(chosen.filter(({ id }) => id !== book.id));
+  }
+
+  function selectShownLabel() {
+    if (fitting.length > 0 && fitting.length < missingCount) {
+      return t("selectFirstShown", { count: fitting.length, total: missingCount });
+    }
+    return t("selectAllShown", { count: results.length });
+  }
+
+  async function saveOwnership() {
+    if (target === null || !isReady || isUnresolved) return;
+    setSelected(chosen);
+    const run = await operation.run({
+      excluded,
+      ids: [...chosenIds],
+      readBack: readBackOf({
+        change: "statusChanged",
+        isAsRequested: bulkAsRequested.ownership(target),
+      }),
+      retry: (ids) => {
+        const retried = new Set(ids);
+        setSelected((current) => current.filter(({ id }) => retried.has(id)));
+      },
+      success: (count) => tSaved("ownershipChanged", { count }),
+      title: t("title"),
+      write: async (bookIds) =>
+        outcomeOfWrite(
+          await setOwnership.mutateAsync({
+            bookIds,
+            expectedSource: "none",
+            ownershipStatus: target,
+          }),
+        ),
+    });
+    if (run === null || run.isRejected || run.isStale) return;
+    const isFulfilled = run.items.every(
+      ({ outcome }) => outcome === "already" || outcome === "changed",
+    );
+    if (isFulfilled) onDone();
   }
 
   function renderResults(): ReactNode {
@@ -153,171 +211,160 @@ function UnsetOwnershipForm({
     return (
       <BookPickerResults
         editionById={editionById}
-        isAtLimit={false}
-        isLocked={isStale || isSelectingAll}
+        isAtLimit={isAtLimit}
+        isLocked={isStale}
         onPick={pick}
         onRemove={remove}
         results={results}
-        selectedIds={selectedIds}
+        selectedIds={chosenIds}
       />
     );
   }
 
-  async function selectAll() {
-    setIsSelectingAll(true);
-    try {
-      let pages = data?.pages ?? [];
-      let more = hasNextPage;
-      while (more) {
-        const nextResult = await fetchNextPage();
-        pages = nextResult.data?.pages ?? pages;
-        more = nextResult.hasNextPage;
-      }
-      setSelected(pages.flatMap((page) => page.items));
-    } finally {
-      setIsSelectingAll(false);
-    }
-  }
-
-  function saveOwnership() {
-    const [firstBook, ...otherBooks] = selected;
-    if (firstBook === undefined || isSaving || isUnresolved) return;
-    onPendingChange(true);
-    let savedCount = 1;
-    void submit({
-      onRejected: () => toast.error(t("error")),
-      onSaved: ({ isMounted, result }) => {
-        linkSavedToast({
-          toastId: toast.success(t("toast", { count: savedCount })),
-          write: result,
-        });
-        if (isMounted) onDone();
-      },
-      refreshVerified: () => syncBook(firstBook),
-      verify:
-        otherBooks.length === 0
-          ? async () => (await readFreshBook(firstBook.id)).ownershipStatus === status
-          : null,
-      write: async () => {
-        try {
-          if (otherBooks.length === 0) return await saveSingle(firstBook.id);
-          const result = await saveMany();
-          savedCount = result.affected;
-          return result;
-        } finally {
-          onPendingChange(false);
-        }
-      },
-    });
-  }
-
-  function saveMany(): Promise<BulkActionResult> {
-    const bookIds = selected.map((book) => book.id);
-    return setOwnership.mutateAsync({ bookIds, ownershipStatus: status });
-  }
-
-  function saveSingle(bookId: string): Promise<BookView> {
-    switch (status) {
-      case "owned":
-        return markOwned.mutateAsync(bookId);
-      case "want_to_buy":
-        return wantToBuy.mutateAsync({ id: bookId, payload: {} });
-      default:
-        return assertNever(status);
-    }
-  }
-
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <section className="flex min-w-0 flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium text-ink">{t("library")}</h3>
-          <Button
-            disabled={results.length === 0 || isSelectingAll || isStale}
-            loading={isSelectingAll}
-            onClick={() => void selectAll()}
-            size="sm"
-            variant="ghost"
-          >
-            {t("selectAll")}
-          </Button>
-        </div>
-        <div className="relative flex items-center">
-          <UiIcon
-            aria-hidden
-            className="pointer-events-none absolute left-3 text-muted-foreground"
-            name="search"
-            size={18}
-          />
-          <Input
-            aria-label={t("search")}
-            autoComplete="off"
-            className="h-10 pl-10"
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("search")}
-            value={search}
-          />
-        </div>
-        <ScrollArea className={cn("h-72", PICKER_SCROLL_AREA)}>
-          {renderResults()}
-          {hasNextPage && !isStale ? (
-            <div className="px-2 pb-2">
-              <Button
-                className="w-full"
-                loading={isFetchingNextPage}
-                onClick={() => void fetchNextPage()}
-                size="sm"
-                variant="outline"
+    <>
+      <FormDialogForm isBusy={operation.isPending} onSubmit={() => void saveOwnership()}>
+        <FormDialogBody>
+          <div className="grid gap-4 md:grid-cols-2">
+            <section className="flex min-w-0 flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-medium text-ink">{t("library")}</h3>
+                <Button
+                  className="h-auto min-h-11 whitespace-normal sm:min-h-8"
+                  disabled={fitting.length === 0 || isStale}
+                  onClick={() => setSelected([...chosen, ...fitting])}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {selectShownLabel()}
+                </Button>
+              </div>
+              <div className="relative flex items-center">
+                <UiIcon
+                  aria-hidden
+                  className="pointer-events-none absolute left-3 text-muted-foreground"
+                  name="search"
+                  size={18}
+                />
+                <Input
+                  aria-label={t("search")}
+                  autoComplete="off"
+                  className="h-10 pl-10"
+                  onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") event.preventDefault();
+                  }}
+                  placeholder={t("search")}
+                  value={search}
+                />
+              </div>
+              <p
+                aria-live="polite"
+                className={
+                  isAtLimit
+                    ? "rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning"
+                    : "sr-only"
+                }
               >
-                {t("loadMore")}
-              </Button>
-            </div>
-          ) : null}
-        </ScrollArea>
-      </section>
+                {isAtLimit
+                  ? tMode("limitReachedBooks", { max: UNSET_OWNERSHIP.selectedMax })
+                  : null}
+              </p>
+              <ScrollArea className={cn("h-72", PICKER_SCROLL_AREA)}>
+                {renderResults()}
+                {hasNextPage && !isStale ? (
+                  <div className="px-2 pb-2">
+                    <Button
+                      className="w-full"
+                      loading={isFetchingNextPage}
+                      onClick={() => void fetchNextPage()}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      {t("loadMore")}
+                    </Button>
+                  </div>
+                ) : null}
+              </ScrollArea>
+            </section>
 
-      <section
-        className="flex min-w-0 flex-col gap-3 outline-none"
-        ref={selectedPaneRef}
-        tabIndex={-1}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium text-ink">
-            {t("selected", { count: selected.length })}
-          </h3>
-          {selected.length > 0 ? (
-            <Button onClick={() => setSelected([])} size="sm" variant="ghost">
-              {t("clear")}
-            </Button>
-          ) : null}
-        </div>
-        <ScrollArea className={cn("h-48", PICKER_SCROLL_AREA)}>
-          <BookPickerSelected
-            books={selected}
-            editionById={editionById}
-            onLastRemoved={() => selectedPaneRef.current?.focus()}
-            onRemove={remove}
-          />
-        </ScrollArea>
-        <StatusChipGroup
-          chipClassName="max-sm:gap-1 max-sm:px-3.5 max-sm:py-1.5 max-sm:text-[0.8125rem] max-sm:[&_svg]:size-3.5"
-          label={t("statusLabel")}
-          onValueChange={(next) => {
-            const match = UNSET_OWNERSHIP.bulkStatuses.find((value) => value === next);
-            if (match !== undefined) setStatus(match);
-          }}
-          options={statusOptions}
-          value={status}
+            <section
+              className="flex min-w-0 flex-col gap-3 outline-none"
+              ref={selectedPaneRef}
+              tabIndex={-1}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-medium text-ink">
+                  {t("selected", { count: chosen.length })}
+                </h3>
+                {chosen.length > 0 ? (
+                  <Button
+                    onClick={() => {
+                      setSelected([]);
+                      selectedPaneRef.current?.focus();
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    {t("clear")}
+                  </Button>
+                ) : null}
+              </div>
+              <ScrollArea className={cn("h-48", PICKER_SCROLL_AREA)}>
+                <BookPickerSelected
+                  books={chosen}
+                  editionById={editionById}
+                  onLastRemoved={() => selectedPaneRef.current?.focus()}
+                  onRemove={remove}
+                />
+              </ScrollArea>
+              <StatusChipGroup
+                chipClassName="max-sm:gap-1 max-sm:px-3.5 max-sm:py-1.5 max-sm:text-[0.8125rem] max-sm:[&_svg]:size-3.5"
+                label={t("statusLabel")}
+                onValueChange={(next) => {
+                  const match = UNSET_OWNERSHIP.bulkStatuses.find((value) => value === next);
+                  if (match !== undefined) setTarget(match);
+                }}
+                options={statusOptions}
+                value={target ?? ""}
+              />
+              {target === null ? (
+                <p className="text-sm text-muted-foreground">{t("statusLabel")}</p>
+              ) : null}
+              <StatusPreviewSummary preview={preview} />
+              {isUnresolved ? (
+                <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
+                  {tResult("noBlindRetry")}
+                </p>
+              ) : null}
+              {outcomes.length > settled.size ? (
+                <Button
+                  className="min-h-11 self-start"
+                  onClick={() => operation.setIsReviewOpen(true)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {tResult("review")}
+                </Button>
+              ) : null}
+            </section>
+          </div>
+        </FormDialogBody>
+        <FormDialogFooter
+          isBusy={operation.isPending}
+          isSubmitDisabled={!isReady || isUnresolved}
+          onCancel={onCancel}
+          submitLabel={t("submit")}
         />
-        <UnknownOutcomeNotice state={notice} />
-        <Button
-          disabled={selected.length === 0 || isSaving || isChecking || isUnresolved}
-          loading={isSaving}
-          onClick={saveOwnership}
-        >
-          {t("submit")}
-        </Button>
-      </section>
-    </div>
+      </FormDialogForm>
+      <BookOperationResult
+        knownBooks={new Map(listedBooks.map((book) => [book.id, toKnownBook(book)]))}
+        operation={operation}
+      />
+    </>
   );
 }

@@ -147,3 +147,30 @@ describe("decideBulkOwnershipChange applies", () => {
     expect(decision).toMatchObject({ kind: "want-to-buy", outcome: "apply" });
   });
 });
+
+describe("decideBulkOwnershipChange with an expected source", () => {
+  it.each(["want_to_buy", "owned", "in_transit"] as const)(
+    "skips a %s book as source-changed, even when it already sits at the target",
+    (ownershipStatus) => {
+      const decision = decideBulkOwnershipChange({
+        expectedSource: "none",
+        now: NOW,
+        snapshot: snapshot({ ownershipStatus }),
+        target: "owned",
+      });
+
+      expect(decision).toEqual({ outcome: "skip", reason: "source-changed" });
+    },
+  );
+
+  it("applies the change to a book that still has no ownership status", () => {
+    const decision = decideBulkOwnershipChange({
+      expectedSource: "none",
+      now: NOW,
+      snapshot: snapshot(),
+      target: "owned",
+    });
+
+    expect(decision).toMatchObject({ kind: "mark-owned", outcome: "apply" });
+  });
+});

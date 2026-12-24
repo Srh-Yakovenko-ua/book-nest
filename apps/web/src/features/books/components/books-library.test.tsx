@@ -31,11 +31,17 @@ vi.mock("@/i18n/navigation", () => ({
 const QUICK_AXES = ["status", "owner", "bookType", "isFavorite"] as const;
 
 const library = messages.books.library;
+const selectionMode = messages.common.bulkSelection.mode;
 const filterCopy = messages.common.filters;
 const ownerOptions = messages.books.ownershipStatus.options;
 const collectionResults = messages.common.collection.results;
 const translateLibrary = createTranslator({ locale: "uk", messages, namespace: "books.library" });
 const translateFilters = createTranslator({ locale: "uk", messages, namespace: "common.filters" });
+const translateSelection = createTranslator({
+  locale: "uk",
+  messages,
+  namespace: "common.bulkSelection.mode",
+});
 const FILTER_TRIGGER = new RegExp(`^${filterCopy.trigger}`);
 const INVERTED_YEAR_RANGE = "?yearMin=2020&yearMax=2000";
 const SEARCH_BOOK = makeBookView({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", title: "Дюна" });
@@ -941,12 +947,9 @@ describe("BooksLibrary selection bar dialogs", () => {
   const pickedCheckboxName = translateLibrary("bulk.selectBook", { title: pickedBook.title });
   const emptySearchPage = { items: [], page: 1, pagesCount: 0, pageSize: 50, totalCount: 0 };
   const emptyQueue = { count: 0, items: [], totalCount: 0, totalPagesCount: 0 };
-  const queueAdd = messages.readingQueue.add;
-  const queueAddTitle = messages.books.details.queue.addDialog.title;
   let listedBooks = [pickedBook, keptBook];
   let respondToBulkDelete: () => Promise<Response>;
   let respondToBulkQueue: () => Promise<Response>;
-  let respondToQueueAdd: () => Promise<Response>;
 
   beforeEach(() => {
     listedBooks = [pickedBook, keptBook];
@@ -969,8 +972,6 @@ describe("BooksLibrary selection bar dialogs", () => {
     };
     respondToBulkQueue = () =>
       Promise.resolve(jsonResponse({ message: "unexpected bulk queue" }, 500));
-    respondToQueueAdd = () =>
-      Promise.resolve(jsonResponse({ message: "unexpected queue add" }, 500));
   });
 
   function heldFailure() {
@@ -1010,16 +1011,6 @@ describe("BooksLibrary selection bar dialogs", () => {
           jsonResponse({ items: bookIds.map((bookId) => ({ bookId, status: "eligible" })) }),
         );
       }
-      if (url.pathname === `/api/books/${pickedBook.id}` && init?.method === "DELETE") {
-        listedBooks = [keptBook];
-        return Promise.resolve(
-          jsonResponse({
-            bookId: pickedBook.id,
-            deletedAt: "2026-12-19T10:00:00.000Z",
-            purgeAt: "2027-01-18T10:00:00.000Z",
-          }),
-        );
-      }
       if (url.pathname === "/api/books/bulk/delete" && init?.method === "POST") {
         return respondToBulkDelete();
       }
@@ -1047,7 +1038,6 @@ describe("BooksLibrary selection bar dialogs", () => {
         return Promise.resolve(jsonResponse(emptySearchPage));
       }
       if (url.pathname === "/api/reading-queue") {
-        if (init?.method === "POST") return respondToQueueAdd();
         return Promise.resolve(jsonResponse(emptyQueue));
       }
       const detailedBook = listedBooks.find((book) => url.pathname === `/api/books/${book.id}`);
@@ -1062,20 +1052,83 @@ describe("BooksLibrary selection bar dialogs", () => {
     const user = userEvent.setup();
     mockSelectionApi();
     renderLibrary("all");
-    await user.click(await screen.findByRole("button", { name: bulk.enterSelection }));
+    await user.click(await screen.findByRole("button", { name: selectionMode.enter }));
     for (const title of titles) {
       const name = translateLibrary("bulk.selectBook", { title });
       await user.click(await screen.findByRole("checkbox", { name }));
     }
-    return { bar: screen.getByRole("region", { name: bulk.regionLabel }), user };
+    return { bar: selectionBar(), user };
   }
+
+  function bulkQueueWrites() {
+    return fetchMock.mock.calls.filter(([input]) =>
+      String(input).includes("/api/books/bulk/reading-queue"),
+    );
+  }
+
+  function selectionBar(): HTMLElement {
+    return screen.getByRole("region", { name: selectionMode.region });
+  }
+
+  async function chooseFromMore({
+    bar,
+    label,
+    user,
+  }: {
+    bar: HTMLElement;
+    label: string;
+    user: ReturnType<typeof userEvent.setup>;
+  }) {
+    await user.click(within(bar).getByRole("button", { name: selectionMode.more }));
+    await user.click(await screen.findByRole("menuitem", { name: label }));
+  }
+
+  it("leaves the mode with Done and starts the next selection empty", async () => {
+    const { user } = await selectBooks([pickedBook.title]);
+
+    await user.click(screen.getByRole("button", { name: selectionMode.done }));
+
+    expect(screen.queryByRole("region", { name: selectionMode.region })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: pickedCheckboxName })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: selectionMode.enter }));
+
+    expect(screen.getByRole("checkbox", { name: pickedCheckboxName })).not.toBeChecked();
+    expect(screen.queryByRole("region", { name: selectionMode.region })).not.toBeInTheDocument();
+  });
+
+  it("clears the selection from the bar but stays in the mode", async () => {
+    const { bar, user } = await selectBooks([pickedBook.title, keptBook.title]);
+
+    await user.click(within(bar).getByRole("button", { name: selectionMode.clear }));
+
+    expect(screen.queryByRole("region", { name: selectionMode.region })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: selectionMode.done })).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: translateSelection("selectAllLoaded", { count: 2 }) }),
+    ).not.toBeChecked();
+  });
+
+  it("keeps every selected book when a search narrows the results and says how many are outside", async () => {
+    const { user } = await selectBooks([pickedBook.title, keptBook.title]);
+    listedBooks = [keptBook];
+
+    await user.type(screen.getByRole("textbox", { name: library.search.label }), "меч");
+
+    expect(
+      await screen.findByText(translateSelection("outsideLoaded", { count: 1 })),
+    ).toBeInTheDocument();
+    expect(
+      within(selectionBar()).getByText(translateSelection("selectedBooks", { count: 2 })),
+    ).toBeInTheDocument();
+  });
 
   it("returns focus to the bar's add-to-list button and keeps the selection when the list dialog is cancelled", async () => {
     const { bar, user } = await selectBooks([pickedBook.title]);
     const addToList = within(bar).getByRole("button", { name: bulk.addToList });
 
     await user.click(addToList);
-    const dialog = await screen.findByRole("dialog", { name: listDialog.title });
+    const dialog = await screen.findByRole("dialog", { name: listDialog.bulkTitle });
     await waitFor(() => expect(dialog).toHaveFocus());
     await user.click(
       await within(dialog).findByRole("button", { name: messages.common.form.cancel }),
@@ -1089,7 +1142,7 @@ describe("BooksLibrary selection bar dialogs", () => {
     const { bar, user } = await selectBooks([pickedBook.title]);
 
     await user.click(within(bar).getByRole("button", { name: bulk.addToList }));
-    const dialog = await screen.findByRole("dialog", { name: listDialog.title });
+    const dialog = await screen.findByRole("dialog", { name: listDialog.bulkTitle });
     await waitFor(() => expect(dialog).toHaveFocus());
     await user.keyboard("{Escape}");
 
@@ -1105,10 +1158,9 @@ describe("BooksLibrary selection bar dialogs", () => {
 
   it("opens the tags dialog from the more menu once the menu has closed and returns focus to the more button on cancel", async () => {
     const { bar, user } = await selectBooks([pickedBook.title]);
-    const more = within(bar).getByRole("button", { name: bulk.more });
+    const more = within(bar).getByRole("button", { name: selectionMode.more });
 
-    await user.click(more);
-    await user.click(await screen.findByRole("menuitem", { name: bulk.addTags }));
+    await chooseFromMore({ bar, label: bulk.addTags, user });
     const dialog = await screen.findByRole("dialog", { name: tagsDialog.title });
     await waitFor(() => expect(dialog).toHaveFocus());
     expect(within(dialog).getByRole("combobox")).not.toHaveFocus();
@@ -1119,25 +1171,38 @@ describe("BooksLibrary selection bar dialogs", () => {
     expect(screen.getByRole("checkbox", { name: pickedCheckboxName })).toBeChecked();
   });
 
-  it("moves focus to the results heading once deleting the selected book takes the bar away", async () => {
+  it("keeps focus on the page once deleting the selected book takes the bar away", async () => {
+    respondToBulkDelete = () => {
+      listedBooks = [keptBook];
+      return Promise.resolve(
+        jsonResponse({
+          affected: 1,
+          items: [
+            {
+              bookId: pickedBook.id,
+              deletedAt: "2026-12-19T10:00:00.000Z",
+              purgeAt: "2027-01-18T10:00:00.000Z",
+              status: "deleted",
+            },
+          ],
+        }),
+      );
+    };
     const { bar, user } = await selectBooks([pickedBook.title]);
 
-    await user.click(within(bar).getByRole("button", { name: bulk.delete }));
+    await chooseFromMore({ bar, label: bulk.delete, user });
     const confirmation = await screen.findByRole("alertdialog");
-    const confirm = within(confirmation).getByRole("button", {
-      name: messages.books.deleteConfirm.confirm,
-    });
+    const confirm = within(confirmation).getByRole("button", { name: "Видалити 1 книгу" });
     await waitFor(() => expect(confirm).toBeEnabled());
     await user.click(confirm);
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    expect(screen.queryByRole("region", { name: bulk.regionLabel })).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { name: library.resultsTitle })).toHaveFocus(),
-    );
+    expect(screen.queryByRole("region", { name: selectionMode.region })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: selectionMode.done })).toBeInTheDocument();
+    await waitFor(() => expect(document.body).not.toHaveFocus());
   });
 
-  it("keeps the queue button focused and aria-disabled but not disabled while the bulk queue request runs, and keeps the bar once it fails", async () => {
+  it("locks the bar and the checkboxes while a bulk request runs and keeps the selection once it stays unconfirmed", async () => {
     const bulkQueue = heldFailure();
     respondToBulkQueue = bulkQueue.reply;
     const { bar, user } = await selectBooks([pickedBook.title, keptBook.title]);
@@ -1145,30 +1210,28 @@ describe("BooksLibrary selection bar dialogs", () => {
 
     await user.click(addToQueue);
 
-    await waitFor(() => expect(addToQueue).toHaveAttribute("aria-disabled", "true"));
-    expect(addToQueue).toBeEnabled();
+    await waitFor(() => expect(bar).toHaveAttribute("aria-busy", "true"));
+    expect(addToQueue).toHaveAttribute("aria-disabled", "true");
     expect(addToQueue).toHaveFocus();
+    expect(within(bar).getByRole("button", { name: selectionMode.more })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(within(bar).getByRole("button", { name: selectionMode.clear })).toBeDisabled();
+    expect(screen.getByRole("button", { name: selectionMode.done })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: pickedCheckboxName })).toBeDisabled();
+
+    await user.click(addToQueue);
+    expect(bulkQueueWrites()).toHaveLength(1);
 
     bulkQueue.release();
 
-    await waitFor(() => expect(addToQueue).not.toHaveAttribute("aria-disabled"));
-    expect(screen.getByRole("region", { name: bulk.regionLabel })).toBeInTheDocument();
-    expect(addToQueue).toHaveFocus();
-  });
-
-  it("opens no more menu on Enter while the selected books have a bulk request running", async () => {
-    respondToBulkQueue = heldFailure().reply;
-    const { bar, user } = await selectBooks([pickedBook.title, keptBook.title]);
-    const more = within(bar).getByRole("button", { name: bulk.more });
-
-    await user.click(within(bar).getByRole("button", { name: bulk.addToQueue }));
-    await waitFor(() => expect(more).toHaveAttribute("aria-disabled", "true"));
-    await user.tab();
-    await user.tab();
-    expect(more).toHaveFocus();
-    await user.keyboard("{Enter}");
-
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await waitFor(() => expect(bar).toHaveAttribute("aria-busy", "false"));
+    expect(addToQueue).not.toHaveAttribute("aria-disabled");
+    expect(bulkQueueWrites()).toHaveLength(1);
+    expect(
+      within(bar).getByText(translateSelection("selectedBooks", { count: 2 })),
+    ).toBeInTheDocument();
   });
 
   it("leaves focus where the user put it when a refetch drops the card whose dialog they cancelled earlier", async () => {
@@ -1218,46 +1281,6 @@ describe("BooksLibrary selection bar dialogs", () => {
     await waitFor(() => expect(wantedMenu).toHaveFocus());
   });
 
-  it("keeps the one-book selection when the queue dialog opened from the bar is cancelled", async () => {
-    const { bar, user } = await selectBooks([pickedBook.title]);
-
-    await user.click(within(bar).getByRole("button", { name: bulk.addToQueue }));
-    await screen.findByRole("dialog", { name: queueAddTitle });
-    const cancel = await screen.findByRole("button", { name: messages.common.form.cancel });
-    await waitFor(() => expect(cancel).toBeEnabled());
-    await user.click(cancel);
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(
-      within(screen.getByRole("region", { name: bulk.regionLabel })).getByText(
-        translateLibrary("bulk.selected", { count: 1 }),
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: pickedCheckboxName })).toBeChecked();
-  });
-
-  it("keeps the queue dialog open and the one-book selection when the result of adding that book to the queue is unknown", async () => {
-    const queueAddFailure = heldFailure();
-    respondToQueueAdd = queueAddFailure.reply;
-    const { bar, user } = await selectBooks([pickedBook.title]);
-
-    await user.click(within(bar).getByRole("button", { name: bulk.addToQueue }));
-    await screen.findByRole("button", { name: messages.common.form.cancel });
-    const dialog = screen.getByRole("dialog", { name: queueAddTitle });
-    const submit = within(dialog).getByRole("button", { name: queueAdd.submit });
-    await waitFor(() => expect(submit).toBeEnabled());
-    await user.click(submit);
-    await waitFor(() => expect(submit).toBeDisabled());
-    queueAddFailure.release();
-
-    expect(
-      await within(dialog).findByRole("button", { name: messages.common.outcome.check }),
-    ).toBeInTheDocument();
-    expect(submit).toBeDisabled();
-    expect(screen.getByRole("dialog", { name: queueAddTitle })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { hidden: true, name: pickedCheckboxName })).toBeChecked();
-  });
-
   describe("with a signed-in owner", () => {
     beforeEach(() => {
       registerAuthBridge({
@@ -1294,7 +1317,7 @@ describe("BooksLibrary selection bar dialogs", () => {
 
     async function deleteBothSelectedBooks() {
       const { bar, user } = await selectBooks([pickedBook.title, keptBook.title]);
-      await user.click(within(bar).getByRole("button", { name: bulk.delete }));
+      await chooseFromMore({ bar, label: bulk.delete, user });
       const confirmation = await screen.findByRole("alertdialog");
       const confirm = within(confirmation).getByRole("button", { name: "Видалити 2 книги" });
       await waitFor(() => expect(confirm).toBeEnabled());
@@ -1306,7 +1329,7 @@ describe("BooksLibrary selection bar dialogs", () => {
       renderWithProviders(<Toaster />);
       const { bar, user } = await selectBooks([pickedBook.title, keptBook.title]);
 
-      await user.click(within(bar).getByRole("button", { name: bulk.delete }));
+      await chooseFromMore({ bar, label: bulk.delete, user });
       const confirmation = await screen.findByRole("alertdialog");
       const confirm = within(confirmation).getByRole("button", { name: "Видалити 2 книги" });
       await waitFor(() => expect(confirm).toBeEnabled());
@@ -1329,9 +1352,7 @@ describe("BooksLibrary selection bar dialogs", () => {
       await deleteBothSelectedBooks();
 
       expect(
-        within(screen.getByRole("region", { name: bulk.regionLabel })).getByText(
-          translateLibrary("bulk.selected", { count: 1 }),
-        ),
+        within(selectionBar()).getByText(translateSelection("selectedBooks", { count: 1 })),
       ).toBeInTheDocument();
       expect(screen.getByRole("checkbox", { name: keptCheckboxName })).toBeChecked();
     });
@@ -1363,9 +1384,7 @@ describe("BooksLibrary selection bar dialogs", () => {
       await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
       expect(
-        within(screen.getByRole("region", { name: bulk.regionLabel })).getByText(
-          translateLibrary("bulk.selected", { count: 2 }),
-        ),
+        within(selectionBar()).getByText(translateSelection("selectedBooks", { count: 2 })),
       ).toBeInTheDocument();
       expect(screen.queryByText("Видалено 2 книги")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Відновити 2 книги" })).not.toBeInTheDocument();
