@@ -6,6 +6,7 @@ import type { BulkItemResult } from "@/components/bulk-selection/operation-model
 import type { BulkOperation } from "@/components/bulk-selection/use-bulk-operation";
 
 import type { ReceiveConfirmation } from "../model/bulk-receive";
+import type { SelectableShipment } from "../model/order-card-model";
 
 import { useDeliverySync } from "../api/delivery-cache";
 import { useReceiveShipments } from "../api/use-order-shipment-actions";
@@ -15,9 +16,11 @@ import { outcomeOfReceive, settledByPreview } from "../model/bulk-receive";
 export function useBulkReceive({
   onRetry,
   operation,
+  shipments,
 }: {
   onRetry: (shipmentIds: readonly string[]) => void;
   operation: BulkOperation;
+  shipments: readonly SelectableShipment[];
 }) {
   const t = useTranslations("delivery.bulk");
   const receiveShipments = useReceiveShipments();
@@ -36,6 +39,7 @@ export function useBulkReceive({
   ): Promise<boolean> => {
     const run = await operation.run({
       excluded,
+      hasForm: true,
       ids: shipmentIds,
       readBack,
       retry: onRetry,
@@ -43,9 +47,15 @@ export function useBulkReceive({
       title: t("receive"),
       write: async (readyIds) =>
         outcomeOfReceive(
-          await receiveShipments.mutateAsync(
-            expectedContents.filter(({ shipmentId }) => readyIds.includes(shipmentId)),
-          ),
+          await receiveShipments.mutateAsync({
+            expectedContents: expectedContents.filter(({ shipmentId }) =>
+              readyIds.includes(shipmentId),
+            ),
+            relatedIds: shipments.flatMap(({ id, relatedIds }) =>
+              readyIds.includes(id) ? relatedIds : [],
+            ),
+            shipmentIds: readyIds,
+          }),
         ),
     });
     return run !== null && !run.isRejected;

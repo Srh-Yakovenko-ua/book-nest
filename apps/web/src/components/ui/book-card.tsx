@@ -182,7 +182,12 @@ function BookCard({
         )}
 
         {kebab === undefined ? null : (
-          <div className={cn("absolute top-3 right-3 z-10", compact?.actions)}>{kebab}</div>
+          <div
+            className={cn("absolute top-3 right-3 z-10", compact?.actions)}
+            data-slot="book-card-actions"
+          >
+            {kebab}
+          </div>
         )}
 
         {formats === undefined || formats.length === 0 ? null : (

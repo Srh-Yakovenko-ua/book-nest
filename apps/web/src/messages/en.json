@@ -76,6 +76,7 @@
       "returning": "Returning…"
     },
     "outcome": {
+      "busy": "This item is still being saved by another action. Try again in a moment.",
       "unknownTitle": "Couldn't confirm the result",
       "unknownDescription": "Checking status…",
       "checking": "Couldn't confirm the result. Checking changes…",
@@ -370,6 +371,7 @@
         "noChange": "No items were changed",
         "allSatisfied": "All selected items are already in the requested state.",
         "rejected": "Could not complete the action",
+        "busy": "Some of the selected items are still being saved by another action. Try again in a moment.",
         "unconfirmedTitle": "The result is unconfirmed",
         "check": "Check status",
         "retry": "Retry failed ({count, number})",

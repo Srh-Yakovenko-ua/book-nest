@@ -15,7 +15,6 @@ import type { BookChange } from "../api/book-change-families";
 import type { BookDeleteConsent, BulkDeleteOutcome, BulkDeleteReport } from "../model/book-delete";
 import type { ListDraft } from "../model/book-organization-fields";
 import type { IsAsRequested } from "../model/bulk-result";
-import type { StatusTargetConfirmation } from "./use-status-target";
 
 import { bookChangeEffects } from "../api/book-change-effects";
 import { readBackBooks } from "../api/find-books-as-requested";
@@ -74,6 +73,7 @@ export function useBookBulkOperations<Page>({
     addTags: (ids: readonly string[], tags: string[]) =>
       closesForm(
         operation.run({
+          hasForm: true,
           ids,
           readBack: readBackOf({ change: "tagged", isAsRequested: bulkAsRequested.tagged(tags) }),
           success: (count) => tResult("tagsAdded", { count }),
@@ -84,6 +84,7 @@ export function useBookBulkOperations<Page>({
     addToLists: (ids: readonly string[], input: { listIds: string[]; newLists: ListDraft[] }) =>
       closesForm(
         operation.run({
+          hasForm: true,
           ids,
           readBack: readBackOf({ change: "listed", isAsRequested: bulkAsRequested.listed(input) }),
           success: (count) => tResult("addedToList", { count }),
@@ -101,13 +102,10 @@ export function useBookBulkOperations<Page>({
         write: async (bookIds) =>
           outcomeOfWrite(await addToQueue.mutateAsync({ bookIds, sourceListId })),
       }),
-    changeOwnership: (
-      ids: readonly string[],
-      { excluded, target }: StatusTargetConfirmation<BulkOwnershipTarget>,
-    ) =>
+    changeOwnership: (ids: readonly string[], target: BulkOwnershipTarget) =>
       closesForm(
         operation.run({
-          excluded,
+          hasForm: true,
           ids,
           readBack: readBackOf({
             change: "statusChanged",
@@ -119,13 +117,10 @@ export function useBookBulkOperations<Page>({
             outcomeOfWrite(await changeOwnership.mutateAsync({ bookIds, ownershipStatus: target })),
         }),
       ),
-    changeReadingStatus: (
-      ids: readonly string[],
-      { excluded, target }: StatusTargetConfirmation<ReadingStatus>,
-    ) =>
+    changeReadingStatus: (ids: readonly string[], target: ReadingStatus) =>
       closesForm(
         operation.run({
-          excluded,
+          hasForm: true,
           ids,
           readBack: readBackOf({
             change: "readingChanged",
@@ -148,6 +143,7 @@ export function useBookBulkOperations<Page>({
           return true;
         },
         excluded: deletePreviewExclusions(consent.preview),
+        hasForm: true,
         ids: consent.preview.map(({ bookId }) => bookId),
         isRejectionInline: true,
         readBack: readBackOf({

@@ -68,7 +68,7 @@ export function SelectableSurface({
             "pointer-events-none z-20 grid size-11 shrink-0 place-items-center",
             isLeading
               ? "relative self-center"
-              : "absolute top-1 left-1 rounded-xl border border-border bg-card shadow-card",
+              : "absolute top-1 right-1 rounded-xl border border-border bg-card shadow-card",
           )}
         >
           <Checkbox
@@ -87,7 +87,12 @@ export function SelectableSurface({
         </div>
       ) : null}
       <div
-        className={cn("min-w-0", isLeading ? "flex-1" : "grid h-full", mode && "isolate")}
+        className={cn(
+          "min-w-0",
+          isLeading ? "flex-1" : "grid h-full",
+          mode && "isolate",
+          !isLeading && isSelecting && "**:data-[slot=book-card-actions]:invisible",
+        )}
         inert={mode}
       >
         {children}

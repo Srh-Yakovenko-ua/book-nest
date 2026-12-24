@@ -32,7 +32,7 @@ type BulkOperationResultProps = {
 
 export function BulkOperationReport({ itemOf, operation, reasonOf }: BulkOperationResultProps) {
   const t = useTranslations("common.bulkSelection.result");
-  const { state } = operation;
+  const { review: state } = operation;
 
   if (state === null) return null;
 
@@ -83,9 +83,9 @@ export function BulkOperationResultDialog(props: BulkOperationResultProps) {
   const { operation } = props;
   const t = useTranslations("common.bulkSelection.result");
   const tCommon = useTranslations("common");
-  const { isReviewOpen, setIsReviewOpen, state } = operation;
+  const { review: state, setIsReviewOpen } = operation;
 
-  if (state === null || !isReviewOpen) return null;
+  if (state === null) return null;
 
   const counts = countOutcomes(state.items);
   const retryCount = retryableIds(state.items).length;

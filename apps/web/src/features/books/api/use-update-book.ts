@@ -14,6 +14,7 @@ import type { BookChange } from "./book-change-families";
 import { isBookEditConflict, outdatedBookEdit } from "../model/book-edit-conflict";
 import { expectedBookEdit } from "../model/book-edit-patch";
 import { bookChangeEffects } from "./book-change-effects";
+import { refuseConflictingWrite } from "./book-write-conflicts";
 import { bookWriteKeys } from "./book-write-keys";
 import { bookQueryOptions } from "./use-book";
 
@@ -65,6 +66,7 @@ export function useFreshBookEdit({
       }
       settleFailedEdit({ error, id, input, queryClient });
     },
+    onMutate: refuseConflictingWrite,
     onSuccess: (_book, input) => applyBookEditEffects({ input, queryClient }),
   });
 }
@@ -76,6 +78,7 @@ export function useUpdateBook(id: string) {
     mutationFn: (input: GuardedBookEdit) => updateBook({ id, input }),
     mutationKey: bookWriteKeys.edit(id),
     onError: (error, input) => settleFailedEdit({ error, id, input, queryClient }),
+    onMutate: refuseConflictingWrite,
     onSuccess: (_book, input) => applyBookEditEffects({ input, queryClient }),
   });
 }

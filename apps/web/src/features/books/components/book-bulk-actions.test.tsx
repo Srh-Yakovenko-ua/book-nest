@@ -1,4 +1,4 @@
-import type { BulkStatusPreviewItem } from "@app/shared";
+import type { BulkActionItemResult, BulkStatusPreviewItem } from "@app/shared";
 import type { ReactNode } from "react";
 
 import { defaultUserProfileSettings } from "@app/shared";
@@ -51,6 +51,7 @@ const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promis
 
 let queuedOnServer: ReadonlySet<string>;
 let previewItems: readonly BulkStatusPreviewItem[];
+let readingItems: readonly BulkActionItemResult[];
 let respondToQueue: () => Promise<Response>;
 
 function BookSelection({ books }: { books: readonly KnownBook[] }) {
@@ -117,6 +118,7 @@ function selectionBar() {
 beforeEach(() => {
   queuedOnServer = new Set();
   previewItems = [];
+  readingItems = [{ bookId: DUNE.id, outcome: "succeeded" }];
   respondToQueue = () => Promise.resolve(jsonResponse({ message: "unexpected queue" }, 409));
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockReset();
@@ -129,7 +131,10 @@ beforeEach(() => {
     if (pathname === PREVIEW_PATH) return Promise.resolve(jsonResponse({ items: previewItems }));
     if (pathname === READING_STATUS_PATH) {
       return Promise.resolve(
-        jsonResponse({ affected: 1, items: [{ bookId: DUNE.id, outcome: "succeeded" }] }),
+        jsonResponse({
+          affected: readingItems.filter(({ outcome }) => outcome === "succeeded").length,
+          items: readingItems,
+        }),
       );
     }
     const book = [DUNE, SOLARIS, WITCHER, ROADSIDE, HYPERION].find(
@@ -220,13 +225,26 @@ describe("BookBulkActions status change", () => {
     expect(readsOf(DUNE)).toHaveLength(0);
   });
 
-  it("writes only the books the preview found ready and keeps the blocked one selected", async () => {
+  it("sends the whole frozen target and reports what the server did, not what the preview saw", async () => {
     previewItems = [
       { bookId: DUNE.id, impacts: [], status: "ready" },
       { bookId: SOLARIS.id, status: "already" },
       { bookId: WITCHER.id, detailCode: "ambiguous_cycle", status: "blocked" },
+      { bookId: ROADSIDE.id, status: "unavailable" },
     ];
-    await selectBooks([DUNE, SOLARIS, WITCHER]);
+    readingItems = [
+      { bookId: DUNE.id, outcome: "skipped", reasonCode: "already_set" },
+      { bookId: SOLARIS.id, outcome: "succeeded" },
+      {
+        bookId: WITCHER.id,
+        detailCode: "ambiguous_cycle",
+        outcome: "skipped",
+        reasonCode: "not_eligible",
+      },
+      { bookId: ROADSIDE.id, outcome: "succeeded" },
+    ];
+    const books = [DUNE, SOLARIS, WITCHER, ROADSIDE];
+    await selectBooks(books);
 
     await userEvent.click(selectionBar().getByRole("button", { name: bulk.changeReadingStatus }));
     const dialog = within(await screen.findByRole("dialog", { name: readingDialog.title }));
@@ -236,10 +254,10 @@ describe("BookBulkActions status change", () => {
     await userEvent.click(apply);
 
     expect(
-      await screen.findByText("Змінено: 1 · Уже виконано: 1 · Пропущено: 1"),
+      await screen.findByText("Змінено: 2 · Уже виконано: 1 · Пропущено: 1"),
     ).toBeInTheDocument();
     expect(requestsTo(READING_STATUS_PATH).map(({ body }) => body)).toEqual([
-      { bookIds: [DUNE.id], readingStatus: "finished" },
+      { bookIds: books.map(({ id }) => id), readingStatus: "finished" },
     ]);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(selectionBar().getByText("Вибрано книг: 1")).toBeInTheDocument();

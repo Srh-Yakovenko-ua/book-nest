@@ -17,7 +17,7 @@ import {
 import type { BulkItemResult } from "@/components/bulk-selection/operation-model";
 import type { ApiError } from "@/lib/http-client";
 
-import { countOutcomes } from "@/components/bulk-selection/operation-model";
+import { countOutcomes, resultsOf } from "@/components/bulk-selection/operation-model";
 import { classifyMutationError } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 
@@ -176,4 +176,20 @@ export function restoreTally(outcomes: readonly RestoreOutcome[]): RestoreTally 
   const tally: RestoreTally = { alreadyActive: 0, failed: 0, restored: 0, unknown: 0 };
   for (const outcome of outcomes) tally[RESTORE_GROUP[outcome]] += 1;
   return tally;
+}
+
+export function unrestoredResults({
+  error,
+  receipts,
+}: {
+  error: unknown;
+  receipts: readonly { bookId: string }[];
+}): BulkItemResult[] {
+  const isUnknown = classifyMutationError(error).kind === "unknown";
+  return resultsOf(
+    receipts.map(({ bookId }) => bookId),
+    isUnknown
+      ? { outcome: "unknown", proof: "unconfirmed" }
+      : { outcome: "failed", proof: "not-attempted" },
+  );
 }

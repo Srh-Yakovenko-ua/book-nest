@@ -22,9 +22,9 @@ type DeliveryOperationResultProps = {
 };
 
 export function DeliveryOperationResult(props: DeliveryOperationResultProps) {
-  const { isReviewOpen, state } = props.operation;
-  if (state === null || !isReviewOpen) return null;
-  return <OpenDeliveryOperationResult {...props} items={state.items} />;
+  const { review } = props.operation;
+  if (review === null) return null;
+  return <OpenDeliveryOperationResult {...props} items={review.items} />;
 }
 
 export function DeliverySelectionReview({

@@ -19,6 +19,7 @@ import {
 } from "@/shared/api/generated/endpoints/books/books";
 
 import { bookKeys } from "./book-keys";
+import { refuseConflictingWrite } from "./book-write-conflicts";
 import { bookWriteKeys } from "./book-write-keys";
 import { useBookMutationSync, useBookWriteFailure } from "./use-book-mutation-sync";
 
@@ -37,6 +38,7 @@ export function useCancelDelivery() {
       ),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -50,6 +52,7 @@ export function useCreateDelivery() {
       BookViewSchema.parse(await bookDeliveryControllerCreate(input.id, input.payload)),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -72,6 +75,7 @@ export function useReceiveDelivery() {
       BookViewSchema.parse(await bookDeliveryControllerReceive(input.id, input.deliveryId, {})),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -91,6 +95,7 @@ export function useUpdateDelivery() {
       ),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }

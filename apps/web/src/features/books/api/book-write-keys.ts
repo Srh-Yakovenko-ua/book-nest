@@ -21,6 +21,7 @@ export const bookWriteKeys = {
   all: BOOK_WRITES,
   edit: (bookId: string) => [...BOOK_EDITS, bookId] as const,
   favorite: [...BOOK_WRITES, "favorite"] as const,
+  presence: [BOOKS_ROOT, "presence", "write"] as const,
 };
 
 export function isWriteOfBook({ options, state }: Mutation, bookId: string): boolean {

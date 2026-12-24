@@ -61,6 +61,7 @@ export function TrashBulkRestore({ books }: { books: readonly TrashItemView[] })
     setCheckedTitles(titles);
     const run = await operation.run({
       excluded,
+      hasForm: true,
       ids: bookIds,
       readBack: async (ids) => {
         const receipts = restoreReceipts({ bookIds: ids, versions });

@@ -5,7 +5,6 @@ import type { ReactNode, Ref } from "react";
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 
 import type { CollectionResultCounts } from "@/components/catalog/collection-results-status";
 import type { EmptyReason } from "@/lib/content-state";
@@ -23,7 +22,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useGenres } from "@/features/genres";
 import { useCreateButtonFocus } from "@/hooks/use-create-button-focus";
 import { useRetryFocus } from "@/hooks/use-retry-focus";
+import { useWriteFailureToast } from "@/hooks/use-write-failure-toast";
 import { useRouter } from "@/i18n/navigation";
+import { HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { assertNever } from "@/lib/assert-never";
 import { collectionChrome } from "@/lib/collection-chrome";
 import { withPresenceRetry } from "@/lib/collection-presence";
@@ -135,6 +136,7 @@ export function ReadingQueueView() {
     initialError: listFailed,
   });
 
+  const reportWriteFailure = useWriteFailureToast();
   const serverOrderKey = serverItems.map((item) => item.book.id).join("\n");
   const [localOrder, setLocalOrder] = useState<string[]>(() =>
     serverItems.map((item) => item.book.id),
@@ -244,7 +246,14 @@ export function ReadingQueueView() {
   function commitOrder(items: ReadingQueueItemView[]) {
     reorder.mutate(
       items.map((item) => item.book.id),
-      { onError: () => toast.error(t("reorder.error")) },
+      {
+        onError: (error) => {
+          if (isApiErrorStatus(error, HTTP_STATUS.locked)) {
+            setLocalOrder(serverItems.map((item) => item.book.id));
+          }
+          reportWriteFailure({ error, rejected: t("reorder.error") });
+        },
+      },
     );
   }
 

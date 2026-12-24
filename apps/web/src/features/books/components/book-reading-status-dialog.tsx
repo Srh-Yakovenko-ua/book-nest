@@ -25,13 +25,11 @@ import { focusDialogContent } from "@/lib/dialog-initial-focus";
 import { formatDate } from "@/lib/format";
 import { todayIsoDay } from "@/lib/iso-day";
 
-import type { StatusTargetConfirmation } from "../hooks/use-status-target";
-
 import { useStatusTarget } from "../hooks/use-status-target";
 import { StatusChipGroup } from "./status-chip-group";
 import { StatusPreviewSummary } from "./status-preview-summary";
 
-type BookReadingStatusDialogProps = BulkFormDialogProps<StatusTargetConfirmation<ReadingStatus>>;
+type BookReadingStatusDialogProps = BulkFormDialogProps<ReadingStatus>;
 
 export function BookReadingStatusDialog(props: BookReadingStatusDialogProps) {
   const t = useTranslations("books.library.readingStatusDialog");
@@ -64,7 +62,7 @@ function BookReadingStatusForm({
   const today = todayIsoDay(useProfileTimeZone());
   const [target, setTarget] = useState<Nullable<ReadingStatus>>(null);
   const { isSubmitting, scopeField, submit, targetIds } = useBulkForm({ candidates, onDone });
-  const { excluded, isAllAlready, isReady, preview } = useStatusTarget({
+  const { isAllAlready, isReady, preview } = useStatusTarget({
     input:
       target === null || targetIds === null
         ? null
@@ -79,7 +77,7 @@ function BookReadingStatusForm({
       isBusy={isSubmitting}
       onSubmit={() => {
         if (target === null || !isReady) return;
-        void submit((ids) => onConfirm(ids, { excluded, target }));
+        void submit((ids) => onConfirm(ids, target));
       }}
     >
       <FormDialogBody>

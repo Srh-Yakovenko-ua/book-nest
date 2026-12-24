@@ -7,7 +7,7 @@ import type {
   ReturnBooksToListResult,
   ReturnBookToListItem,
 } from "@app/shared";
-import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/react-query";
+import type { InfiniteData, MutationMeta, QueryClient, QueryKey } from "@tanstack/react-query";
 
 import {
   AddBooksToListResultSchema,
@@ -16,6 +16,7 @@ import {
 } from "@app/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { BULK_WRITE, refuseConflictingWrite } from "@/features/books/api/book-write-conflicts";
 import { assertCurrentSession, captureSession } from "@/lib/auth-bridge";
 import {
   listMembershipControllerAddBooks,
@@ -42,8 +43,11 @@ export function useAddBooksToList(listId: string) {
   const cache = useListCacheInvalidation(listId);
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: async (input: AddBooksToListInput): Promise<AddBooksToListResult> =>
       AddBooksToListResultSchema.parse(await listMembershipControllerAddBooks(listId, input)),
+    mutationKey: listKeys.memberships,
+    onMutate: refuseConflictingWrite,
     onSuccess: cache.booksChanged,
   });
 }
@@ -92,14 +96,17 @@ export function useMoveListBookToPosition(listId: string) {
   });
 }
 
-export function useRemoveBooksFromList(listId: string) {
+export function useRemoveBooksFromList(listId: string, { meta }: { meta?: MutationMeta } = {}) {
   const cache = useListCacheInvalidation(listId);
 
   return useMutation({
+    meta,
     mutationFn: async (bookIds: readonly string[]): Promise<RemoveBooksFromListResult> =>
       RemoveBooksFromListResultSchema.parse(
         await listMembershipControllerRemoveBooks(listId, { bookIds: [...bookIds] }),
       ),
+    mutationKey: listKeys.memberships,
+    onMutate: refuseConflictingWrite,
     onSettled: cache.booksChanged,
   });
 }
@@ -108,10 +115,13 @@ export function useReturnBooksToList(listId: string) {
   const cache = useListCacheInvalidation(listId);
 
   return useMutation({
+    meta: BULK_WRITE,
     mutationFn: async (items: readonly ReturnBookToListItem[]): Promise<ReturnBooksToListResult> =>
       ReturnBooksToListResultSchema.parse(
         await listMembershipControllerReturnBooks(listId, { items: [...items] }),
       ),
+    mutationKey: listKeys.memberships,
+    onMutate: refuseConflictingWrite,
     onSettled: cache.booksChanged,
   });
 }

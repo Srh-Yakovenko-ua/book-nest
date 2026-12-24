@@ -568,7 +568,12 @@ describe("toSelectableShipments", () => {
 
     expect(firstCard(cards).shipments[0]?.activeItemsCount).toBe(4);
     expect(toSelectableShipments(cards, shipmentTitle)).toEqual([
-      { activeItemsCount: 4, id: "shipment-1", label: "Yakaboo · 1/1 · 20450012345678" },
+      {
+        activeItemsCount: 4,
+        id: "shipment-1",
+        label: "Yakaboo · 1/1 · 20450012345678",
+        relatedIds: ["order-1", "book-1"],
+      },
     ]);
   });
 
@@ -587,7 +592,12 @@ describe("toSelectableShipments", () => {
 
     expect(firstCard(cards).shipments[0]?.books).toHaveLength(2);
     expect(toSelectableShipments(cards, shipmentTitle)).toEqual([
-      { activeItemsCount: 2, id: "shipment-1", label: "Yakaboo · 1/1 · 20450012345678" },
+      {
+        activeItemsCount: 2,
+        id: "shipment-1",
+        label: "Yakaboo · 1/1 · 20450012345678",
+        relatedIds: ["order-1", "book-1", "book-2"],
+      },
     ]);
   });
 
@@ -636,9 +646,24 @@ describe("toSelectableShipments", () => {
     );
 
     expect(toSelectableShipments(cards, shipmentTitle)).toEqual([
-      { activeItemsCount: 2, id: "shipment-a", label: "Yakaboo · 1/3 · 20450012345678" },
-      { activeItemsCount: 1, id: "shipment-b", label: "Yakaboo · 2/3 · ORD-10241" },
-      { activeItemsCount: 3, id: "shipment-c", label: "Yakaboo · 1/1 · 20450012345678" },
+      {
+        activeItemsCount: 2,
+        id: "shipment-a",
+        label: "Yakaboo · 1/3 · 20450012345678",
+        relatedIds: ["order-1", "book-1"],
+      },
+      {
+        activeItemsCount: 1,
+        id: "shipment-b",
+        label: "Yakaboo · 2/3 · ORD-10241",
+        relatedIds: ["order-1", "book-2"],
+      },
+      {
+        activeItemsCount: 3,
+        id: "shipment-c",
+        label: "Yakaboo · 1/1 · 20450012345678",
+        relatedIds: ["order-2", "book-3"],
+      },
     ]);
   });
 });

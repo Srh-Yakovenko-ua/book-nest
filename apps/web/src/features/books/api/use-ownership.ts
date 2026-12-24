@@ -14,6 +14,7 @@ import {
 } from "@/shared/api/generated/endpoints/books/books";
 
 import { bookChangeEffects } from "./book-change-effects";
+import { refuseConflictingWrite } from "./book-write-conflicts";
 import { bookWriteKeys } from "./book-write-keys";
 import { useBookMutationSync, useBookWriteFailure } from "./use-book-mutation-sync";
 
@@ -30,6 +31,7 @@ export function useMarkBought() {
       refreshWishlistIfOutdated({ error, queryClient });
       bookWriteFailed({ error, id });
     },
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -43,6 +45,7 @@ export function useMarkOwned() {
       BookViewSchema.parse(await bookOwnershipControllerMarkOwned(id)),
     mutationKey: bookWriteKeys.all,
     onError: (error, id) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -60,6 +63,7 @@ export function useRemoveFromWishlist() {
       refreshWishlistIfOutdated({ error, queryClient });
       bookWriteFailed({ error, id });
     },
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -73,6 +77,7 @@ export function useRemoveOwned() {
       BookViewSchema.parse(await bookOwnershipControllerRemoveOwned(id)),
     mutationKey: bookWriteKeys.all,
     onError: (error, id) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -86,6 +91,7 @@ export function useWantToBuy() {
       BookViewSchema.parse(await bookOwnershipControllerWantToBuy(input.id, input.payload)),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }

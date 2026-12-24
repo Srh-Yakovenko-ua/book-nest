@@ -11,6 +11,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { bookChangeEffects } from "@/features/books/api/book-change-effects";
 import { bookKeys } from "@/features/books/api/book-keys";
+import { refuseConflictingWrite } from "@/features/books/api/book-write-conflicts";
+import { bookWriteKeys } from "@/features/books/api/book-write-keys";
 import { characterChangeEffects } from "@/features/characters/api/character-change-effects";
 import { matchesNotesKey } from "@/features/notes/api/notes-keys";
 import { quoteChangeEffects } from "@/features/quotes/api/quote-change-effects";
@@ -47,6 +49,7 @@ export function useRestoreTrashItem() {
 
   return useMutation({
     mutationFn: restoreTrashItem,
+    mutationKey: bookWriteKeys.presence,
     onError: async (error, item) => {
       switch (RESTORE_FAILURE_REFRESH[classifyRestoreFailure(error).kind]) {
         case "entity":
@@ -58,6 +61,7 @@ export function useRestoreTrashItem() {
           await refreshTrash(queryClient);
       }
     },
+    onMutate: refuseConflictingWrite,
     onSuccess: (_, item) => refreshRestoredEntity(queryClient, item),
   });
 }

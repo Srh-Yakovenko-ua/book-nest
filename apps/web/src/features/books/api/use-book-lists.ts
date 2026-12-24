@@ -9,6 +9,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
+import { listKeys } from "@/features/lists/api/list-keys";
 import {
   bookListsControllerGetLists,
   bookListsControllerSetLists,
@@ -16,6 +17,7 @@ import {
 
 import { bookChangeEffects } from "./book-change-effects";
 import { bookKeys } from "./book-keys";
+import { refuseConflictingWrite } from "./book-write-conflicts";
 
 export function useBookLists(bookId: string, { enabled }: { enabled: boolean }) {
   return useQuery({ ...bookListsQueryOptions(bookId), enabled });
@@ -50,6 +52,8 @@ export function useSetBookLists(bookId: string) {
       newLists: NewListInput[];
     }): Promise<BookListsView> =>
       BookListsViewSchema.parse(await bookListsControllerSetLists(bookId, input)),
+    mutationKey: [...listKeys.memberships, bookId],
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }

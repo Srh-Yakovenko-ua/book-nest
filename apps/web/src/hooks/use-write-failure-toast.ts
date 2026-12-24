@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
-import { classifyMutationError } from "@/lib/api-errors";
+import { classifyMutationError, HTTP_STATUS, isApiErrorStatus } from "@/lib/api-errors";
 import { SessionSupersededError } from "@/lib/auth-bridge";
 
 export function useWriteFailureToast() {
@@ -11,6 +11,10 @@ export function useWriteFailureToast() {
 
   return ({ error, rejected }: { error: unknown; rejected: string }): void => {
     if (error instanceof SessionSupersededError) return;
+    if (isApiErrorStatus(error, HTTP_STATUS.locked)) {
+      toast.info(t("busy"));
+      return;
+    }
     if (classifyMutationError(error).kind === "rejected") {
       toast.error(rejected);
       return;

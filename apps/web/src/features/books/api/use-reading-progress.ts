@@ -10,6 +10,7 @@ import {
 } from "@/shared/api/generated/endpoints/books/books";
 
 import { bookKeys } from "./book-keys";
+import { refuseConflictingWrite } from "./book-write-conflicts";
 import { bookWriteKeys } from "./book-write-keys";
 import { useBookMutationSync, useBookWriteFailure } from "./use-book-mutation-sync";
 
@@ -32,6 +33,7 @@ export function useChangeReadingStatus() {
       }
       readingWriteFailed({ error, id });
     },
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }
@@ -50,6 +52,7 @@ export function useUpdateReadingProgress() {
       ),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => readingWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: sync,
   });
 }

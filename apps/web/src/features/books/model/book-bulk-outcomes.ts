@@ -3,7 +3,6 @@ import type {
   BulkActionItemResult,
   BulkActionResult,
   BulkBookDeleteResult,
-  BulkStatusPreviewItem,
   RemoveBooksFromListResult,
 } from "@app/shared";
 
@@ -81,25 +80,6 @@ export function outcomeOfListRemoval(result: RemoveBooksFromListResult): BulkWri
 
 export function outcomeOfWrite(result: BulkActionResult): BulkWriteOutcome {
   return { items: (result.items ?? []).map(toItemResult), reference: result };
-}
-
-export function statusPreviewExclusions(items: readonly BulkStatusPreviewItem[]): BulkItemResult[] {
-  return items.flatMap((item): BulkItemResult[] => {
-    switch (item.status) {
-      case "already":
-        return [{ id: item.bookId, outcome: "already", proof: "response" }];
-      case "blocked":
-        return [
-          { id: item.bookId, outcome: "skipped", proof: "response", reason: item.detailCode },
-        ];
-      case "ready":
-        return [];
-      case "unavailable":
-        return [{ id: item.bookId, outcome: "unavailable", proof: "response" }];
-      default:
-        return assertNever(item);
-    }
-  });
 }
 
 function toItemResult({

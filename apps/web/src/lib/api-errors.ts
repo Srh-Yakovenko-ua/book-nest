@@ -7,6 +7,7 @@ export const HTTP_STATUS = {
   badRequest: 400,
   conflict: 409,
   forbidden: 403,
+  locked: 423,
   notFound: 404,
   requestTimeout: 408,
   tooManyRequests: 429,

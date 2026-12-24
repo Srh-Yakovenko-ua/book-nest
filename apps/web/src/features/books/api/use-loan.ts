@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 
 import { bookLoanControllerCreateLoan } from "@/shared/api/generated/endpoints/books/books";
 
+import { refuseConflictingWrite } from "./book-write-conflicts";
 import { bookWriteKeys } from "./book-write-keys";
 import { useBookMutationSync, useBookWriteFailure } from "./use-book-mutation-sync";
 
@@ -17,6 +18,7 @@ export function useCreateLoan() {
       BookViewSchema.parse(await bookLoanControllerCreateLoan(input.id, input.payload)),
     mutationKey: bookWriteKeys.all,
     onError: (error, { id }) => bookWriteFailed({ error, id }),
+    onMutate: refuseConflictingWrite,
     onSuccess: (book) => {
       syncBook(book);
     },

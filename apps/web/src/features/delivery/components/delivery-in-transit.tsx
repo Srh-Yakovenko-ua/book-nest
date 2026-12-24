@@ -343,7 +343,18 @@ function DeliveryInTransitCollection() {
       onChangeShipmentStatus={changeShipmentStatus}
       onEditBook={setEditBook}
       onManage={(action) => void openManageAction(action)}
-      onReceiveShipment={(shipmentId, bookCount) => setReceiveTarget({ bookCount, shipmentId })}
+      onReceiveShipment={(shipmentId, bookCount) =>
+        setReceiveTarget({
+          bookCount,
+          relatedIds: [
+            model.id,
+            ...model.shipments
+              .filter(({ id }) => id === shipmentId)
+              .flatMap(({ books }) => books.map(({ bookId }) => bookId)),
+          ],
+          shipmentId,
+        })
+      }
       pendingShipmentIds={pendingShipmentIds}
       preparingEdit={preparingOrderId === model.id}
       revealedOrderId={revealedTarget?.kind === "order" ? revealedTarget.id : null}

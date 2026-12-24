@@ -49,7 +49,7 @@ describe("DeliveryReceiveDialog", () => {
       <DeliveryReceiveDialog
         onOpenChange={vi.fn()}
         open
-        target={{ bookCount: 1, shipmentId: "shipment-42" }}
+        target={{ bookCount: 1, relatedIds: [], shipmentId: "shipment-42" }}
       />,
     );
 
@@ -70,7 +70,7 @@ describe("DeliveryReceiveDialog", () => {
         onOpenChange={onOpenChange}
         onReceived={onReceived}
         open
-        target={{ bookCount: 2, shipmentId: "shipment-42" }}
+        target={{ bookCount: 2, relatedIds: [], shipmentId: "shipment-42" }}
       />,
     );
 

@@ -16,7 +16,11 @@ import { useReceiveShipment } from "../api/use-order-shipment-actions";
 import { useDeliverySubmission } from "../hooks/use-delivery-submission";
 import { DeliveryFormNotices } from "./delivery-form-notices";
 
-export type DeliveryReceiveTarget = { bookCount: number; shipmentId: string };
+export type DeliveryReceiveTarget = {
+  bookCount: number;
+  relatedIds: readonly string[];
+  shipmentId: string;
+};
 
 type DeliveryReceiveDialogProps = {
   onOpenChange: (open: boolean) => void;
@@ -84,11 +88,12 @@ function ReceiveForm({
   }
 
   function confirm() {
+    const { relatedIds, shipmentId } = target;
     if (submission.isUnresolved) return;
     submission.save({
       announce: announceShipment,
       verify: null,
-      write: () => receiveShipment.mutateAsync(target.shipmentId),
+      write: () => receiveShipment.mutateAsync({ relatedIds, shipmentId }),
     });
   }
 

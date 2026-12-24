@@ -39,6 +39,7 @@ import type { BookChange } from "./book-change-families";
 
 import { queuePositionOf } from "../model/queue-placement";
 import { bookChangeEffects } from "./book-change-effects";
+import { refuseConflictingWrite } from "./book-write-conflicts";
 import { matchesUnfilteredReadingQueueKey, readingQueueKeys } from "./reading-queue-keys";
 import { pendingQueueWrites, queueWriteKeys } from "./reading-queue-write-keys";
 
@@ -68,6 +69,7 @@ export function useAddToReadingQueue() {
       ReadingQueueViewSchema.parse(await readingQueueControllerAddToQueue(input)),
     mutationKey: queueWriteKeys.all,
     onError: (error) => reconcileFailedQueueWrite(queryClient, { change: "queueChanged", error }),
+    onMutate: refuseConflictingWrite,
     onSuccess: (view) => sync(view),
   });
 }
@@ -127,6 +129,7 @@ export function useRemoveFromQueue() {
     },
     mutationKey: queueWriteKeys.all,
     onError: (error) => reconcileFailedQueueWrite(queryClient, { change: "queueChanged", error }),
+    onMutate: refuseConflictingWrite,
     onSuccess: ({ view }) => sync(view),
   });
 }
@@ -149,7 +152,8 @@ export function useReorderReadingQueue(params?: ReadingQueueControllerGetQueuePa
       }
       void bookChangeEffects.readingQueueChanged(queryClient, { change: "queueReordered" });
     },
-    onMutate: async (order) => {
+    onMutate: async (order, context) => {
+      refuseConflictingWrite(order, context);
       const scope = captureSession();
       await queryClient.cancelQueries({ queryKey: queueKey });
       assertCurrentSession(scope);
@@ -178,6 +182,7 @@ export function useReturnToReadingQueue() {
     },
     mutationKey: queueWriteKeys.all,
     onError: (error) => reconcileFailedQueueWrite(queryClient, { change: "queueChanged", error }),
+    onMutate: refuseConflictingWrite,
     onSuccess: ({ view }) => sync(view),
   });
 }
@@ -193,6 +198,7 @@ export function useStartReadingFromQueue() {
       ),
     mutationKey: queueWriteKeys.all,
     onError: (error) => reconcileFailedQueueWrite(queryClient, { change: "readingChanged", error }),
+    onMutate: refuseConflictingWrite,
     onSuccess: (view) => sync(view),
   });
 }
