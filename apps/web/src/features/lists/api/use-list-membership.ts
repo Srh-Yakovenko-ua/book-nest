@@ -112,7 +112,10 @@ export function useRemoveBooksFromList(listId: string, { meta }: { meta?: Mutati
       ),
     mutationKey: listKeys.membership(listId),
     onMutate: refuseConflictingWrite,
-    onSettled: cache.booksChanged,
+    onSettled: (_result, error) => {
+      if (isApiErrorStatus(error, HTTP_STATUS.locked)) return;
+      cache.booksChanged();
+    },
   });
 }
 
@@ -127,7 +130,10 @@ export function useReturnBooksToList(listId: string) {
       ),
     mutationKey: listKeys.membership(listId),
     onMutate: refuseConflictingWrite,
-    onSettled: cache.booksChanged,
+    onSettled: (_result, error) => {
+      if (isApiErrorStatus(error, HTTP_STATUS.locked)) return;
+      cache.booksChanged();
+    },
   });
 }
 
