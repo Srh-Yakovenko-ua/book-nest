@@ -25,6 +25,7 @@ export type BulkStatusPreviewDtoItemsItem =
         | "active_loan"
         | "active_order"
         | "ambiguous_cycle"
+        | "cycle_not_started"
         | "not_queueable"
         | "protected_loss"
         | "purchase_info_at_risk"

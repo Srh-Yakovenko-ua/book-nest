@@ -15,6 +15,7 @@ describe("toBulkSkip", () => {
     ["active-loan", "active_loan"],
     ["active-order", "active_order"],
     ["ambiguous-cycle", "ambiguous_cycle"],
+    ["cycle-not-started", "cycle_not_started"],
     ["protected-loss", "protected_loss"],
     ["purchase-info-at-risk", "purchase_info_at_risk"],
     ["source-changed", "source_changed"],

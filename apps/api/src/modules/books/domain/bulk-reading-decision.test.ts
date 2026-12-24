@@ -16,6 +16,7 @@ function snapshot(
   progress: Nullable<Partial<NonNullable<BulkReadingSnapshot["progress"]>>> = {},
 ): BulkReadingSnapshot {
   return {
+    activeCycle: null,
     pagesCount: 320,
     progress:
       progress === null
@@ -79,6 +80,45 @@ describe("decideBulkReadingChange skips", () => {
       expect(decision).toEqual({ outcome: "skip", reason: "protected-loss" });
     },
   );
+});
+
+describe("decideBulkReadingChange with an open cycle", () => {
+  const openCycle = (startedOn: string): BulkReadingSnapshot => ({
+    ...snapshot("reading"),
+    activeCycle: {
+      endedAt: null,
+      finishedAt: null,
+      id: "33333333-3333-4333-8333-333333333301",
+      startedAt: new Date(`${startedOn}T00:00:00.000Z`),
+      state: "active",
+    },
+  });
+
+  it.each(["finished", "dnf", "not_started", "want_to_read"] as const)(
+    "closes a cycle started today but not one that starts tomorrow when moving to %s",
+    (target) => {
+      const startsToday = openCycle("2026-07-07");
+      const startsTomorrow = openCycle("2026-07-08");
+
+      expect(decideBulkReadingChange({ date: DATE, snapshot: startsToday, target })).toMatchObject({
+        outcome: "apply",
+      });
+      expect(decideBulkReadingChange({ date: DATE, snapshot: startsTomorrow, target })).toEqual({
+        outcome: "skip",
+        reason: "cycle-not-started",
+      });
+    },
+  );
+
+  it("still pauses a cycle that starts later, because the cycle stays open", () => {
+    expect(
+      decideBulkReadingChange({
+        date: DATE,
+        snapshot: openCycle("2026-07-08"),
+        target: "paused",
+      }),
+    ).toMatchObject({ outcome: "apply" });
+  });
 });
 
 describe("decideBulkReadingChange applies", () => {

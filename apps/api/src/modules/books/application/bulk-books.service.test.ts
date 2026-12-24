@@ -30,6 +30,7 @@ import { fakeOf } from "../../../test/fake.js";
 import { UserSettingsContextService } from "../../profile/index.js";
 import { ReadingGoalSyncService } from "../../reading-goals/index.js";
 import { BooksRepository } from "../infrastructure/books.repository.js";
+import { ReadingCycleRepository } from "../infrastructure/reading-cycle.repository.js";
 import { BulkBooksService } from "./bulk-books.service.js";
 import { ReadingLifecycleCoordinator } from "./reading-lifecycle.coordinator.js";
 
@@ -177,6 +178,13 @@ function buildService(
     fakeOf<BooksRepository>(booksRepository),
     fakeOf<ReadingLifecycleCoordinator>(readingLifecycleCoordinator),
     fakeOf<UserSettingsContextService>({ today: vi.fn().mockResolvedValue("2026-07-07") }),
+    fakeOf<ReadingCycleRepository>({
+      findContext: vi.fn().mockResolvedValue({
+        activeCycle: null,
+        hasFinishedCycle: false,
+        latestTerminalCycle: null,
+      }),
+    }),
   );
 
   return {

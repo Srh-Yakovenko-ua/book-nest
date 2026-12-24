@@ -15,6 +15,7 @@ import { ValidationError } from "../../../core/exceptions/errors.js";
 import { toNullableIsoDate } from "../../../core/iso-date.js";
 import { buildReadingCompletionSnapshot } from "../domain/reading-completion-snapshot.js";
 import {
+  endsBeforeStart,
   planReadingCycleCommand,
   READING_CYCLE_METADATA_PROVENANCE,
   READING_CYCLE_STATE,
@@ -79,7 +80,7 @@ export class ReadingLifecycleCoordinator {
     finishedAt: string;
     startedAt: Nullable<string>;
   }): void {
-    if (startedAt !== null && finishedAt < startedAt) {
+    if (endsBeforeStart({ endedOn: finishedAt, startedOn: startedAt })) {
       throw new ValidationError(FINISH_BEFORE_START_MESSAGE);
     }
   }
@@ -243,12 +244,4 @@ export class ReadingLifecycleCoordinator {
         return assertNever(command);
     }
   }
-}
-
-function requireActiveCycleId(context: ReadingCycleContext): string {
-  const cycleId = context.activeCycle?.id;
-  if (cycleId === undefined) {
-    throw new ValidationError("Active reading cycle is missing");
-  }
-  return cycleId;
 }
