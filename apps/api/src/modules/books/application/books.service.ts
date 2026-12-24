@@ -368,6 +368,7 @@ export class BooksService {
           await this.readingLifecycleCoordinator.apply(
             {
               bookId,
+              correctedStartedAt: toCreateDate(edit.readingProgress?.startedAt) ?? undefined,
               currentStatus: lifecycle.currentStatus,
               date: resolveReadingLifecycleDate({
                 dates,
@@ -375,7 +376,7 @@ export class BooksService {
                 today,
               }),
               event: null,
-              existingStartedAt: current.readingProgress?.startedAt ?? null,
+              existingStartedAt: dates.startedAt,
               rating: overrideOmitted(
                 edit.readingProgress?.rating,
                 current.readingProgress?.rating ?? null,

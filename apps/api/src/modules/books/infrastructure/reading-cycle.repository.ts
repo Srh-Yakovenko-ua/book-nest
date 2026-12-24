@@ -261,6 +261,16 @@ export class ReadingCycleRepository {
       where: { legacySourceKey: { in: legacySourceKeys } },
     });
   }
+
+  async moveActiveCycleStart(
+    { cycleId, startedAt, userId }: { cycleId: string; startedAt: Date; userId: string },
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<void> {
+    await client.bookReadingCycle.updateMany({
+      data: { startedAt },
+      where: { id: cycleId, state: READING_CYCLE_STATE.active, userId },
+    });
+  }
 }
 
 function terminalCycleFields({

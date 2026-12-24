@@ -29,6 +29,7 @@ const FINISH_BEFORE_START_MESSAGE = "Finish date cannot be earlier than the read
 
 export type ReadingLifecycleTransition = {
   bookId: string;
+  correctedStartedAt?: Date;
   currentStatus: ReadingStatus;
   date: string;
   event: Nullable<ReadingProgressEventData>;
@@ -50,10 +51,7 @@ export class ReadingLifecycleCoordinator {
     transition: ReadingLifecycleTransition,
     client: Prisma.TransactionClient,
   ): Promise<void> {
-    const context = await this.readingCycleRepository.findContext(
-      { bookId: transition.bookId, userId: transition.userId },
-      client,
-    );
+    const context = await this.loadContext(transition, client);
     const command = planReadingCycleCommand({
       activeCycle: context.activeCycle,
       currentStatus: transition.currentStatus,
@@ -244,4 +242,28 @@ export class ReadingLifecycleCoordinator {
         return assertNever(command);
     }
   }
+
+  private async loadContext(
+    { bookId, correctedStartedAt, userId }: ReadingLifecycleTransition,
+    client: Prisma.TransactionClient,
+  ): Promise<ReadingCycleContext> {
+    const context = await this.readingCycleRepository.findContext({ bookId, userId }, client);
+    const { activeCycle } = context;
+    if (activeCycle === null || correctedStartedAt === undefined) {
+      return context;
+    }
+    await this.readingCycleRepository.moveActiveCycleStart(
+      { cycleId: activeCycle.id, startedAt: correctedStartedAt, userId },
+      client,
+    );
+    return { ...context, activeCycle: { ...activeCycle, startedAt: correctedStartedAt } };
+  }
+}
+
+function requireActiveCycleId(context: ReadingCycleContext): string {
+  const cycleId = context.activeCycle?.id;
+  if (cycleId === undefined) {
+    throw new ValidationError("Active reading cycle is missing");
+  }
+  return cycleId;
 }
