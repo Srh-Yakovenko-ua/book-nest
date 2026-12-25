@@ -180,7 +180,7 @@ function PanelToolbar({ canOpenMap, graphPath, onModeChange, toolbar, value }: P
             value={value}
           />
           {canOpenMap ? (
-            <Button asChild className="w-full sm:w-fit" variant="outline">
+            <Button asChild className="w-full sm:w-fit" size="card" variant="outline">
               <Link href={graphPath}>
                 <UiIcon name="share" size={16} />
                 {t("openGraph")}

@@ -293,6 +293,7 @@ export function GraphPersonCharacterDetails({
             <Button
               className="w-full group-data-compact/panel:h-11"
               onClick={onMakeCenter}
+              size="card"
               type="button"
             >
               <Crown aria-hidden />
@@ -304,6 +305,7 @@ export function GraphPersonCharacterDetails({
               className="w-full group-data-compact/panel:h-11"
               data-graph-path-origin="details"
               onClick={onFindPath}
+              size="card"
               type="button"
               variant="outline"
             >
@@ -315,6 +317,7 @@ export function GraphPersonCharacterDetails({
             <Button
               className="w-full group-data-compact/panel:h-11"
               onClick={branch.onToggle}
+              size="card"
               type="button"
               variant={branch.expanded ? "ghost" : "secondary"}
             >

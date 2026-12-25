@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 const YEARS_PER_PAGE = 12;
 
 const triggerClassName =
-  "flex h-10 w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-field px-3 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
+  "flex h-11 w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-field px-3 text-sm whitespace-nowrap transition-colors outline-none select-none sm:h-10 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
 
 const clearClassName =
   "absolute top-1/2 right-2 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors after:absolute after:-inset-1 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -136,6 +136,7 @@ export function YearPicker({
               disabled={year < min || year > max}
               key={year}
               onClick={() => handleSelect(year)}
+              size="card"
               type="button"
               variant={year === value ? "default" : "ghost"}
             >

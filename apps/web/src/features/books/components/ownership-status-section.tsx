@@ -264,7 +264,6 @@ export function OwnershipStatusSection({
                 }
                 aria-invalid={errors.deliveryInfo?.orderNumber !== undefined}
                 autoComplete="off"
-                className="h-10"
                 id="delivery-order-number"
                 placeholder={t("deliveryInfo.fields.orderNumberPlaceholder")}
                 {...register("deliveryInfo.orderNumber", { setValueAs: emptyToNull })}
@@ -288,7 +287,6 @@ export function OwnershipStatusSection({
                   }
                   aria-invalid={errors.deliveryInfo?.trackingNumber !== undefined}
                   autoComplete="off"
-                  className="h-10"
                   id="delivery-tracking-number"
                   placeholder={t("deliveryInfo.fields.trackingNumberPlaceholder")}
                   {...register("deliveryInfo.trackingNumber", { setValueAs: emptyToNull })}
@@ -378,7 +376,6 @@ export function OwnershipStatusSection({
               <Input
                 aria-describedby={errors.deliveryInfo?.price ? "delivery-price-error" : undefined}
                 aria-invalid={errors.deliveryInfo?.price !== undefined}
-                className="h-10"
                 id="delivery-price"
                 inputMode="decimal"
                 min={0}
@@ -408,7 +405,7 @@ export function OwnershipStatusSection({
                           errors.deliveryInfo?.currency ? "delivery-currency-error" : undefined
                         }
                         aria-invalid={errors.deliveryInfo?.currency !== undefined}
-                        className="h-10 w-full data-[size=default]:h-10"
+                        className="w-full"
                         id="delivery-currency"
                       >
                         <SelectValue placeholder={t("deliveryInfo.fields.currencyPlaceholder")} />
@@ -495,7 +492,6 @@ export function OwnershipStatusSection({
                         }
                         aria-invalid={errors.deliveryInfo?.trackingNumber !== undefined}
                         autoComplete="off"
-                        className="h-10"
                         id="delivery-tracking-number"
                         placeholder={t("deliveryInfo.fields.trackingNumberPlaceholder")}
                         {...register("deliveryInfo.trackingNumber", {
@@ -565,7 +561,6 @@ export function OwnershipStatusSection({
                           }
                           aria-invalid={errors.deliveryInfo?.trackingUrl !== undefined}
                           autoComplete="off"
-                          className="h-10"
                           id="delivery-tracking-url"
                           inputMode="url"
                           placeholder={t("deliveryInfo.fields.trackingUrlPlaceholder")}
@@ -602,7 +597,6 @@ export function OwnershipStatusSection({
                 }
                 aria-invalid={errors.deliveryInfo?.trackingUrl !== undefined}
                 autoComplete="off"
-                className="h-10"
                 id="delivery-tracking-url"
                 inputMode="url"
                 placeholder={t("deliveryInfo.fields.trackingUrlPlaceholder")}
@@ -626,10 +620,7 @@ export function OwnershipStatusSection({
                     onValueChange={field.onChange}
                     value={typeof field.value === "string" ? field.value : undefined}
                   >
-                    <SelectTrigger
-                      className="h-10 w-full data-[size=default]:h-10"
-                      id="delivery-status"
-                    >
+                    <SelectTrigger className="w-full" id="delivery-status">
                       <SelectValue
                         placeholder={t("deliveryInfo.fields.deliveryStatusPlaceholder")}
                       />
@@ -664,6 +655,7 @@ export function OwnershipStatusSection({
               onClick={() =>
                 setValue("ownershipStatus", "owned", { shouldDirty: true, shouldValidate: true })
               }
+              size="card"
               type="button"
               variant="secondary"
             >

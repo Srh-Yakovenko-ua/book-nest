@@ -260,6 +260,7 @@ function TypeSearchPanel({
         <Button
           className="w-full justify-start max-sm:min-h-11"
           onClick={onCustomTypeStart}
+          size="card"
           type="button"
           variant="ghost"
         >

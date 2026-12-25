@@ -209,7 +209,6 @@ function WantToBuyForm({
             aria-describedby={errors.storeName ? "buy-store-name-error" : undefined}
             aria-invalid={errors.storeName !== undefined}
             autoComplete="off"
-            className="h-10"
             id="buy-store-name"
             placeholder={t("storeNamePlaceholder")}
             {...register("storeName")}
@@ -225,7 +224,6 @@ function WantToBuyForm({
             aria-describedby={errors.storeUrl ? "buy-store-url-error" : undefined}
             aria-invalid={errors.storeUrl !== undefined}
             autoComplete="off"
-            className="h-10"
             id="buy-store-url"
             inputMode="url"
             placeholder={t("storeUrlPlaceholder")}
@@ -242,7 +240,6 @@ function WantToBuyForm({
             <Input
               aria-describedby={errors.expectedPrice ? "buy-expected-price-error" : undefined}
               aria-invalid={errors.expectedPrice !== undefined}
-              className="h-10"
               id="buy-expected-price"
               inputMode="decimal"
               min={WISHLIST_INPUT_LIMITS.priceMin}
@@ -266,7 +263,7 @@ function WantToBuyForm({
                   <SelectTrigger
                     aria-describedby={errors.currency ? "buy-currency-error" : undefined}
                     aria-invalid={errors.currency !== undefined}
-                    className="h-10 w-full data-[size=default]:h-10"
+                    className="w-full"
                     id="buy-currency"
                     isClearable={field.value !== ""}
                     onClear={() => field.onChange("")}

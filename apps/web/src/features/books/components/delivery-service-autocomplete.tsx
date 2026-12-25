@@ -106,7 +106,7 @@ export function DeliveryServiceAutocomplete({
               aria-invalid={invalid}
               autoComplete="off"
               className={cn(
-                "h-10 w-full rounded-md border border-input bg-field pl-10 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11 md:text-sm",
+                "h-11 w-full rounded-lg border border-input bg-field pl-10 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11 sm:h-10 md:text-sm",
                 showClear ? "pr-10 max-md:pr-12" : "pr-3",
                 invalid &&
                   "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20",

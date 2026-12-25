@@ -193,7 +193,7 @@ export function GraphGroupedConnections<Item>({
         <EmptyConnections reason={emptyReason} />
       ) : (
         <>
-          <InputGroup className="h-9 w-full rounded-full">
+          <InputGroup className="w-full">
             <InputGroupAddon>
               <Search aria-hidden />
             </InputGroupAddon>

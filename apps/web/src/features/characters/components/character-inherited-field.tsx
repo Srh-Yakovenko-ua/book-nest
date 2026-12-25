@@ -65,7 +65,7 @@ export function InheritedSelectField<T extends string>({
         <InheritedTextPreview value={globalLabel} />
       ) : (
         <Select onValueChange={(next) => onChange(next as T)} value={value}>
-          <SelectTrigger className="w-full data-[size=default]:h-10" id={id}>
+          <SelectTrigger className="w-full" id={id}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

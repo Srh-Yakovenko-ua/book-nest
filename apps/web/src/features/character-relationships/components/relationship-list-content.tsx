@@ -71,6 +71,7 @@ export function RelationshipListContent({
       return hasActiveCriteria ? (
         <EmptyState
           onPrimary={noResultsReset.onReset}
+          place="section"
           state={{
             desc: t("noResults.description"),
             illu: "empty-search",
@@ -160,6 +161,7 @@ function ScopeEmpty({ emptyScope, onCreate, reason, scope }: ScopeEmptyProps) {
     return (
       <EmptyState
         onPrimary={onCreate}
+        place="section"
         state={{
           desc: t(`${copyKey}.description`),
           illu: "character-relationships/person-guided-start",
@@ -172,7 +174,9 @@ function ScopeEmpty({ emptyScope, onCreate, reason, scope }: ScopeEmptyProps) {
 
   switch (emptyScope.kind) {
     case "custom":
-      return <EmptyState onPrimary={emptyScope.onPrimary} state={emptyScope.state} />;
+      return (
+        <EmptyState onPrimary={emptyScope.onPrimary} place="section" state={emptyScope.state} />
+      );
     case "error":
       return <RelationshipListError onRetry={emptyScope.onRetry} />;
     case "loading":

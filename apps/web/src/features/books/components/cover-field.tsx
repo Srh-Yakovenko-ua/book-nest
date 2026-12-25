@@ -246,7 +246,7 @@ export function CoverField({
                 />
               )}
             </button>
-            <div className="flex flex-col gap-2 self-center">
+            <div className="flex flex-col gap-2 self-center max-sm:gap-y-3">
               <Button
                 aria-describedby={errorId}
                 aria-invalid={error !== null}

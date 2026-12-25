@@ -103,7 +103,7 @@ export function BookNoteChoiceField({
               aria-describedby={error === undefined ? undefined : NOTE_FORM_FIELD_IDS.entityError}
               aria-invalid={error !== undefined}
               aria-labelledby={NOTE_FORM_FIELD_IDS.entityLabel}
-              className="h-10 w-full"
+              className="w-full"
               id={NOTE_FORM_FIELD_IDS.entity}
               onBlur={field.onBlur}
               ref={field.ref}
@@ -152,7 +152,6 @@ export function BookNotePageField({
             aria-describedby={errors.page ? NOTE_FORM_FIELD_IDS.pageError : undefined}
             aria-invalid={errors.page !== undefined}
             autoComplete="off"
-            className="h-10"
             id={NOTE_FORM_FIELD_IDS.page}
             inputMode="numeric"
             max={pageMax}

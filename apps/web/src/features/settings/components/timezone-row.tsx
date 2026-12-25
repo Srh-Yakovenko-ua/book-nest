@@ -76,7 +76,7 @@ export function TimezoneRow({ timezone }: { timezone: string }) {
             aria-disabled={isSaving}
             aria-labelledby={`${labelId} ${triggerId}`}
             className={cn(
-              "w-full justify-between font-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:w-72",
+              "h-11 w-full justify-between font-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:h-10 sm:w-72",
               FIELD_TRIGGER_BORDER,
             )}
             id={triggerId}

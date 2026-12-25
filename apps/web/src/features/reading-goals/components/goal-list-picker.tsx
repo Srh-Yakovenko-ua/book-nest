@@ -259,16 +259,16 @@ function PickerNoLists() {
       <p className="text-sm leading-relaxed text-muted-foreground">
         {hasNoLibraryBooks ? t("emptyNoBooksDescription") : t("emptyDescription")}
       </p>
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2 max-sm:gap-y-3">
         {hasNoLibraryBooks ? (
-          <Button asChild>
+          <Button asChild size="card">
             <Link href={BOOK_CREATE_PATH}>
               <UiIcon name="plus" size={16} />
               {tBooks("firstBook.cta")}
             </Link>
           </Button>
         ) : null}
-        <Button asChild variant="secondary">
+        <Button asChild size="card" variant="secondary">
           <Link href="/lists">
             <UiIcon name="list" size={16} />
             {t("toLists")}

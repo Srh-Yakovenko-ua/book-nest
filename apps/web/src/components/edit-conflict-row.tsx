@@ -71,6 +71,7 @@ export function EditConflictRow({ label, onResolve, recordHref, values }: EditCo
           aria-describedby={isReadable ? currentId : labelId}
           className="max-sm:min-h-11"
           onClick={() => onResolve("current")}
+          size="card"
           type="button"
           variant="outline"
         >
@@ -80,6 +81,7 @@ export function EditConflictRow({ label, onResolve, recordHref, values }: EditCo
           aria-describedby={isReadable ? mineId : labelId}
           className="max-sm:min-h-11"
           onClick={() => onResolve("mine")}
+          size="card"
           type="button"
           variant="outline"
         >

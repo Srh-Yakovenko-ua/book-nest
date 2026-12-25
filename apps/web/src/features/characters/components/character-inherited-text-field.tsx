@@ -152,7 +152,6 @@ export function InheritedTextField({
             aria-describedby={error ? errorId : undefined}
             aria-invalid={error !== undefined}
             autoComplete="off"
-            className="h-10"
             id={id}
             maxLength={maxLength}
             onChange={(event) => {

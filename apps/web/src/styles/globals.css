@@ -474,6 +474,15 @@
   }
 }
 
+@utility touch-zone {
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block: min(0px, calc((100% - 2.75rem) / 2));
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

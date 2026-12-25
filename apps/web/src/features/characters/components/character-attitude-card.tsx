@@ -175,7 +175,7 @@ function AttitudeSelect({
         aria-busy={locked || undefined}
         aria-describedby={describedBy}
         aria-disabled={locked || undefined}
-        className="w-full aria-disabled:cursor-progress aria-disabled:opacity-60 data-[size=default]:h-10"
+        className="w-full aria-disabled:cursor-progress aria-disabled:opacity-60"
         id={id}
         ref={triggerRef}
         {...(clear === undefined
@@ -276,7 +276,7 @@ function GlobalAttitudeSummary({ choice }: { choice: AttitudeChoice }) {
             triggerRef: selectTriggerRef,
           }}
         />
-        <Button className="self-start" onClick={stopEditing} variant="ghost">
+        <Button className="self-start" onClick={stopEditing} size="card" variant="ghost">
           {t("cancel")}
         </Button>
       </div>

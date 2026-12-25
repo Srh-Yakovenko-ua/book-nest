@@ -148,7 +148,7 @@ export function CharacterRecentFacts({
           {totalCount === 0 ? null : (
             <div className="flex justify-center border-t border-border pt-3">
               <Button
-                className="relative h-auto p-0 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
+                className="touch-zone h-auto p-0"
                 onClick={onOpenAll}
                 size="sm"
                 variant="link"

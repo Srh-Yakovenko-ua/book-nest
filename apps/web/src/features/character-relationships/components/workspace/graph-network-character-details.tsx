@@ -166,6 +166,7 @@ export function GraphNetworkCharacterDetails({
         <Button
           className="w-full group-data-compact/panel:h-11"
           onClick={onExploreAround}
+          size="card"
           type="button"
         >
           <Orbit aria-hidden />
@@ -175,6 +176,7 @@ export function GraphNetworkCharacterDetails({
           <Button
             className="min-w-0 grow group-data-compact/panel:h-11"
             onClick={onOpenTree}
+            size="card"
             type="button"
             variant="outline"
           >
@@ -185,6 +187,7 @@ export function GraphNetworkCharacterDetails({
             className="min-w-0 grow group-data-compact/panel:h-11"
             data-graph-path-origin="details"
             onClick={onFindPath}
+            size="card"
             type="button"
             variant="outline"
           >

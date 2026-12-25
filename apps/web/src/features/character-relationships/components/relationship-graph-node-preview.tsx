@@ -56,7 +56,7 @@ export function RelationshipGraphNodePreview({
           <UiIcon name="x" size={16} />
         </Button>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 max-sm:gap-y-3">
         <Button asChild size="sm">
           <Link href={toRelationshipGraphCharacterHref({ node, scope })}>
             <UiIcon name="arrow-up-right" size={14} />

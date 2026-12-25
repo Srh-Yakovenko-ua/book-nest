@@ -31,10 +31,7 @@ export function CharacterBookSwitcher({
 
   return (
     <Select onValueChange={onSelect} value={currentBookId}>
-      <SelectTrigger
-        aria-labelledby={`${positionId} ${changeId}`}
-        className="w-full min-w-0 data-[size=default]:h-10"
-      >
+      <SelectTrigger aria-labelledby={`${positionId} ${changeId}`} className="w-full min-w-0">
         <SelectValue className="font-medium text-foreground" id={positionId}>
           {t("position", { position, total: appearances.length })}
         </SelectValue>

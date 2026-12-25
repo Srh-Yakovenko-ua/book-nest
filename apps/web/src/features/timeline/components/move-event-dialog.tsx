@@ -194,7 +194,7 @@ function MoveEventForm({
               aria-describedby={targetError === undefined ? undefined : TARGET_ERROR_ID}
               aria-invalid={targetError !== undefined}
               aria-required
-              className="h-10 w-full data-[size=default]:h-10 *:data-[slot=select-value]:*:line-clamp-1"
+              className="w-full *:data-[slot=select-value]:*:line-clamp-1"
               id="move-event-target"
             >
               <SelectValue placeholder={t("targetPlaceholder")} />

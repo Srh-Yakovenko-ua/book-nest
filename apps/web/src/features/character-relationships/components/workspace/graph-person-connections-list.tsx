@@ -123,7 +123,7 @@ export function GraphPersonConnectionsList({
             {limit > PERSON_LIST.initial ? (
               <Button
                 aria-controls={itemsId}
-                className="h-7 px-2"
+                className="px-2"
                 onClick={collapse}
                 size="sm"
                 type="button"
@@ -134,7 +134,7 @@ export function GraphPersonConnectionsList({
             ) : null}
           </div>
         </div>
-        <InputGroup className="h-9 w-full rounded-full sm:w-72">
+        <InputGroup className="w-full sm:w-72">
           <InputGroupAddon>
             <Search aria-hidden />
           </InputGroupAddon>

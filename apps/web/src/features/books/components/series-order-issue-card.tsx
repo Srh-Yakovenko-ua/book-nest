@@ -124,7 +124,7 @@ export function SeriesOrderIssueCard({ issue, onAction, pending }: SeriesOrderIs
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 @2xl/issue-card:flex-row @2xl/issue-card:flex-wrap @2xl/issue-card:items-center @2xl/issue-card:justify-center">
+      <div className="flex flex-col gap-2 max-sm:gap-y-3 @2xl/issue-card:flex-row @2xl/issue-card:flex-wrap @2xl/issue-card:items-center @2xl/issue-card:justify-center">
         {primary === undefined ? null : (
           <IssueAction
             code={primary}
@@ -177,7 +177,7 @@ function IssueAction({
   variant: "default" | "ghost" | "secondary";
 }) {
   const href = seriesOrderActionHref(code, issue);
-  const className = "h-auto min-h-7 w-full py-1 @2xl/issue-card:w-auto";
+  const className = "h-auto min-h-8 w-full py-1 @2xl/issue-card:w-auto";
   const text = <span className="line-clamp-2 min-w-0 break-words whitespace-normal">{label}</span>;
 
   if (href !== null) {

@@ -176,7 +176,6 @@ export function RenameOwnSpeciesPanel({
               aria-invalid={errors.name !== undefined}
               aria-required
               autoComplete="off"
-              className="h-10"
               id={RENAME_FIELD_IDS.input}
               maxLength={SPECIES_SEARCH.nameMax}
               {...register("name")}

@@ -123,6 +123,7 @@ export function BookEditConflictNotice({
             className="self-start max-sm:min-h-11"
             loading={conflict.review === "loading"}
             onClick={review}
+            size="card"
             type="button"
             variant="outline"
           >

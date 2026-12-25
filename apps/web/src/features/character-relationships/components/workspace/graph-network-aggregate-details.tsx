@@ -129,6 +129,7 @@ export function GraphNetworkAggregateDetails({
               className="w-full"
               key={index}
               onClick={action.onExplore}
+              size="card"
               type="button"
               variant="outline"
             >

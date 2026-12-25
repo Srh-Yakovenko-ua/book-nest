@@ -223,7 +223,6 @@ function TimelineForm({
             aria-invalid={errors.name !== undefined}
             aria-required
             autoComplete="off"
-            className="h-10"
             id="timeline-name"
             maxLength={TIMELINE_INPUT_LIMITS.nameMax}
             placeholder={t("namePlaceholder")}

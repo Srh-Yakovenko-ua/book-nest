@@ -100,7 +100,7 @@ export function GoalActivityTab({
             >
               <SelectTrigger
                 aria-label={t("filterLabel")}
-                className="w-full data-[size=default]:h-11 sm:data-[size=default]:h-10"
+                className="w-full"
                 clearLabel={tCommon("clear")}
                 isClearable={activityType !== null}
                 onClear={() => onActivityTypeChange(null)}
@@ -188,7 +188,7 @@ function GoalActivityContent({
         return (
           <>
             {refetchError}
-            <EmptyState onPrimary={onResetType} state={filteredState} />
+            <EmptyState onPrimary={onResetType} place="section" state={filteredState} />
           </>
         );
       }
@@ -201,7 +201,7 @@ function GoalActivityContent({
       return (
         <>
           {refetchError}
-          <EmptyState state={emptyState} />
+          <EmptyState place="section" state={emptyState} />
         </>
       );
     }
@@ -217,7 +217,12 @@ function GoalActivityContent({
       };
       return (
         <div aria-live="assertive" role="alert">
-          <EmptyState onPrimary={onRetry} primaryRef={retryButtonRef} state={errorState} />
+          <EmptyState
+            onPrimary={onRetry}
+            place="section"
+            primaryRef={retryButtonRef}
+            state={errorState}
+          />
         </div>
       );
     }

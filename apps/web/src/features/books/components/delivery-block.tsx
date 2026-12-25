@@ -143,8 +143,8 @@ function ActiveDelivery({
 
       <DeliveryDetails delivery={delivery} />
 
-      <div className="flex flex-col gap-2">
-        <Button className="w-full" onClick={onEdit} variant="secondary">
+      <div className="flex flex-col gap-2 max-sm:gap-y-3">
+        <Button className="w-full" onClick={onEdit} size="card" variant="secondary">
           <UiIcon name="edit" size={16} />
           {t("actions.edit")}
         </Button>
@@ -153,11 +153,12 @@ function ActiveDelivery({
           disabled={receivePending}
           loading={receivePending}
           onClick={onReceive}
+          size="card"
         >
           <UiIcon name="check-circle" size={16} />
           {t("actions.receive")}
         </Button>
-        <Button className="w-full" onClick={onCancel} variant="ghost">
+        <Button className="w-full" onClick={onCancel} size="card" variant="ghost">
           <UiIcon name="x-circle" size={16} />
           {t("actions.cancel")}
         </Button>
@@ -376,7 +377,7 @@ function RepairState({ onAdd }: { onAdd: Nullable<() => void> }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm leading-relaxed text-muted-foreground">{t("repair.addHint")}</p>
-      <Button className="w-full" onClick={onAdd}>
+      <Button className="w-full" onClick={onAdd} size="card">
         <UiIcon name="plus" size={16} />
         {t("repair.add")}
       </Button>

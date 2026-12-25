@@ -125,7 +125,7 @@ export function CharacterRolePicker({ customRoles, onChange, value }: CharacterR
         <PopoverAnchor asChild>
           <div
             className={cn(
-              "relative flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-md border border-input bg-field py-2 pl-2.5 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
+              "relative flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-lg border border-input bg-field py-2 pl-2.5 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
               atLimit ? "pr-2.5" : "pr-9",
             )}
             onPointerDown={openFromContainer}

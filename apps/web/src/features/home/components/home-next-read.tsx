@@ -237,7 +237,7 @@ function NextReadCandidates({
           width={NEXT_READ_ILLUSTRATION.width}
         />
       </div>
-      <div className="mt-auto flex flex-wrap items-center gap-2">
+      <div className="mt-auto flex flex-wrap items-center gap-2 max-sm:gap-y-3">
         <Button onClick={() => startReading(candidate)} size="sm">
           <UiIcon aria-hidden name={NEXT_READ_ACTION_ICON[actionLabel]} size={14} />
           {t(`action.${actionLabel}`)}

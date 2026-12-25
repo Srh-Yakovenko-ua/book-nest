@@ -52,7 +52,13 @@ export function BookQuotesList({
 
   switch (state.kind) {
     case "empty":
-      return <EmptyState onPrimary={emptyActions[state.reason]} state={emptyCopy[state.reason]} />;
+      return (
+        <EmptyState
+          onPrimary={emptyActions[state.reason]}
+          place="section"
+          state={emptyCopy[state.reason]}
+        />
+      );
     case "error":
       return <BookQuotesError onRetry={onRetry} retryButtonRef={retryButtonRef} />;
     case "loading":
@@ -82,7 +88,12 @@ function BookQuotesError({
 
   return (
     <div aria-live="assertive" role="alert">
-      <EmptyState onPrimary={onRetry} primaryRef={retryButtonRef} state={errorState} />
+      <EmptyState
+        onPrimary={onRetry}
+        place="section"
+        primaryRef={retryButtonRef}
+        state={errorState}
+      />
     </div>
   );
 }

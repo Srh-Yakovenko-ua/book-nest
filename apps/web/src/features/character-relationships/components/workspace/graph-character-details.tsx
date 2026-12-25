@@ -47,7 +47,7 @@ export function GraphCharacterDetails({ bookId, node, onExplore }: GraphCharacte
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 max-sm:gap-y-3">
         <Button onClick={onExplore} size="sm" type="button">
           {t("explore")}
         </Button>

@@ -279,6 +279,7 @@ function CharacterActions({
         <Button
           className="w-full group-data-compact/panel:h-11"
           onClick={() => actions.makeCenter(characterId)}
+          size="card"
           type="button"
         >
           <Crown aria-hidden />
@@ -289,13 +290,19 @@ function CharacterActions({
         <Button
           className="w-full group-data-compact/panel:h-11"
           onClick={() => actions.openPath({ from: characterId })}
+          size="card"
           type="button"
           variant={isRoot ? "default" : "outline"}
         >
           <Route aria-hidden />
           {t("findPath")}
         </Button>
-        <Button asChild className="w-full group-data-compact/panel:h-11" variant="outline">
+        <Button
+          asChild
+          className="w-full group-data-compact/panel:h-11"
+          size="card"
+          variant="outline"
+        >
           <Link href={getCharacterDetailsPath({ bookId, characterId, tab: "books" })}>
             <UserRound aria-hidden />
             {t("profile")}

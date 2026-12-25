@@ -105,6 +105,7 @@ export function GraphConnectionsListDialog({
               <Button
                 className={CONNECTIONS_LIST.item}
                 onClick={() => pick({ id: aggregate.id, kind: "aggregate" })}
+                size="card"
                 type="button"
                 variant="outline"
               >
@@ -124,6 +125,7 @@ export function GraphConnectionsListDialog({
               <Button
                 className={CONNECTIONS_LIST.item}
                 onClick={() => pick({ id: connection.id, kind: "connection" })}
+                size="card"
                 type="button"
                 variant="outline"
               >

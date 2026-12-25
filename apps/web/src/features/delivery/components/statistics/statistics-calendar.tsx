@@ -38,7 +38,7 @@ import type {
   StatisticsDrilldownLink,
 } from "../../model/statistics-drilldown";
 
-import { formatCurrencyTotals } from "../../model/money-format";
+import { formatCurrencyTotals, keepAmountsWhole } from "../../model/money-format";
 import {
   CALENDAR,
   CALENDAR_METRICS,
@@ -200,7 +200,7 @@ function CalendarContent({
         {scope.years.length < 2 ? null : (
           <div className="flex justify-end">
             <Select onValueChange={(value) => onYearChange(Number(value))} value={String(year)}>
-              <SelectTrigger aria-label={t("yearLabel")} className="w-24 data-[size=default]:h-9">
+              <SelectTrigger aria-label={t("yearLabel")} className="w-24">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -433,7 +433,7 @@ function CalendarDayDetails({
         <>
           <span className="pt-0.5">{t("tooltipMoney")}</span>
           <span className="tabular-nums">
-            {formatCurrencyTotals(cell.totalsByCurrency, locale)}
+            {keepAmountsWhole(formatCurrencyTotals(cell.totalsByCurrency, locale))}
           </span>
         </>
       )}

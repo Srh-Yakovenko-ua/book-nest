@@ -84,7 +84,6 @@ export function NumberRangeField({
           aria-invalid={aria.invalid ? true : undefined}
           aria-label={boundLabels[bound]}
           autoComplete="off"
-          className="max-sm:h-11"
           disabled={disabled}
           id={`${baseId}-${bound}`}
           inputMode={step === undefined || Number.isInteger(step) ? "numeric" : "decimal"}

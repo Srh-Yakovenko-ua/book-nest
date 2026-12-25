@@ -83,6 +83,7 @@ function ProfileSummary({ profile }: { profile: ProfileView }) {
           className="mt-2"
           onClick={() => setEditOpen(true)}
           ref={editButtonRef}
+          size="card"
           type="button"
           variant="outline"
         >

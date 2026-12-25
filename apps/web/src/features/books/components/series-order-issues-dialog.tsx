@@ -218,7 +218,7 @@ function FilterToolbar({
         }}
         value={sortKey}
       >
-        <SelectTrigger aria-label={t("sort.label")} size="sm">
+        <SelectTrigger aria-label={t("sort.label")}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="end">

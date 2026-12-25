@@ -250,7 +250,7 @@ function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogContr
                 <Input
                   aria-label={t("search")}
                   autoComplete="off"
-                  className="h-10 pl-10"
+                  className="pl-10"
                   onChange={(event) => setSearch(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") event.preventDefault();

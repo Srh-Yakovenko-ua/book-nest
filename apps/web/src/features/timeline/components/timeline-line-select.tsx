@@ -41,7 +41,7 @@ export function TimelineLineSelect({
     >
       <SelectTrigger
         aria-label={t("lines")}
-        className="w-full data-[size=default]:h-10 *:data-[slot=select-value]:*:line-clamp-1 sm:w-48 sm:shrink-0"
+        className="w-full *:data-[slot=select-value]:*:line-clamp-1 sm:w-48 sm:shrink-0"
       >
         <SelectValue />
       </SelectTrigger>

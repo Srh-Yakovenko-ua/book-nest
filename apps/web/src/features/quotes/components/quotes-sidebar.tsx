@@ -34,20 +34,30 @@ export function QuotesQuickActions({
   return (
     <>
       <SidebarBlock title={t("quickFilters.title")}>
-        <div className="flex flex-col gap-2">
-          <Button className="justify-start" onClick={onShowWithComment} variant="secondary">
+        <div className="flex flex-col gap-2 max-sm:gap-y-3">
+          <Button
+            className="justify-start"
+            onClick={onShowWithComment}
+            size="card"
+            variant="secondary"
+          >
             <UiIcon name="note" size={16} />
             {t("quickFilters.withComment")}
           </Button>
-          <Button className="justify-start" onClick={onShowFavorites} variant="secondary">
+          <Button
+            className="justify-start"
+            onClick={onShowFavorites}
+            size="card"
+            variant="secondary"
+          >
             <UiIcon name="heart" size={16} />
             {t("quickFilters.favorites")}
           </Button>
-          <Button className="justify-start" onClick={onShowRecent} variant="secondary">
+          <Button className="justify-start" onClick={onShowRecent} size="card" variant="secondary">
             <UiIcon name="clock" size={16} />
             {t("quickFilters.recent")}
           </Button>
-          <Button className="justify-start" onClick={onClearFilters} variant="ghost">
+          <Button className="justify-start" onClick={onClearFilters} size="card" variant="ghost">
             <UiIcon name="x" size={16} />
             {t("quickFilters.clear")}
           </Button>
@@ -56,7 +66,7 @@ export function QuotesQuickActions({
 
       <SidebarBlock title={t("cta.title")}>
         <p className="text-xs leading-relaxed text-muted-foreground">{t("cta.description")}</p>
-        <Button className="justify-start" onClick={onAddQuote}>
+        <Button className="justify-start" onClick={onAddQuote} size="card">
           <UiIcon name="plus" size={16} />
           {tActions("add")}
         </Button>

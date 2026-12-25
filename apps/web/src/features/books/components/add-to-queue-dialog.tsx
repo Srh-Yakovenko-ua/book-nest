@@ -303,7 +303,7 @@ function AddToQueueForm({
       >
         {isMove ? (
           <Button
-            className="self-start"
+            className="h-10 self-start"
             disabled={outcome.isBusy}
             onClick={onRemove}
             size="sm"

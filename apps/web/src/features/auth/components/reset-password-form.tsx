@@ -92,7 +92,7 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
         </FormBanner>
         <Button
           asChild
-          className="mt-6 h-12 w-full rounded-md text-base font-semibold"
+          className="mt-6 h-12 w-full rounded-lg text-base font-semibold"
           variant="secondary"
         >
           <Link href="/forgot-password">{t("reset.requestNewLink")}</Link>
@@ -108,7 +108,7 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
         <FormBanner className="mt-6" variant="success">
           {t("reset.success")}
         </FormBanner>
-        <Button asChild className="mt-6 h-12 w-full rounded-md text-base font-semibold">
+        <Button asChild className="mt-6 h-12 w-full rounded-lg text-base font-semibold">
           <Link href="/login">{t("reset.backToLogin")}</Link>
         </Button>
       </div>
@@ -174,7 +174,7 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
         </div>
 
         <Button
-          className="h-12 w-full rounded-md text-base font-semibold"
+          className="h-12 w-full rounded-lg text-base font-semibold"
           disabled={pending}
           loading={pending}
           type="submit"

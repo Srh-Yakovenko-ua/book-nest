@@ -160,6 +160,7 @@ export function CreateOrderShippingSection({
               disabled={books.length === 0}
               id={ADD_SHIPMENT_ID}
               onClick={() => dispatch({ shipmentId: crypto.randomUUID(), type: "shipmentAdded" })}
+              size="card"
               type="button"
               variant="outline"
             >

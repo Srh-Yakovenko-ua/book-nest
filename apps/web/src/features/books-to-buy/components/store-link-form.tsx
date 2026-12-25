@@ -244,7 +244,6 @@ export function StoreLinkForm({
             aria-invalid={errors.url !== undefined}
             aria-required
             autoComplete="off"
-            className="h-10"
             id="store-link-url"
             inputMode="url"
             placeholder={t("urlPlaceholder")}
@@ -261,7 +260,6 @@ export function StoreLinkForm({
             <Input
               aria-describedby={errors.price ? "store-link-price-error" : undefined}
               aria-invalid={errors.price !== undefined}
-              className="h-10"
               id="store-link-price"
               inputMode="decimal"
               min={WISHLIST_INPUT_LIMITS.priceMin}
@@ -285,7 +283,7 @@ export function StoreLinkForm({
                   <SelectTrigger
                     aria-describedby={errors.currency ? "store-link-currency-error" : undefined}
                     aria-invalid={errors.currency !== undefined}
-                    className="h-10 w-full data-[size=default]:h-10"
+                    className="w-full"
                     id="store-link-currency"
                   >
                     <SelectValue />

@@ -63,7 +63,12 @@ export function DeliveryNextShipmentCard({
           )}
 
           <div className="flex flex-col gap-1">
-            <Button className="w-full justify-between" onClick={onReveal} variant="secondary">
+            <Button
+              className="w-full justify-between"
+              onClick={onReveal}
+              size="card"
+              variant="secondary"
+            >
               {resetsFilters ? t("action.show") : t("action.open")}
               <UiIcon name="arrow-right" size={15} />
             </Button>

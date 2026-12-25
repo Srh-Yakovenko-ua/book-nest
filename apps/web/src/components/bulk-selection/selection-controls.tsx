@@ -148,7 +148,7 @@ export function SelectionModeToggle({ enterLabel }: { enterLabel?: string }) {
 
   return (
     <Button
-      className={cn("h-10 max-sm:h-11", FIELD_TRIGGER_BORDER)}
+      className={cn("h-11 sm:h-10", FIELD_TRIGGER_BORDER)}
       disabled={isLocked}
       id={toggleId}
       {...(mode ? { [RETURN_FOCUS_ATTRIBUTE]: "" } : {})}

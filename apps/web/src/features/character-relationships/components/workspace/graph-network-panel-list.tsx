@@ -219,7 +219,7 @@ export function GraphNetworkPanelList<Item>({
       {canSearch ? (
         <div className={controlsStyle.block}>
           {mode.kind === "all" ? (
-            <InputGroup className="h-9 w-full rounded-full">
+            <InputGroup className="w-full">
               <InputGroupAddon>
                 <Search aria-hidden />
               </InputGroupAddon>

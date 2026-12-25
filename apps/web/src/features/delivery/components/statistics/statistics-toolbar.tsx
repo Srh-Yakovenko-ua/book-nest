@@ -88,10 +88,7 @@ export function StatisticsToolbar({
           }
           value={params.state.period}
         >
-          <SelectTrigger
-            aria-label={tPeriod("label")}
-            className="w-[13.5rem] data-[size=default]:h-9"
-          >
+          <SelectTrigger aria-label={tPeriod("label")} className="w-[13.5rem]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -108,7 +105,7 @@ export function StatisticsToolbar({
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <DatePicker
                 ariaLabel={tPeriod("from")}
-                className="h-9 rounded-lg text-sm whitespace-nowrap sm:w-50"
+                className="h-11 rounded-lg text-sm whitespace-nowrap sm:h-10 sm:w-50"
                 describedBy={isRangeReversed ? rangeReversedId : undefined}
                 endMonth={today}
                 id={fromId}
@@ -128,7 +125,7 @@ export function StatisticsToolbar({
               <span className="hidden text-sm text-muted-foreground sm:inline">–</span>
               <DatePicker
                 ariaLabel={tPeriod("to")}
-                className="h-9 rounded-lg text-sm whitespace-nowrap sm:w-50"
+                className="h-11 rounded-lg text-sm whitespace-nowrap sm:h-10 sm:w-50"
                 describedBy={isRangeReversed ? rangeReversedId : undefined}
                 endMonth={today}
                 id={toId}
@@ -212,10 +209,7 @@ export function StatisticsToolbar({
               }
               value={params.compareMode}
             >
-              <SelectTrigger
-                className="w-[13rem] data-[size=default]:h-9"
-                id="statistics-compare-mode"
-              >
+              <SelectTrigger className="w-[13rem]" id="statistics-compare-mode">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

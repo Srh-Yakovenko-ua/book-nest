@@ -132,7 +132,7 @@ function SummaryBody({
         <SummaryCategoryList counts={categoryCounts} onOpen={onOpenCategory} />
       )}
       <Button
-        className="relative h-auto self-start p-0 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
+        className="touch-zone h-auto self-start p-0"
         onClick={() => onOpenCategory(null)}
         variant="link"
       >

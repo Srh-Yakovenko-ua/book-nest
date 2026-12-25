@@ -65,11 +65,7 @@ export function CurrencyField({
         }}
         value={value}
       >
-        <SelectTrigger
-          {...invalidProps(field)}
-          className="h-10 w-full data-[size=default]:h-10"
-          id={field.id}
-        >
+        <SelectTrigger {...invalidProps(field)} className="w-full" id={field.id}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -205,7 +201,7 @@ export function MoneyField({
     <Field required={false} {...field}>
       <Input
         {...inputProps(field)}
-        className={cn("h-10", hideSteppers && MONEY_INPUT.hiddenSteppers)}
+        className={hideSteppers ? MONEY_INPUT.hiddenSteppers : undefined}
         id={field.id}
         inputMode="decimal"
         min="0"
@@ -254,7 +250,6 @@ export function TextField({
       <Input
         {...inputProps(field)}
         autoComplete="off"
-        className="h-10"
         id={field.id}
         onChange={(event) => onChange(event.target.value)}
         type={type}

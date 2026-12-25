@@ -51,7 +51,7 @@ export function QueueRelativeBookPicker({
       <PopoverTrigger asChild>
         <Button
           aria-label={triggerLabel}
-          className={cn("w-full justify-between font-normal", FIELD_TRIGGER_BORDER)}
+          className={cn("h-11 w-full justify-between font-normal sm:h-10", FIELD_TRIGGER_BORDER)}
           disabled={disabled}
           id={id}
           type="button"

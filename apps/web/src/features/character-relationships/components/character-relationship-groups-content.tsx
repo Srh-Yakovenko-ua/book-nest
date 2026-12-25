@@ -87,6 +87,7 @@ export function CharacterRelationshipGroupsContent({
               {refetchError}
               <EmptyState
                 onPrimary={noResultsReset.onReset}
+                place="section"
                 state={{
                   desc: t(
                     `groups.noResults.${toRelationshipNoResultsReason(query.state)}.description`,
@@ -106,6 +107,7 @@ export function CharacterRelationshipGroupsContent({
               {refetchError}
               <EmptyState
                 onPrimary={onShowAllBooks ?? undefined}
+                place="section"
                 state={{
                   desc: t("list.empty.character.description"),
                   illu: "character-relationships/person-guided-start",

@@ -175,7 +175,7 @@ export function BookMultiSelectPicker({
           <Input
             aria-label={tPicker("search")}
             autoComplete="off"
-            className="h-11 pl-10 md:h-10"
+            className="pl-10"
             onChange={(event) => setSearch(event.target.value)}
             placeholder={tPicker("search")}
             ref={searchRef}
@@ -184,7 +184,7 @@ export function BookMultiSelectPicker({
         </div>
         {allowSelectLoaded && results.length > 0 ? (
           <Button
-            className="h-auto min-h-11 self-start text-left whitespace-normal md:min-h-7"
+            className="h-auto min-h-11 self-start text-left whitespace-normal md:min-h-8"
             disabled={isEveryLoadedSelected || isOverCapacity || isStale}
             onClick={selectLoaded}
             size="sm"

@@ -178,7 +178,7 @@ function MoveTargetField({
           onValueChange={onTargetChange}
           value={validTarget ? targetTimelineId : ""}
         >
-          <SelectTrigger className="h-11 w-full data-[size=default]:h-11" id={targetId}>
+          <SelectTrigger className="w-full" id={targetId}>
             <SelectValue placeholder={t("targetPlaceholder")} />
           </SelectTrigger>
           <SelectContent>

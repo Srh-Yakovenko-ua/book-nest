@@ -110,6 +110,7 @@ export function NoteMemoryCard({
       <Button
         className="justify-between"
         onClick={(event) => onOpenNote(note, event.currentTarget)}
+        size="card"
         variant="secondary"
       >
         {ctaLabel}

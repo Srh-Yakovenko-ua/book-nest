@@ -59,7 +59,7 @@ export const AuthTextField = forwardRef<HTMLInputElement, AuthTextFieldProps>(
           />
           <input
             className={cn(
-              "h-12 w-full rounded-md border border-input bg-card pr-3.5 pl-11 text-base text-foreground transition-[border-color,box-shadow] duration-150 outline-none",
+              "h-12 w-full rounded-lg border border-input bg-card pr-3.5 pl-11 text-base text-foreground transition-[border-color,box-shadow] duration-150 outline-none",
               "placeholder:text-muted-foreground",
               "focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-ring/20",
               invalid === true &&

@@ -291,7 +291,7 @@ export function GoalForm({
                   aria-invalid={errors.targetCount !== undefined}
                   aria-required
                   autoComplete="off"
-                  className="h-10 w-24"
+                  className="w-24"
                   id={FIELD_ID.targetCount}
                   inputMode="numeric"
                   max={maxTargetCount(bookCount)}
@@ -337,7 +337,7 @@ export function GoalForm({
               <DatePicker
                 allowFuture
                 ariaLabel={t("deadline")}
-                className="h-10"
+                className="h-11 sm:h-10"
                 defaultMonth={todayDate}
                 describedBy={errors.deadline ? FIELD_ID.deadlineError : undefined}
                 earliestDay={addDays(todayDate, 1)}
@@ -370,7 +370,6 @@ export function GoalForm({
             aria-describedby={errors.name ? FIELD_ID.nameError : undefined}
             aria-invalid={errors.name !== undefined}
             autoComplete="off"
-            className="h-10"
             id={FIELD_ID.name}
             maxLength={GOAL_FORM.nameMax}
             placeholder={

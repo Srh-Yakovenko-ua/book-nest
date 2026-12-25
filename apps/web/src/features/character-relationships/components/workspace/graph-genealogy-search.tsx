@@ -62,7 +62,7 @@ export function GraphGenealogySearch({
           </Button>
         ) : (
           <Button
-            className={cn("h-10 w-full justify-start sm:w-52", FIELD_TRIGGER_BORDER)}
+            className={cn("h-11 w-full justify-start sm:h-10 sm:w-52", FIELD_TRIGGER_BORDER)}
             type="button"
             variant="outline"
           >

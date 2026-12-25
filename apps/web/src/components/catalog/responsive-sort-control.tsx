@@ -102,7 +102,7 @@ export function ResponsiveSortControl<T extends string>({
             aria-describedby={unavailableHint === undefined ? undefined : desktopUnavailableHintId}
             aria-label={accessibleLabel}
             className={cn(
-              "w-full data-[size=default]:h-10 *:data-[slot=select-value]:relative *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:flex-1",
+              "w-full *:data-[slot=select-value]:relative *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:flex-1",
               COLLECTION_CONTROL_SIZE.sortTrigger,
             )}
             clearLabel={t("reset")}

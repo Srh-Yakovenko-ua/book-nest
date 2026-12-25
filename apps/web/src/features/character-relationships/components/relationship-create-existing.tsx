@@ -244,6 +244,7 @@ function ExistingPairFailure({
           onRetry();
         }}
         ref={retryButtonRef}
+        size="card"
         type="button"
         variant="ghost"
       >

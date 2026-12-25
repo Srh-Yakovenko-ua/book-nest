@@ -21,7 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { formatMoney } from "../../model/money-format";
+import { formatMoney, keepAmountsWhole } from "../../model/money-format";
 import {
   currencyAverageOf,
   currencyDeltaOf,
@@ -239,7 +239,7 @@ function KpiCardBody({
 
   return (
     <StatCard
-      caption={card.caption ?? undefined}
+      caption={card.caption === null ? undefined : keepAmountsWhole(card.caption)}
       className="h-full"
       footer={card.footer ?? undefined}
       icon={card.icon}

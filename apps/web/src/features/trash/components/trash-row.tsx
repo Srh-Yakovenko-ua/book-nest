@@ -109,6 +109,7 @@ export function TrashRow({
                 onClick={() => {
                   if (!isPending) onRestore();
                 }}
+                size="card"
                 variant="outline"
               >
                 {isPending ? <Spinner /> : <UiIcon aria-hidden name="refresh" size={16} />}

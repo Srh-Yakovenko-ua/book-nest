@@ -35,7 +35,7 @@ export function CharactersEmptyState({ addRef, onAdd, reach }: CharactersEmptySt
     title: t(EMPTY_TITLE_KEY[reach]),
   };
 
-  return <EmptyState onPrimary={onAdd} primaryRef={addRef} state={state} />;
+  return <EmptyState onPrimary={onAdd} place="section" primaryRef={addRef} state={state} />;
 }
 
 export function CharactersNoResults({ reset }: CharactersNoResultsProps) {
@@ -49,5 +49,5 @@ export function CharactersNoResults({ reset }: CharactersNoResultsProps) {
     title: t("title"),
   };
 
-  return <EmptyState onPrimary={reset.onReset} state={state} />;
+  return <EmptyState onPrimary={reset.onReset} place="section" state={state} />;
 }

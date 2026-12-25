@@ -96,7 +96,7 @@ export function BookQuotesTab({ book, scrollMemory }: BookQuotesTabProps) {
       <DetailSectionHeader
         actions={
           showCreate ? (
-            <Button onClick={() => setCreateOpen(true)}>
+            <Button onClick={() => setCreateOpen(true)} size="card">
               <UiIcon name="plus" size={16} />
               {t("actions.add")}
             </Button>

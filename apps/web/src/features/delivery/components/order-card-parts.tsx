@@ -236,7 +236,7 @@ export function OrderCardExpandButton({
   if (hiddenCount <= 0) return null;
 
   return (
-    <Button className="self-center" onClick={onToggle} variant="ghost">
+    <Button className="self-center" onClick={onToggle} size="card" variant="ghost">
       <UiIcon name={expanded ? "chevron-up" : "chevron-down"} size={16} />
       {expanded ? t("collapseBooks") : t("showMoreBooks", { count: hiddenCount })}
     </Button>

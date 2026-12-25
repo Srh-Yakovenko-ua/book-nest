@@ -172,7 +172,7 @@ function SeriesCharactersNoBooks({ onAddBook }: { onAddBook: () => void }) {
     title: t("characters.noBooks.title"),
   };
 
-  return <EmptyState onPrimary={onAddBook} state={state} />;
+  return <EmptyState onPrimary={onAddBook} place="section" state={state} />;
 }
 
 function SeriesCharactersPending() {
@@ -251,5 +251,5 @@ function SeriesUnavailableContext({
     title: t("unavailable"),
   };
 
-  return <EmptyState onPrimary={onOpen} onSecondary={onChooseBook} state={state} />;
+  return <EmptyState onPrimary={onOpen} onSecondary={onChooseBook} place="section" state={state} />;
 }

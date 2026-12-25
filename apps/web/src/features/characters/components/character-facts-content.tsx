@@ -143,7 +143,7 @@ export function CharacterFactsContent({
         return (
           <>
             {refetchError}
-            <EmptyState onPrimary={empty.onPrimary} state={empty.state} />
+            <EmptyState onPrimary={empty.onPrimary} place="section" state={empty.state} />
           </>
         );
       }

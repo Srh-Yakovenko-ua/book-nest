@@ -19,7 +19,7 @@ export function TimelineLineEmpty({ onAddEvent, onPickAllLines }: TimelineLineEm
       <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
         {t("lineEmptyTitle")}
       </p>
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2 max-sm:gap-y-3">
         <Button onClick={onAddEvent} size="sm">
           <UiIcon name="plus" size={16} />
           {t("lineEmptyAddAction")}

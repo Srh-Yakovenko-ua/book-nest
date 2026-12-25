@@ -40,7 +40,7 @@ export function TimelineSort({ isAllLines, onChange, value }: TimelineSortProps)
       }}
       value={value}
     >
-      <SelectTrigger aria-label={t("label")} className="w-full data-[size=default]:h-10 sm:w-56">
+      <SelectTrigger aria-label={t("label")} className="w-full sm:w-56">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

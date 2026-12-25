@@ -138,6 +138,7 @@ export function RelationshipBookDetailsPositionsSection({
         <Button
           className="self-start text-primary max-sm:min-h-11"
           onClick={onAddEndings}
+          size="card"
           type="button"
           variant="ghost"
         >

@@ -126,7 +126,6 @@ export function StoreSourceFields({
           <Input
             aria-describedby={errors.price ? "store-source-price-error" : undefined}
             aria-invalid={errors.price !== undefined}
-            className="h-10"
             disabled={isPriceDisabled}
             id="store-source-price"
             inputMode="decimal"
@@ -156,7 +155,7 @@ export function StoreSourceFields({
               <SelectTrigger
                 aria-describedby={errors.currency ? "store-source-currency-error" : undefined}
                 aria-invalid={errors.currency !== undefined}
-                className="h-10 w-full data-[size=default]:h-10"
+                className="w-full"
                 id="store-source-currency"
               >
                 <SelectValue placeholder={tDialog("currencyPlaceholder")} />

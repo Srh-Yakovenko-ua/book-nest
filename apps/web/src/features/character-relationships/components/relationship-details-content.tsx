@@ -158,6 +158,7 @@ export function RelationshipDetailsContent({
           onClick={() =>
             onEdit(relationshipId, { hasHiddenValues: hasRelationshipHiddenValues(details) })
           }
+          size="card"
           type="button"
           variant="secondary"
         >
@@ -169,6 +170,7 @@ export function RelationshipDetailsContent({
         <Button
           className="group-data-compact/panel:h-11"
           onClick={() => onDelete(relationshipId)}
+          size="card"
           type="button"
           variant="destructive"
         >

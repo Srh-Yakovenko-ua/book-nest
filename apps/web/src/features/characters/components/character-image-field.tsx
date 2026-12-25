@@ -195,7 +195,7 @@ export function CharacterImageField({
         </AvatarFallback>
       </Avatar>
       <div className="flex min-w-0 flex-col items-start gap-1.5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-sm:gap-y-3">
           <Button
             aria-describedby={failure === null ? hintId : `${errorId} ${hintId}`}
             aria-invalid={failure !== null}

@@ -180,7 +180,7 @@ function AddAppearanceButton({ onClick }: { onClick: () => void }) {
   const t = useTranslations("characters.page.hub.books.addAppearance");
 
   return (
-    <Button aria-haspopup="dialog" onClick={onClick}>
+    <Button aria-haspopup="dialog" onClick={onClick} size="card">
       <UiIcon name="plus" size={16} />
       {t("action")}
     </Button>

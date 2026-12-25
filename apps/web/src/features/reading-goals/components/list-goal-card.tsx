@@ -156,6 +156,7 @@ function CardBody({
             disabled={bookCount === 0}
             onClick={onCreate}
             ref={openerRef}
+            size="card"
             variant="secondary"
           >
             <UiIcon name="plus" size={16} />
@@ -175,7 +176,13 @@ function CardBody({
             <UiIcon aria-hidden name="alert-circle" size={16} />
             {t("loadError")}
           </p>
-          <Button className="w-full" loading={isRetrying} onClick={onRetry} variant="secondary">
+          <Button
+            className="w-full"
+            loading={isRetrying}
+            onClick={onRetry}
+            size="card"
+            variant="secondary"
+          >
             <UiIcon name="refresh" size={16} />
             {t("retry")}
           </Button>
@@ -231,7 +238,13 @@ function ClosedGoalBody({
       <p className="text-xs text-muted-foreground tabular-nums">{detail()}</p>
       <div className="flex flex-col gap-2">
         <ViewGoalButton goalId={goal.id} />
-        <Button className="w-full" onClick={onCreateNew} ref={openerRef} variant="secondary">
+        <Button
+          className="w-full"
+          onClick={onCreateNew}
+          ref={openerRef}
+          size="card"
+          variant="secondary"
+        >
           <UiIcon name="plus" size={16} />
           {t("createNew")}
         </Button>
@@ -265,7 +278,7 @@ function ViewGoalButton({ goalId }: { goalId: string }) {
   const t = useTranslations("goals.sidebar");
 
   return (
-    <Button asChild className="w-full" variant="secondary">
+    <Button asChild className="w-full" size="card" variant="secondary">
       <Link href={`/goals/${goalId}`}>
         <UiIcon name="arrow-right" size={16} />
         {t("view")}

@@ -51,7 +51,7 @@ export function RefetchErrorBanner({ className, message, state }: RefetchErrorBa
             {state.hasUnreadSave === true ? t("savedNotRefreshed") : (message ?? t("refetchError"))}
           </span>
           <Button
-            className="h-7 px-2 text-xs"
+            className="px-2 text-xs"
             loading={state.isRetrying}
             onClick={(event) => {
               if (event.currentTarget === document.activeElement) regionRef.current?.focus();

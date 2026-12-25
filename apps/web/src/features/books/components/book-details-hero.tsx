@@ -375,7 +375,7 @@ function DedicationActions({ book, dedication }: { book: BookView; dedication: s
   const { copy, isTogglingFavorite, toggleFavorite } = useDedicationActions();
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-1">
+    <div className="mt-3 flex flex-wrap items-center gap-1 max-sm:gap-y-3">
       <Button onClick={() => void copy(dedication)} size="sm" variant="ghost">
         <UiIcon name="copy" size={15} />
         {t("dedicationCopy")}

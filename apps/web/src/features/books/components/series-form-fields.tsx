@@ -66,7 +66,6 @@ export function SeriesFormFields({
           aria-invalid={errors.name !== undefined}
           aria-required
           autoComplete="off"
-          className="h-10"
           id={ids.name}
           maxLength={SERIES_FORM_LIMITS.nameMax}
           placeholder={t("namePlaceholder")}
@@ -137,7 +136,7 @@ export function SeriesFormFields({
           aria-describedby={errors.totalBooks ? ids.totalBooksError : undefined}
           aria-invalid={errors.totalBooks !== undefined}
           autoComplete="off"
-          className="h-10 sm:w-40"
+          className="sm:w-40"
           id={ids.totalBooks}
           inputMode="numeric"
           max={SERIES_FORM_LIMITS.totalBooksMax}

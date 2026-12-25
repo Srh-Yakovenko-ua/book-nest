@@ -163,7 +163,7 @@ function Multiselect({
         <div
           aria-disabled={disabled || undefined}
           className={cn(
-            "relative flex min-h-[2.875rem] flex-wrap items-center gap-1.5 rounded-lg border border-input bg-field py-[7px] pr-10 pl-2.5 transition-[border-color,box-shadow] has-[[data-slot=multiselect-trigger]:focus-visible]:border-ring has-[[data-slot=multiselect-trigger]:focus-visible]:ring-[3px] has-[[data-slot=multiselect-trigger]:focus-visible]:ring-ring/50 has-[[data-slot=multiselect-trigger]:hover]:not-aria-disabled:border-accent-border aria-disabled:cursor-not-allowed aria-disabled:bg-secondary aria-disabled:opacity-60",
+            "relative flex min-h-[2.875rem] flex-wrap items-center gap-1.5 rounded-lg border border-input bg-field py-[7px] pr-10 pl-2.5 transition-[border-color,box-shadow] has-[[data-slot=multiselect-trigger]:focus-visible]:border-ring has-[[data-slot=multiselect-trigger]:focus-visible]:ring-[3px] has-[[data-slot=multiselect-trigger]:focus-visible]:ring-ring/50 has-[[data-slot=multiselect-trigger]:hover]:not-aria-disabled:border-accent-border aria-disabled:cursor-not-allowed aria-disabled:bg-secondary aria-disabled:opacity-60 md:min-h-10 md:py-1",
             open && "border-ring ring-[3px] ring-ring/50",
             className,
           )}
@@ -221,7 +221,7 @@ function Multiselect({
           {overflow === null ? null : (
             <Button
               aria-expanded={isExpanded}
-              className="relative z-10 max-md:min-h-11"
+              className="relative z-10 h-7 max-md:min-h-11"
               onClick={() => setExpanded((current) => !current)}
               size="sm"
               type="button"
@@ -231,13 +231,13 @@ function Multiselect({
             </Button>
           )}
           {selectedOptions.length === 0 ? (
-            <span className="pointer-events-none relative z-0 min-w-[90px] flex-1 py-1 text-left text-base text-muted-foreground">
+            <span className="pointer-events-none relative z-0 min-w-[90px] flex-1 py-1 text-left text-base text-muted-foreground md:py-0.5">
               {triggerText}
             </span>
           ) : null}
           <UiIcon
             className={cn(
-              "pointer-events-none absolute top-[14px] right-[14px] z-10 text-muted-foreground transition-transform",
+              "pointer-events-none absolute top-[14px] right-[14px] z-10 text-muted-foreground transition-transform md:top-2.5",
               open && "rotate-180",
             )}
             name="chevron-down"

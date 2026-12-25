@@ -240,7 +240,7 @@ function AppearanceListMore({
 
   if (variant === "book-navigation") {
     return (
-      <Button className="w-full justify-between" onClick={onOpenAll} variant="link">
+      <Button className="w-full justify-between" onClick={onOpenAll} size="card" variant="link">
         {t("hub.books.navigation.all", { count })}
         <UiIcon name="chevron-right" size={16} />
       </Button>

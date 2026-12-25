@@ -34,6 +34,7 @@ export function RelationshipExistingActions({
           className="max-sm:min-h-11"
           key={action.kind}
           onClick={() => onOpenExisting(action)}
+          size="card"
           type="button"
           variant={EXISTING_ACTION_VARIANT[action.kind]}
         >

@@ -208,7 +208,7 @@ function StatisticsBudgetForm({
             const isInvalid = shownInvalid.includes(currency);
             return (
               <div className="flex flex-col gap-1.5" key={currency}>
-                <InputGroup className="h-10 max-sm:h-11">
+                <InputGroup>
                   <InputGroupAddon className="pr-2.5">
                     <span className="text-xs font-semibold tracking-wide text-muted-foreground">
                       {currency}

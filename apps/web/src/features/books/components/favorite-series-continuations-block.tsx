@@ -201,7 +201,7 @@ function ContinuationRow({
       >
         <ContinuationCover cover={nextBook.cover} seed={nextBook.id} />
       </MobilePageOverviewLink>
-      <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5 max-sm:gap-y-3">
         <MobilePageOverviewLink className="group min-w-0" href={bookHref}>
           <span className="line-clamp-2 text-sm font-medium text-ink transition-colors group-hover:text-primary">
             {nextBook.title}

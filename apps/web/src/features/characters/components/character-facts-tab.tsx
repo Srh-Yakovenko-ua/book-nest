@@ -46,6 +46,7 @@ export function CharacterFactsTab({
         <DetailSectionHeader title={tHub("factsHeading")} />
         <EmptyState
           onPrimary={onOpenBooks}
+          place="section"
           state={{
             desc: t("description"),
             illu: "empty-library",

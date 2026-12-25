@@ -83,6 +83,7 @@ export function BookContextGate({ book, children, illustration }: BookContextGat
       ) : (
         <EmptyState
           onPrimary={() => setConfirming(true)}
+          place="section"
           primaryRef={primaryButtonRef}
           state={lockedState}
         />

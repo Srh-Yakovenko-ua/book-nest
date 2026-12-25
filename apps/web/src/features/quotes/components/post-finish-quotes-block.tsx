@@ -135,6 +135,7 @@ function PostFinishRecap({
         className="justify-between"
         loading={review.isPending}
         onClick={reviewThenShowQuotes}
+        size="card"
         variant="secondary"
       >
         {t("cta")}

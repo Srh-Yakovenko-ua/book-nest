@@ -1,4 +1,10 @@
-import type { Currency, CurrencyAverage, CurrencyTotal, Nullable } from "@app/shared";
+import {
+  type Currency,
+  type CurrencyAverage,
+  CurrencySchema,
+  type CurrencyTotal,
+  type Nullable,
+} from "@app/shared";
 
 type MoneyAmount = {
   amount: number;
@@ -16,6 +22,11 @@ const MONEY_STAT = {
   compactFromLength: 13,
   emptyValue: "—",
   separator: " · ",
+} as const;
+
+const AMOUNT_GAP = {
+  pattern: new RegExp(`(?<=\\d) (?=(?:${CurrencySchema.options.join("|")})\\b)`, "g"),
+  whole: "\u00A0",
 } as const;
 
 export function formatCurrencyAverages(
@@ -46,6 +57,10 @@ export function formatMoney({
 }): string {
   const value = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(amount);
   return currency === null ? value : `${value} ${currency}`;
+}
+
+export function keepAmountsWhole(text: string): string {
+  return text.replace(AMOUNT_GAP.pattern, AMOUNT_GAP.whole);
 }
 
 export function toAveragesStatValue(

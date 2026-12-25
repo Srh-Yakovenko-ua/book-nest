@@ -22,7 +22,7 @@ export function DedicationsAboutSections({ onChooseBook }: { onChooseBook: () =>
 
       <SidebarBlock title={t("addMore.title")}>
         <p className="text-xs leading-relaxed text-muted-foreground">{t("addMore.text")}</p>
-        <Button onClick={onChooseBook}>
+        <Button onClick={onChooseBook} size="card">
           <UiIcon name="book" size={16} />
           {t("addMore.cta")}
         </Button>

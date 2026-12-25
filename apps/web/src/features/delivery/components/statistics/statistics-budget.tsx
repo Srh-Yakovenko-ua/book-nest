@@ -58,7 +58,7 @@ export function StatisticsBudget({
             options={BUDGET_CURRENCIES.map((entry) => ({ label: entry, value: entry }))}
             value={active}
           />
-          <Button onClick={() => setDialogOpen(true)} size="lg" variant="secondary">
+          <Button onClick={() => setDialogOpen(true)} size="card" variant="secondary">
             {t("edit")}
           </Button>
         </div>
@@ -105,7 +105,11 @@ export function StatisticsBudget({
         />
       ) : status === null ? (
         <StatisticsSectionState
-          action={<Button onClick={() => setDialogOpen(true)}>{t("emptyCta")}</Button>}
+          action={
+            <Button onClick={() => setDialogOpen(true)} size="card">
+              {t("emptyCta")}
+            </Button>
+          }
           description={t("emptyDescription")}
           kind="empty"
           title={t("unconfigured", { currency: active })}
@@ -284,7 +288,7 @@ function UpcomingChanges({ status }: { status: BookBudgetStatus }) {
               }),
             })}
         <Button
-          className="h-6 px-2 text-xs"
+          className="px-2 text-xs"
           disabled={cancelScheduled.isPending || cancelStop.isPending}
           onClick={() => {
             if (isStop) {

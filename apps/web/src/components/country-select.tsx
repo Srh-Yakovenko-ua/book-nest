@@ -60,7 +60,10 @@ export function CountrySelect({
             aria-describedby={ariaDescribedBy}
             aria-expanded={open}
             aria-invalid={invalid}
-            className={cn("h-10 min-w-0 flex-1 justify-between font-normal", FIELD_TRIGGER_BORDER)}
+            className={cn(
+              "h-11 min-w-0 flex-1 justify-between font-normal sm:h-10",
+              FIELD_TRIGGER_BORDER,
+            )}
             id={id}
             role="combobox"
             type="button"

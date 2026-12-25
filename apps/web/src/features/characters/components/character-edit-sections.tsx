@@ -220,7 +220,6 @@ export function BookCharacterNarrativeSection({
                   }
                   aria-invalid={errors.book?.firstAppearancePage !== undefined}
                   autoComplete="off"
-                  className="h-10"
                   id="character-first-page"
                   inputMode="numeric"
                   max={pageMax}
@@ -259,7 +258,6 @@ export function BookCharacterNarrativeSection({
             }
             aria-invalid={firstNoteError !== undefined}
             autoComplete="off"
-            className="h-10"
             id="character-first-note"
             maxLength={CHARACTER_TEXT_MAX.shortText}
             placeholder={t("firstAppearanceNotePlaceholder")}
@@ -319,7 +317,7 @@ export function BookCharacterNarrativeSection({
                   >
                     <SelectTrigger
                       aria-describedby={field.value === null ? undefined : narratorDescriptionId}
-                      className="w-full data-[size=default]:h-10"
+                      className="w-full"
                       clearLabel={t("clearNarratorType")}
                       id="character-narrator-type"
                       isClearable={field.value !== null}
@@ -435,7 +433,7 @@ export function CharacterAttitudeSection({
               <LabeledField htmlFor="character-attitude" label={t("attitude")}>
                 <Select onValueChange={field.onChange} value={field.value}>
                   <SelectTrigger
-                    className="w-full data-[size=default]:h-10"
+                    className="w-full"
                     clearLabel={tCommon("clear")}
                     id="character-attitude"
                     isClearable={field.value !== ""}
@@ -543,7 +541,6 @@ export function CharacterBasicsSection({
               aria-invalid={errors.global?.name !== undefined}
               aria-required="true"
               autoComplete="off"
-              className="h-10"
               id="character-name"
               maxLength={CHARACTER_TEXT_MAX.name}
               placeholder={t("namePlaceholder")}
@@ -559,10 +556,7 @@ export function CharacterBasicsSection({
               render={({ field }) => (
                 <LabeledField htmlFor="character-entity-kind" label={t("entityKind")}>
                   <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger
-                      className="w-full data-[size=default]:h-10"
-                      id="character-entity-kind"
-                    >
+                    <SelectTrigger className="w-full" id="character-entity-kind">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -736,10 +730,7 @@ export function CharacterBasicsSection({
               render={({ field }) => (
                 <LabeledField htmlFor="character-importance" label={t("importance")}>
                   <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger
-                      className="w-full data-[size=default]:h-10"
-                      id="character-importance"
-                    >
+                    <SelectTrigger className="w-full" id="character-importance">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

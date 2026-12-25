@@ -81,6 +81,7 @@ export function RelationshipOwnedDuplicateNotice({
             loading={lookup.kind === "pending"}
             onClick={() => void findOwnedRecord(onOpenExisting)}
             ref={openButtonRef}
+            size="card"
             type="button"
             variant="outline"
           >

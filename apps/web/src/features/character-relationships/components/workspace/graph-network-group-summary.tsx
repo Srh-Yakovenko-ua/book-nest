@@ -56,7 +56,7 @@ export function GraphNetworkGroupSummary({
 
   return (
     <>
-      <Button className="w-full" onClick={onOpenMap} type="button">
+      <Button className="w-full" onClick={onOpenMap} size="card" type="button">
         {isUngrouped ? <UsersRound aria-hidden /> : <MapIcon aria-hidden />}
         {isUngrouped ? t("viewMembers") : t("openMap")}
       </Button>

@@ -93,7 +93,6 @@ export function RelationshipPositionFields({
             aria-describedby={fieldErrors.chapter ? `${ids.chapter}-error` : undefined}
             aria-invalid={fieldErrors.chapter !== undefined}
             autoComplete="off"
-            className="h-10"
             id={ids.chapter}
             maxLength={RELATIONSHIP_FORM_LIMITS.chapterMax}
             {...register(fields.chapter)}
@@ -112,7 +111,6 @@ export function RelationshipPositionFields({
                 }
                 aria-invalid={fieldErrors.page !== undefined}
                 autoComplete="off"
-                className="h-10"
                 id={ids.page}
                 inputMode="numeric"
                 min={1}
@@ -137,7 +135,6 @@ export function RelationshipPositionFields({
             aria-describedby={fieldErrors.audio ? `${ids.audio}-error` : undefined}
             aria-invalid={fieldErrors.audio !== undefined}
             autoComplete="off"
-            className="h-10"
             id={ids.audio}
             inputMode="numeric"
             placeholder={t("audioPlaceholder")}

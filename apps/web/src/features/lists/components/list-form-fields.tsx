@@ -43,7 +43,6 @@ export function ListFormFields({ control, errors, register }: ListFormFieldsProp
           aria-invalid={errors.name !== undefined}
           aria-required
           autoComplete="off"
-          className="h-10"
           id={ids.name}
           maxLength={LIST_INPUT_LIMITS.nameMax}
           placeholder={t("namePlaceholder")}

@@ -58,7 +58,6 @@ export function TagFormFields({ control, errors, idPrefix, register }: TagFormFi
           aria-invalid={errors.name !== undefined}
           aria-required
           autoComplete="off"
-          className="h-10"
           id={`${idPrefix}-name`}
           maxLength={TAG_NAME_MAX}
           placeholder={t("namePlaceholder")}
@@ -74,7 +73,7 @@ export function TagFormFields({ control, errors, idPrefix, register }: TagFormFi
           name="type"
           render={({ field }) => (
             <Select onValueChange={field.onChange} value={field.value}>
-              <SelectTrigger className="w-full data-[size=default]:h-10" id={`${idPrefix}-type`}>
+              <SelectTrigger className="w-full" id={`${idPrefix}-type`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

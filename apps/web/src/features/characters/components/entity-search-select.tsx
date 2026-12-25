@@ -113,7 +113,7 @@ export function EntitySearchSelect({
         <PopoverTrigger asChild>
           <Button
             aria-labelledby={`${labelId} ${valueId}`}
-            className={cn("h-10 min-w-0 flex-1 justify-between", FIELD_TRIGGER_BORDER)}
+            className={cn("h-11 min-w-0 flex-1 justify-between sm:h-10", FIELD_TRIGGER_BORDER)}
             ref={triggerRef}
             type="button"
             variant="secondary"

@@ -18,7 +18,7 @@ import type { ActiveAgeRow } from "../../model/statistics-active-age";
 import type { StatisticsDrilldownContext } from "../../model/statistics-drilldown";
 import type { StatisticsScopeState } from "../../model/statistics-scope-state";
 
-import { formatCurrencyTotals } from "../../model/money-format";
+import { formatCurrencyTotals, keepAmountsWhole } from "../../model/money-format";
 import { ACTIVE_AGE_PRESENTATION, activeAgeBreakdown } from "../../model/statistics-active-age";
 import { buildStatisticsDrilldown } from "../../model/statistics-drilldown";
 import { formatPercentValue } from "../../model/statistics-format";
@@ -199,7 +199,7 @@ function AgeBucketRow({
           {row.isEmpty ? null : (
             <span className="flex shrink-0 items-start gap-1.5 sm:justify-end">
               <span className="text-sm font-semibold text-balance text-ink tabular-nums sm:text-end">
-                {formatCurrencyTotals(row.totalsByCurrency, locale)}
+                {keepAmountsWhole(formatCurrencyTotals(row.totalsByCurrency, locale))}
               </span>
               <RowHint label={t("moneyHint")} name={t("moneyHintLabel")} />
             </span>

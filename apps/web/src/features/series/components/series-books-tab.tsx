@@ -48,7 +48,7 @@ export function SeriesBooksTab({ details, onAddBook }: SeriesBooksTabProps) {
           <UiIcon name="book" size={24} />
         </span>
         <p className="text-sm font-medium text-ink">{t("booksEmpty.title")}</p>
-        <Button onClick={() => onAddBook(null)}>
+        <Button onClick={() => onAddBook(null)} size="card">
           <UiIcon name="plus" size={16} />
           {t("booksEmpty.action")}
         </Button>
@@ -108,7 +108,12 @@ export function SeriesBooksTab({ details, onAddBook }: SeriesBooksTabProps) {
       </ol>
 
       {details.totalBooks === null ? (
-        <Button className="self-start" onClick={() => onAddBook(null)} variant="outline">
+        <Button
+          className="self-start"
+          onClick={() => onAddBook(null)}
+          size="card"
+          variant="outline"
+        >
           <UiIcon name="plus" size={16} />
           {t("addBookInline")}
         </Button>
@@ -212,6 +217,7 @@ function SeriesMissingBookRow({
           <Button
             aria-label={t("actionAria", { number })}
             onClick={() => onAddBook(number)}
+            size="card"
             variant="secondary"
           >
             <UiIcon name="plus" size={16} />

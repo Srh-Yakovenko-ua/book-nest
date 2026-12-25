@@ -87,7 +87,7 @@ export function NoteCategoryFields({ control, errors, register }: NoteFieldsProp
           render={({ field }) => (
             <Select onValueChange={field.onChange} value={field.value ?? ""}>
               <SelectTrigger
-                className="h-10 w-full data-[size=default]:h-10"
+                className="w-full"
                 clearLabel={t("categoryClear")}
                 id={NOTE_FORM_FIELD_IDS.category}
                 isClearable={field.value !== null}
@@ -118,7 +118,6 @@ export function NoteCategoryFields({ control, errors, register }: NoteFieldsProp
             }
             aria-invalid={errors.customCategory !== undefined}
             autoComplete="off"
-            className="h-10"
             id={NOTE_FORM_FIELD_IDS.customCategory}
             maxLength={NOTE_INPUT_LIMITS.customCategoryMax}
             placeholder={t("customCategoryPlaceholder")}
@@ -218,7 +217,6 @@ export function NoteTitleField({ errors, register }: Omit<NoteFieldsProps, "cont
         aria-describedby={errors.title ? NOTE_FORM_FIELD_IDS.titleError : undefined}
         aria-invalid={errors.title !== undefined}
         autoComplete="off"
-        className="h-10"
         id={NOTE_FORM_FIELD_IDS.title}
         maxLength={NOTE_INPUT_LIMITS.titleMax}
         placeholder={t("titlePlaceholder")}

@@ -69,6 +69,7 @@ export function PostFinishNotesBlock({ postFinish, review, runAction }: PostFini
         className="justify-between"
         loading={review.isPending}
         onClick={() => runAction(() => review.reviewThenShowNotes(postFinish))}
+        size="card"
         variant="secondary"
       >
         {t("cta")}

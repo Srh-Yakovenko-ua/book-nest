@@ -76,6 +76,7 @@ function FailureCard({
       <Button
         className={PATH_STATUS_STYLES.action}
         onClick={onRetry}
+        size="card"
         type="button"
         variant="outline"
       >
@@ -160,7 +161,7 @@ function StatusContent({ bookId, onClear, onRetry, status }: StatusContentProps)
       return (
         <StatusCard>
           <h2 className={PATH_STATUS_STYLES.title}>{t("tooFew.title")}</h2>
-          <Button asChild className={PATH_STATUS_STYLES.action} variant="outline">
+          <Button asChild className={PATH_STATUS_STYLES.action} size="card" variant="outline">
             <Link href={getBookCharactersListPath(bookId)}>{t("tooFew.link")}</Link>
           </Button>
         </StatusCard>
@@ -172,6 +173,7 @@ function StatusContent({ bookId, onClear, onRetry, status }: StatusContentProps)
           <Button
             className={PATH_STATUS_STYLES.action}
             onClick={onClear}
+            size="card"
             type="button"
             variant="outline"
           >

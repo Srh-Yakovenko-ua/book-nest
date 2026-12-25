@@ -150,6 +150,7 @@ function PathRouteNodeButton({
           trigger: event.currentTarget,
         })
       }
+      size="card"
       type="button"
       variant="outline"
     >
@@ -190,6 +191,7 @@ function PathRouteStepLink({
             trigger: event.currentTarget,
           })
         }
+        size="card"
         type="button"
         variant="ghost"
       >

@@ -342,7 +342,7 @@ function VolumeDataForm({
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input
               aria-label={t("searchLabel")}
-              className="h-10 sm:flex-1"
+              className="sm:flex-1"
               isClearable
               onChange={(event) => setSearch(event.target.value)}
               onClear={() => setSearch("")}
@@ -359,10 +359,7 @@ function VolumeDataForm({
               }
               value={format ?? "all"}
             >
-              <SelectTrigger
-                aria-label={t("formatLabel")}
-                className="w-full data-[size=default]:h-10 sm:w-44"
-              >
+              <SelectTrigger aria-label={t("formatLabel")} className="w-full sm:w-44">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -513,7 +510,7 @@ function VolumeRow({
           <Input
             aria-describedby={describedBy === "" ? undefined : describedBy}
             aria-invalid={error !== undefined}
-            className="h-10 w-32"
+            className="w-32"
             disabled={unavailable}
             id={pagesId}
             inputMode="numeric"

@@ -79,14 +79,14 @@ function GoalHeroPrimaryAction({ action, onShowRemainingBooks }: GoalHeroPrimary
   switch (action.kind) {
     case "books":
       return (
-        <Button className="w-full sm:w-auto" onClick={onShowRemainingBooks} size="lg">
+        <Button className="w-full sm:w-auto" onClick={onShowRemainingBooks} size="card">
           <UiIcon name="list" size={16} />
           {t("books")}
         </Button>
       );
     case "continue":
       return (
-        <Button asChild className="w-full sm:w-auto" size="lg">
+        <Button asChild className="w-full sm:w-auto" size="card">
           <Link href={`/books/${action.bookId}`}>
             <UiIcon name="book-open-text" size={16} />
             {t("continue")}

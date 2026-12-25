@@ -32,7 +32,7 @@ export function GraphSceneNotices({
       <GraphSceneStatus empty={empty} notices={notices} onResetFilters={onResetFilters} />
       {pendingOverwrite ? (
         <div
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2 text-sm"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2 text-sm max-sm:gap-y-3"
           role="alert"
         >
           <span>{t("canvas.overwrite")}</span>

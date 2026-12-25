@@ -1464,7 +1464,6 @@ export function BookForm(props: BookFormProps) {
                 aria-invalid={errors.title !== undefined}
                 aria-required="true"
                 autoComplete="off"
-                className="h-10"
                 id="book-title"
                 placeholder={t("fields.titlePlaceholder")}
                 {...register("title")}
@@ -1483,7 +1482,6 @@ export function BookForm(props: BookFormProps) {
                 aria-describedby={errors.originalTitle ? "book-original-title-error" : undefined}
                 aria-invalid={errors.originalTitle !== undefined}
                 autoComplete="off"
-                className="h-10"
                 id="book-original-title"
                 placeholder={t("editionDetails.fields.originalTitlePlaceholder")}
                 {...register("originalTitle", { setValueAs: emptyToNull })}

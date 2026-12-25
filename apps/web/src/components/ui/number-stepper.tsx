@@ -9,12 +9,12 @@ import { blockNegativeNumberKeys } from "@/lib/block-negative-number-keys";
 import { cn } from "@/lib/utils";
 
 const stepperVariants = cva(
-  "inline-flex items-stretch overflow-hidden rounded-md border border-input bg-field transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/20 data-[disabled=true]:bg-secondary data-[disabled=true]:opacity-55",
+  "inline-flex items-stretch overflow-hidden rounded-lg border border-input bg-field transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-aria-invalid:border-destructive has-aria-invalid:ring-destructive/20 data-[disabled=true]:bg-secondary data-[disabled=true]:opacity-55",
   {
     variants: {
       size: {
         sm: "h-10 max-sm:h-11",
-        md: "h-12",
+        md: "h-12 sm:h-10",
       },
     },
     defaultVariants: {

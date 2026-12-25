@@ -57,8 +57,8 @@ export function ReadingQueueBlock({ book }: ReadingQueueBlockProps) {
                   value: "in_queue",
                 }}
               />
-              <div className="flex flex-col gap-2">
-                <Button asChild variant="secondary">
+              <div className="flex flex-col gap-2 max-sm:gap-y-3">
+                <Button asChild size="card" variant="secondary">
                   <Link href="/reading-queue">
                     <UiIcon name="list" size={16} />
                     {t("goToQueue")}
@@ -67,6 +67,7 @@ export function ReadingQueueBlock({ book }: ReadingQueueBlockProps) {
                 <Button
                   disabled={removeFromQueue.isPending}
                   onClick={() => removeFromQueue.request({ book })}
+                  size="card"
                   variant="ghost"
                 >
                   <UiIcon name="x-circle" size={16} />
@@ -75,7 +76,12 @@ export function ReadingQueueBlock({ book }: ReadingQueueBlockProps) {
               </div>
             </>
           ) : canAddToQueue({ queued: book.isInReadingQueue, status: book.readingStatus }) ? (
-            <Button onClick={() => setAddOpen(true)} ref={addButtonRef} variant="secondary">
+            <Button
+              onClick={() => setAddOpen(true)}
+              ref={addButtonRef}
+              size="card"
+              variant="secondary"
+            >
               <UiIcon name="bookmark" size={16} />
               {t("add")}
             </Button>

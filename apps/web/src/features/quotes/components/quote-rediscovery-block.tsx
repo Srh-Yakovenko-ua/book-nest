@@ -95,6 +95,7 @@ function RediscoveryCard({
       <Button
         className="justify-between"
         onClick={(event) => onOpenFullView(event.currentTarget)}
+        size="card"
         variant="secondary"
       >
         {t("cta")}

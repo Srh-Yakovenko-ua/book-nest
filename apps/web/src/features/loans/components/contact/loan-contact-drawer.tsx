@@ -86,7 +86,7 @@ export function LoanContactDrawer({
             </div>
 
             {contact === undefined ? null : (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 max-sm:gap-y-3">
                 {isArchived ? null : (
                   <>
                     <Button onClick={() => setLoanDirection("lent")} size="sm">

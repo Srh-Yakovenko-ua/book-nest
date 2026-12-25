@@ -65,7 +65,7 @@ export function CharacterFactBookField({
           }
           aria-invalid={error !== undefined}
           aria-required
-          className="w-full data-[size=default]:h-10"
+          className="w-full"
           id={BOOK_FIELD.id}
         >
           <SelectValue placeholder={t("bookPlaceholder")} />

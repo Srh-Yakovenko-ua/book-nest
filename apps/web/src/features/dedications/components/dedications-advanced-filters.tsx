@@ -87,7 +87,13 @@ function GenreChoices({ genres, onChange, selected, value }: GenreChoicesProps) 
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-error">{tFilters("loadError")}</span>
-        <Button className="max-sm:h-11" onClick={genres.onRetry} type="button" variant="secondary">
+        <Button
+          className="max-sm:h-11"
+          onClick={genres.onRetry}
+          size="card"
+          type="button"
+          variant="secondary"
+        >
           {tFilters("retry")}
         </Button>
       </div>

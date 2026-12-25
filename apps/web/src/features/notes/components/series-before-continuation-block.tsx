@@ -124,7 +124,7 @@ export function SeriesBeforeContinuationBlock({
         </div>
       </div>
 
-      <Button asChild className="justify-between" variant="secondary">
+      <Button asChild className="justify-between" size="card" variant="secondary">
         <MobilePageOverviewLink href={bookHref}>
           {t(`cta.${state}`)}
           <UiIcon aria-hidden name="chevron-right" size={16} />
@@ -147,7 +147,7 @@ export function SeriesBeforeContinuationBlock({
       </div>
 
       {totalCount > notes.length ? (
-        <Button asChild className="justify-between" variant="ghost">
+        <Button asChild className="justify-between" size="card" variant="ghost">
           <MobilePageOverviewLink href={notesArchiveHref("series", series.id)}>
             {t("viewAll")}
             <UiIcon aria-hidden name="arrow-right" size={16} />

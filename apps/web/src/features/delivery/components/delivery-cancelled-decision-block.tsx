@@ -101,7 +101,7 @@ export function DeliveryCancelledDecisionBlock({
                 }
               />
               <Button
-                className="h-7 justify-start gap-1.5 px-2 text-xs"
+                className="justify-start gap-1.5 px-2 text-xs"
                 disabled={returnAll.isPending}
                 loading={wantToBuy.isPending && wantToBuy.variables?.id === row.id}
                 onClick={() => returnOne(row)}

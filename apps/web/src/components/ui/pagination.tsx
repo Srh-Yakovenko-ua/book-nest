@@ -74,7 +74,7 @@ function PaginationNext({
     <PaginationLink
       aria-label="Go to next page"
       className={cn("pr-1.5!", className)}
-      size="default"
+      size="card"
       {...props}
     >
       <span className="hidden sm:block">{text}</span>
@@ -92,7 +92,7 @@ function PaginationPrevious({
     <PaginationLink
       aria-label="Go to previous page"
       className={cn("pl-1.5!", className)}
-      size="default"
+      size="card"
       {...props}
     >
       <ChevronLeftIcon data-icon="inline-start" />

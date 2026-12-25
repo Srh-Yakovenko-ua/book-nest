@@ -449,7 +449,6 @@ function EventForm({
               aria-invalid={errors.title !== undefined}
               aria-required
               autoComplete="off"
-              className="h-10"
               id="event-title"
               maxLength={TIMELINE_EVENT_INPUT_LIMITS.titleMax}
               placeholder={t("titlePlaceholder")}
@@ -507,7 +506,7 @@ function EventForm({
                         errors.timelineId ? EVENT_FORM_IDS.timelineError : undefined
                       }
                       aria-invalid={errors.timelineId !== undefined}
-                      className="h-10 w-full data-[size=default]:h-10"
+                      className="w-full"
                       id="event-timeline"
                     >
                       <SelectValue />
@@ -538,7 +537,7 @@ function EventForm({
               name="eventType"
               render={({ field }) => (
                 <Select onValueChange={field.onChange} value={field.value}>
-                  <SelectTrigger className="h-10 w-full data-[size=default]:h-10" id="event-type">
+                  <SelectTrigger className="w-full" id="event-type">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -648,7 +647,6 @@ function EventForm({
                     })}
                     aria-invalid={errors.page !== undefined}
                     autoComplete="off"
-                    className="h-10"
                     id="event-page"
                     inputMode="numeric"
                     min={1}
@@ -689,7 +687,6 @@ function EventForm({
               aria-describedby={errors.storyTime ? "event-story-time-error" : undefined}
               aria-invalid={errors.storyTime !== undefined}
               autoComplete="off"
-              className="h-10"
               id="event-story-time"
               maxLength={TIMELINE_EVENT_INPUT_LIMITS.storyTimeMax}
               placeholder={t("storyTimePlaceholder")}

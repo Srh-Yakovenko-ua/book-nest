@@ -36,7 +36,7 @@ export function ReadingGoalDashboard({ goal }: { goal: ReadingStatisticsGoalSect
       >
         <StatisticsSectionState
           action={
-            <Button asChild className="mt-1" size="lg" variant="secondary">
+            <Button asChild className="mt-1" size="card" variant="secondary">
               <Link href="/goals">
                 {t("openGoals")}
                 <UiIcon aria-hidden name="arrow-right" size={16} />

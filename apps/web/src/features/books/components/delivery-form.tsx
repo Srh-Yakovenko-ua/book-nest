@@ -336,7 +336,6 @@ export function DeliveryForm({
             <Input
               aria-describedby={errors.price ? "delivery-price-error" : undefined}
               aria-invalid={errors.price !== undefined}
-              className="h-10"
               disabled={isFree}
               id="delivery-price"
               inputMode="decimal"
@@ -361,7 +360,7 @@ export function DeliveryForm({
                   <SelectTrigger
                     aria-describedby={errors.currency ? "delivery-currency-error" : undefined}
                     aria-invalid={errors.currency !== undefined}
-                    className="h-10 w-full data-[size=default]:h-10"
+                    className="w-full"
                     id="delivery-currency"
                   >
                     <SelectValue placeholder={t("form.currencyPlaceholder")} />
@@ -441,7 +440,6 @@ export function DeliveryForm({
                 aria-describedby={errors.orderNumber ? "delivery-order-number-error" : undefined}
                 aria-invalid={errors.orderNumber !== undefined}
                 autoComplete="off"
-                className="h-10"
                 id="delivery-order-number"
                 placeholder={t("form.orderNumberPlaceholder")}
                 {...register("orderNumber")}
@@ -459,7 +457,6 @@ export function DeliveryForm({
                 }
                 aria-invalid={errors.trackingNumber !== undefined}
                 autoComplete="off"
-                className="h-10"
                 id="delivery-tracking-number"
                 placeholder={t("form.trackingNumberPlaceholder")}
                 {...register("trackingNumber")}
@@ -476,7 +473,6 @@ export function DeliveryForm({
               aria-describedby={errors.trackingUrl ? "delivery-tracking-url-error" : undefined}
               aria-invalid={errors.trackingUrl !== undefined}
               autoComplete="off"
-              className="h-10"
               id="delivery-tracking-url"
               inputMode="url"
               placeholder={t("form.trackingUrlPlaceholder")}

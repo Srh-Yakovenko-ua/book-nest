@@ -87,7 +87,6 @@ export function EditionDetailsSection({
           <Input
             aria-describedby={errors.pagesCount ? "book-pages-count-error" : undefined}
             aria-invalid={errors.pagesCount !== undefined}
-            className="h-10"
             id="book-pages-count"
             inputMode="numeric"
             max={PAGES_MAX}
@@ -158,7 +157,6 @@ export function EditionDetailsSection({
               aria-describedby={errors.isbn ? "book-isbn-error" : undefined}
               aria-invalid={errors.isbn !== undefined}
               autoComplete="off"
-              className="h-10"
               id="book-isbn"
               inputMode="numeric"
               maxLength={ISBN_MAX_LENGTH}
@@ -184,7 +182,6 @@ export function EditionDetailsSection({
                 aria-describedby={errors.translator ? "book-translator-error" : undefined}
                 aria-invalid={errors.translator !== undefined}
                 autoComplete="off"
-                className="h-10"
                 id="book-translator"
                 placeholder={t("editionDetails.fields.translatorPlaceholder")}
                 {...register("translator", { setValueAs: emptyToNull })}
@@ -203,7 +200,6 @@ export function EditionDetailsSection({
                 aria-describedby={errors.illustrator ? "book-illustrator-error" : undefined}
                 aria-invalid={errors.illustrator !== undefined}
                 autoComplete="off"
-                className="h-10"
                 id="book-illustrator"
                 placeholder={t("editionDetails.fields.illustratorPlaceholder")}
                 {...register("illustrator", { setValueAs: emptyToNull })}

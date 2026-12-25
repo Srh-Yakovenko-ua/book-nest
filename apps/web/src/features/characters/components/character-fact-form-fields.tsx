@@ -68,7 +68,6 @@ export function CharacterFactFormFields({
           aria-invalid={errors.title !== undefined}
           aria-required
           autoComplete="off"
-          className="h-10"
           id={FIELD_IDS.title}
           maxLength={CHARACTER_FACT_INPUT_LIMITS.titleMax}
           placeholder={t("titlePlaceholder")}
@@ -116,7 +115,6 @@ export function CharacterFactFormFields({
               aria-describedby={errors.page ? FIELD_IDS.pageError : undefined}
               aria-invalid={errors.page !== undefined}
               autoComplete="off"
-              className="h-10"
               id={FIELD_IDS.page}
               inputMode="numeric"
               max={pageMax}
