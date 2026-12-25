@@ -196,7 +196,7 @@ function SeriesStatDetailRow({ icon, iconClassName, label, value }: Omit<DetailR
         )}
         <span>{label}</span>
       </dt>
-      <dd className="min-w-0 text-right text-sm font-medium text-foreground/90 tabular-nums">
+      <dd className="min-w-0 text-right text-sm font-medium text-foreground-soft tabular-nums">
         {value}
       </dd>
     </div>

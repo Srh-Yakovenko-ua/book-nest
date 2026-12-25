@@ -84,7 +84,7 @@ export function ReadingHistoryOverview({ summary }: ReadingHistoryOverviewProps)
         {periodParts.length === 0 ? null : (
           <div className="flex items-baseline gap-1.5 text-xs text-muted-foreground tabular-nums">
             <span>{tHistory("periodLabel")}:</span>
-            <span className="text-foreground/90">{periodParts.join(" · ")}</span>
+            <span className="text-foreground-soft">{periodParts.join(" · ")}</span>
           </div>
         )}
       </div>

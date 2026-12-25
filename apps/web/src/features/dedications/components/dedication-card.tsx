@@ -65,7 +65,7 @@ export function DedicationCard({ book, onOpen }: DedicationCardProps) {
         onClick={onOpen}
         type="button"
       >
-        <blockquote className="line-clamp-4 border-l-2 border-l-primary/60 pl-3 text-sm leading-relaxed whitespace-pre-line text-foreground/85 italic">
+        <blockquote className="line-clamp-4 border-l-2 border-l-primary/60 pl-3 text-sm leading-relaxed whitespace-pre-line text-foreground-soft italic">
           {dedication}
         </blockquote>
       </button>

@@ -146,7 +146,7 @@ export function QueueVolumeBlock({ className, items }: QueueVolumeBlockProps) {
         {insights.length === 0 ? null : (
           <ul className="flex flex-col gap-1.5 border-t border-border pt-3">
             {insights.map((insight) => (
-              <li className="flex items-start gap-2 text-xs text-foreground/80" key={insight.key}>
+              <li className="flex items-start gap-2 text-xs text-foreground-soft" key={insight.key}>
                 <UiIcon
                   aria-hidden
                   className="mt-px shrink-0 text-muted-foreground"

@@ -37,6 +37,7 @@
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-foreground-soft: var(--foreground-soft);
   --color-ink: var(--ink);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -143,6 +144,7 @@
   /* Main surfaces: cleaner cream background and almost-white content surfaces */
   --background: oklch(0.976 0.018 78.2);
   --foreground: oklch(0.34 0.024 56.5);
+  --foreground-soft: #554941;
   --ink: oklch(0.255 0.045 50);
   --card: oklch(0.995 0.006 84.6);
   --card-foreground: var(--foreground);
@@ -318,6 +320,7 @@
 
   --background: oklch(0.187 0.011 60.7);
   --foreground: oklch(0.871 0.023 67.5);
+  --foreground-soft: #ccbfb4;
   --ink: oklch(0.942 0.018 70.2);
   --card: oklch(0.234 0.018 63);
   --card-foreground: oklch(0.871 0.023 67.5);
@@ -606,7 +609,7 @@
 [data-slot="input"]::placeholder,
 [data-slot="textarea"]::placeholder {
   color: var(--muted-foreground);
-  opacity: 0.78;
+  opacity: 1;
 }
 
 [data-slot="input"]:focus-visible,

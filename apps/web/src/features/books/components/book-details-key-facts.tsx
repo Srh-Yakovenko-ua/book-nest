@@ -167,7 +167,7 @@ function InfoRow({
       {children === undefined ? (
         <dd
           className={cn(
-            "min-w-0 text-right text-xs font-medium text-foreground/90",
+            "min-w-0 text-right text-xs font-medium text-foreground-soft",
             multiline ? "break-words" : "truncate",
           )}
         >

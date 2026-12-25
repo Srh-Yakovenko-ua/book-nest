@@ -198,7 +198,7 @@ export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
               <p className="mb-2 text-sm text-muted-foreground italic">{book.originalTitle}</p>
             )}
             {book.authors.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-foreground/90">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-foreground-soft">
                 <UiIcon className="shrink-0" name="user" size={15} />
                 <span>{shownAuthorNames}</span>
                 {hasHiddenAuthors ? (
@@ -250,7 +250,7 @@ export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
                 >
                   <blockquote
                     className={cn(
-                      "text-sm leading-6 whitespace-pre-line text-foreground/90 italic sm:leading-7",
+                      "text-sm leading-6 whitespace-pre-line text-foreground-soft italic sm:leading-7",
                       dedicationExpanded ? null : "max-sm:line-clamp-4",
                     )}
                     id={dedicationId}
@@ -271,7 +271,7 @@ export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
                   aria-controls={dedicationId}
                   aria-expanded={dedicationExpanded}
                   className={cn(
-                    "mt-2 inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-primary hover:text-primary/80",
+                    "mt-2 inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-primary hover:text-primary-hover",
                     isDedicationLong ? null : "sm:hidden",
                   )}
                   onClick={() => setDedicationExpanded((value) => !value)}

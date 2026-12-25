@@ -225,7 +225,7 @@ function NoteSection({ note }: { note: Nullable<string> }) {
       {note === null ? (
         <p className="text-sm text-muted-foreground">{t("noteEmpty")}</p>
       ) : (
-        <p className="rounded-md bg-secondary/60 px-3 py-2 text-sm whitespace-pre-line text-foreground/90">
+        <p className="rounded-md bg-secondary/60 px-3 py-2 text-sm whitespace-pre-line text-foreground-soft">
           {note}
         </p>
       )}

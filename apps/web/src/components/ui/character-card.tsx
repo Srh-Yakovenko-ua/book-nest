@@ -214,7 +214,7 @@ function CharacterCard({
         <div className="mt-4 flex flex-wrap gap-1.5">
           {traits?.map((trait) => (
             <span
-              className="rounded-full border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground/85"
+              className="rounded-full border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground-soft"
               key={trait}
             >
               {trait}
@@ -243,7 +243,7 @@ function CharacterCardChip({
   return (
     <span
       className={cn(
-        "inline-flex h-5 max-w-full items-center rounded-full border border-border bg-secondary px-2 text-xs font-medium text-foreground/85",
+        "inline-flex h-5 max-w-full items-center rounded-full border border-border bg-secondary px-2 text-xs font-medium text-foreground-soft",
         className,
       )}
       data-slot="character-card-chip"

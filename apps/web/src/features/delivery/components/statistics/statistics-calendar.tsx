@@ -426,14 +426,12 @@ function CalendarDayDetails({
     <span className="flex flex-col gap-0.5">
       <span className="font-medium">{date}</span>
       <span>{t(`tooltipPrimary.${metric}`, { count: primaryCount(cell, metric) })}</span>
-      <span className="opacity-80">
-        {t(`tooltipSecondary.${metric}`, { count: secondaryCount(cell, metric) })}
-      </span>
+      <span>{t(`tooltipSecondary.${metric}`, { count: secondaryCount(cell, metric) })}</span>
       {cell.totalsByCurrency.length === 0 ? (
-        <span className="opacity-80">{t("tooltipMoneyMissing")}</span>
+        <span>{t("tooltipMoneyMissing")}</span>
       ) : (
         <>
-          <span className="pt-0.5 opacity-80">{t("tooltipMoney")}</span>
+          <span className="pt-0.5">{t("tooltipMoney")}</span>
           <span className="tabular-nums">
             {formatCurrencyTotals(cell.totalsByCurrency, locale)}
           </span>

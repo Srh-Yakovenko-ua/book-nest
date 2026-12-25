@@ -83,7 +83,7 @@ export function ListsTipBlock() {
         <UiIcon aria-hidden className="shrink-0 text-primary/60" name="bulb" size={20} />
         {t("tip.title")}
       </h2>
-      <p className="font-heading text-sm leading-relaxed text-foreground/90 italic">
+      <p className="font-heading text-sm leading-relaxed text-foreground-soft italic">
         {t("tip.text")}
       </p>
     </section>

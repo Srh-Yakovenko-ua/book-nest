@@ -381,7 +381,7 @@ function PreviewBody({
                 <TooltipHint label={change.title}>
                   <span className="min-w-0 flex-1 truncate">{change.title}</span>
                 </TooltipHint>
-                <span className="shrink-0 text-xs text-success/80">{t("newBook")}</span>
+                <span className="shrink-0 text-xs text-success">{t("newBook")}</span>
               </li>
             ))}
             {visibleMoves.map((change) => (

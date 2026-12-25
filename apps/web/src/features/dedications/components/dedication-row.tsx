@@ -62,7 +62,7 @@ export function DedicationRow({ book, onOpen }: DedicationRowProps) {
           onClick={onOpen}
           type="button"
         >
-          <blockquote className="line-clamp-2 border-l-2 border-l-primary/60 pl-3 text-sm leading-relaxed whitespace-pre-line text-foreground/85 italic md:line-clamp-3">
+          <blockquote className="line-clamp-2 border-l-2 border-l-primary/60 pl-3 text-sm leading-relaxed whitespace-pre-line text-foreground-soft italic md:line-clamp-3">
             {dedication}
           </blockquote>
         </button>

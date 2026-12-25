@@ -128,7 +128,7 @@ export function DedicationModal({
 
         <div className="rounded-lg border-l-2 border-l-primary/70 bg-secondary/40 p-4">
           <Quote aria-hidden className="mb-2 text-primary/60" size={20} />
-          <blockquote className="max-h-[40vh] overflow-y-auto font-heading text-base leading-relaxed whitespace-pre-line text-foreground/90 italic sm:text-lg">
+          <blockquote className="max-h-[40vh] overflow-y-auto font-heading text-base leading-relaxed whitespace-pre-line text-foreground-soft italic sm:text-lg">
             {dedication}
           </blockquote>
         </div>

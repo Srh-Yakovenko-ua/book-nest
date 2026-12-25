@@ -10,7 +10,7 @@ export function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
       <dt className="shrink-0 text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right text-sm break-words text-foreground/90">{value}</dd>
+      <dd className="min-w-0 text-right text-sm break-words text-foreground-soft">{value}</dd>
     </div>
   );
 }

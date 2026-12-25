@@ -84,13 +84,13 @@ function AddedSlot({
       </div>
       <p
         className={cn(
-          "line-clamp-2 w-full text-center text-xs font-medium text-foreground/90",
-          !isCurrent && cn(SLOT_FADE, "group-hover/slot:text-primary"),
+          "line-clamp-2 w-full text-center text-xs font-medium text-foreground-soft",
+          !isCurrent && "group-hover/slot:text-primary motion-safe:transition",
         )}
       >
         {book.title}
       </p>
-      <ReadingChip className={isCurrent ? undefined : SLOT_FADE} status={book.readingStatus} />
+      <ReadingChip status={book.readingStatus} />
     </>
   );
 
@@ -227,10 +227,10 @@ function MissingSlot({
           <PlaceholderCover icon="book" />
         </SlotFrame>
       </div>
-      <p className={cn("line-clamp-2 w-full text-center text-xs text-muted-foreground", SLOT_FADE)}>
+      <p className="line-clamp-2 w-full text-center text-xs text-muted-foreground">
         {t("slotTitleFallback", { number })}
       </p>
-      <Button asChild className={SLOT_FADE} size="xs" variant="secondary">
+      <Button asChild size="xs" variant="secondary">
         <Link
           aria-label={t("addBookAria", { number })}
           href={`/books/new?seriesId=${seriesId}&partNumber=${number}`}
@@ -271,10 +271,10 @@ function OpenSlot({
           <PlaceholderCover dashed icon="plus" />
         </SlotFrame>
       </div>
-      <p className={cn("line-clamp-2 w-full text-center text-xs text-muted-foreground", SLOT_FADE)}>
+      <p className="line-clamp-2 w-full text-center text-xs text-muted-foreground">
         {t("openSlot")}
       </p>
-      <Button asChild className={SLOT_FADE} size="xs" variant="secondary">
+      <Button asChild size="xs" variant="secondary">
         <Link
           aria-label={t("openSlotAria")}
           href={`/books/new?seriesId=${seriesId}&partNumber=${partNumber}`}
@@ -299,17 +299,12 @@ function PlaceholderCover({ dashed = false, icon }: { dashed?: boolean; icon: "b
   );
 }
 
-function ReadingChip({ className, status }: { className?: string; status: ReadingStatus }) {
+function ReadingChip({ status }: { status: ReadingStatus }) {
   const tReading = useTranslations("books.readingStatus.options");
   if (status === "not_started") return null;
   const entry = readingStatuses.find((item) => item.value === status);
   if (entry === undefined) return null;
-  return (
-    <StatusBadge
-      className={cn("max-w-full", className)}
-      entry={{ ...entry, label: tReading(status) }}
-    />
-  );
+  return <StatusBadge className="max-w-full" entry={{ ...entry, label: tReading(status) }} />;
 }
 
 function RibbonSkeleton() {
@@ -517,7 +512,6 @@ function SlotFrame({
           ? "border-2 border-brand shadow-btn"
           : cn(
               "border-[1.5px] border-accent-border",
-              "opacity-[0.72] group-focus-within/slot:opacity-100 group-hover/slot:opacity-100",
               "group-hover/slot:shadow-hover motion-safe:group-hover/slot:-translate-y-0.5",
               tone === "added"
                 ? "group-hover/slot:border-brand"
@@ -525,7 +519,7 @@ function SlotFrame({
             ),
       )}
     >
-      {children}
+      <div className={isCurrent ? undefined : SLOT_FADE}>{children}</div>
       {badge}
     </div>
   );

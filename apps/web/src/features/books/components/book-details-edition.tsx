@@ -30,7 +30,7 @@ export function BookDetailsEdition({ book }: BookDetailsEditionProps) {
         {rows.map((row) => (
           <div className="flex flex-col gap-0.5" key={row.label}>
             <dt className="text-xs text-muted-foreground">{row.label}</dt>
-            <dd className="text-sm text-foreground/90">{row.value}</dd>
+            <dd className="text-sm text-foreground-soft">{row.value}</dd>
           </div>
         ))}
       </dl>

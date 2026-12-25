@@ -122,7 +122,7 @@ function SummaryBody({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-foreground/90">
+      <p className="text-sm text-foreground-soft">
         {t("groups.summary", {
           characters: relatedCharacterCount,
           relationships: relationshipCount,

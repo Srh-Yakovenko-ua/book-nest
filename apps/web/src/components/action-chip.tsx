@@ -45,9 +45,7 @@ export function ActionChip({
             {label}
           </span>
           {secondaryLabel === undefined ? null : (
-            <span className="shrink-0 text-xs leading-snug font-medium opacity-75">
-              {secondaryLabel}
-            </span>
+            <span className="shrink-0 text-xs leading-snug font-medium">{secondaryLabel}</span>
           )}
         </span>
       </TooltipHint>

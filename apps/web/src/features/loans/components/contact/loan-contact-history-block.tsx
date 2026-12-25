@@ -183,7 +183,7 @@ function HistoryResultRows({ rows }: { rows: HistoryResultRow[] }) {
               name={look.icon}
               size={14}
             />
-            <span className="min-w-0 text-foreground/90 tabular-nums">
+            <span className="min-w-0 text-foreground-soft tabular-nums">
               {t(row.key, { count: row.count })}
             </span>
           </li>

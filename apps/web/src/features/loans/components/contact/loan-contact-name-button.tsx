@@ -43,7 +43,7 @@ export function LoanContactNameButton({
             name="user"
             size={14}
           />
-          <span className="truncate text-xs font-medium text-foreground/90 transition-colors group-hover/contact:text-primary">
+          <span className="truncate text-xs font-medium text-foreground-soft transition-colors group-hover/contact:text-primary">
             {name}
           </span>
           <UiIcon

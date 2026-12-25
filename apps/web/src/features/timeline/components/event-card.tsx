@@ -74,7 +74,7 @@ export function EventCard({
             </div>
 
             {event.summary === null ? null : (
-              <p className="line-clamp-2 text-sm leading-relaxed text-foreground/85">
+              <p className="line-clamp-2 text-sm leading-relaxed text-foreground-soft">
                 {event.summary}
               </p>
             )}

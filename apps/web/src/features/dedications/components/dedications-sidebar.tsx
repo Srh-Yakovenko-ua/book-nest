@@ -15,7 +15,7 @@ export function DedicationsAboutSections({ onChooseBook }: { onChooseBook: () =>
     <>
       <section className="stat-card-branch flex flex-col gap-3 overflow-hidden rounded-xl border border-border bg-secondary/40 p-5">
         <Quote aria-hidden className="text-primary/60" size={20} />
-        <p className="font-heading text-sm leading-relaxed text-foreground/90 italic">
+        <p className="font-heading text-sm leading-relaxed text-foreground-soft italic">
           {t("quote.text")}
         </p>
       </section>

@@ -123,7 +123,7 @@ export function BookPreview({
             {hasTitle ? title : t("preview.titlePlaceholder")}
           </h2>
           <p
-            className="text-sm text-foreground/80 data-[empty=true]:text-muted-foreground"
+            className="text-sm text-foreground-soft data-[empty=true]:text-muted-foreground"
             data-empty={!hasAuthor}
           >
             {hasAuthor ? authorName : t("preview.authorPlaceholder")}
@@ -235,7 +235,7 @@ function ChipPill({
         "inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium",
         tone === "genre"
           ? "border-border bg-tag text-tag-foreground"
-          : "border-border bg-secondary/60 text-foreground/80",
+          : "border-border bg-secondary/60 text-foreground-soft",
         muted ? "text-muted-foreground" : null,
       )}
     >

@@ -259,7 +259,7 @@ export function SeriesOrderCheckBlock() {
               {view.total}
             </span>
           </div>
-          <p className="text-xs text-foreground/80">
+          <p className="text-xs text-foreground-soft">
             {t("attention.summary", { count: view.total })}
           </p>
           {view.total > view.items.length ? (
