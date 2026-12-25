@@ -72,7 +72,7 @@ export function RelationshipTypeSection({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-ink">{t("details.type.heading")}</h3>
+        <h3 className="font-sans text-base font-semibold text-ink">{t("details.type.heading")}</h3>
         {onHide === undefined ? null : (
           <RelationshipRevealButton
             action="hide"
@@ -107,7 +107,9 @@ export function RelationshipTypeSection({
       </ul>
       {roles.length === 0 ? null : (
         <div className="flex flex-col gap-1">
-          <h4 className="text-xs font-semibold text-muted-foreground">{t("details.labels")}</h4>
+          <h4 className="font-sans text-xs font-semibold text-muted-foreground">
+            {t("details.labels")}
+          </h4>
           <ul className="flex flex-col gap-1.5 text-sm text-foreground">
             {roles.map(({ name, note, participantId, role }) => (
               <li className="flex min-w-0 flex-col gap-0.5" key={participantId}>

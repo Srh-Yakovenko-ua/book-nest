@@ -65,12 +65,12 @@ export function StatisticsSection({
     >
       <CardTitle
         asChild
-        className="flex flex-wrap items-center gap-2 text-[0.9375rem] font-semibold text-ink"
+        className="flex flex-wrap items-center gap-2 font-heading text-xl leading-section font-semibold text-ink"
       >
         <h2>
           {title}
           {snapshotLabel === undefined ? null : (
-            <span className="rounded-full bg-info-soft px-2 py-0.5 text-[0.6875rem] font-medium text-info">
+            <span className="rounded-full bg-info-soft px-2 py-0.5 font-sans text-xs font-medium text-info">
               {snapshotLabel}
             </span>
           )}

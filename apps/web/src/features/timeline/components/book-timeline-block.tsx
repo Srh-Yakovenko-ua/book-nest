@@ -546,7 +546,7 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
                 {t("overview.back")}
               </Button>
               <div className="flex flex-col gap-0.5">
-                <h3 className="font-heading text-base leading-tight font-semibold text-ink">
+                <h3 className="font-sans text-base leading-tight font-semibold text-ink">
                   {t("overview.heading")}
                 </h3>
                 <p className="text-sm text-muted-foreground">{t("overview.subtitle")}</p>
@@ -627,7 +627,7 @@ export function BookTimelineBlock({ book }: BookTimelineBlockProps) {
             <UiIcon name="calendar" size={18} />
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h2 className="font-heading text-base leading-tight font-semibold text-ink">
+            <h2 className="font-heading text-xl leading-section font-semibold text-ink">
               {t("title")}
               {totalEvents !== undefined && totalEvents > 0 ? (
                 <span className="font-normal text-muted-foreground tabular-nums">

@@ -15,9 +15,7 @@ export default async function GlobalNotFound() {
       <body className="bg-background text-foreground antialiased">
         <title>{buildDocumentTitle({ appName: tHome("title"), page: t("title") })}</title>
         <main className="flex min-h-screen flex-col items-center justify-center gap-2 px-6 text-center">
-          <p className="font-mono text-[10px] tracking-[0.26em] text-muted-foreground uppercase">
-            404
-          </p>
+          <p className="font-sans text-xs tracking-[0.26em] text-muted-foreground uppercase">404</p>
           <h1 className="font-display text-4xl font-normal">
             {t("title")}
             <span className="text-primary">.</span>

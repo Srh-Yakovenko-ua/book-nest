@@ -120,7 +120,7 @@ export function StatisticsScoreDelta({
 
 function DeltaShell({ children, direction }: { children: ReactNode; direction: DeltaDirection }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-1 text-[0.8125rem] text-muted-foreground">
+    <span className="inline-flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
       <UiIcon aria-hidden className="text-icon" name={DIRECTION_ICON[direction]} size={13} />
       {children}
     </span>

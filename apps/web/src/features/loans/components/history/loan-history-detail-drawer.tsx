@@ -185,7 +185,9 @@ function DetailBody({
 function DetailSection({ children, title }: { children: ReactNode; title: string }) {
   return (
     <section className="flex flex-col gap-2 border-t border-border pt-4">
-      <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h4>
+      <h4 className="font-sans text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        {title}
+      </h4>
       {children}
     </section>
   );

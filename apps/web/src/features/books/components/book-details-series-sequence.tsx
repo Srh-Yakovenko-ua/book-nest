@@ -246,7 +246,7 @@ function NumberBadge({ children }: { children: ReactNode }) {
   return (
     <span
       aria-hidden
-      className="absolute -top-3 -left-3 z-20 flex size-6 items-center justify-center rounded-full bg-brand pb-[3px] font-heading text-[0.8125rem] font-bold text-primary-foreground tabular-nums shadow-[0_0_0_3px_var(--card)]"
+      className="absolute -top-3 -left-3 z-20 flex size-6 items-center justify-center rounded-full bg-brand font-sans text-sm font-semibold text-primary-foreground tabular-nums shadow-[0_0_0_3px_var(--card)]"
     >
       {children}
     </span>
@@ -452,7 +452,7 @@ function SeriesSummaryHeader({ series }: { series: SeriesView }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Link
-          className="font-heading font-medium text-ink no-underline transition-colors outline-none hover:text-primary hover:underline focus-visible:text-primary"
+          className="font-heading font-semibold text-ink no-underline transition-colors outline-none hover:text-primary hover:underline focus-visible:text-primary sm:text-lg"
           href={`/series/${series.id}`}
         >
           {series.name}

@@ -27,7 +27,7 @@ export function GoalActivityPreview({ items, onShowAll }: GoalActivityPreviewPro
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-heading text-lg font-semibold text-ink" id={headingId}>
+        <h2 className="font-heading text-xl leading-section font-semibold text-ink" id={headingId}>
           {t("title")}
         </h2>
         {hasItems ? (

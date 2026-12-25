@@ -193,7 +193,7 @@ function Multiselect({
             {selectedOptions.map((option, index) => (
               <span
                 className={cn(
-                  "pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-tag py-1 pr-1.5 pl-2.5 text-[0.8125rem] font-medium text-tag-foreground max-md:py-0 max-md:pr-0",
+                  "pointer-events-auto inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-tag py-1 pr-1.5 pl-2.5 text-sm font-medium text-tag-foreground max-md:py-0 max-md:pr-0",
                   index >= visibleCount && "invisible",
                 )}
                 data-overflowing={index >= visibleCount ? "" : undefined}
@@ -231,7 +231,7 @@ function Multiselect({
             </Button>
           )}
           {selectedOptions.length === 0 ? (
-            <span className="pointer-events-none relative z-0 min-w-[90px] flex-1 py-1 text-left text-[0.9375rem] text-muted-foreground">
+            <span className="pointer-events-none relative z-0 min-w-[90px] flex-1 py-1 text-left text-base text-muted-foreground">
               {triggerText}
             </span>
           ) : null}

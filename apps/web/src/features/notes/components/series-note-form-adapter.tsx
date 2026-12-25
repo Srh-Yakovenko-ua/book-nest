@@ -101,7 +101,7 @@ export function SeriesNoteSavedLocationField({
         >
           <div className="flex min-w-0 flex-col gap-0.5">
             <h3
-              className="text-sm font-medium text-foreground"
+              className="font-sans text-sm font-medium text-foreground"
               id={NOTE_FORM_FIELD_IDS.savedLocationTitle}
             >
               {t("form.savedLocation.title")}

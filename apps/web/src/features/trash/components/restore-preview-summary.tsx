@@ -106,7 +106,7 @@ function TitleGroup({
 
   return (
     <section className="flex flex-col gap-1 rounded-lg bg-secondary/50 px-3 py-2">
-      <h3 className="font-medium text-foreground">{label}</h3>
+      <h3 className="font-sans font-medium text-foreground">{label}</h3>
       {reason === undefined ? null : <p>{reason}</p>}
       <ul className="flex flex-col gap-0.5">
         {titles.map(({ id, title }) => (

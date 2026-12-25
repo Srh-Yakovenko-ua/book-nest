@@ -44,7 +44,7 @@ export function DedicationCard({ book, onOpen }: DedicationCardProps) {
           />
         </Link>
         <div className="flex min-w-0 flex-col gap-1">
-          <h3 className="font-heading text-sm leading-snug font-bold text-ink">
+          <h3 className="font-heading text-sm leading-snug font-semibold text-ink sm:text-lg">
             <Link
               className="line-clamp-2 rounded-sm transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
               href={bookHref}

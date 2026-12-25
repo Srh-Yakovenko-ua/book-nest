@@ -196,7 +196,7 @@ export function GraphNetworkPanelList<Item>({
       {title === undefined && !canExpand ? null : (
         <div className="flex items-center justify-between gap-2">
           {title === undefined ? null : (
-            <h3 className="min-w-0 font-heading text-base font-semibold text-ink" id={titleId}>
+            <h3 className="min-w-0 font-sans text-base font-semibold text-ink" id={titleId}>
               {title}
             </h3>
           )}

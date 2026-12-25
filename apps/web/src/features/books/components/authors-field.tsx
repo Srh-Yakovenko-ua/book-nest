@@ -178,7 +178,7 @@ export function AuthorsField({
           >
             {value.map((author, index) => (
               <span
-                className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent py-0 pr-1.5 pl-3 text-[0.8125rem] font-medium text-accent-foreground data-[read-only=true]:pr-3"
+                className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent py-0 pr-1.5 pl-3 text-sm font-medium text-accent-foreground data-[read-only=true]:pr-3"
                 data-read-only={isReadOnly}
                 key={author.kind === "catalog" ? author.id : `custom:${author.name}`}
               >
@@ -202,7 +202,7 @@ export function AuthorsField({
               aria-describedby={describedBy}
               aria-invalid={invalid}
               aria-required
-              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
               disabled={atMax && !isReadOnly}
               onClick={() => setOpen(true)}
               onFocus={() => setOpen(true)}

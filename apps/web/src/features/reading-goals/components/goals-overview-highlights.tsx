@@ -52,7 +52,7 @@ function AttentionCard({ items }: { items: ReadingGoalAttentionItem[] }) {
 
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4 shadow-card">
-      <h3 className="flex items-center gap-2 font-heading text-sm font-semibold text-ink">
+      <h3 className="flex items-center gap-2 font-heading text-xl leading-section font-semibold text-ink">
         <UiIcon aria-hidden className="shrink-0 text-warning" name="alert-triangle" size={18} />
         {t("title")}
       </h3>
@@ -140,7 +140,7 @@ function BestResultCard({ result }: { result: ReadingGoalBestResult }) {
 
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4 shadow-card">
-      <h3 className="flex items-center gap-2 font-heading text-sm font-semibold text-ink">
+      <h3 className="flex items-center gap-2 font-heading text-xl leading-section font-semibold text-ink">
         <UiIcon aria-hidden className="shrink-0 text-success" name="trophy" size={18} />
         {t("title")}
       </h3>

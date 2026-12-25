@@ -286,7 +286,7 @@ function StoreLinkRow({
           </span>
         )}
         {isCheapest ? (
-          <span className="rounded-full bg-success-soft px-2 py-0.5 text-[0.65rem] font-medium text-success">
+          <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success">
             {tDialog("cheapest")}
           </span>
         ) : null}

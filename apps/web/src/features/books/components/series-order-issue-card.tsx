@@ -87,7 +87,7 @@ export function SeriesOrderIssueCard({ issue, onAction, pending }: SeriesOrderIs
           <StatusBadge entry={toSeverityStatus(issue.severity, t(`severity.${issue.severity}`))} />
           <div className="flex flex-col gap-1">
             <MobilePageOverviewLink
-              className="truncate font-heading text-sm font-semibold text-ink no-underline transition-colors hover:text-primary"
+              className="line-clamp-2 font-heading text-sm font-semibold wrap-anywhere text-ink no-underline transition-colors hover:text-primary sm:text-lg"
               href={`/series/${issue.series.id}`}
             >
               {issue.series.title}

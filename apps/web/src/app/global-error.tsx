@@ -29,7 +29,7 @@ export default function GlobalError({
         <title>{messages.documentTitle}</title>
         <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-6 text-center">
           <div className="space-y-2">
-            <p className="font-mono text-[10px] tracking-[0.26em] text-muted-foreground uppercase">
+            <p className="font-sans text-xs tracking-[0.26em] text-muted-foreground uppercase">
               {messages.eyebrow}
             </p>
             <h1

@@ -16,7 +16,7 @@ export function TimelineEmpty({ onAddEvent }: TimelineEmptyProps) {
         <UiIcon name="calendar" size={22} />
       </span>
       <div className="flex flex-col gap-1">
-        <p className="font-heading text-sm font-semibold text-ink">{t("emptyTitle")}</p>
+        <p className="font-sans text-base font-semibold text-ink">{t("emptyTitle")}</p>
         <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{t("emptyText")}</p>
       </div>
       <Button onClick={onAddEvent} size="sm">

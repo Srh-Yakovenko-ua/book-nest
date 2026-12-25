@@ -43,7 +43,7 @@ const COMPACT_POPOVER = {
     "max-h-(--radix-popover-content-available-height) w-92 max-w-[calc(100vw-2rem)] gap-3 p-0",
   eyebrow: "text-xs font-medium text-muted-foreground",
   header: "flex items-start justify-between gap-2 px-4 pt-3.5",
-  title: "text-lg leading-tight font-semibold text-ink",
+  title: "text-base leading-tight font-semibold text-ink",
 } as const;
 
 const InsideDrawerContext = createContext(false);

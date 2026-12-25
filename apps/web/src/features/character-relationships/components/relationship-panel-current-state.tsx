@@ -30,7 +30,7 @@ export function RelationshipPanelCurrentState({
       className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2", container)}
       data-relationship-current-state={placement}
     >
-      <Heading className="flex items-center gap-2 text-sm font-semibold text-ink">
+      <Heading className="flex items-center gap-2 font-sans text-base font-semibold text-ink">
         <UiIcon className="shrink-0 text-muted-foreground" name="calendar" size={16} />
         {label}
       </Heading>

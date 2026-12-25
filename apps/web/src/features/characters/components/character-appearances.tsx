@@ -123,7 +123,7 @@ export function CharacterAppearancesMobile(props: CharacterAppearancesProps) {
       <h2>
         <CollapsibleTrigger className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl p-4 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <span className="flex min-w-0 items-baseline gap-2">
-            <span className="font-heading text-base font-semibold text-ink">
+            <span className="font-sans text-base font-semibold text-ink">
               {t("appearancesSection")}
             </span>
             <span className="text-sm text-muted-foreground">

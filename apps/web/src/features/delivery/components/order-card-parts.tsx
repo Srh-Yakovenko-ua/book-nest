@@ -102,7 +102,7 @@ export function OrderBookRow({
       </Link>
       <div className="min-w-0 flex-1">
         <Link
-          className="line-clamp-2 font-heading text-sm font-semibold text-ink hover:text-primary max-sm:leading-tight sm:line-clamp-1"
+          className="line-clamp-2 font-heading text-sm font-semibold text-ink hover:text-primary max-sm:leading-tight sm:text-lg"
           href={book.bookHref}
         >
           {book.title}
@@ -172,7 +172,7 @@ export function OrderCard({
             <UiIcon name="store" size={17} />
           </span>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h3 className="truncate font-heading text-base leading-tight font-semibold text-ink">
+            <h3 className="truncate font-sans text-base leading-tight font-semibold text-ink">
               {storeName}
             </h3>
             {metaText === "" ? null : (
@@ -304,7 +304,7 @@ export function OrderShipmentSection({
           <div className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-start">
             <div className="contents max-sm:flex max-sm:w-full max-sm:min-w-0 max-sm:items-center max-sm:gap-2">
               <UiIcon className="shrink-0 text-icon" name="package" size={16} />
-              <h4 className="min-w-0 truncate font-heading text-sm font-semibold text-ink">
+              <h4 className="min-w-0 truncate font-sans text-base font-semibold text-ink">
                 {title}
               </h4>
             </div>

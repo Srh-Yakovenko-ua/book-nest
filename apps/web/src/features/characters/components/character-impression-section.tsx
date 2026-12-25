@@ -124,7 +124,7 @@ function EmptyImpression({ addRef, onAdd, onFocusLost }: EmptyImpressionProps) {
       <div className="flex min-w-0 flex-1 basis-56 items-start gap-2.5">
         <UiIcon className="mt-0.5 text-terracotta" name="quote" size={16} />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 className="text-sm font-medium text-foreground" id={titleId}>
+          <h2 className="font-sans text-sm font-medium text-foreground" id={titleId}>
             {t("title")}
           </h2>
           <p className="text-sm text-muted-foreground">{t("emptyHint")}</p>

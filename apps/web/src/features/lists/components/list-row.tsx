@@ -37,7 +37,7 @@ export function ListRow({ list, onDelete, onEdit }: ListRowProps) {
       <div className="hidden w-px self-stretch bg-border @lg/list-row:block" />
 
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
-        <h3 className="line-clamp-2 font-heading text-sm leading-tight font-bold text-ink">
+        <h3 className="line-clamp-2 font-heading text-sm leading-tight font-semibold text-ink sm:line-clamp-3 sm:text-lg">
           <Link
             className="text-ink no-underline transition-colors outline-none group-hover/list-row:text-primary after:absolute after:inset-0 focus-visible:text-primary"
             href={`/lists/${list.id}`}
@@ -54,7 +54,7 @@ export function ListRow({ list, onDelete, onEdit }: ListRowProps) {
 
       <div className="hidden w-px self-stretch bg-border @lg/list-row:block" />
 
-      <div className="hidden shrink-0 flex-col justify-center gap-1 text-[0.8125rem] text-muted-foreground @lg/list-row:flex @lg/list-row:w-36">
+      <div className="hidden shrink-0 flex-col justify-center gap-1 text-sm text-muted-foreground @lg/list-row:flex @lg/list-row:w-36">
         <span className="inline-flex items-center gap-1.5">
           <UiIcon className="shrink-0 text-icon" name="book" size={15} />
           {t("books", { count: list.bookCount })}

@@ -84,7 +84,7 @@ export function SeriesRow({ series }: SeriesRowProps) {
 
       <div className="flex min-w-0 flex-1 flex-col gap-3 max-sm:gap-2 @xl/series-row:flex-row @xl/series-row:flex-wrap @xl/series-row:items-start @xl/series-row:gap-x-4 @xl/series-row:gap-y-3 @3xl/series-row:flex-nowrap @3xl/series-row:items-stretch">
         <div className="flex min-w-0 flex-col gap-1 @xl/series-row:min-w-[12rem] @xl/series-row:flex-1">
-          <h3 className="line-clamp-2 font-heading text-sm leading-tight font-bold text-ink">
+          <h3 className="line-clamp-2 font-heading text-sm leading-tight font-semibold text-ink sm:line-clamp-3 sm:text-lg">
             <Link
               className="rounded-sm text-ink no-underline transition-colors outline-none hover:text-primary focus-visible:text-primary focus-visible:underline"
               href={`/series/${series.id}`}
@@ -94,14 +94,14 @@ export function SeriesRow({ series }: SeriesRowProps) {
           </h3>
           <p className="truncate text-xs text-muted-foreground">{authorsLine}</p>
           <StatusBadge
-            className="mt-0.5 self-start max-sm:h-5 max-sm:gap-1 max-sm:px-1.5 max-sm:text-[0.625rem] max-sm:[&>svg]:size-3"
+            className="mt-0.5 self-start max-sm:h-5 max-sm:gap-1 max-sm:px-1.5 max-sm:text-xs max-sm:[&>svg]:size-3"
             entry={{ ...statusBase, label: t(`status.${series.status}`) }}
           />
         </div>
 
         <div className="hidden w-px self-stretch bg-border @3xl/series-row:block" />
         <div className="flex flex-col gap-1 @3xl/series-row:w-32">
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground max-sm:text-[0.6875rem]">
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <UiIcon aria-hidden className="shrink-0 text-icon" name="book" size={15} />
             <span className="min-w-0">
               {series.totalBooks === null
@@ -174,7 +174,7 @@ function NextBookLine({
 
   return (
     <Link
-      className="group/next relative z-10 inline-flex cursor-pointer items-start gap-1.5 self-start rounded-md text-[0.8125rem] font-medium text-primary no-underline transition-colors outline-none hover:text-primary-hover focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="group/next relative z-10 inline-flex cursor-pointer items-start gap-1.5 self-start rounded-md text-sm font-medium text-primary no-underline transition-colors outline-none hover:text-primary-hover focus-visible:ring-[3px] focus-visible:ring-ring/50"
       href={`/books/${nextBook.id}`}
     >
       <UiIcon

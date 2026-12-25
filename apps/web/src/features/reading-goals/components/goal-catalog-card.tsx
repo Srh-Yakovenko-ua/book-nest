@@ -45,7 +45,7 @@ export function GoalCatalogCard({ goal }: GoalCatalogItemProps) {
       <GoalBadges goal={goal} />
       <div className="flex min-w-0 flex-col gap-1.5">
         <GoalTitle
-          className="line-clamp-2 text-[1.0625rem]"
+          className="line-clamp-2 text-[1.0625rem] sm:line-clamp-3 sm:text-lg"
           goal={goal}
           id={titleId}
           linkClassName="group-hover/goal-card:text-primary"
@@ -74,7 +74,7 @@ export function GoalCatalogRow({ goal }: GoalCatalogItemProps) {
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <GoalBadges goal={goal} />
         <GoalTitle
-          className="line-clamp-2 text-sm"
+          className="line-clamp-2 text-sm sm:line-clamp-3 sm:text-lg"
           goal={goal}
           id={titleId}
           linkClassName="group-hover/goal-row:text-primary"
@@ -162,7 +162,7 @@ function GoalSourceList({ goal }: GoalCatalogItemProps) {
   if (source.kind === "none") return null;
 
   return (
-    <p className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
+    <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
       <UiIcon aria-hidden className="shrink-0 text-icon" name="list" size={14} />
       <GoalSourceListContent source={source} />
     </p>
@@ -218,7 +218,7 @@ function GoalTimeline({ className, goal }: GoalCatalogItemProps & { className?: 
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] text-muted-foreground",
+        "flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground",
         className,
       )}
     >
@@ -253,7 +253,7 @@ function GoalTitle({
 
   return (
     <h3
-      className={cn("font-heading leading-tight font-bold break-words text-ink", className)}
+      className={cn("font-heading leading-tight font-semibold break-words text-ink", className)}
       id={id}
     >
       <Link

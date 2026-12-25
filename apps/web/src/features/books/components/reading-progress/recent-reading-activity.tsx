@@ -21,7 +21,7 @@ export function RecentReadingActivity({ days, onViewFullHistory }: RecentReading
 
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-sm font-semibold text-foreground">{t("recentActivity")}</h3>
+      <h3 className="font-sans text-base font-semibold text-foreground">{t("recentActivity")}</h3>
       <ul className="flex flex-col gap-1.5">
         {days.map((day) => (
           <li

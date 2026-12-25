@@ -112,7 +112,7 @@ export function QueueVolumeBlock({ className, items }: QueueVolumeBlockProps) {
     <>
       <section aria-labelledby={headingId} className={cn(CARD_SHELL, className)}>
         <div className="flex items-baseline justify-between gap-2">
-          <h2 className="font-heading text-sm font-semibold text-ink" id={headingId}>
+          <h2 className="font-sans text-base font-semibold text-ink" id={headingId}>
             {t("title")}
           </h2>
           <span className="text-xs text-muted-foreground tabular-nums">
@@ -129,7 +129,7 @@ export function QueueVolumeBlock({ className, items }: QueueVolumeBlockProps) {
               {t("pagesUnit", { count: view.pages.knownRemaining })}
             </span>
           </span>
-          <span className="text-[0.8125rem] text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             {isPartialCoverage ? t("remainingPartialCaption") : t("remainingCaption")}
           </span>
         </div>

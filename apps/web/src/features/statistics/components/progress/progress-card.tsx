@@ -69,7 +69,7 @@ export function ProgressCard({
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
-              <h2 className="flex items-center gap-2 font-heading text-lg leading-snug font-semibold text-ink">
+              <h2 className="flex items-center gap-2 font-sans text-base leading-snug font-semibold text-ink">
                 <UiIcon aria-hidden className="shrink-0 text-primary" name={icon} size={20} />
                 <span className="min-w-0 break-words">{title}</span>
               </h2>

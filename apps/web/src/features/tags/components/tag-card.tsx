@@ -25,7 +25,7 @@ export function TagCard({ onDelete, onEdit, tag }: TagCardProps) {
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <TagNameCapsule
-            className="font-heading text-sm leading-snug"
+            className="font-sans text-sm leading-snug font-semibold"
             color={tag.color}
             name={tag.name}
             variant="card"

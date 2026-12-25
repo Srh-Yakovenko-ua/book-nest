@@ -51,7 +51,7 @@ export function EntityNotesBlock({
               <UiIcon name="note" size={18} />
             </span>
             <div className="flex min-w-0 flex-col gap-0.5">
-              <CardTitle asChild>
+              <CardTitle asChild className="font-heading text-xl leading-section">
                 <h2>
                   {t(`${entity.type}.title`)}
                   {totalCount > 0 ? (
@@ -155,7 +155,7 @@ function EntityNotesEmpty({ onAdd, type }: { onAdd: () => void; type: NoteEntity
         <UiIcon name="note" size={22} />
       </span>
       <div className="flex flex-col gap-1">
-        <p className="font-heading text-sm font-semibold text-ink">{t(`${type}.emptyTitle`)}</p>
+        <p className="font-sans text-base font-semibold text-ink">{t(`${type}.emptyTitle`)}</p>
         <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
           {t(`${type}.emptyDescription`)}
         </p>

@@ -21,7 +21,7 @@ const FAN_LAYER_CLASSES = [
 ] as const;
 
 const MOBILE_COMPACT = {
-  badge: "max-sm:gap-1 max-sm:px-1.5 max-sm:py-0.5 max-sm:text-[0.625rem]",
+  badge: "max-sm:gap-1 max-sm:px-1.5 max-sm:py-0.5 max-sm:text-xs",
   frame: "max-sm:w-[4.5rem]",
 } as const;
 

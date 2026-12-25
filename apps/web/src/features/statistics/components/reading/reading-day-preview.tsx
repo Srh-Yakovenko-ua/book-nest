@@ -29,7 +29,7 @@ export function ReadingDayPreview({
         />
       ))}
       {day.remainingBooksCount === 0 ? null : (
-        <span className="text-[0.625rem] font-medium text-muted-foreground tabular-nums">
+        <span className="text-xs font-medium text-muted-foreground tabular-nums">
           {t("more", { count: day.remainingBooksCount })}
         </span>
       )}

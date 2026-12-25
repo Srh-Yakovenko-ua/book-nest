@@ -59,13 +59,11 @@ function Stepper({ className, current, steps }: StepperProps) {
                 )}
               </span>
               <span className="flex min-w-0 flex-col leading-tight">
-                <span className="truncate text-[0.9375rem] font-semibold text-ink">
-                  {step.label}
-                </span>
+                <span className="truncate text-base font-semibold text-ink">{step.label}</span>
                 {step.description === undefined ? null : (
                   <span
                     className={cn(
-                      "mt-px text-[0.72rem] font-semibold",
+                      "mt-px text-xs font-semibold",
                       state === "current" && "text-icon",
                       state === "done" && "text-success",
                       state === "upcoming" && "text-muted-foreground",

@@ -146,9 +146,7 @@ export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProp
         species === null && statusLabel === null ? undefined : (
           <div className="flex min-w-0 items-center gap-2">
             {species === null ? null : (
-              <span className="min-w-0 truncate text-[0.8125rem] text-muted-foreground">
-                {species}
-              </span>
+              <span className="min-w-0 truncate text-sm text-muted-foreground">{species}</span>
             )}
             {statusLabel === null ? null : (
               <CharacterCardChip className="ml-auto max-w-1/2 shrink-0">

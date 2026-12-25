@@ -141,7 +141,7 @@ function RuleAlert({
         <AlertTitle>
           <h3
             className={cn(
-              "text-sm font-semibold wrap-break-word text-foreground",
+              "font-sans text-base font-semibold wrap-break-word text-foreground",
               heading !== null && RETRY_FOCUS_RING.onTarget,
             )}
             id={titleId}

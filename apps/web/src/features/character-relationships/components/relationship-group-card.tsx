@@ -58,7 +58,7 @@ export function RelationshipGroupCard({
         </Avatar>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h3
-            className="min-w-0 font-heading text-base leading-snug font-semibold wrap-anywhere text-ink"
+            className="min-w-0 font-heading text-base leading-snug font-semibold wrap-anywhere text-ink sm:text-lg"
             id={headingId}
           >
             <Link

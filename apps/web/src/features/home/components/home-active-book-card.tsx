@@ -58,9 +58,9 @@ export function HomeActiveBookCard({ book, onAction, opening, today }: HomeActiv
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 items-start justify-between gap-2">
-          <h3 className="min-w-0 text-base leading-snug font-semibold">
+          <h3 className="min-w-0 font-heading text-base leading-snug font-semibold sm:text-lg">
             <Link
-              className="line-clamp-2 cursor-pointer rounded-sm wrap-anywhere text-ink outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="line-clamp-2 cursor-pointer rounded-sm wrap-anywhere text-ink outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 sm:line-clamp-3"
               href={homeBookHref(book.id)}
             >
               {book.title}

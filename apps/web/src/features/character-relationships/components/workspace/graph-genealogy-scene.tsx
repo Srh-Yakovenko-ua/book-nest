@@ -260,7 +260,7 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
               {presentation.empty === "genealogyEmpty" ||
               presentation.empty === "genealogyFiltered" ? (
                 <div className="max-w-md rounded-2xl border border-border bg-card/95 px-4 py-3 text-center shadow-soft backdrop-blur-sm">
-                  <p className="font-heading text-base font-semibold text-ink">
+                  <p className="font-sans text-base font-semibold text-ink">
                     {t(`states.${presentation.empty}.title`)}
                   </p>
                   <p className="text-sm text-muted-foreground">

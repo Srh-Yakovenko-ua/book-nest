@@ -63,7 +63,7 @@ export function GraphPersonCenterRoute({
   return (
     <section aria-labelledby={titleId}>
       <Collapsible className={CENTER_ROUTE.card} onOpenChange={setOpen} open={isOpen}>
-        <h3 className="flex">
+        <h3 className="flex font-sans">
           <CollapsibleTrigger
             className={CENTER_ROUTE.trigger}
             data-graph-path-origin={isOpen ? undefined : "details"}

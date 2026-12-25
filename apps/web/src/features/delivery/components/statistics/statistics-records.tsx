@@ -292,7 +292,7 @@ export function StatisticsRecords({
       {groups.map((group) => (
         <section className="flex flex-col gap-2" key={group.key}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <h3 className="font-sans text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               {t(`groups.${group.key}`)}
             </h3>
             {group.key === "financial" ? <StatisticsCurrencyBadge currency={currency} /> : null}

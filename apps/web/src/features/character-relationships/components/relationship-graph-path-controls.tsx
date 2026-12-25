@@ -49,7 +49,7 @@ export function RelationshipGraphPathControls({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium text-foreground" id={headingId}>
+      <h3 className="font-sans text-sm font-medium text-foreground" id={headingId}>
         {t("title")}
       </h3>
       <div className="grid gap-3 sm:grid-cols-2">

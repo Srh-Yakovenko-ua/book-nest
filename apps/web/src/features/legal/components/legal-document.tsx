@@ -58,7 +58,9 @@ function LegalBlockView({ block }: { block: LegalBlock }) {
     case "paragraph":
       return <p className="leading-relaxed text-foreground">{renderInline(block.text)}</p>;
     case "subheading":
-      return <h3 className="font-semibold text-foreground">{renderInline(block.text)}</h3>;
+      return (
+        <h3 className="font-sans font-semibold text-foreground">{renderInline(block.text)}</h3>
+      );
   }
 }
 
@@ -83,7 +85,7 @@ function renderInline(text: string): ReactNode[] {
     } else if (code !== undefined) {
       nodes.push(
         <code
-          className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-sm text-foreground"
+          className="rounded-md bg-muted px-1.5 py-0.5 font-sans text-sm text-foreground"
           key={index}
         >
           {code}

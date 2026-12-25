@@ -43,7 +43,7 @@ const stepperInputVariants = cva(
   {
     variants: {
       size: {
-        sm: "w-13 text-[0.9375rem]",
+        sm: "w-13 text-base",
         md: "w-16 text-base",
       },
     },
@@ -156,7 +156,7 @@ function NumberStepper({
         </button>
       </div>
       {suffix === undefined ? null : (
-        <span className="text-[0.9375rem] text-muted-foreground">{suffix}</span>
+        <span className="text-base text-muted-foreground">{suffix}</span>
       )}
     </div>
   );

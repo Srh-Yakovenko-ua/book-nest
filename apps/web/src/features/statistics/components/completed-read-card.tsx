@@ -65,7 +65,7 @@ export function CompletedReadCard({
         title={read.book.title}
       />
       <span className="line-clamp-2 text-xs font-medium text-foreground">{read.book.title}</span>
-      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.6875rem] text-muted-foreground">
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
         {isDateShown ? <time dateTime={read.finishedAt}>{finishedAtLabel}</time> : null}
         {read.rating === null ? null : <RatingScore className="text-xs" value={read.rating} />}
       </span>

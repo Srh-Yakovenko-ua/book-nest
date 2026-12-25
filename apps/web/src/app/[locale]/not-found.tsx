@@ -42,7 +42,7 @@ export default async function NotFound() {
         width={1536}
       />
 
-      <h2 className="mt-10 animate-in font-mono text-[11px] tracking-[0.22em] text-muted-foreground uppercase delay-300 duration-700 fill-mode-both fade-in slide-in-from-bottom-3">
+      <h2 className="mt-10 animate-in font-sans text-xs tracking-[0.22em] text-muted-foreground uppercase delay-300 duration-700 fill-mode-both fade-in slide-in-from-bottom-3">
         {t("quickLinks")}
       </h2>
 

@@ -32,7 +32,7 @@ export function EditConflictRow({ label, onResolve, recordHref, values }: EditCo
       className="flex min-w-0 flex-col gap-3 rounded-md border border-border bg-card p-3"
       role="group"
     >
-      <h3 className="text-sm font-medium text-foreground" id={labelId}>
+      <h3 className="font-sans text-sm font-medium text-foreground" id={labelId}>
         {label}
       </h3>
       {isReadable ? (

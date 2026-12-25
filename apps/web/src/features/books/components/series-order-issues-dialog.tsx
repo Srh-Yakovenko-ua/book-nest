@@ -139,7 +139,7 @@ export function SeriesOrderIssuesDialog({
             </div>
           ) : view.items.length === 0 ? (
             <div className="flex flex-col gap-1 py-4 text-center">
-              <p className="font-heading text-base font-semibold text-ink">{t("empty.title")}</p>
+              <p className="font-sans text-base font-semibold text-ink">{t("empty.title")}</p>
               <p className="text-sm text-muted-foreground">{t("empty.description")}</p>
             </div>
           ) : rendered.length === 0 ? (

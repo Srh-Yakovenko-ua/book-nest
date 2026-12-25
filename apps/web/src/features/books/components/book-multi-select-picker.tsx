@@ -248,7 +248,11 @@ export function BookMultiSelectPicker({
         tabIndex={-1}
       >
         <div className="flex min-h-7 items-center justify-between gap-2">
-          <h3 aria-live="polite" className="text-sm font-medium text-ink" id={selectedHeadingId}>
+          <h3
+            aria-live="polite"
+            className="font-sans text-sm font-medium text-ink"
+            id={selectedHeadingId}
+          >
             {t("selected", { count: selected.length })}
           </h3>
           {selected.length > 0 ? (

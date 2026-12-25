@@ -100,7 +100,10 @@ export function CharacterAliasEditor({
       role="group"
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <h4 className="min-w-0 text-sm font-semibold break-words text-ink" id={headingId}>
+        <h4
+          className="min-w-0 font-sans text-base font-semibold break-words text-ink"
+          id={headingId}
+        >
           {originalName === null
             ? t("editor.addTitle")
             : t("editor.editTitle", { name: originalName })}

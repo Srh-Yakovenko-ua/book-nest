@@ -180,7 +180,7 @@ function StatCard({
         {trend ? (
           <span
             className={cn(
-              "inline-flex items-center gap-1 text-[0.8125rem] font-medium [&_svg]:size-3.5",
+              "inline-flex items-center gap-1 text-[0.8125rem] font-medium sm:text-xs [&_svg]:size-3.5",
               trend.direction === "up" ? "text-success" : "text-error",
             )}
           >
@@ -188,7 +188,7 @@ function StatCard({
             {trend.label}
           </span>
         ) : caption === undefined ? null : (
-          <span className="text-[0.8125rem] text-muted-foreground">{caption}</span>
+          <span className="text-[0.8125rem] text-muted-foreground sm:text-xs">{caption}</span>
         )}
       </div>
     </div>
@@ -271,7 +271,7 @@ function StatCardFooterItem({
 }) {
   return (
     <div className={statCardFooter.section}>
-      <span className="font-heading text-base leading-tight font-semibold text-ink tabular-nums">
+      <span className="font-sans text-base leading-tight font-semibold text-ink tabular-nums">
         {value}
       </span>
       {label === undefined ? null : (

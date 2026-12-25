@@ -150,19 +150,19 @@ function CharacterCard({
           {density === "compact" ? (
             <ClampedCardName link={link} name={name} />
           ) : (
-            <h3 className="font-heading text-xl leading-tight text-ink">
+            <h3 className="font-heading text-xl leading-tight font-semibold text-ink sm:text-lg">
               <CardNameLink link={link}>{name}</CardNameLink>
             </h3>
           )}
 
           {secondaryName === undefined ? null : (
-            <p className="mt-0.5 line-clamp-1 text-[0.8125rem] leading-snug wrap-anywhere text-muted-foreground">
+            <p className="mt-0.5 line-clamp-1 text-sm leading-snug wrap-anywhere text-muted-foreground">
               {secondaryName}
             </p>
           )}
 
           {subtitle === undefined ? null : (
-            <p className="mt-0.5 line-clamp-1 text-[0.8125rem] leading-snug wrap-anywhere text-muted-foreground">
+            <p className="mt-0.5 line-clamp-1 text-sm leading-snug wrap-anywhere text-muted-foreground">
               {subtitle}
             </p>
           )}
@@ -192,7 +192,7 @@ function CharacterCard({
       ) : null}
 
       {bookTitle === undefined ? null : (
-        <p className="mt-4 flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
+        <p className="mt-4 flex items-center gap-1.5 text-sm text-muted-foreground">
           <UiIcon className="shrink-0 text-icon" name="book" size={15} />
           <span className="min-w-0 truncate">з книги «{bookTitle}»</span>
         </p>
@@ -267,7 +267,7 @@ function ClampedCardName({ link, name }: { link: CharacterCardLink | undefined; 
 
   return (
     <h3
-      className="font-heading text-[1.0625rem] leading-tight text-ink"
+      className="font-heading text-[1.0625rem] leading-tight font-semibold text-ink sm:text-lg"
       onBlur={() => setIsNameRevealed(false)}
       onFocus={revealOnKeyboardFocus}
     >

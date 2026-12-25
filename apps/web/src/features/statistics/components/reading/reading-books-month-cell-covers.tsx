@@ -15,7 +15,7 @@ const POSTER_CLASS = {
   frame: "absolute inset-0 grid gap-0.5 bg-card",
   layouts: ["grid-cols-1", "grid-cols-2", "grid-cols-[55fr_45fr] grid-rows-2"],
   lead: "row-span-2",
-  more: "absolute top-1 right-1 z-10 rounded-sm bg-card/90 px-1 py-0.5 text-[0.6875rem] leading-none font-semibold text-ink tabular-nums shadow-xs",
+  more: "absolute top-1 right-1 z-10 rounded-sm bg-card/90 px-1 py-0.5 text-xs leading-none font-semibold text-ink tabular-nums shadow-xs",
   slot: "relative min-h-0 min-w-0 overflow-hidden bg-secondary",
 } as const;
 

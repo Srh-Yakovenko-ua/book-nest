@@ -41,9 +41,9 @@ export function SummaryDetails({ cards, title }: { cards: SummaryCard[]; title: 
 
   return (
     <section className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
-      <h2 className="flex items-center gap-2 px-3.5 py-3">
+      <h2 className="flex items-center gap-2 px-3.5 py-3 font-sans">
         <UiIcon aria-hidden className="shrink-0 text-primary" name="chart" size={16} />
-        <span className="font-heading text-sm font-semibold text-ink">{title}</span>
+        <span className="font-sans text-base font-semibold text-ink">{title}</span>
       </h2>
 
       <dl className="grid grid-cols-2 border-t border-border">

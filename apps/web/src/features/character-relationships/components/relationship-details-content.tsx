@@ -278,7 +278,7 @@ export function RelationshipDetailsContent({
 
             {details.effectiveState === null || details.effectiveState.status === null ? null : (
               <section className="flex flex-col gap-2">
-                <h3 className="text-sm font-semibold text-ink">{t("state")}</h3>
+                <h3 className="font-sans text-base font-semibold text-ink">{t("state")}</h3>
                 <ul className="flex flex-wrap gap-1.5">
                   <RelationshipStateBadges state={details.effectiveState} />
                 </ul>

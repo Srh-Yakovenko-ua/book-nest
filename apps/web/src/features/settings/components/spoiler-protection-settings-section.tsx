@@ -35,7 +35,7 @@ export function SpoilerProtectionSettingsSection() {
     <Card className="gap-5">
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle asChild>
+          <CardTitle asChild className="font-heading text-xl leading-section">
             <h2>{t("title")}</h2>
           </CardTitle>
           <Badge variant="success">{t("status")}</Badge>

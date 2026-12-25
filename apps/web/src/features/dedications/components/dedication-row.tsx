@@ -44,7 +44,7 @@ export function DedicationRow({ book, onOpen }: DedicationRowProps) {
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <h3 className="font-heading text-sm leading-snug font-bold text-ink">
+        <h3 className="font-heading text-sm leading-snug font-semibold text-ink sm:text-lg">
           <Link
             className="relative z-10 line-clamp-2 rounded-sm transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
             href={bookHref}

@@ -74,7 +74,7 @@ const TAGS_VISIBLE = 2;
 const TOOLTIP_DELAY_MS = 400;
 
 const MOBILE_COMPACT = {
-  ageBadge: "max-sm:h-6 max-sm:px-1 max-sm:text-[0.625rem]",
+  ageBadge: "max-sm:h-6 max-sm:px-1 max-sm:text-xs",
   actions: "max-sm:top-2 max-sm:right-2",
   author: "max-sm:text-xs",
   body: "max-sm:px-2",
@@ -83,13 +83,13 @@ const MOBILE_COMPACT = {
   capsuleLeft: "max-sm:bottom-2 max-sm:left-2",
   capsuleRight: "max-sm:right-2 max-sm:bottom-2",
   chips: "max-sm:hidden",
-  meta: "max-sm:text-[0.625rem]",
+  meta: "max-sm:text-xs",
   metaIcon: "max-sm:size-3",
-  ratingBlock: "mt-auto self-end text-[0.625rem] sm:hidden [&_svg]:size-3",
+  ratingBlock: "mt-auto self-end text-xs sm:hidden [&_svg]:size-3",
   ratingInline: "max-sm:hidden",
   seriesIcon: "max-sm:mt-0.5",
   seriesRow: "max-sm:items-start",
-  seriesText: "max-sm:overflow-visible max-sm:whitespace-normal",
+  seriesText: "max-sm:line-clamp-none max-sm:overflow-visible max-sm:whitespace-normal",
   statusBadge: "max-sm:size-6 max-sm:justify-center max-sm:gap-0 max-sm:px-0",
   statusGroup: "max-sm:top-2 max-sm:left-2 max-sm:gap-1",
   statusLabel: "max-sm:hidden",
@@ -220,7 +220,7 @@ function BookCard({
       <div className={cn("flex min-w-0 flex-1 flex-col gap-1.5 p-4", compact?.body)}>
         <h3
           className={cn(
-            "line-clamp-2 font-heading text-[1.0625rem] leading-tight font-bold text-ink",
+            "line-clamp-2 font-heading text-[1.0625rem] leading-tight font-semibold text-ink sm:line-clamp-3 sm:text-lg",
             compact?.title,
           )}
         >
@@ -228,7 +228,7 @@ function BookCard({
             title
           ) : (
             <LinkComp
-              className="font-bold text-ink no-underline transition-colors group-hover/book-card:text-primary after:absolute after:inset-0"
+              className="font-semibold text-ink no-underline transition-colors group-hover/book-card:text-primary after:absolute after:inset-0"
               href={href}
             >
               {title}
@@ -239,7 +239,7 @@ function BookCard({
         <div className="flex items-center gap-2">
           <p
             className={cn(
-              "min-w-0 flex-1 truncate text-[0.8125rem] text-muted-foreground",
+              "line-clamp-2 min-w-0 flex-1 text-sm text-muted-foreground",
               compact?.author,
             )}
           >
@@ -259,7 +259,7 @@ function BookCard({
         {series === undefined ? null : (
           <LinkComp
             className={cn(
-              "relative z-10 flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted-foreground no-underline transition-colors hover:text-primary",
+              "relative z-10 flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground no-underline transition-colors hover:text-primary",
               compact?.meta,
               compact?.seriesRow,
             )}
@@ -270,7 +270,7 @@ function BookCard({
               name="layers"
               size={15}
             />
-            <span className={cn("min-w-0 truncate", compact?.seriesText)}>
+            <span className={cn("line-clamp-2 min-w-0", compact?.seriesText)}>
               {series.name}
               {series.positionLabel === undefined ? null : (
                 <span className="text-muted-foreground"> · {series.positionLabel}</span>
@@ -281,17 +281,14 @@ function BookCard({
 
         {publisher === undefined ? null : (
           <p
-            className={cn(
-              "flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground",
-              compact?.meta,
-            )}
+            className={cn("flex items-center gap-1.5 text-sm text-muted-foreground", compact?.meta)}
           >
             <UiIcon
               className={cn("shrink-0 text-icon", compact?.metaIcon)}
               name="building"
               size={15}
             />
-            <span className="min-w-0 truncate">{publisher}</span>
+            <span className="line-clamp-2 min-w-0">{publisher}</span>
           </p>
         )}
 

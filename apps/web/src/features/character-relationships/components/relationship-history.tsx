@@ -37,7 +37,7 @@ export function RelationshipHistory({
 
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-sm font-semibold text-ink">{t("heading")}</h3>
+      <h3 className="font-sans text-base font-semibold text-ink">{t("heading")}</h3>
       {states.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("empty")}</p>
       ) : (
@@ -78,7 +78,9 @@ function RelationshipBookStateItem({
             {t("part", { number: state.partNumber })}
           </span>
         )}
-        <h4 className="min-w-0 text-sm font-semibold wrap-anywhere text-ink">{state.bookTitle}</h4>
+        <h4 className="min-w-0 font-heading text-sm font-semibold wrap-anywhere text-ink sm:text-lg">
+          {state.bookTitle}
+        </h4>
       </div>
 
       {state.status === null ? null : (

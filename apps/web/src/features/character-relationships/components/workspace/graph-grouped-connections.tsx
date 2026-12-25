@@ -153,7 +153,7 @@ export function GraphGroupedConnections<Item>({
       <div className="flex flex-wrap items-baseline gap-x-2">
         <div className="flex items-center gap-1">
           <h3
-            className="font-heading text-base font-semibold text-ink"
+            className="font-sans text-base font-semibold text-ink"
             data-neighbor-heading
             id={titleId}
             tabIndex={-1}

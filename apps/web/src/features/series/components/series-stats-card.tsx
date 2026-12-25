@@ -222,7 +222,7 @@ function SeriesStatMetric({
         <UiIcon aria-hidden name={icon} size={16} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col-reverse gap-1">
-        <dt className="text-[11px] leading-4 text-muted-foreground">{label}</dt>
+        <dt className="text-xs leading-4 text-muted-foreground">{label}</dt>
         <dd
           aria-label={valueLabel}
           className="font-heading text-xl leading-none font-semibold text-foreground tabular-nums"

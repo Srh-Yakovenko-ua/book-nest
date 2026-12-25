@@ -110,7 +110,7 @@ export function TagFormFields({ control, errors, idPrefix, register }: TagFormFi
         </span>
         <TagChip
           aria-labelledby={`${idPrefix}-preview-label`}
-          className="font-heading text-sm leading-snug"
+          className="font-sans text-sm leading-snug font-semibold"
           color={color}
           name={previewName.length > 0 ? previewName : tPalette("previewPlaceholder")}
           role="group"

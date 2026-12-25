@@ -63,7 +63,9 @@ export function BulkOperationReport({ itemOf, operation, reasonOf }: BulkOperati
         if (items.length === 0) return null;
         return (
           <section className="flex flex-col gap-1" key={outcome}>
-            <h3 className="text-sm font-medium text-ink">{t(outcome, { count: items.length })}</h3>
+            <h3 className="font-sans text-sm font-medium text-ink">
+              {t(outcome, { count: items.length })}
+            </h3>
             {outcome === "skipped" && items.some((item) => reasonOf(item) === undefined) ? (
               <p className="text-sm text-muted-foreground">{t("ineligibleHint")}</p>
             ) : null}

@@ -526,7 +526,9 @@ function CandidateRow({
 function CandidateSection({ children, title }: { children: ReactNode; title: string }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <h3 className="font-sans text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        {title}
+      </h3>
       <ul className="flex flex-col gap-2">{children}</ul>
     </section>
   );

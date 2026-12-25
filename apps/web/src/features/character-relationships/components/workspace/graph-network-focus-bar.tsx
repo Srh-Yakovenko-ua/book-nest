@@ -109,7 +109,7 @@ export function GraphNetworkFocusBar({
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem className="min-w-0">
-            <h2 className="flex min-w-0 text-sm">
+            <h2 className="flex min-w-0 font-sans text-sm">
               <BreadcrumbPage
                 className={cn(
                   "flex min-w-0",

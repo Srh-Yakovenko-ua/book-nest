@@ -266,7 +266,7 @@ function KpiCardBody({
       value={value}
       valueClassName={
         value.length < KPI_VALUE.compactFromLength
-          ? "whitespace-nowrap"
+          ? "whitespace-nowrap sm:text-2xl"
           : "text-2xl whitespace-nowrap"
       }
     />
@@ -292,7 +292,7 @@ function ScopeHeading({ children, className }: { children: ReactNode; className?
   return (
     <span
       className={cn(
-        "self-end text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase",
+        "self-end text-xs font-medium tracking-wide text-muted-foreground uppercase",
         className,
       )}
     >
@@ -318,7 +318,7 @@ function SecondaryChip({
       ? null
       : t("previousShort", { value: formatNumber(view.previous, locale) });
   const chip = (
-    <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-[0.8125rem]">
+    <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <span className="font-semibold text-ink tabular-nums">
         {value === null ? EMPTY_VALUE : formatNumber(value, locale, { maximumFractionDigits: 1 })}

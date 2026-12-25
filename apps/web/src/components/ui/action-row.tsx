@@ -7,7 +7,7 @@ import { UiIcon, type UiIconName } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 const actionRowVariants = cva(
-  "flex w-full items-center gap-3 rounded-lg px-3.5 py-3 text-left text-[0.9375rem] font-medium transition-[background-color,color] outline-none motion-reduce:transition-none",
+  "flex w-full items-center gap-3 rounded-lg px-3.5 py-3 text-left text-base font-medium transition-[background-color,color] outline-none motion-reduce:transition-none",
   {
     variants: {
       tone: {
@@ -146,14 +146,14 @@ function ActionRowContent({
           {title}
         </span>
         {subtitle === undefined ? null : (
-          <span className="min-w-0 truncate text-[0.8125rem] font-normal text-muted-foreground">
+          <span className="min-w-0 truncate text-sm font-normal text-muted-foreground">
             {subtitle}
           </span>
         )}
       </span>
 
       {trailing === undefined ? null : (
-        <span className="flex shrink-0 items-center gap-2.5 text-[0.8125rem] text-muted-foreground">
+        <span className="flex shrink-0 items-center gap-2.5 text-sm text-muted-foreground">
           {typeof trailing === "function" ? trailing(labelId) : trailing}
         </span>
       )}

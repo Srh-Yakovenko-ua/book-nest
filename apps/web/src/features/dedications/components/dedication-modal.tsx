@@ -97,7 +97,7 @@ export function DedicationModal({
             />
           </Link>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <DialogTitle className="font-heading text-lg leading-snug text-ink">
+            <DialogTitle className="font-heading text-lg leading-snug font-semibold text-ink">
               <Link
                 className="rounded-sm transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
                 href={bookHref}

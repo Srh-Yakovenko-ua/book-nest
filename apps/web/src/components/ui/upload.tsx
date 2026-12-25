@@ -180,11 +180,11 @@ function Upload({
                 <UiIcon name="image" size={20} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 truncate text-[0.9375rem] font-semibold text-ink">
+                <span className="flex items-center gap-1.5 truncate text-base font-semibold text-ink">
                   <UiIcon className="shrink-0 text-success" name="check" size={16} />
                   <span className="truncate">{file.name}</span>
                 </span>
-                <span className="mt-0.5 block text-[0.8125rem] text-muted-foreground">
+                <span className="mt-0.5 block text-sm text-muted-foreground">
                   {formatSize(file.size)}
                 </span>
               </span>

@@ -144,7 +144,7 @@ function PairAvatar({ node }: { node: CharacterGraphNodeView }) {
 function PairName({ node }: { node: CharacterGraphNodeView }) {
   return (
     <span className={PAIR_HEADER_LAYOUT.side}>
-      <span className="w-full font-heading text-sm leading-tight font-semibold wrap-anywhere text-ink">
+      <span className="w-full font-heading text-sm leading-tight font-semibold wrap-anywhere text-ink sm:text-lg">
         {node.displayName}
       </span>
     </span>

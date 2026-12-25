@@ -47,7 +47,7 @@ export function DiscoveriesSection({
         <Card className="flex flex-col gap-2 px-4 py-3.5 @2xl:flex-row @2xl:items-center @2xl:gap-6">
           <div className="flex shrink-0 items-center gap-2">
             <UiIcon aria-hidden className="text-primary" name="sparkles" size={16} />
-            <CardTitle className="font-heading text-base font-semibold text-ink">
+            <CardTitle className="font-sans text-base font-semibold text-ink">
               {t("title")}
             </CardTitle>
           </div>
@@ -127,7 +127,7 @@ function DiscoveryCardView({ card }: { card: DiscoveryCard }): ReactNode {
         <UiIcon aria-hidden className="text-primary" name={DISCOVERY_ICON[card.kind]} size={14} />
         {t(`kinds.${card.kind}`)}
       </span>
-      <span className="line-clamp-2 font-heading text-base font-semibold text-ink">
+      <span className="line-clamp-2 font-heading text-base font-semibold text-ink sm:line-clamp-3 sm:text-lg">
         {card.name}
       </span>
       <span className="text-xs text-muted-foreground">

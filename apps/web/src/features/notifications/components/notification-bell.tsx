@@ -116,7 +116,7 @@ export function NotificationBell() {
             {reminderUnread !== null && reminderUnread > 0 ? (
               <span
                 aria-hidden
-                className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums ring-2 ring-background"
+                className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-semibold text-primary-foreground tabular-nums ring-2 ring-background"
               >
                 {formatBadgeCount(reminderUnread)}
               </span>
@@ -214,7 +214,7 @@ function TabCount({ value }: { value: Nullable<number> }) {
     <>
       <span
         aria-hidden
-        className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground tabular-nums"
+        className="rounded-full bg-primary px-1.5 text-xs leading-4 font-semibold text-primary-foreground tabular-nums"
       >
         {formatBadgeCount(value)}
       </span>

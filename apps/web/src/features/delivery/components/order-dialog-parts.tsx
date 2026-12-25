@@ -127,7 +127,7 @@ export function FormSection({
           <UiIcon name={icon} size={18} />
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h3 className="font-heading text-base leading-tight font-semibold text-ink">{title}</h3>
+          <h3 className="font-sans text-base leading-tight font-semibold text-ink">{title}</h3>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
       </header>

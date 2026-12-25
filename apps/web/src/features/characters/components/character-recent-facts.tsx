@@ -118,7 +118,7 @@ export function CharacterRecentFacts({
               <li className="py-1" key={fact.id}>
                 <div className="group/fact relative -mx-2 flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-accent">
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <h3 className="min-w-0 text-sm leading-snug font-semibold wrap-anywhere text-ink">
+                    <h3 className="min-w-0 font-sans text-base leading-snug font-semibold wrap-anywhere text-ink">
                       <button
                         className="w-full cursor-pointer text-left outline-hidden after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                         onClick={(event) => openFact(fact, event.currentTarget)}

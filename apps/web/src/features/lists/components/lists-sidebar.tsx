@@ -79,7 +79,7 @@ export function ListsTipBlock() {
 
   return (
     <section className="stat-card-branch flex flex-col gap-3 overflow-hidden rounded-xl border border-border bg-secondary/40 p-5">
-      <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-ink">
+      <h2 className="flex items-center gap-2 font-sans text-base font-semibold text-ink">
         <UiIcon aria-hidden className="shrink-0 text-primary/60" name="bulb" size={20} />
         {t("tip.title")}
       </h2>

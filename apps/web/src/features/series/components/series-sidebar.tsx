@@ -159,7 +159,7 @@ function AlmostReadRow({ series }: { series: SeriesView }) {
   return (
     <li className="flex flex-col gap-1.5">
       <MobilePageOverviewLink
-        className="cursor-pointer truncate font-heading text-sm leading-snug font-medium text-ink no-underline transition-colors outline-none hover:text-primary focus-visible:text-primary focus-visible:underline"
+        className="line-clamp-2 cursor-pointer font-heading text-sm leading-snug font-semibold wrap-anywhere text-ink no-underline transition-colors outline-none hover:text-primary focus-visible:text-primary focus-visible:underline sm:text-lg"
         href={`/series/${series.id}`}
       >
         {series.name}
@@ -196,7 +196,7 @@ function AlmostReadRow({ series }: { series: SeriesView }) {
           </MobilePageOverviewLink>
           {ownershipStatus === null || ownershipEntry === undefined ? null : (
             <StatusBadge
-              className="h-5 shrink-0 gap-1 px-1.5 text-[0.6875rem] [&>svg]:size-3"
+              className="h-5 shrink-0 gap-1 px-1.5 text-xs [&>svg]:size-3"
               entry={{ ...ownershipEntry, label: tOwnership(`options.${ownershipStatus}`) }}
             />
           )}
@@ -214,7 +214,7 @@ function ContinueBlock({ series }: { series: SeriesView }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <MobilePageOverviewLink
-          className="cursor-pointer font-heading text-sm leading-snug font-medium text-ink no-underline transition-colors outline-none hover:text-primary focus-visible:text-primary focus-visible:underline"
+          className="cursor-pointer font-heading text-sm leading-snug font-semibold text-ink no-underline transition-colors outline-none hover:text-primary focus-visible:text-primary focus-visible:underline sm:text-lg"
           href={`/series/${series.id}`}
         >
           {series.name}
@@ -309,7 +309,7 @@ function SidebarBlock({
   return (
     <section className="sidebar-card-leaf flex flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-card">
       <div className="flex flex-col gap-0.5">
-        <h2 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-ink">
+        <h2 className="flex items-center gap-1.5 font-sans text-base font-semibold text-ink">
           {icon === undefined ? null : (
             <UiIcon aria-hidden className={cn("shrink-0", iconClassName)} name={icon} size={16} />
           )}

@@ -43,7 +43,7 @@ export function CharacterImpressionPreviews({
                     seed={preview.book.id}
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <h3 className="min-w-0 text-sm leading-snug font-semibold wrap-anywhere text-ink">
+                    <h3 className="min-w-0 font-sans text-base leading-snug font-semibold wrap-anywhere text-ink">
                       <button
                         className="w-full cursor-pointer text-left outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                         onClick={() => onOpenBook(preview.bookId)}

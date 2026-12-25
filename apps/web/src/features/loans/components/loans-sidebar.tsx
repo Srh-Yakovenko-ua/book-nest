@@ -401,7 +401,7 @@ function RowSkeleton({ rows }: { rows: number }) {
 function SidebarBlock({ children, title }: { children: ReactNode; title: string }) {
   return (
     <section className="sidebar-card-leaf flex flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-card">
-      <h2 className="font-heading text-sm font-semibold text-ink">{title}</h2>
+      <h2 className="font-sans text-base font-semibold text-ink">{title}</h2>
       {children}
     </section>
   );

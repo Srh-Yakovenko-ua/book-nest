@@ -28,7 +28,7 @@ export function QuoteBookHeader({ book }: { book: QuoteBookPreview }) {
         />
       </Link>
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h3 className="font-heading text-sm leading-snug font-semibold text-ink">
+        <h3 className="font-heading text-sm leading-snug font-semibold text-ink sm:text-lg">
           <Link
             className="line-clamp-2 rounded-sm transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
             href={bookHref}

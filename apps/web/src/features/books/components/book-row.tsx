@@ -52,12 +52,11 @@ const MOBILE_COMPACT = {
   chips: "max-sm:hidden",
   cover: "max-sm:aspect-[2/3] max-sm:w-16 max-sm:self-start",
   formats: "max-sm:hidden",
-  meta: "max-sm:text-[0.625rem]",
+  meta: "max-sm:text-xs",
   metaIcon: "max-sm:size-3",
   rail: "max-sm:hidden",
-  rating: "text-[0.625rem] [&_svg]:size-3",
-  statusBadge:
-    "max-sm:h-5 max-sm:gap-0.5 max-sm:px-1.5 max-sm:text-[0.625rem] max-sm:[&>svg]:size-3",
+  rating: "text-xs [&_svg]:size-3",
+  statusBadge: "max-sm:h-5 max-sm:gap-0.5 max-sm:px-1.5 max-sm:text-xs max-sm:[&>svg]:size-3",
   statusGroup: "max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-1",
   statusNote: "max-sm:basis-full",
 } as const;
@@ -306,7 +305,7 @@ function BookRowMeta({
     <div className="flex min-w-0 flex-col gap-1 @xl/book-row:min-w-[14rem] @xl/book-row:flex-1">
       <div className={cn(headingLayout, "sm:contents")}>
         <div className={cn(headingTextLayout, "sm:contents")}>
-          <h3 className="line-clamp-2 font-heading text-sm leading-tight font-bold text-ink">
+          <h3 className="line-clamp-2 font-heading text-sm leading-tight font-semibold text-ink sm:line-clamp-3 sm:text-lg">
             <LinkComp
               className={cn(
                 "text-ink no-underline transition-colors group-hover/book-row:text-primary",

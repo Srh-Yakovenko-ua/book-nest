@@ -29,7 +29,10 @@
 
   --text-cover-title: 9cqi;
   --text-cover-title--line-height: 1.2;
+  --leading-section: 1.3;
+  --tracking-group: 0.06em;
 
+  --container-title-wide: 10rem;
   --container-toolbar-narrow: 20rem;
   --container-toolbar: 37.5rem;
   --container-toolbar-detail: 44rem;
@@ -477,7 +480,7 @@
   }
 
   html {
-    @apply font-sans antialiased;
+    @apply font-sans lining-nums antialiased;
     font-feature-settings:
       "kern" on,
       "liga" on,
@@ -537,6 +540,10 @@
       "kern" on,
       "liga" on;
     letter-spacing: -0.01em;
+  }
+
+  :where(.tabular-nums) {
+    --tw-numeric-figure: lining-nums;
   }
 
   code,

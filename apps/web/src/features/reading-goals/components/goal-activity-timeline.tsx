@@ -16,7 +16,7 @@ import { GoalActivityIcon, GoalActivitySummary } from "./goal-activity-row";
 
 const GOAL_ACTIVITY_TIMELINE = {
   dayHeading:
-    "inline-flex w-fit items-center gap-2 rounded-full bg-accent px-3 py-1 font-heading text-sm font-semibold text-ink",
+    "inline-flex w-fit items-center gap-2 rounded-full bg-accent px-3 py-1 font-sans text-sm font-semibold text-ink",
   line: "relative flex flex-col gap-2 before:absolute before:inset-y-0 before:left-4 before:w-px before:-translate-x-1/2 before:bg-border",
   skeletonCount: 6,
 } as const;

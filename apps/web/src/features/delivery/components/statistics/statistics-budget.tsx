@@ -269,7 +269,7 @@ function UpcomingChanges({ status }: { status: BookBudgetStatus }) {
 
   return (
     <div className="flex flex-col gap-1 rounded-md bg-accent px-2.5 py-2">
-      <span className="text-[0.6875rem] font-medium tracking-wide text-icon uppercase">
+      <span className="text-xs font-medium tracking-wide text-icon uppercase">
         {t(isStop ? "stopTitle" : "nextChangeTitle")}
       </span>
       <span className="flex flex-wrap items-center gap-2 text-xs text-icon">

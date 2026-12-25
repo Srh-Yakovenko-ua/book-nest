@@ -156,7 +156,7 @@ export function GraphPersonCharacterDetails({
             )}
             <AvatarFallback>{node.displayName.trim().charAt(0).toUpperCase()}</AvatarFallback>
           </Avatar>
-          <span className="min-w-0 truncate font-heading text-base font-semibold text-ink">
+          <span className="line-clamp-2 min-w-0 font-heading text-base font-semibold wrap-anywhere text-ink sm:text-lg">
             {node.displayName}
           </span>
         </div>
@@ -176,7 +176,7 @@ export function GraphPersonCharacterDetails({
           </AvatarFallback>
         </Avatar>
         <div className="flex min-w-0 flex-col gap-1.5">
-          <h3 className="flex min-w-0">
+          <h3 className="flex min-w-0 font-sans">
             <TruncatedText
               className="font-heading text-xl leading-tight font-semibold break-words text-ink"
               lines={2}
@@ -277,7 +277,7 @@ export function GraphPersonCharacterDetails({
         >
           <GitFork aria-hidden className="mt-0.5 size-4 shrink-0 text-icon" />
           <div className="flex min-w-0 flex-col gap-1 text-sm">
-            <h4 className="font-semibold text-ink" id={collapsedId}>
+            <h4 className="font-sans font-semibold text-ink" id={collapsedId}>
               {t("collapsedTitle")}
             </h4>
             {branch.count === 0 ? null : (

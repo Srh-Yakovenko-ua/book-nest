@@ -154,7 +154,7 @@ export function LibraryTagFilter({
               (selectedTags.isPending ? tCommon("loading") : tUnavailable("tag"));
             return (
               <TagChip
-                className="py-1 pr-1.5 text-[0.8125rem]"
+                className="py-1 pr-1.5 text-sm"
                 color={tag?.color ?? TAG_COLOR_DEFAULT}
                 key={tagId}
                 name={name}

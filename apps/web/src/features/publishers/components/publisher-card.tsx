@@ -4,6 +4,7 @@ import type { LibraryPublisherListItem } from "@app/shared";
 
 import { useLocale, useTranslations } from "next-intl";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Link } from "@/i18n/navigation";
@@ -31,16 +32,16 @@ export function PublisherCard({ publisher }: PublisherCardProps) {
           <UiIcon name="building" size={20} />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h3 className="line-clamp-2 min-h-[2lh] font-heading text-base leading-tight font-bold break-words text-ink">
+          <h3 className="line-clamp-2 min-h-[2lh] font-heading text-base leading-tight font-semibold text-ink sm:line-clamp-3 sm:text-lg">
             <Link
               className="text-ink no-underline transition-colors outline-none group-hover/publisher-card:text-primary after:absolute after:inset-0 after:rounded-xl focus-visible:text-primary focus-visible:after:ring-3 focus-visible:after:ring-ring"
               href={`/publishers/${publisher.id}`}
             >
-              {publisher.name}
+              <HyphenatedName text={publisher.name} />
             </Link>
           </h3>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="inline-flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
               <UiIcon aria-hidden className="shrink-0 text-icon" name="globe" size={14} />
               {countryLabel}
             </span>
@@ -95,7 +96,7 @@ export function PublisherCard({ publisher }: PublisherCardProps) {
 function CardStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-w-0 flex-col justify-between gap-0.5 px-2 first:pl-0 last:pr-0">
-      <dt className="line-clamp-2 text-[0.6875rem] leading-tight break-words text-muted-foreground">
+      <dt className="line-clamp-2 text-xs leading-tight break-words text-muted-foreground">
         {label}
       </dt>
       <dd className="text-sm font-semibold text-ink tabular-nums">{value}</dd>

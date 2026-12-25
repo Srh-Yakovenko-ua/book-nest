@@ -34,7 +34,7 @@ export function GoalOverviewCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
-          className="inline-flex min-w-0 items-center gap-2.5 font-heading text-lg font-semibold text-ink"
+          className="inline-flex min-w-0 items-center gap-2.5 font-heading text-xl leading-section font-semibold text-ink"
           id={headingId}
         >
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-icon">

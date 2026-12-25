@@ -37,7 +37,7 @@ export function PublisherRow({ publisher }: PublisherRowProps) {
           <UiIcon name="building" size={20} />
         </span>
         <div className="flex min-w-0 flex-col gap-1">
-          <h3 className="font-heading text-[0.9375rem] leading-tight font-bold text-ink">
+          <h3 className="font-heading text-[0.9375rem] leading-tight font-semibold text-ink sm:text-lg">
             <Link
               className="text-ink no-underline transition-colors outline-none group-hover/publisher-row:text-primary after:absolute after:inset-0 after:rounded-xl focus-visible:text-primary focus-visible:after:ring-3 focus-visible:after:ring-ring"
               href={`/publishers/${publisher.id}`}
@@ -45,7 +45,7 @@ export function PublisherRow({ publisher }: PublisherRowProps) {
               {publisher.name}
             </Link>
           </h3>
-          <div className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <UiIcon aria-hidden className="shrink-0 text-icon" name="globe" size={13} />
               {countryLabel}
@@ -97,9 +97,7 @@ export function PublisherRow({ publisher }: PublisherRowProps) {
 function RowStat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase">
-        {label}
-      </dt>
+      <dt className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</dt>
       <dd className="text-sm font-semibold text-ink tabular-nums">{value}</dd>
     </div>
   );

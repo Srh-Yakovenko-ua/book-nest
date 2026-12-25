@@ -60,7 +60,9 @@ export function RelationshipPanelBookRecord({
             {t("part", { number: state.partNumber })}
           </span>
         )}
-        <h4 className="text-sm font-semibold wrap-anywhere text-ink">{state.bookTitle}</h4>
+        <h4 className="font-heading text-sm font-semibold wrap-anywhere text-ink sm:text-lg">
+          {state.bookTitle}
+        </h4>
       </div>
 
       {hasShownStateBadges(shownState) ? (

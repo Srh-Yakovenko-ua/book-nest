@@ -114,7 +114,7 @@ export function GraphNetworkCharacterDetails({
           </AvatarFallback>
         </Avatar>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h3 className="flex min-w-0">
+          <h3 className="flex min-w-0 font-sans">
             <TruncatedText
               className="font-heading text-xl leading-tight font-semibold break-words text-ink"
               lines={2}

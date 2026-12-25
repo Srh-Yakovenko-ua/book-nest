@@ -79,7 +79,7 @@ export function BookPreview({
     >
       <div className="flex items-center gap-2.5">
         <UiIcon className="text-primary" name="sparkles" size={20} />
-        <h2 className="font-heading text-lg text-ink">{t("preview.eyebrow")}</h2>
+        <h2 className="font-sans text-base font-semibold text-ink">{t("preview.eyebrow")}</h2>
       </div>
 
       <div className="flex gap-4">
@@ -155,7 +155,7 @@ export function BookPreview({
 
       {formats.length > 0 ? (
         <div className="flex flex-col gap-1.5">
-          <p className="font-mono text-[10px] tracking-[0.22em] text-muted-foreground uppercase">
+          <p className="font-sans text-xs tracking-[0.22em] text-muted-foreground uppercase">
             {t("preview.formatsLabel")}
           </p>
           <ul className="flex flex-wrap gap-1.5">

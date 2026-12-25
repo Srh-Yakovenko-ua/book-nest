@@ -180,7 +180,7 @@ function ChapterHeader({
   const label = (
     <span
       className={cn(
-        "min-w-0 truncate font-heading text-[15px] leading-snug font-semibold",
+        "min-w-0 truncate font-sans text-base leading-snug font-semibold",
         chapter === null ? "text-muted-foreground" : "text-ink",
       )}
       ref={setLabelNode}

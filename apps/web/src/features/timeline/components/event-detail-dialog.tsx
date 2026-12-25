@@ -48,7 +48,7 @@ import { TimelineImportanceChip } from "./timeline-importance-chip";
 import { TimelineLineChip } from "./timeline-line-chip";
 
 const DETAIL_STYLES = {
-  sectionLabel: "text-[11px] font-semibold tracking-wide text-foreground uppercase",
+  sectionLabel: "font-sans text-xs font-semibold tracking-wide text-foreground uppercase",
 } as const;
 
 type EventDetailDialogProps = {

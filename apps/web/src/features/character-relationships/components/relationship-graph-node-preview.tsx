@@ -38,7 +38,9 @@ export function RelationshipGraphNodePreview({
     >
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h3 className="truncate font-heading text-lg font-medium text-foreground">{node.name}</h3>
+          <h3 className="truncate font-heading text-lg font-semibold text-foreground">
+            {node.name}
+          </h3>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {node.importance === null ? null : <span>{tImportance(node.importance)}</span>}
             <span>{t("connections", { count: node.degree })}</span>

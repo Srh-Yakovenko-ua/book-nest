@@ -170,7 +170,7 @@ function SeriesUpdateProgressController({
 }
 
 const markerCircleClass =
-  "flex size-8 shrink-0 items-center justify-center rounded-full border font-heading text-[0.8125rem] font-bold tabular-nums outline-1 outline-offset-2";
+  "flex size-8 shrink-0 items-center justify-center rounded-full border font-sans text-sm font-semibold tabular-nums outline-1 outline-offset-2";
 
 const markerToneClass: Record<SeriesTimelineState, string> = {
   missing: "border-dashed border-border bg-transparent text-muted-foreground",
@@ -202,7 +202,7 @@ function SeriesMissingBookRow({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="font-heading text-sm leading-tight font-bold text-muted-foreground">
+        <p className="font-heading text-sm leading-tight font-semibold text-muted-foreground sm:text-lg">
           {t("title", { number })}
         </p>
         <p className="text-xs text-muted-foreground">{t("notAdded")}</p>

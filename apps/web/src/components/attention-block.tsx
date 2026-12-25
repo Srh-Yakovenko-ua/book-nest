@@ -42,7 +42,7 @@ export function AttentionBlock<TId extends string>({
 }: AttentionBlockProps<TId>) {
   return (
     <section className="sidebar-card-leaf flex flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-card">
-      <h2 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-ink">
+      <h2 className="flex items-center gap-1.5 font-sans text-base font-semibold text-ink">
         <UiIcon aria-hidden className="shrink-0 text-warning" name="alert-triangle" size={16} />
         {title}
       </h2>
@@ -142,9 +142,7 @@ function AttentionRow<TId extends string>({
             </span>
           )}
           {item.caption === undefined ? null : (
-            <span className="text-[0.6875rem] leading-snug text-muted-foreground">
-              {item.caption}
-            </span>
+            <span className="text-xs leading-snug text-muted-foreground">{item.caption}</span>
           )}
         </span>
         <UiIcon

@@ -209,7 +209,7 @@ function ConnectionEdgeList({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="font-heading text-base font-semibold text-ink">
+        <h4 className="font-sans text-base font-semibold text-ink">
           {t("panel.connection.listTitle")}
         </h4>
         <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">

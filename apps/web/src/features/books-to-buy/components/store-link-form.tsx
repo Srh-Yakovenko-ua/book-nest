@@ -347,7 +347,7 @@ function StoreLinkBookPreview({ book }: { book: StoreLinkBook }) {
         </div>
       )}
       <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="truncate font-heading text-sm leading-tight font-bold text-ink">
+        <p className="line-clamp-2 font-heading text-sm leading-tight font-semibold wrap-anywhere text-ink sm:text-lg">
           {book.title}
         </p>
         {authorNames.length > 0 ? (

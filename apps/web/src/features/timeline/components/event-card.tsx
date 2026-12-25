@@ -65,7 +65,7 @@ export function EventCard({
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="flex items-start justify-between gap-2">
-              <p className="min-w-0 font-heading text-[15px] leading-snug font-semibold text-ink">
+              <p className="min-w-0 font-sans text-base leading-snug font-semibold text-ink">
                 {event.title}
               </p>
               {actions === undefined ? null : (

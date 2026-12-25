@@ -243,7 +243,7 @@ function PriceBridgeMetric({
       <span
         className={cn(
           "font-heading font-bold text-ink tabular-nums",
-          accent ? "text-2xl" : "text-xl",
+          accent ? "text-2xl" : "text-xl sm:text-2xl",
         )}
       >
         {value}

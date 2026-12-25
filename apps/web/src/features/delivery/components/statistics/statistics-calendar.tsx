@@ -228,7 +228,7 @@ function CalendarContent({
               {Array.from({ length: CALENDAR.daysPerWeek }, (_, row) => (
                 <span
                   aria-hidden
-                  className="flex items-center text-[0.625rem] leading-none text-muted-foreground capitalize"
+                  className="flex items-center text-xs leading-none text-muted-foreground capitalize"
                   key={row}
                   style={CALENDAR_LAYOUT.cellBox}
                 >
@@ -244,7 +244,7 @@ function CalendarContent({
                 {monthLabelBoxes({ labels: grid.monthLabels, weekCount: grid.weeks.length }).map(
                   (box) => (
                     <span
-                      className="absolute top-0 overflow-hidden text-center text-[0.6875rem] whitespace-nowrap text-muted-foreground"
+                      className="absolute top-0 overflow-hidden text-center text-xs whitespace-nowrap text-muted-foreground"
                       key={box.monthStart}
                       style={{ left: `${box.leftPx}px`, width: `${box.widthPx}px` }}
                     >

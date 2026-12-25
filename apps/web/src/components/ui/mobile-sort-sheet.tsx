@@ -145,7 +145,7 @@ export function MobileSortSheet<TValue extends string>({
             >
               {group.label === undefined ? null : (
                 <p
-                  className="px-3 text-[0.6875rem] font-semibold tracking-[0.04em] text-muted-foreground uppercase"
+                  className="px-3 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase"
                   id={`${id}-group-${group.key}`}
                 >
                   {group.label}

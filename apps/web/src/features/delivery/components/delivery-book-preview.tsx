@@ -78,7 +78,7 @@ export function DeliveryBookMetaLink({
     >
       <DeliveryBookCover book={book} sizeClass="h-14 w-10" />
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="line-clamp-2 font-heading text-sm leading-tight font-semibold text-ink">
+        <span className="line-clamp-2 font-heading text-sm leading-tight font-semibold text-ink sm:line-clamp-3 sm:text-lg">
           {book.title}
         </span>
         {meta}

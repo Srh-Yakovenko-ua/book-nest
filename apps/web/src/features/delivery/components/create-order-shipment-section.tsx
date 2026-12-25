@@ -82,7 +82,7 @@ export function CreateOrderShipmentSection({
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-border bg-secondary/30 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h4 className="font-medium text-ink">
+        <h4 className="font-sans font-medium text-ink">
           {showBooks ? t("shipment", { number: index + 1 }) : t("singleShipment")}
         </h4>
         {showBooks ? (

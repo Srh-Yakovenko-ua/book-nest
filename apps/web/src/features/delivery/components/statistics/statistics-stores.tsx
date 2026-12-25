@@ -37,7 +37,7 @@ const BAR = { fullWidth: 100, minWidth: 4 } as const;
 
 const STORE_LIST = {
   badge:
-    "inline-flex shrink-0 cursor-help items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[0.6875rem] font-medium text-accent-foreground",
+    "inline-flex shrink-0 cursor-help items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground",
   badgeIconSize: 12,
   pageSize: 5,
   rank: "grid size-7 shrink-0 place-items-center self-start rounded-full border border-transparent bg-secondary text-xs font-semibold text-muted-foreground tabular-nums",

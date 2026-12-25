@@ -18,7 +18,7 @@ export function RouteError({ reset }: { reset: () => void }) {
       <title>{buildDocumentTitle({ appName: tHome("title"), page: t("headline") })}</title>
       <section className="flex flex-1 flex-col gap-8 md:flex-row md:flex-wrap md:content-start md:items-center md:gap-12">
         <div className="md:flex-1">
-          <p className="font-mono text-xs tracking-[0.24em] text-muted-foreground uppercase">
+          <p className="font-sans text-xs tracking-[0.24em] text-muted-foreground uppercase">
             {t("eyebrow")}
           </p>
 
@@ -33,7 +33,7 @@ export function RouteError({ reset }: { reset: () => void }) {
 
           <div className="mt-3 h-0.5 w-12 rounded-full bg-gradient-to-r from-error to-error/40" />
 
-          <p className="mt-8 max-w-180 text-base leading-relaxed text-foreground md:text-lg">
+          <p className="mt-8 max-w-180 text-base leading-relaxed text-foreground">
             {t("description")}
           </p>
         </div>
@@ -45,7 +45,7 @@ export function RouteError({ reset }: { reset: () => void }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button
             asChild
-            className="h-12 cursor-pointer px-6 font-mono text-xs tracking-[0.22em] uppercase transition-all duration-150 hover:ring-4 hover:ring-primary/15"
+            className="h-12 cursor-pointer px-6 font-sans text-xs tracking-[0.22em] uppercase transition-all duration-150 hover:ring-4 hover:ring-primary/15"
             variant="outline"
           >
             <Link href="/">
@@ -55,7 +55,7 @@ export function RouteError({ reset }: { reset: () => void }) {
           </Button>
 
           <Button
-            className="h-12 cursor-pointer px-6 font-mono text-xs tracking-[0.22em] uppercase transition-all duration-150 hover:shadow-glow-brand"
+            className="h-12 cursor-pointer px-6 font-sans text-xs tracking-[0.22em] uppercase transition-all duration-150 hover:shadow-glow-brand"
             onClick={reset}
             variant="default"
           >

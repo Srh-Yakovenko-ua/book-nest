@@ -72,7 +72,7 @@ function ChangelogEntryRow({ entry }: { entry: ChangelogEntryView }) {
       <div className="flex items-center gap-1.5">
         <Badge variant={meta.variant}>{tCategory(meta.labelKey)}</Badge>
         {entry.version === null ? null : (
-          <span className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[10px] tracking-wide text-muted-foreground">
+          <span className="rounded-sm bg-muted px-1.5 py-0.5 font-sans text-xs tracking-wide text-muted-foreground">
             {entry.version}
           </span>
         )}

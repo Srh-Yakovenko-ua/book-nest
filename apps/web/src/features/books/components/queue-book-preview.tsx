@@ -47,7 +47,9 @@ export function QueueBookPreview({ book, children }: QueueBookPreviewProps) {
       </div>
 
       <div className="flex min-w-0 flex-col gap-1.5">
-        <p className="font-heading text-base leading-tight font-semibold text-ink">{book.title}</p>
+        <p className="font-heading text-base leading-tight font-semibold text-ink sm:text-lg">
+          {book.title}
+        </p>
         {authorNames.length > 0 ? (
           <p className="text-sm text-foreground-soft">{authorNames}</p>
         ) : null}

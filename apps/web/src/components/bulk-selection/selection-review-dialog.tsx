@@ -68,7 +68,7 @@ export function SelectionReviewDialog({ itemOf, onClose, onLoadMore }: Selection
           ) : null}
           {groups.map(({ ids, label, offset }) => (
             <section className="flex flex-col" key={label}>
-              <h3 className="text-sm font-medium text-ink">{label}</h3>
+              <h3 className="font-sans text-sm font-medium text-ink">{label}</h3>
               <ul>
                 {ids.map((id, index) => {
                   const item = itemOf(id);

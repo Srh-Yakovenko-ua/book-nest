@@ -123,7 +123,9 @@ function CharacterFormCard({ form }: { form: CharacterFormView }) {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h3 className="text-sm font-semibold break-words text-foreground">{form.name}</h3>
+          <h3 className="font-sans text-base font-semibold break-words text-foreground">
+            {form.name}
+          </h3>
           <p className="text-xs text-muted-foreground">{tFormType(form.formType)}</p>
           {description.length === 0 || descriptionExpanded ? null : (
             <div className="overflow-hidden" ref={containerRef}>

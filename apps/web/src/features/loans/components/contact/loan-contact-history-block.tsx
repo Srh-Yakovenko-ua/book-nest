@@ -58,7 +58,7 @@ export function LoanContactHistoryBlock({ contactId, onNavigate }: LoanContactHi
 
   return (
     <section className="flex flex-col gap-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+      <h3 className="font-sans text-xs font-medium tracking-wide text-muted-foreground uppercase">
         {t("title")}
       </h3>
 
@@ -88,7 +88,9 @@ export function LoanContactHistoryBlock({ contactId, onNavigate }: LoanContactHi
 
           {items.length > 0 ? (
             <>
-              <h4 className="text-xs font-medium text-muted-foreground">{t("recentTitle")}</h4>
+              <h4 className="font-sans text-xs font-medium text-muted-foreground">
+                {t("recentTitle")}
+              </h4>
               <ul className="flex flex-col gap-2.5">
                 {items.map((loan) => (
                   <LoanContactPreviewRow

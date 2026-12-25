@@ -107,7 +107,7 @@ export function GraphPersonConnectionsList({
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex items-center gap-2">
             <h2
-              className="flex items-center gap-2 font-heading text-lg font-semibold text-ink outline-none"
+              className="flex items-center gap-2 font-sans text-base font-semibold text-ink outline-none"
               id={titleId}
               tabIndex={-1}
             >

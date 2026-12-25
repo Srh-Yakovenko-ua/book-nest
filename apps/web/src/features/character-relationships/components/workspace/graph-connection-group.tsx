@@ -40,7 +40,7 @@ export function GraphConnectionGroup({
       onOpenChange={onOpenChange}
       open={isOpen}
     >
-      <h4 className="flex">
+      <h4 className="flex font-sans">
         <CollapsibleTrigger
           aria-label={[label, t("characterCount", { count })].join(", ")}
           className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-3 py-2 text-left font-sans tracking-normal transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-[state=closed]:bg-card data-[state=closed]:hover:bg-muted/60 data-[state=open]:bg-muted motion-reduce:transition-none"

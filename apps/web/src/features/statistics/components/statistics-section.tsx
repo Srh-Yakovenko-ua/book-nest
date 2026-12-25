@@ -58,7 +58,7 @@ export function StatisticsSection({
     <Card className={cn("gap-4", className)}>
       <CardHeader className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
         <div className="flex min-w-[min(100%,16rem)] flex-1 flex-col gap-1">
-          <CardTitle className="font-heading text-base font-semibold text-ink">{title}</CardTitle>
+          <CardTitle className="font-sans text-base font-semibold text-ink">{title}</CardTitle>
           {description === undefined ? null : <CardDescription>{description}</CardDescription>}
         </div>
         {action === undefined ? null : <div className="shrink-0">{action}</div>}

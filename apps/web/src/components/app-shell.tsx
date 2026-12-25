@@ -62,21 +62,21 @@ const NAV_STYLES = {
   chevron:
     "ml-auto size-4 shrink-0 transition-transform duration-200 group-data-[state=open]:rotate-180",
   flyoutActiveChild: "bg-primary/10 text-sidebar-active-foreground",
-  flyoutChild: "cursor-pointer text-[13px]",
+  flyoutChild: "cursor-pointer text-sm",
   flyoutContent: "min-w-44",
-  groupLabel: "font-mono text-[11px] font-medium tracking-[0.14em] text-muted-foreground uppercase",
+  groupLabel: "font-sans text-xs font-semibold tracking-group text-muted-foreground uppercase",
   icon: "size-[18px] shrink-0 transition-colors duration-150",
   idleIcon: "text-sidebar-foreground/70",
   idleItem: "text-foreground-soft hover:bg-sidebar-accent hover:text-sidebar-foreground",
   illustration: "mx-auto hidden size-[88px] shrink-0 select-none [@media(min-height:900px)]:block",
   item: "relative cursor-pointer gap-3 transition-all duration-150",
-  label: "text-[13px] font-medium",
+  label: "text-sm font-medium",
   subActiveChild: "bg-primary/10 text-sidebar-active-foreground hover:bg-primary/15",
   subChild: "cursor-pointer",
   subIdleChild: "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
   subIndicator:
     "absolute top-1/2 -left-[11px] h-5 w-[2px] -translate-y-1/2 rounded-full bg-primary",
-  subLabel: "truncate text-[13px]",
+  subLabel: "truncate text-sm font-medium",
 } as const;
 
 const ACTIVE_INDICATOR_TRANSITION = { damping: 34, stiffness: 420, type: "spring" } as const;
@@ -118,7 +118,7 @@ export function AppSidebar() {
             <Layers className="size-4 text-primary" />
           </div>
           {!collapsed && (
-            <span className="font-display text-[15px] font-semibold tracking-tight text-foreground">
+            <span className="font-display text-lg font-semibold tracking-tight text-foreground">
               {tShell("label")}
             </span>
           )}

@@ -64,7 +64,7 @@ export function FavoriteSeriesContinuationsBlock() {
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-primary">
             <UiIcon aria-hidden name="library" size={16} />
           </span>
-          <h2 className="font-heading text-[0.9375rem] font-semibold text-ink">{t("title")}</h2>
+          <h2 className="font-sans text-base font-semibold text-ink">{t("title")}</h2>
           {total > COLLAPSED_COUNT ? (
             <span
               aria-label={t("countChip", { count: total })}

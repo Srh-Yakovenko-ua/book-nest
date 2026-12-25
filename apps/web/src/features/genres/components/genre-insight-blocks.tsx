@@ -100,7 +100,7 @@ function InsightBlock({
       className="sidebar-card-leaf flex flex-col gap-2 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-card"
     >
       <div className="flex flex-col gap-0.5">
-        <h2 className="font-heading text-sm font-semibold text-ink" id={headingId}>
+        <h2 className="font-sans text-base font-semibold text-ink" id={headingId}>
           {title}
         </h2>
         {description === undefined ? null : (

@@ -145,7 +145,7 @@ export function LibraryEntityMultiselect({
               const name = resolveName(entityId);
               return (
                 <span
-                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent py-0 pr-1.5 pl-3 text-[0.8125rem] font-medium whitespace-nowrap text-accent-foreground"
+                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent py-0 pr-1.5 pl-3 text-sm font-medium whitespace-nowrap text-accent-foreground"
                   key={entityId}
                 >
                   <span className="overflow-hidden text-ellipsis">{name}</span>
@@ -163,7 +163,7 @@ export function LibraryEntityMultiselect({
             <CommandPrimitive.Input
               aria-expanded={open}
               autoComplete="off"
-              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted-foreground max-sm:-my-2 max-sm:h-11"
+              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted-foreground max-sm:-my-2 max-sm:h-11"
               id={id}
               onClick={() => setOpen(true)}
               onFocus={() => setOpen(true)}

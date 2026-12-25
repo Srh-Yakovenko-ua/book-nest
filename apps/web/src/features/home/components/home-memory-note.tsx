@@ -111,7 +111,7 @@ function NoteMemoryText({
   return (
     <div className="flex min-w-0 flex-col gap-1.5" ref={textRef}>
       {title.length === 0 ? null : (
-        <h3 className="line-clamp-2 font-heading text-base leading-snug font-semibold wrap-anywhere text-ink">
+        <h3 className="line-clamp-2 font-sans text-base leading-snug font-semibold wrap-anywhere text-ink">
           {title}
         </h3>
       )}

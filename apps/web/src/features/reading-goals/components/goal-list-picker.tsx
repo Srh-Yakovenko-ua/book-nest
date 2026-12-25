@@ -255,7 +255,7 @@ function PickerNoLists() {
 
   return (
     <div className="flex flex-col items-center gap-3 px-3 py-6 text-center">
-      <p className="font-heading text-sm font-medium text-ink">{t("emptyTitle")}</p>
+      <p className="font-sans text-base font-semibold text-ink">{t("emptyTitle")}</p>
       <p className="text-sm leading-relaxed text-muted-foreground">
         {hasNoLibraryBooks ? t("emptyNoBooksDescription") : t("emptyDescription")}
       </p>

@@ -228,7 +228,7 @@ function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogContr
           <div className="grid gap-4 md:grid-cols-2">
             <section className="flex min-w-0 flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-medium text-ink">{t("library")}</h3>
+                <h3 className="font-sans text-sm font-medium text-ink">{t("library")}</h3>
                 <Button
                   className="h-auto min-h-11 whitespace-normal sm:min-h-8"
                   disabled={fitting.length === 0 || isStale}
@@ -296,7 +296,7 @@ function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogContr
               tabIndex={-1}
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-medium text-ink">
+                <h3 className="font-sans text-sm font-medium text-ink">
                   {t("selected", { count: chosen.length })}
                 </h3>
                 {chosen.length > 0 ? (
@@ -322,7 +322,7 @@ function UnsetOwnershipForm({ onCancel, onDone, onDraftChange }: FormDialogContr
                 />
               </ScrollArea>
               <StatusChipGroup
-                chipClassName="max-sm:gap-1 max-sm:px-3.5 max-sm:py-1.5 max-sm:text-[0.8125rem] max-sm:[&_svg]:size-3.5"
+                chipClassName="max-sm:gap-1 max-sm:px-3.5 max-sm:py-1.5 max-sm:text-sm max-sm:[&_svg]:size-3.5"
                 label={t("statusLabel")}
                 onValueChange={(next) => {
                   const match = UNSET_OWNERSHIP.bulkStatuses.find((value) => value === next);

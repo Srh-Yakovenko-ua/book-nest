@@ -40,7 +40,7 @@ export function CharacterFactCard({ fact, onDelete, onEdit }: CharacterFactCardP
       <div className="flex min-w-0 flex-col items-start gap-1.5">
         <div className="flex w-full min-w-0 items-start gap-2">
           <h3
-            className="min-w-0 flex-1 font-heading text-base leading-snug font-semibold wrap-anywhere text-ink"
+            className="min-w-0 flex-1 font-sans text-base leading-snug font-semibold wrap-anywhere text-ink"
             id={titleId}
           >
             <button

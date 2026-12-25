@@ -145,7 +145,7 @@ export function CharacterRolePicker({ customRoles, onChange, value }: CharacterR
             ))}
             <div
               className={cn(
-                "relative h-10 max-w-full min-w-fit flex-1 text-[0.9375rem]",
+                "relative h-10 max-w-full min-w-fit flex-1 text-base",
                 atLimit && "basis-full",
               )}
             >
@@ -158,7 +158,7 @@ export function CharacterRolePicker({ customRoles, onChange, value }: CharacterR
               </span>
               <CommandPrimitive.Input
                 aria-describedby={`${hintId} ${countId}`}
-                className="absolute inset-0 w-full border-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted-foreground read-only:cursor-not-allowed"
+                className="absolute inset-0 w-full border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted-foreground read-only:cursor-not-allowed"
                 maxLength={limits.customNameMaxLength}
                 onClick={() => setOpen(true)}
                 onFocus={() => setOpen(true)}

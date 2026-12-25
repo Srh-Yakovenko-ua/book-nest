@@ -240,7 +240,7 @@ export function SeriesOrderCheckBlock() {
     return (
       <section aria-labelledby="series-order-check-heading" className="flex flex-col gap-3">
         <h2
-          className="font-heading text-sm font-semibold text-ink"
+          className="font-sans text-base font-semibold text-ink"
           id="series-order-check-heading"
           ref={headingRef}
           tabIndex={-1}
