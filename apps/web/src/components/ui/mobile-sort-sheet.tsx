@@ -12,6 +12,7 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 
@@ -94,7 +95,7 @@ export function MobileSortSheet<TValue extends string>({
         <Button
           aria-describedby={unavailableHint === undefined ? undefined : unavailableHintId}
           aria-label={`${label}: ${triggerLabel}`}
-          className={cn("h-10 min-w-0 flex-1 px-3", className)}
+          className={cn("h-10 min-w-0 flex-1 px-3", FIELD_TRIGGER_BORDER, className)}
           type="button"
           variant="outline"
         >
@@ -174,7 +175,7 @@ export function MobileSortSheet<TValue extends string>({
                         "flex size-5 shrink-0 items-center justify-center rounded-full border",
                         option.value === value
                           ? "border-primary bg-primary"
-                          : "border-input dark:bg-input/30",
+                          : "border-input dark:bg-control/30",
                         option.disabledHint !== undefined && "opacity-50",
                       )}
                     >

@@ -17,7 +17,7 @@ const MONTH_PICKER = {
 } as const;
 
 const triggerClassName =
-  "flex h-10 w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-field px-3 text-sm whitespace-nowrap transition-colors outline-none select-none hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
+  "flex h-10 w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-field px-3 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
 
 type MonthPickerProps = {
   ariaLabel?: string;

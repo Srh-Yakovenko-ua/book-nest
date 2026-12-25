@@ -16,7 +16,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 type CountryOption = { code: IsoCountryCode; label: string };
 
@@ -58,7 +60,7 @@ export function CountrySelect({
             aria-describedby={ariaDescribedBy}
             aria-expanded={open}
             aria-invalid={invalid}
-            className="h-10 min-w-0 flex-1 justify-between font-normal"
+            className={cn("h-10 min-w-0 flex-1 justify-between font-normal", FIELD_TRIGGER_BORDER)}
             id={id}
             role="combobox"
             type="button"

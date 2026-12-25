@@ -14,6 +14,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -74,7 +75,10 @@ export function TimezoneRow({ timezone }: { timezone: string }) {
             aria-describedby={hintId}
             aria-disabled={isSaving}
             aria-labelledby={`${labelId} ${triggerId}`}
-            className="w-full justify-between font-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:w-72"
+            className={cn(
+              "w-full justify-between font-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50 sm:w-72",
+              FIELD_TRIGGER_BORDER,
+            )}
             id={triggerId}
             ref={triggerRef}
             type="button"

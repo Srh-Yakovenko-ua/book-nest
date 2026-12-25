@@ -6,9 +6,11 @@ import { useEffect, useEffectEvent, useId } from "react";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { RETURN_FOCUS_ATTRIBUTE } from "@/hooks/use-dialog-return-focus";
 import { isSelectionFull } from "@/lib/create-selection-store";
 import { isNothingFocused } from "@/lib/focus-on-mount";
+import { cn } from "@/lib/utils";
 
 import { useSelection, useSelectionContext, useSelectionSummary } from "./selection-context";
 
@@ -146,7 +148,7 @@ export function SelectionModeToggle({ enterLabel }: { enterLabel?: string }) {
 
   return (
     <Button
-      className="h-10 max-sm:h-11"
+      className={cn("h-10 max-sm:h-11", FIELD_TRIGGER_BORDER)}
       disabled={isLocked}
       id={toggleId}
       {...(mode ? { [RETURN_FOCUS_ATTRIBUTE]: "" } : {})}

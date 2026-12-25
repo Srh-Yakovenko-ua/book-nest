@@ -12,7 +12,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground shadow-btn hover:bg-primary-hover",
         outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-control dark:bg-control/30 dark:hover:bg-control/50",
         secondary:
           "border-border bg-card text-secondary-foreground hover:border-accent-border hover:bg-secondary aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         tonal: "bg-accent text-accent-foreground hover:bg-accent-border",

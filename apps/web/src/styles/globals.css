@@ -55,6 +55,8 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-control: var(--control);
+  --color-switch-off: var(--switch-off);
   --color-field: var(--field);
   --color-ring: var(--ring);
 
@@ -88,6 +90,12 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
 
+  --color-graph-tone-1: var(--graph-tone-1);
+  --color-graph-tone-2: var(--graph-tone-2);
+  --color-graph-tone-3: var(--graph-tone-3);
+  --color-graph-tone-4: var(--graph-tone-4);
+  --color-graph-tone-5: var(--graph-tone-5);
+
   --color-relation-family: var(--relation-family);
   --color-relation-romantic: var(--relation-romantic);
   --color-relation-social: var(--relation-social);
@@ -100,6 +108,7 @@
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-active: var(--sidebar-active);
   --color-sidebar-active-foreground: var(--sidebar-active-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
@@ -158,7 +167,9 @@
 
   /* Inputs are brighter than the page and have a more visible neutral border */
   --border: oklch(0.88 0.027 71.2);
-  --input: oklch(0.88 0.027 71.2);
+  --input: #9c8670;
+  --control: oklch(0.88 0.027 71.2);
+  --switch-off: oklch(0.88 0.027 71.2);
   --field: oklch(0.992 0.006 84.6);
   --ring: oklch(0.29 0.11 40.1);
 
@@ -217,6 +228,12 @@
   --chart-3: var(--success);
   --chart-4: var(--info);
   --chart-5: var(--favorite);
+
+  --graph-tone-1: var(--primary);
+  --graph-tone-2: var(--warning);
+  --graph-tone-3: var(--success);
+  --graph-tone-4: var(--info);
+  --graph-tone-5: var(--favorite);
 
   --relation-family: oklch(0.53 0.1 142);
   --relation-romantic: oklch(0.57 0.16 8);
@@ -286,6 +303,7 @@
   /* Sidebar is warmer and more saturated than the page background */
   --sidebar: oklch(0.92 0.043 74.1);
   --sidebar-foreground: oklch(0.35 0.03 55);
+  --sidebar-active: var(--accent);
   --sidebar-active-foreground: oklch(0.42 0.11 48.1);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -313,7 +331,7 @@
   --secondary: oklch(0.211 0.015 57.4);
   --secondary-foreground: oklch(0.942 0.018 70.2);
   --muted: oklch(0.211 0.015 57.4);
-  --muted-foreground: oklch(0.664 0.024 67.4);
+  --muted-foreground: #a99c8f;
   --accent: oklch(0.3 0.031 58.1);
   --accent-foreground: oklch(0.895 0.03 67.4);
   --accent-border: oklch(0.366 0.039 61.5);
@@ -321,7 +339,9 @@
   --destructive: oklch(0.669 0.153 29);
 
   --border: oklch(0.336 0.025 59.3);
-  --input: oklch(0.336 0.025 59.3);
+  --input: #85725f;
+  --control: oklch(0.336 0.025 59.3);
+  --switch-off: oklch(0.336 0.025 59.3);
   --field: oklch(0.287 0.022 57.8);
   --ring: oklch(0.85 0.08 52);
 
@@ -376,6 +396,12 @@
   --chart-4: oklch(0.734 0.075 246.5);
   --chart-5: oklch(0.716 0.093 144.5);
 
+  --graph-tone-1: oklch(0.66 0.095 52);
+  --graph-tone-2: oklch(0.775 0.122 63.9);
+  --graph-tone-3: oklch(0.756 0.055 64);
+  --graph-tone-4: oklch(0.734 0.075 246.5);
+  --graph-tone-5: oklch(0.716 0.093 144.5);
+
   --relation-family: oklch(0.74 0.1 142);
   --relation-romantic: oklch(0.74 0.13 8);
   --relation-social: oklch(0.8 0.11 75);
@@ -411,7 +437,8 @@
 
   --sidebar: oklch(0.211 0.015 57.4);
   --sidebar-foreground: oklch(0.871 0.023 67.5);
-  --sidebar-active-foreground: var(--primary);
+  --sidebar-active: #4a3424;
+  --sidebar-active-foreground: #ead9c8;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: var(--accent);
@@ -582,12 +609,6 @@
   opacity: 0.78;
 }
 
-[data-slot="input"]:hover:not(:disabled),
-[data-slot="textarea"]:hover:not(:disabled),
-[data-slot="select-trigger"]:hover:not([data-disabled]) {
-  border-color: var(--accent-border);
-}
-
 [data-slot="input"]:focus-visible,
 [data-slot="textarea"]:focus-visible,
 [data-slot="select-trigger"]:focus-visible,
@@ -624,7 +645,7 @@
 
 [data-sidebar="menu-button"][data-active="true"] {
   position: relative;
-  background-color: var(--sidebar-accent);
+  background-color: var(--sidebar-active);
   color: var(--sidebar-active-foreground);
   font-weight: 600;
   box-shadow: 0 2px 8px oklch(0.42 0.11 48.1 / 0.09);

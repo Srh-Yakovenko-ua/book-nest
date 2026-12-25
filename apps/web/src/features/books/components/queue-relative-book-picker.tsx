@@ -12,6 +12,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,7 @@ export function QueueRelativeBookPicker({
       <PopoverTrigger asChild>
         <Button
           aria-label={triggerLabel}
-          className="w-full justify-between font-normal"
+          className={cn("w-full justify-between font-normal", FIELD_TRIGGER_BORDER)}
           disabled={disabled}
           id={id}
           type="button"

@@ -95,7 +95,7 @@ function Upload({
     <div className={cn("flex flex-col gap-3", className)} data-slot="upload">
       <button
         className={cn(
-          "relative flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed border-input bg-field px-6 py-8 text-center transition-[border-color,background-color,box-shadow] duration-200 ease-out outline-none hover:not-disabled:border-accent-border hover:not-disabled:bg-secondary focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-secondary disabled:opacity-60",
+          "relative flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed border-input bg-field px-6 py-8 text-center transition-[border-color,background-color,box-shadow] duration-200 ease-out outline-none hover:not-disabled:bg-secondary focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-secondary disabled:opacity-60",
           dragOver &&
             "border-solid border-accent-border bg-accent/40 ring-4 ring-ring/50 hover:not-disabled:border-accent-border hover:not-disabled:bg-accent/40",
         )}

@@ -14,6 +14,7 @@ import { UiIcon } from "@/components/icons";
 import { PickerRetryItem, PickerStatus } from "@/components/picker-status";
 import { Button } from "@/components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
@@ -135,6 +136,7 @@ export function RelationshipParticipantPicker({
                 aria-invalid={invalid}
                 className={cn(
                   "w-full justify-between gap-2 px-3 font-normal",
+                  FIELD_TRIGGER_BORDER,
                   PARTICIPANT_PICKER.triggerFit[valueFit],
                   visibleClear !== undefined && "pr-12 sm:pr-10",
                 )}

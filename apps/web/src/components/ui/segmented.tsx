@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 
 const segmentedVariants = cva(
-  "inline-flex w-fit items-center rounded-full border border-border bg-field p-1 data-[block=true]:flex data-[block=true]:w-full",
+  "inline-flex w-fit items-center rounded-full border border-input bg-field p-1 data-[block=true]:flex data-[block=true]:w-full",
   {
     variants: {
       tone: {

@@ -13,6 +13,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
@@ -112,7 +113,7 @@ export function EntitySearchSelect({
         <PopoverTrigger asChild>
           <Button
             aria-labelledby={`${labelId} ${valueId}`}
-            className="h-10 min-w-0 flex-1 justify-between"
+            className={cn("h-10 min-w-0 flex-1 justify-between", FIELD_TRIGGER_BORDER)}
             ref={triggerRef}
             type="button"
             variant="secondary"

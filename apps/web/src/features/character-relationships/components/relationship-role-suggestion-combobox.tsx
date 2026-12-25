@@ -83,7 +83,7 @@ export function RelationshipRoleSuggestionCombobox({
                 aria-invalid={invalid}
                 autoComplete="off"
                 className={cn(
-                  "h-11 w-full min-w-0 rounded-lg border border-input bg-field px-3 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-10 md:text-sm",
+                  "h-11 w-full min-w-0 rounded-lg border border-input bg-field px-3 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-10 md:text-sm",
                   invalid &&
                     "border-destructive focus-visible:border-destructive focus-visible:ring-destructive/20",
                 )}
