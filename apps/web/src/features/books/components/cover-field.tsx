@@ -86,7 +86,6 @@ export function CoverField({
   const [isConverting, setIsConverting] = useState(false);
   const [isPreparing, setIsPreparing] = useState(false);
   const [pickError, setPickError] = useState<Nullable<ImageUploadError>>(null);
-  const [pendingViewerAction, setPendingViewerAction] = useState<"delete" | null>(null);
   const [coverLoaded, setCoverLoaded] = useState(false);
 
   const previewSrc = coverPreviewSrc(state);
@@ -189,16 +188,15 @@ export function CoverField({
     onChange({ kind: "empty" });
   }
 
-  useEffect(() => {
-    if (viewerOpen || pendingViewerAction === null) return;
-    setPendingViewerAction(null);
+  function handleViewerDelete() {
+    setViewerOpen(false);
     if (!hadInitialCover) {
       onChange({ kind: "empty" });
       return;
     }
-    captureOpener(openerRef);
+    openerRef.current = null;
     setRemoveConfirmOpen(true);
-  }, [hadInitialCover, onChange, pendingViewerAction, viewerOpen]);
+  }
 
   function confirmRemove() {
     onChange({ kind: "removed" });
@@ -339,10 +337,7 @@ export function CoverField({
           deleteLabel={t("remove")}
           downloadLabel={t("viewer.download")}
           downloadName={downloadName}
-          onDelete={() => {
-            setPendingViewerAction("delete");
-            setViewerOpen(false);
-          }}
+          onDelete={handleViewerDelete}
           onOpenChange={setViewerOpen}
           onReplace={() => {
             setViewerOpen(false);

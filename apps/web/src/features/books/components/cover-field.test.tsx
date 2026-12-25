@@ -6,7 +6,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/messages/uk.json";
-import { renderWithProviders, screen, userEvent, waitFor } from "@/test-utils";
+import { renderWithProviders, screen, userEvent, waitFor, within } from "@/test-utils";
 
 import type { CoverState } from "../model/cover-state";
 
@@ -155,5 +155,37 @@ describe("CoverField", () => {
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(screen.getByRole("img", { name: "Обкладинка книги" })).toBeInTheDocument();
+  });
+
+  it("removes a new cover from the viewer without confirmation", async () => {
+    renderWithProviders(<Harness initial={selectedState()} />);
+
+    await userEvent.click(screen.getByRole("button", { name: messages.books.cover.viewer.open }));
+    const viewer = await screen.findByRole("dialog");
+    await userEvent.click(within(viewer).getByRole("button", { name: "Видалити обкладинку" }));
+
+    expect(await screen.findByLabelText("Перетягніть зображення сюди")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("asks for confirmation when a saved cover is removed from the viewer and returns focus to it", async () => {
+    renderWithProviders(
+      <Harness hadInitialCover initial={{ kind: "existing", media: existingMedia }} />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: messages.books.cover.viewer.open }));
+    const viewer = await screen.findByRole("dialog");
+    await userEvent.click(within(viewer).getByRole("button", { name: "Видалити обкладинку" }));
+
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: messages.books.cover.viewer.open })).toHaveFocus(),
+    );
   });
 });
