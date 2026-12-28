@@ -26,6 +26,13 @@ const finished = statusEntry(readingStatuses, "finished", "Завершено");
 const wantToRead = statusEntry(readingStatuses, "want_to_read", "Хочу прочитати");
 const owned = statusEntry(ownershipStatuses, "owned", "У наявності");
 
+const LONG_WORD_TITLES = [
+  "Нескінченноперехоплюваний",
+  "The Unputdownable Counterrevolutionaries",
+  "Науково-фантастичний збірник",
+  "Смертельні реліквії",
+] as const;
+
 function Kebab() {
   return (
     <Button aria-label="Дії" size="icon-sm" variant="ghost">
@@ -74,7 +81,7 @@ export const Reading: Story = {
     series: { href: "#series", name: "Двір шипів і троянд", positionLabel: "2 з 3" },
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Двір срібного полум'я")).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Двір срібного полум'я" })).toBeVisible();
     await expect(canvas.getByText("Читаю")).toBeVisible();
   },
 };
@@ -98,6 +105,30 @@ export const WantToRead: Story = {
     status: wantToRead,
     title: "Пісня Ахілла",
   },
+};
+
+export const LongWords: Story = {
+  decorators: [
+    (Story) => (
+      <div className="w-3xl">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    await document.fonts.ready;
+    for (const title of LONG_WORD_TITLES) {
+      const heading = canvas.getByRole("heading", { name: title });
+      await waitFor(() => expect(heading.scrollWidth).toBeLessThanOrEqual(heading.clientWidth));
+    }
+  },
+  render: (args) => (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      {LONG_WORD_TITLES.map((title) => (
+        <BookCard {...args} key={title} mobileCompact title={title} />
+      ))}
+    </div>
+  ),
 };
 
 export const Selected: Story = {

@@ -50,9 +50,12 @@ export function HyphenatedName({ text }: HyphenatedNameProps) {
         ? text
         : splitWords(text).map((word, index) =>
             oversizedWords.includes(word) ? (
-              <span className="break-words hyphens-auto" key={index} lang={wordLanguage(word)}>
-                {word}
-              </span>
+              <Fragment key={index}>
+                <span className="break-words hyphens-auto" lang={wordLanguage(word)}>
+                  {word.trimEnd()}
+                </span>
+                {word.slice(word.trimEnd().length)}
+              </Fragment>
             ) : (
               <Fragment key={index}>{word}</Fragment>
             ),

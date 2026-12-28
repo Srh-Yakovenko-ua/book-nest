@@ -7,6 +7,7 @@ import Image from "next/image";
 import * as React from "react";
 
 import { BookCoverFallback } from "@/components/book-cover-fallback";
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { GenreIcon, type GenreIconName, UiIcon, type UiIconName } from "@/components/icons";
 import { TagChip } from "@/components/tag-chip";
 import { RatingScore } from "@/components/ui/rating-score";
@@ -225,13 +226,13 @@ function BookCard({
           )}
         >
           {href === undefined ? (
-            title
+            <HyphenatedName text={title} />
           ) : (
             <LinkComp
               className="font-semibold text-ink no-underline transition-colors group-hover/book-card:text-primary after:absolute after:inset-0"
               href={href}
             >
-              {title}
+              <HyphenatedName text={title} />
             </LinkComp>
           )}
         </h3>
