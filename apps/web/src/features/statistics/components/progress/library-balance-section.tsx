@@ -154,7 +154,7 @@ function ReadShareBar({
           <li className="flex items-center gap-1.5">
             <span
               aria-hidden
-              className="size-2 shrink-0 rounded-full border border-border bg-muted"
+              className="size-2 shrink-0 rounded-full border border-muted-foreground bg-muted"
             />
             {t("legendUnread", { count: unreadCount })}
           </li>

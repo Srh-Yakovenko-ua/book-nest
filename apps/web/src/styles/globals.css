@@ -97,6 +97,7 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-other: var(--chart-other);
 
   --color-graph-tone-1: var(--graph-tone-1);
   --color-graph-tone-2: var(--graph-tone-2);
@@ -236,11 +237,12 @@
   --terracotta-dark: #94442b;
   --ink-soft: #4e4636;
 
-  --chart-1: var(--primary);
-  --chart-2: var(--warning);
-  --chart-3: var(--success);
-  --chart-4: var(--info);
-  --chart-5: var(--favorite);
+  --chart-1: #2f6b6b;
+  --chart-2: #b07a1e;
+  --chart-3: #7a4a6e;
+  --chart-4: #4d5a8c;
+  --chart-5: #7c8a3a;
+  --chart-other: #94836f;
 
   --graph-tone-1: var(--primary);
   --graph-tone-2: var(--warning);
@@ -408,11 +410,11 @@
   --genre: oklch(0.77 0.085 300);
   --genre-soft: oklch(0.285 0.04 300);
 
-  --chart-1: oklch(0.66 0.095 52);
-  --chart-2: oklch(0.775 0.122 63.9);
-  --chart-3: oklch(0.756 0.055 64);
-  --chart-4: oklch(0.734 0.075 246.5);
-  --chart-5: oklch(0.716 0.093 144.5);
+  --chart-1: #6fb3b0;
+  --chart-2: #ddaa55;
+  --chart-3: #c08fb2;
+  --chart-4: #97a5d6;
+  --chart-5: #aebb6b;
 
   --graph-tone-1: oklch(0.66 0.095 52);
   --graph-tone-2: oklch(0.775 0.122 63.9);

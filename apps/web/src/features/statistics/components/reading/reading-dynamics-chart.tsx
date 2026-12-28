@@ -8,7 +8,6 @@ import { useImperativeHandle, useRef, useState } from "react";
 import {
   Bar,
   CartesianGrid,
-  Cell,
   ComposedChart,
   LabelList,
   type LabelListProps,
@@ -26,6 +25,7 @@ import {
   ChartLegendContent,
   ChartTooltip,
 } from "@/components/ui/chart";
+import { ChartBarShape } from "@/components/ui/chart-bar-shape";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,7 @@ const COMPARISON_STROKE = "var(--chart-4)";
 
 const COMPARISON_FILL = "color-mix(in srgb, var(--chart-4) 18%, var(--card))";
 
-const DIMMED_OPACITY = 0.45;
+const BAR_RADIUS = 4;
 
 const ActiveIndexSchema = z.coerce.number().int().nonnegative();
 
@@ -57,7 +57,7 @@ const BAR_MAX_WIDTH = {
 const CHART_FRAME = {
   marginTop: 8,
   marginX: 4,
-  valueLabelMarginTop: 16,
+  valueLabelMarginTop: 20,
   yAxisWidth: 36,
 } as const;
 
@@ -65,7 +65,7 @@ const VALUE_LABEL = {
   charWidth: 7.5,
   fill: "var(--muted-foreground)",
   gap: 6,
-  offset: 4,
+  offset: 8,
 } as const;
 
 export type DynamicsChartHandle = { focusBucket: (key: string) => void };
@@ -240,14 +240,17 @@ export function ReadingDynamicsChart({
             dataKey="value"
             fill={CURRENT_FILL}
             maxBarSize={BAR_MAX_WIDTH[variant]}
-            radius={[4, 4, 0, 0]}
-          >
-            {points.map((point) => (
-              <Cell
-                fillOpacity={selectedKey === null || point.key === selectedKey ? 1 : DIMMED_OPACITY}
-                key={point.key}
+            radius={[BAR_RADIUS, BAR_RADIUS, 0, 0]}
+            shape={(bar) => (
+              <ChartBarShape
+                {...bar}
+                cornerRadius={BAR_RADIUS}
+                isOutlined={
+                  selectedKey !== null && points[bar.originalDataIndex]?.key === selectedKey
+                }
               />
-            ))}
+            )}
+          >
             {showsValueLabels ? (
               <LabelList
                 className="text-xs font-medium tabular-nums"

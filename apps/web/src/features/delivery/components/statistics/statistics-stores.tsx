@@ -279,7 +279,7 @@ function StoreListRow({
 
         <span className="block h-2 w-full overflow-hidden rounded-full bg-secondary">
           <span
-            className="block h-full rounded-full bg-primary/70"
+            className="block h-full rounded-full bg-primary"
             style={{ width: `${Math.max(row.share * BAR.fullWidth, BAR.minWidth)}%` }}
           />
         </span>

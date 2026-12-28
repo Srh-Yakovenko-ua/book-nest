@@ -221,7 +221,7 @@ function AgeBucketRow({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-secondary">
           <span
-            className="block h-full rounded-full bg-primary/70"
+            className="block h-full rounded-full bg-primary"
             style={{ width: `${row.share * PERCENT_MULTIPLIER}%` }}
           />
         </span>

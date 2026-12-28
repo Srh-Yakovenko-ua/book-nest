@@ -63,10 +63,10 @@ const TAG_TYPE_ROW = {
 
 const TAG_USAGE = {
   categories: {
-    booksOnly: { icon: "book", swatch: "bg-primary" },
-    both: { icon: "link", swatch: "bg-primary/35" },
-    charactersOnly: { icon: "user-round", swatch: "bg-primary/65" },
-    unused: { icon: "circle-slash", swatch: "bg-muted-foreground/40" },
+    booksOnly: { icon: "book", swatch: "bg-chart-1" },
+    both: { icon: "link", swatch: "bg-chart-3" },
+    charactersOnly: { icon: "user-round", swatch: "bg-chart-2" },
+    unused: { icon: "circle-slash", swatch: "bg-chart-other" },
   } satisfies Record<TagUsageKey, { icon: UiIconName; swatch: string }>,
   row: "grid grid-cols-[0.5rem_1rem_minmax(0,1fr)] items-center gap-x-2",
   track: "flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-muted",
@@ -223,11 +223,7 @@ export function TagsUsageBlock({ summary }: { summary: TagsSummaryView }) {
             <li className={TAG_USAGE.row} key={row.key}>
               <span
                 aria-hidden
-                className={cn(
-                  "size-2 rounded-full",
-                  TAG_USAGE.categories[row.key].swatch,
-                  isMuted && "opacity-40",
-                )}
+                className={cn("size-2 rounded-full", TAG_USAGE.categories[row.key].swatch)}
               />
               <UiIcon
                 aria-hidden

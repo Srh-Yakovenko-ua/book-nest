@@ -10,9 +10,9 @@ import { type ChartConfig, ChartContainer } from "@/components/ui/chart";
 import { type GenreCount, type GenreShare, genreShares } from "../model/genre-shares";
 
 const PIE_CHART = {
-  colors: ["var(--primary)", "var(--success)", "var(--info)"],
+  colors: ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)"],
   config: {} satisfies ChartConfig,
-  remainderColor: "var(--muted-foreground)",
+  remainderColor: "var(--chart-other)",
   size: 140,
 } as const;
 
