@@ -15,7 +15,8 @@ const importanceChipVariants = cva(
       tone: {
         neutral: "border-border bg-muted text-muted-foreground",
         outline: "border-border bg-transparent text-muted-foreground",
-        primary: "border-primary/30 bg-primary/10 text-primary",
+        primary:
+          "border-primary/30 bg-primary/10 text-accent-ink dark:text-primary [&>svg]:text-primary",
         warning: "border-warning/40 bg-warning-soft/60 text-warning",
       },
     },

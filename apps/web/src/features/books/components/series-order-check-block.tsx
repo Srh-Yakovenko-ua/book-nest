@@ -254,7 +254,7 @@ export function SeriesOrderCheckBlock() {
             <span className="text-sm font-semibold text-warning">{t("attention.title")}</span>
             <span
               aria-label={t("countLabel", { count: view.total })}
-              className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning/15 px-1.5 text-xs font-semibold text-warning tabular-nums"
+              className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning/15 px-1.5 text-xs font-semibold text-warning-ink tabular-nums"
             >
               {view.total}
             </span>

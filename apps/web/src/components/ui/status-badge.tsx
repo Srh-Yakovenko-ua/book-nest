@@ -12,8 +12,8 @@ const statusBadgeVariants = cva(
     variants: {
       tone: {
         neutral: "bg-secondary text-muted-foreground",
-        accent: "bg-accent text-icon",
-        primary: "bg-accent text-icon",
+        accent: "bg-accent text-accent-ink [&>svg]:text-icon",
+        primary: "bg-accent text-accent-ink [&>svg]:text-icon",
         success: "bg-success-soft text-success",
         info: "bg-info-soft text-info",
         warning: "bg-warning-soft text-warning",

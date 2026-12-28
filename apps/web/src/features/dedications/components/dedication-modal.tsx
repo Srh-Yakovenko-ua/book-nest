@@ -154,14 +154,18 @@ export function DedicationModal({
             aria-pressed={book.isFavoriteDedication}
             className={
               book.isFavoriteDedication
-                ? "border-favorite/40 bg-favorite-soft text-favorite hover:bg-favorite-soft hover:text-favorite dark:bg-favorite-soft dark:hover:bg-favorite-soft"
+                ? "border-favorite/40 bg-favorite-soft text-favorite-ink hover:bg-favorite-soft hover:text-favorite-ink dark:bg-favorite-soft dark:hover:bg-favorite-soft"
                 : undefined
             }
             disabled={isTogglingFavorite}
             onClick={() => toggleFavorite(book)}
             variant="outline"
           >
-            <UiIcon name={book.isFavoriteDedication ? "heart-fill" : "heart"} size={16} />
+            <UiIcon
+              className={book.isFavoriteDedication ? "text-favorite" : undefined}
+              name={book.isFavoriteDedication ? "heart-fill" : "heart"}
+              size={16}
+            />
             {book.isFavoriteDedication ? t("modal.removeFavorite") : t("modal.addFavorite")}
           </Button>
           {dedication === "" ? null : (

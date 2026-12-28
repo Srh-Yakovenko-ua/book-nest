@@ -53,7 +53,7 @@ function SignedIn({ email, name }: { email: string; name: string }) {
             variant="ghost"
           >
             <Avatar>
-              <AvatarFallback className="bg-primary/12 text-xs font-semibold text-primary">
+              <AvatarFallback className="bg-primary/12 text-xs font-semibold text-accent-foreground">
                 {initials(name)}
               </AvatarFallback>
             </Avatar>

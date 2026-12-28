@@ -57,6 +57,10 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-border: var(--accent-border);
   --color-destructive: var(--destructive);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-accent-ink: var(--accent-ink);
+  --color-warning-ink: var(--warning-ink);
+  --color-favorite-ink: var(--favorite-ink);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-control: var(--control);
@@ -169,6 +173,10 @@
   --accent-border: oklch(0.787 0.084 59.6);
 
   --destructive: oklch(0.485 0.181 29.9);
+  --destructive-ink: var(--destructive);
+  --accent-ink: #7b3606;
+  --warning-ink: #774a00;
+  --favorite-ink: #ac4947;
 
   /* Inputs are brighter than the page and have a more visible neutral border */
   --border: oklch(0.88 0.027 71.2);
@@ -343,6 +351,10 @@
   --accent-border: oklch(0.366 0.039 61.5);
 
   --destructive: oklch(0.669 0.153 29);
+  --destructive-ink: #f69183;
+  --accent-ink: var(--icon);
+  --warning-ink: var(--warning);
+  --favorite-ink: var(--favorite);
 
   --border: oklch(0.336 0.025 59.3);
   --input: #85725f;

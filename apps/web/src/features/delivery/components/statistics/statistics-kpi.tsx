@@ -250,6 +250,7 @@ function KpiCardBody({
           <KpiHint text={t(`${card.key}.hint`)} />
         </span>
       }
+      labelOverflow="wrap"
       microfact={
         <span className="flex flex-col gap-1">
           {card.helper}
