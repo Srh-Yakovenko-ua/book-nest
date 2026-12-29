@@ -2,22 +2,25 @@
 
 import type { Nullable } from "@app/shared";
 
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+
+import { joinWithSoftHyphens, splitSyllables } from "@/lib/syllables";
 
 const HYPHENATION = {
-  cyrillic: /\p{Script=Cyrillic}/u,
   fitTolerancePx: 1,
+  hyphen: "-",
   inlineDisplays: ["inline", "contents"],
   wordBoundary: /(?<=[\s\-–—])/u,
 };
 
 type HyphenatedNameProps = {
+  minColumnPx?: number;
   text: string;
 };
 
-export function HyphenatedName({ text }: HyphenatedNameProps) {
+export function HyphenatedName({ minColumnPx = 0, text }: HyphenatedNameProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [oversizedWords, setOversizedWords] = useState<readonly string[]>([]);
+  const [hyphenatedWords, setHyphenatedWords] = useState<readonly string[]>([]);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -28,8 +31,8 @@ export function HyphenatedName({ text }: HyphenatedNameProps) {
     let isActive = true;
     const measure = () => {
       if (!isActive) return;
-      const next = findOversizedWords({ container, element, text });
-      setOversizedWords((current) => (hasSameWords(current, next) ? current : next));
+      const next = findHyphenatedWords({ container, element, minColumnPx, text });
+      setHyphenatedWords((current) => (hasSameWords(current, next) ? current : next));
     };
 
     measure();
@@ -42,24 +45,24 @@ export function HyphenatedName({ text }: HyphenatedNameProps) {
       isActive = false;
       observer.disconnect();
     };
-  }, [text]);
+  }, [minColumnPx, text]);
 
   return (
     <span ref={ref}>
-      {oversizedWords.length === 0
-        ? text
-        : splitWords(text).map((word, index) =>
-            oversizedWords.includes(word) ? (
-              <Fragment key={index}>
-                <span className="break-words hyphens-auto" lang={wordLanguage(word)}>
-                  {word.trimEnd()}
-                </span>
-                {word.slice(word.trimEnd().length)}
-              </Fragment>
-            ) : (
-              <Fragment key={index}>{word}</Fragment>
-            ),
-          )}
+      {hyphenatedWords.length === 0 ? (
+        text
+      ) : (
+        <>
+          <span className="sr-only select-none">{text}</span>
+          <span aria-hidden>
+            {splitWords(text)
+              .map((word) =>
+                hyphenatedWords.includes(word) ? joinWithSoftHyphens(splitSyllables(word)) : word,
+              )
+              .join("")}
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -84,17 +87,19 @@ function contentWidthOf(container: HTMLElement): number {
   );
 }
 
-function findOversizedWords({
+function findHyphenatedWords({
   container,
   element,
+  minColumnPx,
   text,
 }: {
   container: HTMLElement;
   element: HTMLElement;
+  minColumnPx: number;
   text: string;
 }): readonly string[] {
   const width = contentWidthOf(container);
-  if (width <= 0) return [];
+  if (width <= 0 || width < minColumnPx) return [];
   const context = document.createElement("canvas").getContext("2d");
   if (context === null) return [];
 
@@ -102,12 +107,27 @@ function findOversizedWords({
   context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
 
   const letterSpacing = Number.parseFloat(style.letterSpacing) || 0;
+  const fits = (part: string) =>
+    context.measureText(part).width + part.length * letterSpacing <=
+    width + HYPHENATION.fitTolerancePx;
 
-  return splitWords(text).filter((word) => {
-    const visibleWord = word.trimEnd();
-    const wordWidth = context.measureText(visibleWord).width + visibleWord.length * letterSpacing;
-    return wordWidth > width + HYPHENATION.fitTolerancePx;
-  });
+  const oversizedWords = splitWords(text).filter((word) => !fits(word.trimEnd()));
+  const splittableWords = oversizedWords.filter((word) => splitSyllables(word).length > 1);
+
+  return splittableWords.every((word) => fitsBySyllables({ fits, word })) ? splittableWords : [];
+}
+
+function fitsBySyllables({
+  fits,
+  word,
+}: {
+  fits: (part: string) => boolean;
+  word: string;
+}): boolean {
+  const syllables = splitSyllables(word.trimEnd());
+  return syllables.every((syllable, index) =>
+    fits(index === syllables.length - 1 ? syllable : syllable + HYPHENATION.hyphen),
+  );
 }
 
 function hasSameWords(current: readonly string[], next: readonly string[]): boolean {
@@ -116,8 +136,4 @@ function hasSameWords(current: readonly string[], next: readonly string[]): bool
 
 function splitWords(text: string): string[] {
   return text.split(HYPHENATION.wordBoundary);
-}
-
-function wordLanguage(word: string): "en" | "uk" {
-  return HYPHENATION.cyrillic.test(word) ? "uk" : "en";
 }

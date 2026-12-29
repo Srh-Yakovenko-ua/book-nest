@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
@@ -74,7 +75,7 @@ function RecentBookItem({ item }: { item: HomeRecentBook }) {
           title={book.title}
         />
         <span className="line-clamp-2 text-sm leading-snug font-medium wrap-anywhere text-ink group-hover:text-primary">
-          {book.title}
+          <HyphenatedName text={book.title} />
         </span>
         {authors.length === 0 ? null : (
           <span className="line-clamp-1 text-xs wrap-anywhere text-muted-foreground">

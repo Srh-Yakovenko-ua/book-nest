@@ -25,7 +25,7 @@ const SUMMARY_TILE = {
 const SUMMARY_LAYOUT = {
   grid: "grid grid-cols-1 gap-2 sm:grid-cols-2",
   tile: "px-3 py-2.5 sm:px-3 sm:py-2.5",
-  undeterminedValue: "text-base text-muted-foreground",
+  undeterminedValue: "font-sans text-base font-semibold text-muted-foreground",
 } as const;
 
 type SummaryTileAppearance = { icon: UiIconName; tone: StatCardIconTone };

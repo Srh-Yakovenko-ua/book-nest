@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { renderWithProviders, screen, within } from "@/test-utils";
+import { renderWithProviders, screen } from "@/test-utils";
 
 import { BookCard } from "./book-card";
 
@@ -50,15 +50,12 @@ describe("BookCard title", () => {
       <BookCard authors={AUTHORS} coverSeed={SEED} href="/books/1" title={LONG_TITLE} />,
     );
 
-    const link = screen.getByRole("link", { name: LONG_TITLE });
-    expect(within(link).getByText("Counterrevolutionaries")).toHaveClass("hyphens-auto");
-    expect(link).toHaveTextContent(LONG_TITLE);
+    expect(screen.getByRole("link", { name: LONG_TITLE })).toHaveTextContent("Coun\u00ADter");
   });
 
   it("leaves a title untouched when every word fits", () => {
     renderWithProviders(<BookCard authors={AUTHORS} coverSeed={SEED} title={TITLE} />);
 
-    const heading = screen.getByRole("heading", { name: TITLE });
-    expect(within(heading).getByText(TITLE)).not.toHaveClass("hyphens-auto");
+    expect(screen.getByRole("heading").textContent).toBe(TITLE);
   });
 });

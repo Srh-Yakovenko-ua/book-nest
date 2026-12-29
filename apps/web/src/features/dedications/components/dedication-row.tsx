@@ -4,6 +4,7 @@ import type { BookView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -49,7 +50,7 @@ export function DedicationRow({ book, onOpen }: DedicationRowProps) {
             className="relative z-10 line-clamp-2 rounded-sm transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
             href={bookHref}
           >
-            {book.title}
+            <HyphenatedName text={book.title} />
           </Link>
         </h3>
         <p className="line-clamp-1 text-xs text-muted-foreground">

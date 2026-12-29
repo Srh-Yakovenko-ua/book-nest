@@ -57,7 +57,7 @@ export function SeriesCardCover({
             name="layers"
             size={14}
           />
-          <span className="font-heading text-lg font-bold text-accent-foreground/85">
+          <span className="font-heading text-lg font-bold text-accent-foreground">
             {seriesInitials(name)}
           </span>
         </div>

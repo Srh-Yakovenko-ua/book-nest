@@ -4,6 +4,7 @@ import type { BookView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -28,7 +29,7 @@ export function DedicationCard({ book, onOpen }: DedicationCardProps) {
   const favoriteLabel = book.isFavoriteDedication ? t("removeFavorite") : t("addFavorite");
 
   return (
-    <article className="group relative flex h-full w-full flex-col gap-3 rounded-[18px] border border-border bg-card p-4 shadow-card transition-[box-shadow,border-color] duration-200 ease-out hover:border-accent-border hover:shadow-hover motion-reduce:transition-none">
+    <article className="group @container/dedication-card relative flex h-full w-full flex-col gap-3 rounded-[18px] border border-border bg-card p-4 shadow-card transition-[box-shadow,border-color] duration-200 ease-out hover:border-accent-border hover:shadow-hover motion-reduce:transition-none">
       <div className="relative z-10 flex items-start gap-3">
         <Link
           className="shrink-0 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -44,12 +45,12 @@ export function DedicationCard({ book, onOpen }: DedicationCardProps) {
           />
         </Link>
         <div className="flex min-w-0 flex-col gap-1">
-          <h3 className="font-heading text-sm leading-snug font-semibold text-ink sm:text-lg">
+          <h3 className="font-heading text-sm leading-snug font-bold text-ink max-sm:font-semibold sm:@card-name/dedication-card:text-lg sm:@card-name/dedication-card:font-semibold">
             <Link
               className="line-clamp-2 rounded-sm transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
               href={bookHref}
             >
-              {book.title}
+              <HyphenatedName text={book.title} />
             </Link>
           </h3>
           <p className="line-clamp-1 text-xs text-muted-foreground">

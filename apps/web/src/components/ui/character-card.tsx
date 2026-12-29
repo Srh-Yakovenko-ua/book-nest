@@ -3,6 +3,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,7 @@ import { useIsTextClamped } from "@/hooks/use-is-text-clamped";
 import { cn } from "@/lib/utils";
 
 const characterCardVariants = cva(
-  "flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 ease-out motion-reduce:transition-none",
+  "@container/character-card flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 ease-out motion-reduce:transition-none",
   {
     variants: {
       density: {
@@ -267,7 +268,7 @@ function ClampedCardName({ link, name }: { link: CharacterCardLink | undefined; 
 
   return (
     <h3
-      className="font-heading text-[1.0625rem] leading-tight font-semibold text-ink sm:text-lg"
+      className="font-heading text-[1.0625rem] leading-tight font-normal text-ink max-sm:font-semibold sm:@character-card/character-card:text-lg sm:@character-card/character-card:font-semibold"
       onBlur={() => setIsNameRevealed(false)}
       onFocus={revealOnKeyboardFocus}
     >
@@ -275,7 +276,7 @@ function ClampedCardName({ link, name }: { link: CharacterCardLink | undefined; 
         <Tooltip onOpenChange={revealOnlyWhenClamped} open={isClamped && isNameRevealed}>
           <TooltipTrigger asChild>
             <span className="relative line-clamp-2 wrap-anywhere" ref={ref}>
-              {name}
+              <HyphenatedName text={name} />
             </span>
           </TooltipTrigger>
           <TooltipContent className="max-w-80 break-words">{name}</TooltipContent>

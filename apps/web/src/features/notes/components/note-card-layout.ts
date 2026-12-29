@@ -7,7 +7,6 @@ type NoteCardLayoutSpec = {
   gate: SpoilerGateVariant;
   preview: string;
   shell: string;
-  title: string;
   triggerRadius: NoteCardTriggerRadius;
 };
 
@@ -35,7 +34,6 @@ export const NOTE_CARD_LAYOUT = {
     preview: "line-clamp-3",
     shell:
       "relative isolate flex w-full min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3",
-    title: "text-sm",
     triggerRadius: NOTE_CARD_TRIGGER_RADIUS.lg,
   },
   embedded: {
@@ -43,7 +41,6 @@ export const NOTE_CARD_LAYOUT = {
     gate: "whole",
     preview: "line-clamp-5",
     shell: NOTE_CARD_SHELL,
-    title: "text-base",
     triggerRadius: NOTE_CARD_TRIGGER_RADIUS.xl,
   },
   grid: {
@@ -51,7 +48,6 @@ export const NOTE_CARD_LAYOUT = {
     gate: "whole",
     preview: "line-clamp-3",
     shell: NOTE_CARD_SHELL,
-    title: "text-base",
     triggerRadius: NOTE_CARD_TRIGGER_RADIUS.xl,
   },
   list: {
@@ -59,7 +55,6 @@ export const NOTE_CARD_LAYOUT = {
     gate: "whole",
     preview: "line-clamp-5",
     shell: NOTE_CARD_SHELL,
-    title: "text-base",
     triggerRadius: NOTE_CARD_TRIGGER_RADIUS.xl,
   },
 } as const satisfies Record<string, NoteCardLayoutSpec>;

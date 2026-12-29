@@ -17,7 +17,7 @@ import { type StatusEntry } from "@/lib/book-status";
 import { cn } from "@/lib/utils";
 
 const bookCardVariants = cva(
-  "group/book-card relative flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 ease-out motion-reduce:transition-none",
+  "group/book-card @container/book-card relative flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 ease-out motion-reduce:transition-none",
   {
     variants: {
       interactive: {
@@ -221,7 +221,7 @@ function BookCard({
       <div className={cn("flex min-w-0 flex-1 flex-col gap-1.5 p-4", compact?.body)}>
         <h3
           className={cn(
-            "line-clamp-2 font-heading text-[1.0625rem] leading-tight font-semibold text-ink sm:line-clamp-3 sm:text-lg",
+            "line-clamp-2 font-heading text-[1.0625rem] leading-tight font-bold text-ink max-sm:font-semibold sm:line-clamp-3 sm:@book-card/book-card:text-lg sm:@book-card/book-card:font-semibold",
             compact?.title,
           )}
         >
@@ -229,7 +229,7 @@ function BookCard({
             <HyphenatedName text={title} />
           ) : (
             <LinkComp
-              className="font-semibold text-ink no-underline transition-colors group-hover/book-card:text-primary after:absolute after:inset-0"
+              className="text-ink no-underline transition-colors group-hover/book-card:text-primary after:absolute after:inset-0"
               href={href}
             >
               <HyphenatedName text={title} />

@@ -32,6 +32,10 @@
   --leading-section: 1.3;
   --tracking-group: 0.06em;
 
+  --container-book-card: 14.5rem;
+  --container-card-name: 12.5rem;
+  --container-character-card: 19.875rem;
+  --container-series-hyphenated: 11rem;
   --container-title-wide: 10rem;
   --container-toolbar-narrow: 20rem;
   --container-toolbar: 37.5rem;

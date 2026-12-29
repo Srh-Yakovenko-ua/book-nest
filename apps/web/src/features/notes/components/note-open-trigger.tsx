@@ -26,7 +26,7 @@ export function NoteOpenTrigger({
   titleId,
 }: NoteOpenTriggerProps) {
   const t = useTranslations("notes.card");
-  const { title: titleClassName, triggerRadius } = NOTE_CARD_LAYOUT[layout];
+  const { triggerRadius } = NOTE_CARD_LAYOUT[layout];
 
   if (title === null) {
     return (
@@ -44,10 +44,7 @@ export function NoteOpenTrigger({
 
   return (
     <Heading
-      className={cn(
-        "w-full min-w-0 font-heading leading-snug font-semibold wrap-anywhere text-ink",
-        titleClassName,
-      )}
+      className="w-full min-w-0 font-sans text-base leading-snug font-semibold wrap-anywhere text-ink"
       id={titleId}
     >
       <button

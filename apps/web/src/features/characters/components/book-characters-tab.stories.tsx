@@ -161,7 +161,9 @@ async function hoverCard(pointer: RealPointer, card: HTMLElement) {
 }
 
 async function hoverNameText(pointer: RealPointer, card: HTMLElement, name: string) {
-  await pointer.hover(within(card).getByText(name), { position: LAYOUT.nameTextPoint });
+  await pointer.hover(within(card).getByRole("heading", { name }), {
+    position: LAYOUT.nameTextPoint,
+  });
 }
 
 function jsonResponse(status: number, body: unknown): Response {
