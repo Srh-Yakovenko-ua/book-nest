@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link, useRouter } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 
 import { characterCatalogArrival } from "../model/character-catalog-arrival";
 import { DeleteCharacterDialog } from "./delete-character-dialog";
@@ -73,7 +74,7 @@ export function CharacterDetailsActionsMenu({
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={tCard("menu")}
-            className={className}
+            className={cn("max-sm:touch-target", className)}
             ref={menuTriggerRef}
             size="icon"
             variant="outline"

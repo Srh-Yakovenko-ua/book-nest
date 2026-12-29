@@ -307,7 +307,7 @@ function CharacterBooksList({
                   aria-controls={isSearchOpen ? searchRegionId : undefined}
                   aria-expanded={isSearchOpen}
                   aria-label={searchToggleLabel}
-                  className="aria-expanded:border-accent-border"
+                  className="aria-expanded:border-accent-border max-sm:touch-target"
                   onClick={isSearchOpen ? closeSearch : openSearch}
                   size="icon"
                   variant="secondary"

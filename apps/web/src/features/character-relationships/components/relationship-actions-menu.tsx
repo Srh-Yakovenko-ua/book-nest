@@ -48,7 +48,7 @@ export function RelationshipActionsMenu({
       <DropdownMenuTrigger asChild>
         <Button
           aria-label={label ?? t("menu", participantNames)}
-          className="relative z-10 -mt-1 -mr-1 shrink-0"
+          className="relative z-10 -mt-1 -mr-1 shrink-0 max-sm:touch-target"
           ref={triggerRef}
           size="icon-sm"
           variant="ghost"

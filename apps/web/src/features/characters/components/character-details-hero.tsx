@@ -78,11 +78,12 @@ export function CharacterDetailsHero({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2 [grid-area:actions]">
+        <div className="flex items-center gap-2 touch-group-1 [grid-area:actions]">
           <Button
             aria-label={isFavorite ? tCard("unfavorite") : tCard("favorite")}
             aria-pressed={isFavorite}
             className={cn(
+              "max-sm:touch-target",
               "rounded-lg border-[1.5px] transition-all duration-[180ms] ease-out max-sm:size-10",
               isFavorite
                 ? "border-brand bg-brand text-white shadow-btn hover:border-primary-hover hover:bg-primary-hover hover:text-white dark:hover:bg-primary-hover [&_svg]:animate-[heart-pop_320ms_ease]"

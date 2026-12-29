@@ -47,7 +47,7 @@ function SignedIn({ email, name }: { email: string; name: string }) {
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={t("session.accountMenu")}
-            className="size-9 rounded-full p-0 hover:bg-muted"
+            className="size-9 rounded-full p-0 hover:bg-muted max-sm:touch-target"
             ref={accountMenuTriggerRef}
             size="icon"
             variant="ghost"

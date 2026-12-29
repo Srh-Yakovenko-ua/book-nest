@@ -240,7 +240,7 @@ function RowHint({ label, name }: { label: string; name: string }) {
     <TooltipHint label={label}>
       <button
         aria-label={name}
-        className="relative shrink-0 cursor-help rounded-sm text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="relative shrink-0 cursor-help rounded-sm text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:after:absolute max-sm:after:-inset-1.5"
         type="button"
       >
         <UiIcon aria-hidden name="info" size={13} />

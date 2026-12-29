@@ -53,7 +53,13 @@ export function CharacterImpressionCard({
         action={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button aria-label={t("menu")} ref={menuRef} size="icon-sm" variant="ghost">
+              <Button
+                aria-label={t("menu")}
+                className="max-sm:touch-target"
+                ref={menuRef}
+                size="icon-sm"
+                variant="ghost"
+              >
                 <UiIcon className="text-muted-foreground" name="more" size={16} />
               </Button>
             </DropdownMenuTrigger>

@@ -279,7 +279,7 @@ function KpiHint({ text }: { text: string }) {
     <Tooltip>
       <TooltipTrigger
         aria-label={text}
-        className="cursor-help text-muted-foreground transition-colors hover:text-foreground"
+        className="relative cursor-help text-muted-foreground transition-colors hover:text-foreground max-sm:after:absolute max-sm:after:-inset-1.5"
         type="button"
       >
         <UiIcon name="info" size={13} />

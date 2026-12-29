@@ -108,7 +108,7 @@ export function NotificationBell() {
         <PopoverTrigger asChild>
           <Button
             aria-label={unreadLabel ?? t("bell.ariaLabel")}
-            className="relative size-9 rounded-lg text-muted-foreground transition-all duration-150 hover:bg-muted hover:text-foreground"
+            className="relative size-9 rounded-lg text-muted-foreground transition-all duration-150 hover:bg-muted hover:text-foreground max-sm:touch-target"
             size="icon"
             variant="ghost"
           >

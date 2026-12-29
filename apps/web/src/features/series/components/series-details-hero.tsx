@@ -202,7 +202,7 @@ export function SeriesDetailsHero({
             <DropdownMenuTrigger asChild>
               <Button
                 aria-label={t("menu")}
-                className="shrink-0"
+                className="shrink-0 max-sm:touch-target"
                 ref={menuTriggerRef}
                 size="icon"
                 variant="outline"

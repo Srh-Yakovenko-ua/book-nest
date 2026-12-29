@@ -172,7 +172,7 @@ function StoreDrilldownAction({
       <Button
         aria-label={label}
         asChild
-        className="-mt-0.5 shrink-0"
+        className="-mt-0.5 shrink-0 max-sm:touch-target"
         size="icon-sm"
         variant="ghost"
       >
@@ -186,7 +186,12 @@ function StoreDrilldownAction({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button aria-label={label} className="-mt-0.5 shrink-0" size="icon-sm" variant="ghost">
+        <Button
+          aria-label={label}
+          className="-mt-0.5 shrink-0 max-sm:touch-target"
+          size="icon-sm"
+          variant="ghost"
+        >
           <UiIcon name="chevron-down" size={16} />
         </Button>
       </DropdownMenuTrigger>

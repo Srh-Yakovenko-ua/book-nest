@@ -94,7 +94,13 @@ export function PublisherDetailsHero({
         {details.isCustom ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button aria-label={t("menu")} ref={actionsMenuRef} size="icon" variant="outline">
+              <Button
+                aria-label={t("menu")}
+                className="max-sm:touch-target"
+                ref={actionsMenuRef}
+                size="icon"
+                variant="outline"
+              >
                 <UiIcon name="more" size={18} />
               </Button>
             </DropdownMenuTrigger>

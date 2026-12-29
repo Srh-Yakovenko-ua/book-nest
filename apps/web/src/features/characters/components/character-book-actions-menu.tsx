@@ -73,7 +73,7 @@ export function CharacterBookActionsMenu({
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={t("menu")}
-            className="shrink-0 max-sm:size-10"
+            className="shrink-0 max-sm:touch-target max-sm:size-10"
             ref={menuTriggerRef}
             size="icon"
             variant="outline"

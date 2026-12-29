@@ -179,7 +179,7 @@ function CharacterCard({
           <div
             className={cn(
               slots.actions,
-              "flex shrink-0 items-center gap-0.5",
+              "flex shrink-0 items-center gap-0.5 touch-group-0.25",
               link !== undefined && "relative z-10",
             )}
           >

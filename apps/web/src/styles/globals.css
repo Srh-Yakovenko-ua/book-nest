@@ -492,12 +492,63 @@
   }
 }
 
+@utility touch-target {
+  &::after {
+    content: "";
+    position: absolute;
+    top: min(0px, var(--touch-top, calc((100% - 2.75rem) / 2)));
+    bottom: min(0px, var(--touch-bottom, calc((100% - 2.75rem) / 2)));
+    inset-inline-start: min(0px, var(--touch-start, calc((100% - 2.75rem) / 2)));
+    inset-inline-end: min(0px, var(--touch-end, calc((100% - 2.75rem) / 2)));
+  }
+}
+
+@utility touch-group-* {
+  --touch-reach: calc(var(--spacing) * --value(number));
+
+  & > * {
+    --touch-start: calc(-1 * var(--touch-reach));
+    --touch-end: calc(-1 * var(--touch-reach));
+  }
+
+  & > :first-child {
+    --touch-start: max(
+      calc(100% - 2.75rem + var(--touch-reach)),
+      calc(-1 * var(--touch-outer, 2.75rem))
+    );
+  }
+
+  & > :last-child {
+    --touch-end: calc(100% - 2.75rem + var(--touch-reach));
+  }
+
+  & > :only-child {
+    --touch-start: initial;
+    --touch-end: initial;
+  }
+}
+
+@utility touch-outer-* {
+  --touch-outer: calc(var(--spacing) * --value(number));
+}
+
+@utility touch-rows-* {
+  --touch-top: calc(-1 * var(--spacing) * --value(number));
+  --touch-bottom: calc(-1 * var(--spacing) * --value(number));
+}
+
+@utility touch-top-* {
+  --touch-top: calc(-1 * var(--spacing) * --value(number));
+  --touch-bottom: calc(100% - 2.75rem + var(--spacing) * --value(number));
+}
+
 @utility touch-zone {
   &::after {
     content: "";
     position: absolute;
     inset-inline: 0;
-    inset-block: min(0px, calc((100% - 2.75rem) / 2));
+    top: min(0px, var(--touch-top, calc((100% - 2.75rem) / 2)));
+    bottom: min(0px, var(--touch-bottom, calc((100% - 2.75rem) / 2)));
   }
 }
 

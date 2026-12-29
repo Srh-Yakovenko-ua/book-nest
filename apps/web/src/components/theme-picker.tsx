@@ -59,6 +59,7 @@ export function ThemePicker({ triggerClassName }: { triggerClassName?: string })
         <Button
           aria-label={t("ariaLabel")}
           className={cn(
+            "max-sm:touch-target",
             "size-9 rounded-lg text-muted-foreground transition-all duration-150 hover:bg-muted hover:text-foreground",
             triggerClassName,
           )}

@@ -63,7 +63,7 @@ export function ListBookMenu({
           <Button
             aria-disabled={disabled || undefined}
             aria-label={t("actions", { title: book.title })}
-            className="size-8 rounded-lg border-[1.5px] border-border bg-card text-muted-foreground transition-all duration-[180ms] ease-out hover:border-brand hover:bg-accent hover:text-brand aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:hover:bg-accent"
+            className="size-8 rounded-lg border-[1.5px] border-border bg-card text-muted-foreground transition-all duration-[180ms] ease-out hover:border-brand hover:bg-accent hover:text-brand aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:touch-target dark:hover:bg-accent"
             data-list-book-actions=""
             size="icon-sm"
             variant="ghost"

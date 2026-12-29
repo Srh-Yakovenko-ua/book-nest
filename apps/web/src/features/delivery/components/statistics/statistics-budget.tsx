@@ -75,7 +75,7 @@ export function StatisticsBudget({
           <Tooltip>
             <TooltipTrigger
               aria-label={t("scopeHint")}
-              className="text-muted-foreground"
+              className="relative text-muted-foreground max-sm:after:absolute max-sm:after:-inset-1.5"
               type="button"
             >
               <UiIcon name="info" size={13} />

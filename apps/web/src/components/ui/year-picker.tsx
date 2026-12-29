@@ -109,6 +109,7 @@ export function YearPicker({
         <div className="flex items-center justify-between gap-1">
           <Button
             aria-label={prevLabel}
+            className="max-sm:touch-target"
             disabled={!canGoPrev}
             onClick={() => setPageStart((start) => start - YEARS_PER_PAGE)}
             size="icon-sm"
@@ -120,6 +121,7 @@ export function YearPicker({
           <span className="text-sm font-medium tabular-nums">{rangeLabel}</span>
           <Button
             aria-label={nextLabel}
+            className="max-sm:touch-target"
             disabled={!canGoNext}
             onClick={() => setPageStart((start) => start + YEARS_PER_PAGE)}
             size="icon-sm"
@@ -129,7 +131,7 @@ export function YearPicker({
             <UiIcon name="chevron-right" size={16} />
           </Button>
         </div>
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-3 gap-1 touch-rows-0.5">
           {years.map((year) => (
             <Button
               className="w-full tabular-nums"

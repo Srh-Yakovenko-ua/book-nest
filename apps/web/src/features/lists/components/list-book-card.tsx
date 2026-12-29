@@ -84,7 +84,7 @@ export function ListBookCard({
           genres={libraryBook.genres}
           href={libraryBook.href}
           kebab={
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center gap-0.5 touch-group-0.25">
               <ListBookFavoriteButton isFavorite={book.isFavorite} onToggle={onToggleFavorite} />
               <ListBookMenu
                 book={book}

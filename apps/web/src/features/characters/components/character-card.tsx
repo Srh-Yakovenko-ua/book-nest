@@ -95,6 +95,7 @@ export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProp
             aria-label={t(character.isFavorite ? "unfavorite" : "favorite")}
             aria-pressed={character.isFavorite}
             className={cn(
+              "max-sm:touch-target",
               "size-8 rounded-lg border",
               character.isFavorite
                 ? "border-brand bg-brand text-primary-foreground hover:bg-primary-hover"
@@ -111,7 +112,7 @@ export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProp
             <DropdownMenuTrigger asChild>
               <Button
                 aria-label={t("menu")}
-                className="size-8 rounded-lg border border-border bg-card text-muted-foreground hover:border-brand hover:text-brand"
+                className="size-8 rounded-lg border border-border bg-card text-muted-foreground hover:border-brand hover:text-brand max-sm:touch-target"
                 ref={menuTriggerRef}
                 size="icon-sm"
                 variant="ghost"

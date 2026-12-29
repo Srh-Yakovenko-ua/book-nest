@@ -66,7 +66,7 @@ export function SeriesOrderIssueCard({ issue, onAction, pending }: SeriesOrderIs
           <DropdownMenuTrigger asChild>
             <Button
               aria-label={tCard("moreActions", { series: issue.series.title })}
-              className="absolute top-3 right-3 z-10"
+              className="absolute top-3 right-3 z-10 max-sm:touch-target"
               size="icon-sm"
               variant="ghost"
             >

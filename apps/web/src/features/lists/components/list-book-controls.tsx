@@ -82,6 +82,7 @@ export function ListBookFavoriteButton({
         aria-label={label}
         aria-pressed={isFavorite}
         className={cn(
+          "max-sm:touch-target",
           "size-8 rounded-lg border backdrop-blur-md transition-all duration-[180ms] ease-out",
           isFavorite
             ? "border-brand bg-brand text-white shadow-btn hover:border-primary-hover hover:bg-primary-hover hover:text-white dark:hover:bg-primary-hover"

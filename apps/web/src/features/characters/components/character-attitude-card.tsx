@@ -300,7 +300,7 @@ function GlobalAttitudeSummary({ choice }: { choice: AttitudeChoice }) {
         aria-describedby={`${valueId} ${hintId}`}
         aria-disabled={choice.locked || undefined}
         aria-label={t("editGlobal")}
-        className="shrink-0 aria-disabled:cursor-progress aria-disabled:opacity-60 max-sm:size-10"
+        className="shrink-0 aria-disabled:cursor-progress aria-disabled:opacity-60 max-sm:touch-target max-sm:size-10"
         onClick={startEditing}
         ref={editButtonRef}
         size="icon"

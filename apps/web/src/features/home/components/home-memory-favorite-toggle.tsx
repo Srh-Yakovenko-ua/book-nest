@@ -23,7 +23,7 @@ export function HomeMemoryFavoriteToggle({
       aria-disabled={isPending}
       aria-label={t("favorite")}
       aria-pressed={isFavorite}
-      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:touch-target"
       onClick={() => {
         if (isPending) return;
         onToggle();

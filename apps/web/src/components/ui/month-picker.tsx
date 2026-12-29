@@ -104,6 +104,7 @@ export function MonthPicker({
         <div className="flex items-center justify-between gap-1">
           <Button
             aria-label={previousYearLabel}
+            className="max-sm:touch-target"
             disabled={!canGoPrevious}
             onClick={() => setYear((current) => current - 1)}
             size="icon-sm"
@@ -115,6 +116,7 @@ export function MonthPicker({
           <span className="text-sm font-medium tabular-nums">{year}</span>
           <Button
             aria-label={nextYearLabel}
+            className="max-sm:touch-target"
             disabled={!canGoNext}
             onClick={() => setYear((current) => current + 1)}
             size="icon-sm"
@@ -124,7 +126,7 @@ export function MonthPicker({
             <UiIcon name="chevron-right" size={16} />
           </Button>
         </div>
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-3 gap-1 touch-rows-0.5">
           {months.map((month) => {
             const iso = format(month, MONTH_PICKER.isoFormat);
             return (

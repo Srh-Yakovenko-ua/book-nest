@@ -150,6 +150,7 @@ export function ReadingQueueItem({
           <DropdownMenuTrigger asChild>
             <Button
               aria-label={t("moreActions", { title: book.title })}
+              className="max-sm:touch-target"
               size="icon-sm"
               variant="ghost"
             >

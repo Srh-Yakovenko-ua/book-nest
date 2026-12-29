@@ -30,7 +30,7 @@ export function ListCardMenu({ list, onDelete, onEdit }: ListCardMenuProps) {
       <DropdownMenuTrigger asChild>
         <Button
           aria-label={t("menu", { name: list.name })}
-          className="size-8 rounded-lg border-[1.5px] border-border bg-card text-muted-foreground transition-all duration-[180ms] ease-out hover:border-brand hover:bg-accent hover:text-brand dark:hover:bg-accent"
+          className="size-8 rounded-lg border-[1.5px] border-border bg-card text-muted-foreground transition-all duration-[180ms] ease-out hover:border-brand hover:bg-accent hover:text-brand max-sm:touch-target dark:hover:bg-accent"
           loading={duplicateList.isPending}
           onClick={(event) => event.stopPropagation()}
           size="icon-sm"

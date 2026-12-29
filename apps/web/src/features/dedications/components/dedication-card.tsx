@@ -71,12 +71,13 @@ export function DedicationCard({ book, onOpen }: DedicationCardProps) {
         </blockquote>
       </button>
 
-      <div className="relative z-10 flex items-center gap-1 border-t border-border/60 pt-2.5">
+      <div className="relative z-10 flex items-center gap-1 border-t border-border/60 pt-2.5 touch-group-0.5">
         {dedication === "" ? null : (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("copy")}
+                className="max-sm:touch-target"
                 onClick={() => void copy(dedication)}
                 size="icon-sm"
                 variant="ghost"
@@ -93,7 +94,7 @@ export function DedicationCard({ book, onOpen }: DedicationCardProps) {
             <Button
               aria-label={favoriteLabel}
               aria-pressed={book.isFavoriteDedication}
-              className="ml-auto"
+              className="ml-auto max-sm:touch-target"
               disabled={isTogglingFavorite}
               onClick={() => toggleFavorite(book)}
               size="icon-sm"

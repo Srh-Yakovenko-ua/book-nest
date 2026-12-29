@@ -179,7 +179,7 @@ export function EventActionsMenu({
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={isMasked ? t("maskedMenu") : t("menu", { title: event.title })}
-            className="size-8 rounded-lg border border-border bg-card text-muted-foreground hover:border-brand hover:text-brand"
+            className="size-8 rounded-lg border border-border bg-card text-muted-foreground hover:border-brand hover:text-brand max-sm:touch-target"
             ref={menuTriggerRef}
             size="icon-sm"
             variant="ghost"

@@ -100,6 +100,7 @@ export function HomeActiveBookCard({ book, onAction, opening, today }: HomeActiv
             <DropdownMenuTrigger asChild>
               <Button
                 aria-label={t("menu.label", { title: book.title })}
+                className="max-sm:touch-target"
                 disabled={opening === "primary"}
                 loading={opening === "menu"}
                 size="icon-sm"

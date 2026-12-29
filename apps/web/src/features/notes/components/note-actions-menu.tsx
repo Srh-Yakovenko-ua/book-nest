@@ -30,7 +30,13 @@ export function NoteActionsMenu({ onDelete, onEdit, onUnlink, triggerRef }: Note
     <DropdownMenu>
       <TooltipHint label={t("card.menu")}>
         <DropdownMenuTrigger asChild>
-          <Button aria-label={t("card.menu")} ref={triggerRef} size="icon-sm" variant="ghost">
+          <Button
+            aria-label={t("card.menu")}
+            className="max-sm:touch-target"
+            ref={triggerRef}
+            size="icon-sm"
+            variant="ghost"
+          >
             <UiIcon className="text-muted-foreground" name="more" size={16} />
           </Button>
         </DropdownMenuTrigger>

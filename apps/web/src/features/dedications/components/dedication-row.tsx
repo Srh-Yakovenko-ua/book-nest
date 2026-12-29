@@ -69,12 +69,13 @@ export function DedicationRow({ book, onOpen }: DedicationRowProps) {
         </button>
       </div>
 
-      <div className="relative z-10 flex shrink-0 items-center gap-1">
+      <div className="relative z-10 flex shrink-0 items-center gap-1 touch-group-0.5">
         {dedication === "" ? null : (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("copy")}
+                className="max-sm:touch-target"
                 onClick={() => void copy(dedication)}
                 size="icon-sm"
                 variant="ghost"
@@ -91,6 +92,7 @@ export function DedicationRow({ book, onOpen }: DedicationRowProps) {
             <Button
               aria-label={favoriteLabel}
               aria-pressed={book.isFavoriteDedication}
+              className="max-sm:touch-target"
               disabled={isTogglingFavorite}
               onClick={() => toggleFavorite(book)}
               size="icon-sm"

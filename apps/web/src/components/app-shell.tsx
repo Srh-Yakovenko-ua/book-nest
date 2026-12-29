@@ -214,7 +214,7 @@ function ContentArea({ children }: { children: ReactNode }) {
       />
       <header className="sticky top-0 z-30 flex h-[var(--shell-header-height)] shrink-0 items-center gap-4 border-b border-border/50 bg-background/80 px-4 backdrop-blur-xl backdrop-saturate-150">
         <div className="flex min-w-0 flex-1 items-center">
-          <SidebarTrigger className="size-8 cursor-pointer text-muted-foreground transition-colors duration-150 hover:text-foreground lg:hidden" />
+          <SidebarTrigger className="size-8 cursor-pointer text-muted-foreground transition-colors duration-150 hover:text-foreground max-sm:touch-target lg:hidden" />
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <NotificationBell />

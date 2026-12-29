@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Link, useRouter } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 
 import type { DeletedBookReceipt } from "../model/book-delete";
 
@@ -79,7 +80,7 @@ export function BookDetailsActionsMenu({ book, className }: BookDetailsActionsMe
           <Button
             aria-busy={isBusy || undefined}
             aria-label={t("menu")}
-            className={className}
+            className={cn("max-sm:touch-target", className)}
             ref={menuTriggerRef}
             size="icon"
             variant="outline"

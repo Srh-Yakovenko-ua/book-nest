@@ -133,7 +133,13 @@ function LoanHistoryActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button aria-label={t("menu")} data-loan-trigger={loanId} size="icon" variant="ghost">
+        <Button
+          aria-label={t("menu")}
+          className="max-sm:touch-target"
+          data-loan-trigger={loanId}
+          size="icon"
+          variant="ghost"
+        >
           <UiIcon name="more" size={18} />
         </Button>
       </DropdownMenuTrigger>
