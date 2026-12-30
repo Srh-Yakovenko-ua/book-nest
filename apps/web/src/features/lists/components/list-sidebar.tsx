@@ -15,7 +15,7 @@ type ListSidebarCardProps = {
 };
 
 const SIDEBAR_CARD = {
-  heading: "flex items-center gap-2 font-heading text-sm font-semibold text-ink",
+  heading: "flex items-center gap-2 font-sans text-base font-semibold text-ink",
   icon: "shrink-0 text-primary/70",
   shell:
     "sidebar-card-leaf flex flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-5 shadow-soft",

@@ -236,7 +236,7 @@ export function BookCharactersTab({
       <DetailSectionHeader
         actions={
           showsHeaderAdd ? (
-            <Button onClick={onAdd} ref={addButtonRef}>
+            <Button onClick={onAdd} ref={addButtonRef} size="card">
               <UiIcon name="plus" size={16} />
               {tToolbar("add")}
             </Button>

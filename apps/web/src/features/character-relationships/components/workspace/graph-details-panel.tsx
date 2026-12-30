@@ -57,7 +57,7 @@ const PANEL_STYLES = {
     "flex shrink-0 items-center justify-between gap-2 border-b border-border py-1 pr-1.5 pl-4",
   personHeading: {
     display: "font-heading text-xl font-semibold text-ink",
-    label: "text-sm font-medium text-muted-foreground",
+    label: "font-sans text-sm font-medium text-muted-foreground",
   },
 } as const;
 
@@ -259,7 +259,7 @@ export function GraphDetailsPanel({
       id={id}
     >
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <h2 className="min-w-0 truncate font-heading text-base font-medium">{title}</h2>
+        <h2 className="min-w-0 truncate font-sans text-base font-semibold">{title}</h2>
         <Button
           aria-label={copy.close}
           onClick={() => {

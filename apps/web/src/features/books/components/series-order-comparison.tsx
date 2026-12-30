@@ -44,7 +44,7 @@ export function SeriesOrderComparison({
                   ? t("notInQueue")
                   : t("queuePosition", { position: row.queuePosition })
               }
-              className="mt-1 inline-flex min-w-9 items-center justify-center rounded-sm bg-secondary px-1.5 text-[11px] font-medium text-muted-foreground tabular-nums"
+              className="mt-1 inline-flex min-w-9 items-center justify-center rounded-sm bg-secondary px-1.5 text-xs font-medium text-muted-foreground tabular-nums"
             >
               <span aria-hidden>{row.queuePosition === null ? "—" : `#${row.queuePosition}`}</span>
             </span>

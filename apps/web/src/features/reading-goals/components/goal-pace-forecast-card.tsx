@@ -94,7 +94,7 @@ function GoalForecast({ goal }: GoalPaceForecastCardProps) {
 
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-4">
-      <h3 className="text-xs font-normal text-muted-foreground">{t("title")}</h3>
+      <h3 className="font-sans text-xs font-normal text-muted-foreground">{t("title")}</h3>
       <p className="font-heading text-lg leading-tight font-semibold text-ink">
         {formatDateLong(projectedCompletionDate, locale)}
       </p>

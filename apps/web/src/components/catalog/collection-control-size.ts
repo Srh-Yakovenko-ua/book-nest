@@ -5,7 +5,7 @@ export const COLLECTION_CONTROL_SIZE = {
   quickChip: "h-11 rounded-full sm:h-8.5",
   quickChipWidths: ["w-20", "w-24", "w-16", "w-28"],
   results: "h-5 w-40 rounded-sm",
-  search: "w-full rounded-md",
+  search: "w-full rounded-lg",
   sortTrigger: "rounded-lg",
   sortWidth: {
     auto: "min-w-0 grow basis-40 @toolbar/collection-toolbar:w-64 @toolbar/collection-toolbar:grow-0 @toolbar/collection-toolbar:basis-auto @6xl/collection-toolbar:w-80 group-data-[variant=detail]/collection-toolbar:@toolbar/collection-toolbar:w-52 group-data-[variant=detail]/collection-toolbar:@toolbar-detail/collection-toolbar:w-64",

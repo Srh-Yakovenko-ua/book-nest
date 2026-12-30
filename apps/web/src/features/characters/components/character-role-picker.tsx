@@ -125,7 +125,7 @@ export function CharacterRolePicker({ customRoles, onChange, value }: CharacterR
         <PopoverAnchor asChild>
           <div
             className={cn(
-              "relative flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-md border border-input bg-field py-2 pl-2.5 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
+              "relative flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-lg border border-input bg-field py-2 pl-2.5 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
               atLimit ? "pr-2.5" : "pr-9",
             )}
             onPointerDown={openFromContainer}
@@ -145,7 +145,7 @@ export function CharacterRolePicker({ customRoles, onChange, value }: CharacterR
             ))}
             <div
               className={cn(
-                "relative h-10 max-w-full min-w-fit flex-1 text-[0.9375rem]",
+                "relative h-10 max-w-full min-w-fit flex-1 text-base",
                 atLimit && "basis-full",
               )}
             >
@@ -158,7 +158,7 @@ export function CharacterRolePicker({ customRoles, onChange, value }: CharacterR
               </span>
               <CommandPrimitive.Input
                 aria-describedby={`${hintId} ${countId}`}
-                className="absolute inset-0 w-full border-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted-foreground read-only:cursor-not-allowed"
+                className="absolute inset-0 w-full border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted-foreground read-only:cursor-not-allowed"
                 maxLength={limits.customNameMaxLength}
                 onClick={() => setOpen(true)}
                 onFocus={() => setOpen(true)}

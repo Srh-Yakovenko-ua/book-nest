@@ -42,7 +42,7 @@ export function ReadingHistoryList({
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h3 className="font-heading text-base font-semibold text-ink" ref={headingRef}>
+        <h3 className="font-sans text-base font-semibold text-ink" ref={headingRef}>
           {t("allUpdates")}
         </h3>
         <ReadingHistorySortControl onValueChange={onSortChange} value={sort} />

@@ -80,7 +80,7 @@ export function SeriesBeforeContinuationBlock({
     >
       <div className="flex flex-col gap-0.5">
         <h2
-          className="flex items-center gap-1.5 font-heading text-sm font-semibold text-ink"
+          className="flex items-center gap-1.5 font-sans text-base font-semibold text-ink"
           id={titleId}
         >
           <UiIcon aria-hidden className="text-primary" name="layers" size={16} />
@@ -104,7 +104,7 @@ export function SeriesBeforeContinuationBlock({
             <UiIcon aria-hidden name={CONTINUATION_STATES[state].icon} size={12} />
             {t(`status.${state}`)}
           </Badge>
-          <p className="line-clamp-2 font-heading text-sm leading-snug font-semibold wrap-anywhere text-ink">
+          <p className="line-clamp-2 font-heading text-sm leading-snug font-semibold wrap-anywhere text-ink sm:line-clamp-3 sm:text-lg">
             {continuation.title}
           </p>
           <p className="line-clamp-1 text-xs wrap-anywhere text-muted-foreground">
@@ -124,7 +124,7 @@ export function SeriesBeforeContinuationBlock({
         </div>
       </div>
 
-      <Button asChild className="justify-between" variant="secondary">
+      <Button asChild className="justify-between" size="card" variant="secondary">
         <MobilePageOverviewLink href={bookHref}>
           {t(`cta.${state}`)}
           <UiIcon aria-hidden name="chevron-right" size={16} />
@@ -133,7 +133,7 @@ export function SeriesBeforeContinuationBlock({
 
       <div aria-labelledby={recapTitleId} className="flex flex-col gap-2" role="group">
         <div className="flex flex-col gap-0.5">
-          <h3 className="font-heading text-sm font-semibold text-ink" id={recapTitleId}>
+          <h3 className="font-sans text-base font-semibold text-ink" id={recapTitleId}>
             {t("recapTitle")}
           </h3>
           <p className="text-xs text-muted-foreground">{t("recapSubtitle")}</p>
@@ -147,7 +147,7 @@ export function SeriesBeforeContinuationBlock({
       </div>
 
       {totalCount > notes.length ? (
-        <Button asChild className="justify-between" variant="ghost">
+        <Button asChild className="justify-between" size="card" variant="ghost">
           <MobilePageOverviewLink href={notesArchiveHref("series", series.id)}>
             {t("viewAll")}
             <UiIcon aria-hidden name="arrow-right" size={16} />

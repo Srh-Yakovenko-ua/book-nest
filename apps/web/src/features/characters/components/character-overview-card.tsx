@@ -33,7 +33,7 @@ export function CharacterOverviewCard({ groups, icon, title }: CharacterOverview
         <Fragment key={group.key}>
           {index === 0 ? null : <Separator />}
           <div className="flex flex-col gap-4">
-            <h3 className="min-w-0 text-sm font-semibold text-ink">{group.title}</h3>
+            <h3 className="min-w-0 font-sans text-base font-semibold text-ink">{group.title}</h3>
             {group.content}
           </div>
         </Fragment>

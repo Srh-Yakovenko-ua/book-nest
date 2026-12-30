@@ -39,7 +39,7 @@ export function SeriesDetailsAbout({ details }: SeriesDetailsAboutProps) {
       {description.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("descriptionEmpty")}</p>
       ) : (
-        <p className="text-sm leading-relaxed whitespace-pre-line text-foreground/90">
+        <p className="text-sm leading-relaxed whitespace-pre-line text-foreground-soft">
           {description}
         </p>
       )}

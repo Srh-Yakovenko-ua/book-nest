@@ -73,7 +73,7 @@ export function RelationshipGraphCanvasActions({
 
   return (
     <>
-      <Panel className="flex max-w-2/3 flex-wrap gap-2" position="bottom-left">
+      <Panel className="flex max-w-2/3 flex-wrap gap-2 max-sm:gap-y-3" position="bottom-left">
         <Button disabled={layout.isSaving} onClick={saveLayout} size="sm" variant="secondary">
           <UiIcon name="bookmark" size={14} />
           {layout.isSaving ? t("layout.saving") : t("layout.save")}

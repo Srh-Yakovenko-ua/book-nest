@@ -66,7 +66,7 @@ export function NotificationRow({ locale, notification, onMarkRead }: Notificati
             {formatRelativeTime(notification.createdAt, locale)}
           </time>
           {target.kind === "trashed" ? (
-            <span className="rounded-sm bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+            <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
               {t("entityState.trashed")}
             </span>
           ) : null}

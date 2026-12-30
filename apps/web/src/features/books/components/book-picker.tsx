@@ -111,7 +111,7 @@ export function BookPickerResults({
                 <BookPickerCaption book={book} edition={edition} />
                 {readingBase === undefined ? null : (
                   <StatusBadge
-                    className="self-start max-sm:h-5 max-sm:gap-1 max-sm:px-2 max-sm:text-[0.6875rem] max-sm:[&>svg]:size-3"
+                    className="self-start max-sm:h-5 max-sm:gap-1 max-sm:px-2 max-sm:text-xs max-sm:[&>svg]:size-3"
                     entry={{ ...readingBase, label: tStatus(book.readingStatus) }}
                   />
                 )}

@@ -18,7 +18,7 @@ type TagNameCapsuleProps = {
 };
 
 const TAG_NAME_FIT = {
-  card: { capsule: "", name: "" },
+  card: { capsule: "", name: "line-clamp-2 wrap-anywhere whitespace-normal" },
   row: { capsule: "md:max-w-none md:shrink-0", name: "md:overflow-visible md:text-clip" },
 } as const;
 

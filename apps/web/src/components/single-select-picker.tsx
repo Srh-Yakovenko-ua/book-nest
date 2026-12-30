@@ -288,7 +288,6 @@ export function SingleSelectPicker<TOption extends Identified, TValue extends Id
           aria-invalid={invalid}
           aria-label={labels.search}
           autoComplete="off"
-          className="h-11 sm:h-10"
           disabled={disabled}
           id={id}
           isClearable={!disabled}

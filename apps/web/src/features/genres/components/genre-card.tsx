@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import { useId, useRef, useState } from "react";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Card } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -51,11 +52,11 @@ export function GenreCard({ genre }: GenreCardProps) {
   }
 
   return (
-    <Card className="group relative flex h-full flex-col gap-3.5 border border-border bg-card p-4 shadow-card transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent-border hover:shadow-hover active:translate-y-0 active:shadow-card has-[a:focus-visible]:border-ring has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+    <Card className="group @container/genre-card relative flex h-full flex-col gap-3.5 border border-border bg-card p-4 shadow-card transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent-border hover:shadow-hover active:translate-y-0 active:shadow-card has-[a:focus-visible]:border-ring has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
       <div className="flex items-start gap-3">
         <GenreBadge genreKey={genre.key} size="card" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h3 className="line-clamp-2 min-h-[2lh] font-heading text-base font-semibold break-words text-ink">
+          <h3 className="line-clamp-2 min-h-[2lh] font-heading text-base font-semibold text-ink sm:line-clamp-3 sm:@3xs/genre-card:text-lg">
             <Link
               aria-describedby={averageRating === null ? undefined : ratingContextId}
               className="outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']"
@@ -70,7 +71,7 @@ export function GenreCard({ genre }: GenreCardProps) {
               onPointerLeave={() => setRatingHint((prev) => ({ ...prev, hovered: false }))}
               onPointerMove={averageRating === null ? undefined : trackRatingHover}
             >
-              {genre.label}
+              <HyphenatedName text={genre.label} />
             </Link>
           </h3>
           <p className="text-xs text-muted-foreground">
@@ -143,7 +144,7 @@ function GenreCoverStrip({ genre }: { genre: GenreStatsView }) {
         <span
           className={cn(
             GENRE_CARD_STYLES.coverTile,
-            "grid place-items-center bg-secondary text-[11px] font-medium text-muted-foreground tabular-nums",
+            "grid place-items-center bg-secondary text-xs font-medium text-muted-foreground tabular-nums",
           )}
         >
           +{preview.hiddenBooksCount}

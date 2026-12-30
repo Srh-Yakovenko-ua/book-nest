@@ -44,7 +44,7 @@ export function ListCardCoversEmpty({ label }: { label: string }) {
   return (
     <div className={`relative ${LIST_CARD_COVERS_ROW}`}>
       <span aria-hidden className="aspect-[3/4]" />
-      <span className="absolute inset-0 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-accent/40 px-3 text-center text-[0.8125rem] text-muted-foreground">
+      <span className="absolute inset-0 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-accent/40 px-3 text-center text-sm text-muted-foreground">
         <UiIcon aria-hidden className="shrink-0 text-icon" name="list" size={16} />
         {label}
       </span>

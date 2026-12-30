@@ -81,8 +81,8 @@ export function ReadingProgressBlock({ book, onViewFullHistory }: ReadingProgres
           query={query}
         />
 
-        <div className="flex flex-col gap-2">
-          <Button className="w-full" onClick={openPrimary}>
+        <div className="flex flex-col gap-2 max-sm:gap-y-3">
+          <Button className="w-full" onClick={openPrimary} size="card">
             <UiIcon name={primary.icon} size={16} />
             {tIntents(primary.labelKey)}
           </Button>

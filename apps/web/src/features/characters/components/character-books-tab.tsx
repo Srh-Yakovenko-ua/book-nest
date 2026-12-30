@@ -180,7 +180,7 @@ function AddAppearanceButton({ onClick }: { onClick: () => void }) {
   const t = useTranslations("characters.page.hub.books.addAppearance");
 
   return (
-    <Button aria-haspopup="dialog" onClick={onClick}>
+    <Button aria-haspopup="dialog" onClick={onClick} size="card">
       <UiIcon name="plus" size={16} />
       {t("action")}
     </Button>
@@ -307,7 +307,7 @@ function CharacterBooksList({
                   aria-controls={isSearchOpen ? searchRegionId : undefined}
                   aria-expanded={isSearchOpen}
                   aria-label={searchToggleLabel}
-                  className="aria-expanded:border-accent-border"
+                  className="aria-expanded:border-accent-border max-sm:touch-target"
                   onClick={isSearchOpen ? closeSearch : openSearch}
                   size="icon"
                   variant="secondary"

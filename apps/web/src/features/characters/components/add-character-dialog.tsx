@@ -435,12 +435,13 @@ function AddCharacterPicker({
                 ) : null}
 
                 {canCreate ? (
-                  <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-2 max-sm:gap-y-3">
                     <Button
                       className="w-full justify-start"
                       disabled={isWriteBlocked}
                       loading={busyIntent === "quick"}
                       onClick={() => void requestCreate("quick")}
+                      size="card"
                       type="button"
                       variant="secondary"
                     >
@@ -453,6 +454,7 @@ function AddCharacterPicker({
                         disabled={isWriteBlocked}
                         loading={busyIntent === "details"}
                         onClick={() => void requestCreate("details")}
+                        size="card"
                         type="button"
                         variant="ghost"
                       >
@@ -526,7 +528,9 @@ function CandidateRow({
 function CandidateSection({ children, title }: { children: ReactNode; title: string }) {
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <h3 className="font-sans text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        {title}
+      </h3>
       <ul className="flex flex-col gap-2">{children}</ul>
     </section>
   );

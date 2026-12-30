@@ -44,7 +44,7 @@ export function ListGoalCard({ bookCount, listId, listName }: ListGoalCardProps)
 
   return (
     <section className="sidebar-card-leaf flex flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-5 shadow-soft">
-      <h2 className="flex items-center gap-2 font-heading text-sm font-semibold text-ink">
+      <h2 className="flex items-center gap-2 font-sans text-base font-semibold text-ink">
         <UiIcon aria-hidden className="shrink-0 text-primary/70" name="target" size={20} />
         {t("title")}
       </h2>
@@ -86,7 +86,9 @@ function ActiveGoalBody({ goal }: { goal: ReadingGoalView }) {
   return (
     <>
       <div className="flex flex-col gap-0.5">
-        <p className="font-heading text-sm leading-snug font-medium text-ink">{goalTitle(goal)}</p>
+        <p className="font-heading text-sm leading-snug font-semibold text-ink sm:text-lg">
+          {goalTitle(goal)}
+        </p>
         <p className="text-xs text-muted-foreground">
           {t("deadline", { date: formatDateShort(goal.deadline, locale) })}
         </p>
@@ -154,6 +156,7 @@ function CardBody({
             disabled={bookCount === 0}
             onClick={onCreate}
             ref={openerRef}
+            size="card"
             variant="secondary"
           >
             <UiIcon name="plus" size={16} />
@@ -173,7 +176,13 @@ function CardBody({
             <UiIcon aria-hidden name="alert-circle" size={16} />
             {t("loadError")}
           </p>
-          <Button className="w-full" loading={isRetrying} onClick={onRetry} variant="secondary">
+          <Button
+            className="w-full"
+            loading={isRetrying}
+            onClick={onRetry}
+            size="card"
+            variant="secondary"
+          >
             <UiIcon name="refresh" size={16} />
             {t("retry")}
           </Button>
@@ -219,7 +228,7 @@ function ClosedGoalBody({
     <>
       <p
         className={cn(
-          "flex items-center gap-1.5 font-heading text-sm font-medium",
+          "flex items-center gap-1.5 font-sans text-sm font-medium",
           isCompleted ? "text-success" : "text-warning",
         )}
       >
@@ -229,7 +238,13 @@ function ClosedGoalBody({
       <p className="text-xs text-muted-foreground tabular-nums">{detail()}</p>
       <div className="flex flex-col gap-2">
         <ViewGoalButton goalId={goal.id} />
-        <Button className="w-full" onClick={onCreateNew} ref={openerRef} variant="secondary">
+        <Button
+          className="w-full"
+          onClick={onCreateNew}
+          ref={openerRef}
+          size="card"
+          variant="secondary"
+        >
           <UiIcon name="plus" size={16} />
           {t("createNew")}
         </Button>
@@ -263,7 +278,7 @@ function ViewGoalButton({ goalId }: { goalId: string }) {
   const t = useTranslations("goals.sidebar");
 
   return (
-    <Button asChild className="w-full" variant="secondary">
+    <Button asChild className="w-full" size="card" variant="secondary">
       <Link href={`/goals/${goalId}`}>
         <UiIcon name="arrow-right" size={16} />
         {t("view")}

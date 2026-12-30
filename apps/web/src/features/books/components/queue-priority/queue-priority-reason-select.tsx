@@ -73,7 +73,7 @@ export function QueuePriorityReasonSelect({ control, setValue }: QueuePriorityRe
               value={selected ?? ""}
             >
               <SelectTrigger
-                className="h-10 w-full data-[size=default]:h-10"
+                className="w-full"
                 clearLabel={t("reason.clear")}
                 id={selectId}
                 isClearable={selected !== null}

@@ -66,10 +66,10 @@ export function ManageTimelineRow({
         ) : null}
       </div>
 
-      <div className="order-last flex w-full shrink-0 items-center justify-end gap-1 sm:order-none sm:w-auto">
+      <div className="order-last flex w-full shrink-0 items-center justify-end gap-1 touch-group-0.5 sm:order-none sm:w-auto">
         <Button
           aria-label={t("moveUp", { name })}
-          className="size-9"
+          className="size-9 max-sm:touch-target"
           disabled={!canMoveUp || isBusy}
           onClick={() => onMove("up")}
           size="icon-sm"
@@ -79,7 +79,7 @@ export function ManageTimelineRow({
         </Button>
         <Button
           aria-label={t("moveDown", { name })}
-          className="size-9"
+          className="size-9 max-sm:touch-target"
           disabled={!canMoveDown || isBusy}
           onClick={() => onMove("down")}
           size="icon-sm"
@@ -93,7 +93,7 @@ export function ManageTimelineRow({
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={t("rowMenu", { name })}
-            className="size-9 shrink-0"
+            className="size-9 shrink-0 max-sm:touch-target"
             size="icon-sm"
             variant="ghost"
           >

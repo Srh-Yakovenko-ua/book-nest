@@ -93,7 +93,7 @@ function LoanInfoBlock({ book, info }: { book: BookView; info: LoanInfoView }) {
             <dd
               className={cn(
                 "min-w-0 text-right text-sm tabular-nums",
-                overdue ? "font-medium text-destructive" : "text-foreground/90",
+                overdue ? "font-medium text-destructive" : "text-foreground-soft",
               )}
             >
               {formatDate(info.expectedReturnDate, locale)}

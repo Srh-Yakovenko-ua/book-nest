@@ -97,7 +97,7 @@ export function DedicationModal({
             />
           </Link>
           <div className="flex min-w-0 flex-col gap-1.5">
-            <DialogTitle className="font-heading text-lg leading-snug text-ink">
+            <DialogTitle className="font-heading text-lg leading-snug font-semibold text-ink">
               <Link
                 className="rounded-sm transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
                 href={bookHref}
@@ -128,7 +128,7 @@ export function DedicationModal({
 
         <div className="rounded-lg border-l-2 border-l-primary/70 bg-secondary/40 p-4">
           <Quote aria-hidden className="mb-2 text-primary/60" size={20} />
-          <blockquote className="max-h-[40vh] overflow-y-auto font-heading text-base leading-relaxed whitespace-pre-line text-foreground/90 italic sm:text-lg">
+          <blockquote className="max-h-[40vh] overflow-y-auto font-heading text-base leading-relaxed whitespace-pre-line text-foreground-soft italic sm:text-lg">
             {dedication}
           </blockquote>
         </div>
@@ -154,14 +154,18 @@ export function DedicationModal({
             aria-pressed={book.isFavoriteDedication}
             className={
               book.isFavoriteDedication
-                ? "border-favorite/40 bg-favorite-soft text-favorite hover:bg-favorite-soft hover:text-favorite dark:bg-favorite-soft dark:hover:bg-favorite-soft"
+                ? "border-favorite/40 bg-favorite-soft text-favorite-ink hover:bg-favorite-soft hover:text-favorite-ink dark:bg-favorite-soft dark:hover:bg-favorite-soft"
                 : undefined
             }
             disabled={isTogglingFavorite}
             onClick={() => toggleFavorite(book)}
             variant="outline"
           >
-            <UiIcon name={book.isFavoriteDedication ? "heart-fill" : "heart"} size={16} />
+            <UiIcon
+              className={book.isFavoriteDedication ? "text-favorite" : undefined}
+              name={book.isFavoriteDedication ? "heart-fill" : "heart"}
+              size={16}
+            />
             {book.isFavoriteDedication ? t("modal.removeFavorite") : t("modal.addFavorite")}
           </Button>
           {dedication === "" ? null : (

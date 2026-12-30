@@ -57,7 +57,7 @@ export function CharacterEditPreview({ control, imageUrl }: CharacterEditPreview
     <section aria-labelledby={titleId} className="flex flex-col gap-3">
       <div className="flex items-center gap-2.5">
         <UiIcon className="text-primary" name="sparkles" size={20} />
-        <h2 className="font-heading text-lg text-ink" id={titleId}>
+        <h2 className="font-sans text-base font-semibold text-ink" id={titleId}>
           {t("previewTitle")}
         </h2>
       </div>

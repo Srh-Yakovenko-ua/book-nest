@@ -39,7 +39,7 @@ export function LocalePicker({ triggerClassName }: { triggerClassName?: string }
         <Button
           aria-label={t("ariaLabel")}
           className={cn(
-            "h-9 rounded-lg px-3 font-mono text-[10px] tracking-[0.18em] text-muted-foreground uppercase transition-all duration-150 hover:bg-muted hover:text-foreground",
+            "h-9 rounded-lg px-3 font-sans text-xs tracking-[0.18em] text-muted-foreground uppercase transition-all duration-150 hover:bg-muted hover:text-foreground",
             triggerClassName,
           )}
           variant="ghost"
@@ -50,14 +50,14 @@ export function LocalePicker({ triggerClassName }: { triggerClassName?: string }
       <DropdownMenuContent align="end" className="min-w-[10rem]">
         {LOCALES.map((loc) => (
           <DropdownMenuItem
-            className="cursor-pointer font-mono text-[11px] tracking-[0.12em]"
+            className="cursor-pointer font-sans text-xs tracking-[0.12em]"
             data-locale={loc}
             key={loc}
             onSelect={handleLocaleSelect}
           >
             <span
               className={cn(
-                "mr-2 font-mono text-[9px] tracking-[0.18em] uppercase",
+                "mr-2 font-sans text-xs tracking-[0.18em] uppercase",
                 locale === loc ? "text-primary" : "text-muted-foreground",
               )}
             >

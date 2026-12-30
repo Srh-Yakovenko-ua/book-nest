@@ -75,7 +75,7 @@ function QuickPickButton({ children, onClick, pressed }: QuickPickButtonProps) {
   return (
     <Button
       aria-pressed={pressed}
-      className="tabular-nums aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary max-sm:h-9"
+      className="h-7 tabular-nums aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary max-sm:h-9"
       onClick={onClick}
       size="sm"
       type="button"

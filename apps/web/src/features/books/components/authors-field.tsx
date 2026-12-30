@@ -169,7 +169,7 @@ export function AuthorsField({
         <PopoverAnchor asChild>
           <div
             className={cn(
-              "flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-md border border-input bg-field px-2.5 py-2 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
+              "flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-lg border border-input bg-field px-2.5 py-2 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 md:min-h-10 md:py-1.25",
               invalid &&
                 "border-destructive focus-within:border-destructive focus-within:ring-destructive/20",
             )}
@@ -178,7 +178,7 @@ export function AuthorsField({
           >
             {value.map((author, index) => (
               <span
-                className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent py-0 pr-1.5 pl-3 text-[0.8125rem] font-medium text-accent-foreground data-[read-only=true]:pr-3"
+                className="inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent py-0 pr-1.5 pl-3 text-sm font-medium text-accent-foreground data-[read-only=true]:pr-3"
                 data-read-only={isReadOnly}
                 key={author.kind === "catalog" ? author.id : `custom:${author.name}`}
               >
@@ -202,7 +202,7 @@ export function AuthorsField({
               aria-describedby={describedBy}
               aria-invalid={invalid}
               aria-required
-              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
               disabled={atMax && !isReadOnly}
               onClick={() => setOpen(true)}
               onFocus={() => setOpen(true)}

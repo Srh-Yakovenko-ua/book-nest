@@ -24,7 +24,7 @@ export function AuthSocial() {
         {(["google", "apple"] as const).map((provider) => (
           <button
             aria-label={t("social.continueWith", { provider: t(`social.${provider}`) })}
-            className="flex h-12 cursor-pointer items-center justify-center gap-2.5 rounded-md border border-border bg-card text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="flex h-12 cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-border bg-card text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             key={provider}
             type="button"
           >

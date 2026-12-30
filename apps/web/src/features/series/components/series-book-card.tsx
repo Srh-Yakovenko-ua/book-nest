@@ -161,12 +161,13 @@ export function SeriesBookCard({
         book={libraryBook}
         coverAspect="portrait"
         kebab={
-          <div className="flex items-center gap-0.5">
+          <div className="flex items-center gap-0.5 touch-group-0.25">
             <TooltipHint label={favoriteLabel}>
               <Button
                 aria-label={favoriteLabel}
                 aria-pressed={book.isFavorite}
                 className={cn(
+                  "max-sm:touch-target",
                   "size-8 rounded-lg border transition-all duration-[180ms] ease-out",
                   book.isFavorite
                     ? "border-brand bg-brand text-white shadow-btn hover:border-primary-hover hover:bg-primary-hover hover:text-white dark:hover:bg-primary-hover"
@@ -190,7 +191,7 @@ export function SeriesBookCard({
               <DropdownMenuTrigger asChild>
                 <Button
                   aria-label={t("menu")}
-                  className="size-8 rounded-lg border border-border bg-card text-muted-foreground transition-all duration-[180ms] ease-out hover:border-brand hover:text-brand"
+                  className="size-8 rounded-lg border border-border bg-card text-muted-foreground transition-all duration-[180ms] ease-out hover:border-brand hover:text-brand max-sm:touch-target"
                   size="icon-sm"
                   variant="ghost"
                 >

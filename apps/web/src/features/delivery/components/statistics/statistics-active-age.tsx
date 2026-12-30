@@ -18,7 +18,7 @@ import type { ActiveAgeRow } from "../../model/statistics-active-age";
 import type { StatisticsDrilldownContext } from "../../model/statistics-drilldown";
 import type { StatisticsScopeState } from "../../model/statistics-scope-state";
 
-import { formatCurrencyTotals } from "../../model/money-format";
+import { formatCurrencyTotals, keepAmountsWhole } from "../../model/money-format";
 import { ACTIVE_AGE_PRESENTATION, activeAgeBreakdown } from "../../model/statistics-active-age";
 import { buildStatisticsDrilldown } from "../../model/statistics-drilldown";
 import { formatPercentValue } from "../../model/statistics-format";
@@ -199,7 +199,7 @@ function AgeBucketRow({
           {row.isEmpty ? null : (
             <span className="flex shrink-0 items-start gap-1.5 sm:justify-end">
               <span className="text-sm font-semibold text-balance text-ink tabular-nums sm:text-end">
-                {formatCurrencyTotals(row.totalsByCurrency, locale)}
+                {keepAmountsWhole(formatCurrencyTotals(row.totalsByCurrency, locale))}
               </span>
               <RowHint label={t("moneyHint")} name={t("moneyHintLabel")} />
             </span>
@@ -221,7 +221,7 @@ function AgeBucketRow({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-secondary">
           <span
-            className="block h-full rounded-full bg-primary/70"
+            className="block h-full rounded-full bg-primary"
             style={{ width: `${row.share * PERCENT_MULTIPLIER}%` }}
           />
         </span>
@@ -240,7 +240,7 @@ function RowHint({ label, name }: { label: string; name: string }) {
     <TooltipHint label={label}>
       <button
         aria-label={name}
-        className="relative shrink-0 cursor-help rounded-sm text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="relative shrink-0 cursor-help rounded-sm text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:after:absolute max-sm:after:-inset-1.5"
         type="button"
       >
         <UiIcon aria-hidden name="info" size={13} />

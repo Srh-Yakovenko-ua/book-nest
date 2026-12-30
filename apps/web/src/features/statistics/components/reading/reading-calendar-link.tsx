@@ -21,7 +21,7 @@ export function ReadingCalendarLink() {
         <CalendarDays className="size-5" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="font-heading text-base font-semibold text-ink">{t("title")}</p>
+        <p className="font-sans text-base font-semibold text-ink">{t("title")}</p>
         <p className="text-sm text-muted-foreground">{t("description")}</p>
       </div>
       <Button asChild className="w-full sm:w-auto" size="sm" variant="secondary">

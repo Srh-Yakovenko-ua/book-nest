@@ -193,9 +193,10 @@ export function HomeActiveBooksCarousel({
               <p aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
                 {positionText}
               </p>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1 touch-group-0.5">
                 <Button
                   aria-label={t("previous")}
+                  className="max-sm:touch-target"
                   disabled={!carousel.canGoPrevious}
                   onClick={goPrevious}
                   onKeyDown={navigateWithKeys}
@@ -206,6 +207,7 @@ export function HomeActiveBooksCarousel({
                 </Button>
                 <Button
                   aria-label={t("next")}
+                  className="max-sm:touch-target"
                   disabled={!carousel.canGoNext}
                   loading={activeBooks.isFetchingNextPage}
                   onClick={goNext}

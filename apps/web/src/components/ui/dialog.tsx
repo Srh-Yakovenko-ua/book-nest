@@ -45,7 +45,7 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close asChild data-slot="dialog-close">
             <Button
-              className="absolute top-4 right-4 z-20 text-muted-foreground hover:text-ink"
+              className="absolute top-4 right-4 z-20 text-muted-foreground hover:text-ink max-sm:touch-target"
               size="icon-sm"
               variant="ghost"
             >

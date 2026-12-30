@@ -82,7 +82,13 @@ export function LoanActionsMenu({ loan, onEdit, onReturn }: LoanActionsMenuProps
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button aria-label={t("menu")} data-loan-trigger={loan.id} size="icon" variant="ghost">
+        <Button
+          aria-label={t("menu")}
+          className="max-sm:touch-target"
+          data-loan-trigger={loan.id}
+          size="icon"
+          variant="ghost"
+        >
           <UiIcon name="more" size={18} />
         </Button>
       </DropdownMenuTrigger>

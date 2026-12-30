@@ -116,7 +116,7 @@ export function BookNotesTab({ book, scrollMemory }: BookNotesTabProps) {
     >
       <DetailSectionHeader
         actions={
-          <Button onClick={() => setCreateOpen(true)} ref={addButtonRef}>
+          <Button onClick={() => setCreateOpen(true)} ref={addButtonRef} size="card">
             <UiIcon name="plus" size={16} />
             {t("archive.addNote")}
           </Button>

@@ -33,7 +33,7 @@ export function CharactersSpoilerFilter({
     <Select onValueChange={(next) => onChange(toSpoilerFilter(next))} value={value}>
       <SelectTrigger
         aria-labelledby={`${titleId} ${triggerId}`}
-        className="h-10 w-full data-[size=default]:h-10"
+        className="w-full"
         clearLabel={t("clearSpoilers")}
         id={triggerId}
         isClearable={value !== "all"}

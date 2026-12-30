@@ -158,7 +158,7 @@ export function RenameOwnSpeciesPanel({
         ref={formRef}
       >
         <FormDialogBody>
-          <h3 className="font-heading text-base font-semibold text-foreground">{t("title")}</h3>
+          <h3 className="font-sans text-base font-semibold text-foreground">{t("title")}</h3>
 
           <dl className="flex flex-col gap-1">
             <dt className="text-xs font-medium text-muted-foreground">{t("currentName")}</dt>
@@ -176,7 +176,6 @@ export function RenameOwnSpeciesPanel({
               aria-invalid={errors.name !== undefined}
               aria-required
               autoComplete="off"
-              className="h-10"
               id={RENAME_FIELD_IDS.input}
               maxLength={SPECIES_SEARCH.nameMax}
               {...register("name")}

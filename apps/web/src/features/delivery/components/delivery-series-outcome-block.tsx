@@ -41,7 +41,7 @@ export function DeliverySeriesOutcomeBlock({ insights }: DeliverySeriesOutcomeBl
 
   return (
     <section className="sidebar-card-leaf flex flex-col gap-3 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-card">
-      <h2 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-ink">
+      <h2 className="flex items-center gap-1.5 font-sans text-base font-semibold text-ink">
         <UiIcon aria-hidden className="shrink-0 text-primary" name="sparkles" size={16} />
         {t("title")}
       </h2>

@@ -164,7 +164,6 @@ function PriceForm({
           <div className="flex items-center gap-2">
             <Input
               {...invalidProps(priceField)}
-              className="h-10"
               id={PRICE_INPUT_ID}
               inputMode="decimal"
               min={DELIVERY_INPUT_LIMITS.priceMin}

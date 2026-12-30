@@ -19,7 +19,7 @@ const SEARCH_INPUT_CLASS = {
   clear:
     "absolute right-2 grid size-6 cursor-pointer place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
   input:
-    "w-full rounded-md border border-input bg-field pr-10 pl-10 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+    "w-full rounded-lg border border-input bg-field pr-10 pl-10 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
   size: {
     collection: {
       clear: "after:absolute max-sm:right-2.5 max-sm:after:-inset-2.5",
@@ -27,7 +27,7 @@ const SEARCH_INPUT_CLASS = {
     },
     default: {
       clear: "",
-      input: "h-10",
+      input: COLLECTION_CONTROL_SIZE.height,
     },
   },
 } as const;

@@ -143,8 +143,8 @@ function ActiveDelivery({
 
       <DeliveryDetails delivery={delivery} />
 
-      <div className="flex flex-col gap-2">
-        <Button className="w-full" onClick={onEdit} variant="secondary">
+      <div className="flex flex-col gap-2 max-sm:gap-y-3">
+        <Button className="w-full" onClick={onEdit} size="card" variant="secondary">
           <UiIcon name="edit" size={16} />
           {t("actions.edit")}
         </Button>
@@ -153,11 +153,12 @@ function ActiveDelivery({
           disabled={receivePending}
           loading={receivePending}
           onClick={onReceive}
+          size="card"
         >
           <UiIcon name="check-circle" size={16} />
           {t("actions.receive")}
         </Button>
-        <Button className="w-full" onClick={onCancel} variant="ghost">
+        <Button className="w-full" onClick={onCancel} size="card" variant="ghost">
           <UiIcon name="x-circle" size={16} />
           {t("actions.cancel")}
         </Button>
@@ -213,7 +214,9 @@ function DeliveryDetails({ delivery }: { delivery: DeliveryView }) {
                   <span className="sr-only">{tCommon("opensInNewTab")}</span>
                 </a>
               ) : (
-                <span className="text-sm break-all text-foreground/90">{delivery.trackingUrl}</span>
+                <span className="text-sm break-all text-foreground-soft">
+                  {delivery.trackingUrl}
+                </span>
               )}
             </dd>
           </div>
@@ -343,7 +346,7 @@ function HistoryRow({
     <li className="flex flex-col gap-1.5 border-t border-border pt-3 first:border-t-0 first:pt-0">
       <DeliveryStatusBadge status={entry.status} />
       {entry.storeName === null ? null : (
-        <span className="text-sm text-foreground/90">{entry.storeName}</span>
+        <span className="text-sm text-foreground-soft">{entry.storeName}</span>
       )}
       {entry.orderDate === null ? null : (
         <span className="text-xs text-muted-foreground tabular-nums">
@@ -359,7 +362,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
       <dt className="shrink-0 text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right text-sm break-words text-foreground/90">{value}</dd>
+      <dd className="min-w-0 text-right text-sm break-words text-foreground-soft">{value}</dd>
     </div>
   );
 }
@@ -374,7 +377,7 @@ function RepairState({ onAdd }: { onAdd: Nullable<() => void> }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm leading-relaxed text-muted-foreground">{t("repair.addHint")}</p>
-      <Button className="w-full" onClick={onAdd}>
+      <Button className="w-full" onClick={onAdd} size="card">
         <UiIcon name="plus" size={16} />
         {t("repair.add")}
       </Button>

@@ -134,7 +134,7 @@ export function DeliveryOrderCard({
           <DropdownMenuTrigger asChild disabled={selectionMode}>
             <Button
               aria-label={t("orderActionsAria")}
-              className="max-sm:col-start-2 max-sm:row-start-1 max-sm:mt-0.5"
+              className="max-sm:touch-target max-sm:col-start-2 max-sm:row-start-1 max-sm:mt-0.5"
               loading={preparingEdit}
               size="icon"
               variant="ghost"
@@ -224,6 +224,7 @@ function BookRow({
             <Button
               aria-label={t("actionsAria", { title: book.title })}
               className={cn(
+                "max-sm:touch-target",
                 "shrink-0 transition-opacity lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100 lg:focus-visible:opacity-100",
                 isMenuOpen && "lg:opacity-100",
               )}
@@ -318,7 +319,7 @@ function ShipmentSection({
                 <DropdownMenuTrigger asChild>
                   <Button
                     aria-label={t("shipmentActionsAria", { title })}
-                    className={SHIPMENT_HEADER_SLOTS.menu}
+                    className={cn("max-sm:touch-target", SHIPMENT_HEADER_SLOTS.menu)}
                     size="icon"
                     variant="ghost"
                   >

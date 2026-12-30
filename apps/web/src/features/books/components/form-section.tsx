@@ -62,7 +62,7 @@ export function FormSection({
             {complete ? <SectionCompleteBadge /> : null}
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <h2 className="font-heading text-base leading-tight font-semibold text-ink">
+            <h2 className="font-heading text-xl leading-section font-semibold text-ink">
               {isCollapsible ? (
                 <button
                   aria-controls={contentId}

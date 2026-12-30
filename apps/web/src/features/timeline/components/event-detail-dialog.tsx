@@ -48,7 +48,7 @@ import { TimelineImportanceChip } from "./timeline-importance-chip";
 import { TimelineLineChip } from "./timeline-line-chip";
 
 const DETAIL_STYLES = {
-  sectionLabel: "text-[11px] font-semibold tracking-wide text-foreground uppercase",
+  sectionLabel: "font-sans text-xs font-semibold tracking-wide text-foreground uppercase",
 } as const;
 
 type EventDetailDialogProps = {
@@ -321,7 +321,7 @@ function EventDetailBody({
             <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
               {contextItems.map((item) => (
                 <div className="flex flex-col gap-0.5" key={item.label}>
-                  <dt className="text-xs font-medium text-foreground/85">{item.label}</dt>
+                  <dt className="text-xs font-medium text-foreground-soft">{item.label}</dt>
                   <dd className="text-sm font-normal text-foreground">{item.value}</dd>
                 </div>
               ))}

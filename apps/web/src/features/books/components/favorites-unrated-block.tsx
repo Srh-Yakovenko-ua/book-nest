@@ -37,7 +37,7 @@ export function FavoritesUnratedBlock({ unrated }: FavoritesUnratedBlockProps) {
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-primary">
                 <UiIcon aria-hidden name="star" size={16} />
               </span>
-              <h2 className="font-heading text-[0.9375rem] font-semibold text-ink">{t("title")}</h2>
+              <h2 className="font-sans text-base font-semibold text-ink">{t("title")}</h2>
               <span
                 aria-label={t("countLabel", { count: unrated })}
                 className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums"

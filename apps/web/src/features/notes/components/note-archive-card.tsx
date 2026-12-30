@@ -242,13 +242,13 @@ export function NoteArchiveCard({
           {isTitleBesideActions ? openTrigger : null}
         </div>
 
-        <div className="relative z-10 flex min-h-8 shrink-0 items-center gap-0.5">
+        <div className="relative z-10 flex min-h-8 shrink-0 items-center gap-0.5 touch-group-0.25 touch-outer-1">
           <TooltipHint label={t(note.isPinned ? "card.hints.unpin" : "card.hints.pin")}>
             <Button
               aria-disabled={toggles.isPending}
               aria-label={t("actions.pin")}
               aria-pressed={note.isPinned}
-              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:touch-target"
               onClick={toggles.togglePin}
               size="icon-sm"
               variant="ghost"
@@ -266,7 +266,7 @@ export function NoteArchiveCard({
               aria-disabled={toggles.isPending}
               aria-label={t("actions.favorite")}
               aria-pressed={note.isFavorite}
-              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-sm:touch-target"
               onClick={toggles.toggleFavorite}
               size="icon-sm"
               variant="ghost"

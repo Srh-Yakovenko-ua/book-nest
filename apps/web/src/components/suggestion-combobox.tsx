@@ -96,7 +96,6 @@ export function SuggestionCombobox({
             aria-expanded={hasOptions ? suggestionsOpen : undefined}
             aria-invalid={invalid}
             autoComplete="off"
-            className="h-10"
             id={id}
             maxLength={maxLength}
             onBlur={() => toggleSuggestions(false)}

@@ -76,9 +76,9 @@ function CandidateDetails({ candidate }: { candidate: HomeNextReadCandidate }) {
 
   return (
     <div aria-live="polite" className="flex min-w-0 flex-1 flex-col gap-1">
-      <h3 className="text-base leading-snug font-semibold">
+      <h3 className="font-heading text-base leading-snug font-semibold sm:text-lg">
         <Link
-          className="line-clamp-2 cursor-pointer rounded-sm wrap-anywhere text-ink outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="line-clamp-2 cursor-pointer rounded-sm wrap-anywhere text-ink outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 sm:line-clamp-3"
           href={homeBookHref(book.id)}
         >
           {book.title}
@@ -237,7 +237,7 @@ function NextReadCandidates({
           width={NEXT_READ_ILLUSTRATION.width}
         />
       </div>
-      <div className="mt-auto flex flex-wrap items-center gap-2">
+      <div className="mt-auto flex flex-wrap items-center gap-2 max-sm:gap-y-3">
         <Button onClick={() => startReading(candidate)} size="sm">
           <UiIcon aria-hidden name={NEXT_READ_ACTION_ICON[actionLabel]} size={14} />
           {t(`action.${actionLabel}`)}

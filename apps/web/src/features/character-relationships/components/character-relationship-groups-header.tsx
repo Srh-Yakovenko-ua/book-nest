@@ -38,6 +38,7 @@ export function CharacterRelationshipGroupsHeader({
                 className="max-sm:min-h-11"
                 id={ownerManagement.manageButtonId}
                 onClick={ownerManagement.onManage}
+                size="card"
                 type="button"
                 variant="outline"
               >
@@ -46,7 +47,7 @@ export function CharacterRelationshipGroupsHeader({
               </Button>
             )}
             {onCreate === undefined ? null : (
-              <Button onClick={onCreate} ref={addButtonRef} type="button">
+              <Button onClick={onCreate} ref={addButtonRef} size="card" type="button">
                 <UiIcon name="plus" size={16} />
                 {t("toolbar.create")}
               </Button>

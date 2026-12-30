@@ -105,7 +105,7 @@ export function GraphTreeGenerationsControl({
         collisionPadding={GENERATIONS.collisionPadding}
       >
         <PopoverHeader className="gap-1">
-          <PopoverTitle className="text-lg leading-tight font-semibold text-ink" id={titleId}>
+          <PopoverTitle className="text-base leading-tight font-semibold text-ink" id={titleId}>
             {t("title")}
           </PopoverTitle>
           <PopoverDescription id={hintId}>{t("hint")}</PopoverDescription>
@@ -134,7 +134,7 @@ function GenerationsRow({ actions, direction, params }: GenerationsRowProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="font-heading text-base font-semibold text-ink" id={headingId}>
+      <span className="font-sans text-base font-semibold text-ink" id={headingId}>
         {t(direction.label)}
       </span>
       <RadioGroup

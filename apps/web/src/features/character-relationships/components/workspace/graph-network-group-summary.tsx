@@ -56,13 +56,13 @@ export function GraphNetworkGroupSummary({
 
   return (
     <>
-      <Button className="w-full" onClick={onOpenMap} type="button">
+      <Button className="w-full" onClick={onOpenMap} size="card" type="button">
         {isUngrouped ? <UsersRound aria-hidden /> : <MapIcon aria-hidden />}
         {isUngrouped ? t("viewMembers") : t("openMap")}
       </Button>
       <section aria-labelledby={membersTitleId} className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="min-w-0 font-heading text-base font-semibold text-ink" id={membersTitleId}>
+          <h3 className="min-w-0 font-sans text-base font-semibold text-ink" id={membersTitleId}>
             {t("members.title")}
           </h3>
           <Button

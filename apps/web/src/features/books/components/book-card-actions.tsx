@@ -42,6 +42,8 @@ type BookCardActionsProps = {
 
 const MOBILE_COMPACT = {
   button: "max-sm:size-6",
+  favoriteHitArea:
+    "max-sm:relative max-sm:before:absolute max-sm:before:-top-2 max-sm:before:right-0 max-sm:before:-bottom-3.5 max-sm:before:-left-5.5",
   group: "max-sm:gap-3.5",
   icon: "max-sm:size-4",
   menuHitArea:
@@ -96,6 +98,7 @@ export function BookCardActions({ actions, book, compact, onOpenDialog }: BookCa
           className={cn(
             "size-8 rounded-lg border backdrop-blur-md transition-all duration-[180ms] ease-out aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
             mobile?.button,
+            mobile?.favoriteHitArea,
             book.isFavorite
               ? "border-brand bg-brand text-white shadow-btn hover:border-primary-hover hover:bg-primary-hover hover:text-white dark:hover:bg-primary-hover [&_svg]:animate-[heart-pop_320ms_ease]"
               : "border-[color:var(--book-overlay-pill-border)] bg-[var(--book-overlay-pill-surface)] text-[color:var(--book-overlay-pill-foreground)] shadow-[var(--book-overlay-pill-shadow)] hover:border-brand hover:text-brand",

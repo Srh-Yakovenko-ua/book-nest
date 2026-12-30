@@ -79,7 +79,7 @@ export function RelationshipPanelHistory({
 
     return (
       <section className="flex flex-col gap-2">
-        <h3 className="flex items-center gap-2 font-heading text-base font-semibold text-ink">
+        <h3 className="flex items-center gap-2 font-sans text-base font-semibold text-ink">
           <UiIcon className="text-muted-foreground" name="book" size={16} />
           {t("bookHeading")}
         </h3>
@@ -99,7 +99,7 @@ export function RelationshipPanelHistory({
 
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="font-heading text-base font-semibold text-ink">{t("timelineHeading")}</h3>
+      <h3 className="font-sans text-base font-semibold text-ink">{t("timelineHeading")}</h3>
       <ol className="flex flex-col">
         {states.map((state, index) => {
           const isLast = index === states.length - 1;

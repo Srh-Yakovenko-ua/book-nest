@@ -83,7 +83,7 @@ export function ListBookRow({
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <TooltipHint label={book.title}>
-            <h3 className="line-clamp-1 text-sm leading-tight font-semibold text-ink">
+            <h3 className="line-clamp-1 font-heading text-sm leading-tight font-semibold text-ink sm:line-clamp-2 sm:text-lg">
               <Link
                 className="text-ink no-underline transition-colors group-hover/list-row:text-primary after:absolute after:inset-0"
                 href={libraryBook.href}

@@ -66,7 +66,7 @@ export function DateRangeField({
         <DateField
           allowFuture={allowFuture}
           ariaLabel={minLabel ?? t("rangeFrom")}
-          className="h-9 text-sm max-sm:h-11"
+          className="h-11 text-sm"
           describedBy={fromAria.describedBy}
           id={`${baseId}-from`}
           invalid={fromAria.invalid}
@@ -78,7 +78,7 @@ export function DateRangeField({
         <DateField
           allowFuture={allowFuture}
           ariaLabel={maxLabel ?? t("rangeTo")}
-          className="h-9 text-sm max-sm:h-11"
+          className="h-11 text-sm"
           describedBy={toAria.describedBy}
           id={`${baseId}-to`}
           invalid={toAria.invalid}

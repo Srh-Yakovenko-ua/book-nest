@@ -6,12 +6,13 @@ import { STATISTICS_METRIC_KIND } from "@app/shared";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
-import { Bar, CartesianGrid, Cell, BarChart as RechartsBarChart, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, BarChart as RechartsBarChart, XAxis, YAxis } from "recharts";
 import { z } from "zod";
 
 import type { ChartConfig } from "@/components/ui/chart";
 
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
+import { ChartBarShape } from "@/components/ui/chart-bar-shape";
 import { Separator } from "@/components/ui/separator";
 import { Link } from "@/i18n/navigation";
 import { formatNumber } from "@/lib/format";
@@ -35,12 +36,13 @@ import { StatisticsCurrencyBadge } from "./statistics-display-currency";
 import { StatisticsMetricTabs, StatisticsSection } from "./statistics-section";
 import { StatisticsSectionState } from "./statistics-states";
 
-const CURRENT_FILL = "color-mix(in srgb, var(--chart-1) 62%, var(--card))";
-const HIGHLIGHT_FILL = "var(--chart-1)";
+const CURRENT_FILL = "var(--chart-1)";
 const COMPARISON_FILL = "color-mix(in srgb, var(--chart-4) 18%, var(--card))";
 const COMPARISON_STROKE = "var(--chart-4)";
 
 const DELTA_ICON = { down: ArrowDown, up: ArrowUp } as const;
+
+const BAR_RADIUS = 6;
 
 const CHART_LAYOUT = {
   chart: "aspect-auto h-[15rem] w-full sm:h-[18rem] lg:h-[19rem]",
@@ -161,7 +163,7 @@ export function StatisticsDynamics({
 
   const config = {
     comparisonValue: { color: COMPARISON_STROKE, label: comparisonLabel ?? t("comparison") },
-    value: { color: "var(--chart-1)", label: currentLabel ?? t("current") },
+    value: { color: CURRENT_FILL, label: currentLabel ?? t("current") },
   } satisfies ChartConfig;
 
   const formatValue = (value: number) =>
@@ -257,18 +259,22 @@ export function StatisticsDynamics({
               <Bar
                 className="cursor-pointer"
                 dataKey="value"
+                fill={CURRENT_FILL}
                 maxBarSize={26}
                 onMouseEnter={(point: unknown) => onHighlightBucket(bucketKeyOf(point))}
                 onMouseLeave={() => onHighlightBucket(null)}
-                radius={[6, 6, 0, 0]}
-              >
-                {points.map((point) => (
-                  <Cell
-                    fill={point.key === highlightedBucketKey ? HIGHLIGHT_FILL : CURRENT_FILL}
-                    key={point.key}
+                radius={[BAR_RADIUS, BAR_RADIUS, 0, 0]}
+                shape={(bar) => (
+                  <ChartBarShape
+                    {...bar}
+                    cornerRadius={BAR_RADIUS}
+                    isOutlined={
+                      highlightedBucketKey !== null &&
+                      points[bar.originalDataIndex]?.key === highlightedBucketKey
+                    }
                   />
-                ))}
-              </Bar>
+                )}
+              />
             </RechartsBarChart>
           </ChartContainer>
 

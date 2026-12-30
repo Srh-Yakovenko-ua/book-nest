@@ -147,9 +147,9 @@ function SeriesCastContent({
         <div className="flex flex-col gap-4">
           {refetchError}
           {hasSearch ? (
-            <EmptyState onPrimary={onClearSearch} state={noResults} />
+            <EmptyState onPrimary={onClearSearch} place="section" state={noResults} />
           ) : (
-            <EmptyState state={readingScopeEmpty} />
+            <EmptyState place="section" state={readingScopeEmpty} />
           )}
         </div>
       );

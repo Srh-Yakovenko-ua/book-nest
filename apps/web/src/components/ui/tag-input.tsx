@@ -69,7 +69,7 @@ function TagInput({
   return (
     <div
       className={cn(
-        "flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-md border border-input bg-field px-2.5 py-2 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:bg-secondary has-disabled:opacity-60",
+        "flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-lg border border-input bg-field px-2.5 py-2 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:bg-secondary has-disabled:opacity-60 md:min-h-10 md:py-1.25",
         isInvalid &&
           "border-destructive focus-within:border-destructive focus-within:ring-destructive/20",
         className,
@@ -78,7 +78,7 @@ function TagInput({
     >
       {value.map((tag) => (
         <span
-          className="inline-flex min-h-7 max-w-full items-center gap-1 rounded-full bg-accent py-0 pr-1.5 pl-2.5 text-[0.8125rem] font-semibold text-accent-foreground"
+          className="inline-flex min-h-7 max-w-full items-center gap-1 rounded-full bg-accent py-0 pr-1.5 pl-2.5 text-sm font-semibold text-accent-foreground"
           data-slot="tag-input-chip"
           key={tag}
           style={chipStyle?.(tag)}
@@ -102,7 +102,7 @@ function TagInput({
         aria-invalid={isInvalid}
         autoComplete="off"
         className={cn(
-          "h-7 min-w-[90px] flex-1 border-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted-foreground read-only:cursor-not-allowed disabled:cursor-not-allowed max-md:h-11 max-md:text-base",
+          "h-7 min-w-[90px] flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted-foreground read-only:cursor-not-allowed disabled:cursor-not-allowed max-md:h-11 max-md:text-base",
           inputClassName,
         )}
         disabled={disabled}

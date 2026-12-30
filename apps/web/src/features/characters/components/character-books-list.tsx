@@ -49,7 +49,7 @@ export function CharacterBooksList({ character, query, title }: CharacterBooksLi
       </div>
 
       <footer className="border-t border-border px-4 pt-3 safe-bottom">
-        <Button asChild className="w-full max-lg:h-11" size="lg" variant="secondary">
+        <Button asChild className="w-full max-lg:h-11" size="card" variant="secondary">
           <Link href={profileHref}>
             {t("openProfile")}
             <UiIcon name="arrow-right" size={16} />

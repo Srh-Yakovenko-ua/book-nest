@@ -59,6 +59,7 @@ export function ThemePicker({ triggerClassName }: { triggerClassName?: string })
         <Button
           aria-label={t("ariaLabel")}
           className={cn(
+            "max-sm:touch-target",
             "size-9 rounded-lg text-muted-foreground transition-all duration-150 hover:bg-muted hover:text-foreground",
             triggerClassName,
           )}
@@ -72,7 +73,7 @@ export function ThemePicker({ triggerClassName }: { triggerClassName?: string })
       <DropdownMenuContent align="end" className="min-w-[8rem]">
         {OPTIONS.map(({ Icon, value }) => (
           <DropdownMenuItem
-            className="cursor-pointer font-mono text-[11px] tracking-[0.18em] uppercase"
+            className="cursor-pointer font-sans text-xs tracking-[0.18em] uppercase"
             data-theme={value}
             key={value}
             onSelect={handleThemeSelect}

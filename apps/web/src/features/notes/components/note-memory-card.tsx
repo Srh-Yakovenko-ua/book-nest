@@ -65,7 +65,7 @@ export function NoteMemoryCard({
       ref={cardRef}
     >
       <h2
-        className="flex items-center gap-1.5 font-heading text-sm font-semibold text-ink"
+        className="flex items-center gap-1.5 font-sans text-base font-semibold text-ink"
         id={titleId}
       >
         <UiIcon aria-hidden className="text-primary" name="sparkles" size={16} />
@@ -76,7 +76,7 @@ export function NoteMemoryCard({
 
       <div className="flex min-w-0 flex-col gap-1.5">
         {note.title === null ? null : (
-          <TitleHeading className="line-clamp-2 font-heading text-base leading-snug font-semibold wrap-anywhere text-ink">
+          <TitleHeading className="line-clamp-2 font-sans text-base leading-snug font-semibold wrap-anywhere text-ink">
             {note.title}
           </TitleHeading>
         )}
@@ -110,6 +110,7 @@ export function NoteMemoryCard({
       <Button
         className="justify-between"
         onClick={(event) => onOpenNote(note, event.currentTarget)}
+        size="card"
         variant="secondary"
       >
         {ctaLabel}

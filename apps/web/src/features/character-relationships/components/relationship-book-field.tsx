@@ -82,7 +82,7 @@ export function RelationshipBookField({
             <SelectTrigger
               aria-describedby={describedBy.length === 0 ? undefined : describedBy.join(" ")}
               aria-invalid={error !== undefined}
-              className="w-full data-[size=default]:h-10"
+              className="w-full"
               data-relationship-autofocus={preferInitialFocus ? "" : undefined}
               id={BOOK_FIELD.id}
               onBlur={field.onBlur}

@@ -74,7 +74,7 @@ export function LoanHistoryRow({
       <div className="flex min-w-0 flex-1 flex-col gap-3 @3xl/history-row:flex-row @3xl/history-row:items-stretch @3xl/history-row:gap-4">
         <div className="flex min-w-0 flex-col gap-1.5 @3xl/history-row:w-56 @3xl/history-row:shrink-0">
           <h3
-            className="line-clamp-2 font-heading text-sm leading-tight font-bold text-ink"
+            className="line-clamp-2 font-heading text-sm leading-tight font-semibold text-ink sm:line-clamp-3 sm:text-lg"
             id={titleId}
           >
             <Link
@@ -133,7 +133,13 @@ function LoanHistoryActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button aria-label={t("menu")} data-loan-trigger={loanId} size="icon" variant="ghost">
+        <Button
+          aria-label={t("menu")}
+          className="max-sm:touch-target"
+          data-loan-trigger={loanId}
+          size="icon"
+          variant="ghost"
+        >
           <UiIcon name="more" size={18} />
         </Button>
       </DropdownMenuTrigger>

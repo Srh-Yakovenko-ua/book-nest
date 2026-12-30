@@ -244,7 +244,6 @@ export function StoreLinkForm({
             aria-invalid={errors.url !== undefined}
             aria-required
             autoComplete="off"
-            className="h-10"
             id="store-link-url"
             inputMode="url"
             placeholder={t("urlPlaceholder")}
@@ -261,7 +260,6 @@ export function StoreLinkForm({
             <Input
               aria-describedby={errors.price ? "store-link-price-error" : undefined}
               aria-invalid={errors.price !== undefined}
-              className="h-10"
               id="store-link-price"
               inputMode="decimal"
               min={WISHLIST_INPUT_LIMITS.priceMin}
@@ -285,7 +283,7 @@ export function StoreLinkForm({
                   <SelectTrigger
                     aria-describedby={errors.currency ? "store-link-currency-error" : undefined}
                     aria-invalid={errors.currency !== undefined}
-                    className="h-10 w-full data-[size=default]:h-10"
+                    className="w-full"
                     id="store-link-currency"
                   >
                     <SelectValue />
@@ -347,7 +345,7 @@ function StoreLinkBookPreview({ book }: { book: StoreLinkBook }) {
         </div>
       )}
       <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="truncate font-heading text-sm leading-tight font-bold text-ink">
+        <p className="line-clamp-2 font-heading text-sm leading-tight font-semibold wrap-anywhere text-ink sm:text-lg">
           {book.title}
         </p>
         {authorNames.length > 0 ? (

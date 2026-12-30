@@ -451,21 +451,21 @@ function EmptyList({ onAddBooks }: { onAddBooks: () => void }) {
           {hasNoBooks ? tEmpty("noBooks.description") : tEmpty("description")}
         </p>
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-center gap-2.5 max-sm:gap-y-3">
         {hasNoBooks ? (
-          <Button asChild>
+          <Button asChild size="card">
             <Link href={BOOK_CREATE_PATH}>
               <UiIcon name="plus" size={16} />
               {tEmpty("noBooks.cta")}
             </Link>
           </Button>
         ) : (
-          <Button onClick={onAddBooks}>
+          <Button onClick={onAddBooks} size="card">
             <UiIcon name="plus" size={16} />
             {tEmpty("addBooks")}
           </Button>
         )}
-        <Button asChild variant="secondary">
+        <Button asChild size="card" variant="secondary">
           <Link href="/lists">
             <UiIcon name="arrow-left" size={16} />
             {tEmpty("back")}
@@ -509,7 +509,7 @@ function NoResults({ conditions, onClearAll, onClearSearch, reason, tab }: NoRes
   const tSearch = useTranslations("common.collection.search");
 
   const clearAllAction = (
-    <Button onClick={onClearAll} variant="secondary">
+    <Button onClick={onClearAll} size="card" variant="secondary">
       <UiIcon name="refresh" size={16} />
       {tFilters("clearAll")}
     </Button>
@@ -546,7 +546,7 @@ function NoResults({ conditions, onClearAll, onClearSearch, reason, tab }: NoRes
       return (
         <EmptyResultsShell
           action={
-            <Button onClick={onClearSearch} variant="secondary">
+            <Button onClick={onClearSearch} size="card" variant="secondary">
               <UiIcon name="x" size={16} />
               {tSearch("clear")}
             </Button>

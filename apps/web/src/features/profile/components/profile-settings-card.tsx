@@ -23,7 +23,7 @@ export function ProfileSettingsCard() {
   return (
     <Card className="gap-5">
       <CardHeader>
-        <CardTitle asChild>
+        <CardTitle asChild className="font-heading text-xl leading-section">
           <h2>{t("title")}</h2>
         </CardTitle>
         <CardDescription>{t("description")}</CardDescription>
@@ -83,6 +83,7 @@ function ProfileSummary({ profile }: { profile: ProfileView }) {
           className="mt-2"
           onClick={() => setEditOpen(true)}
           ref={editButtonRef}
+          size="card"
           type="button"
           variant="outline"
         >

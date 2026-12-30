@@ -99,11 +99,7 @@ export function StatisticsPeriodControls({
           }}
           value={params.state.period}
         >
-          <SelectTrigger
-            aria-label={t("label")}
-            className="w-[13.5rem] data-[size=default]:h-9"
-            ref={periodTriggerRef}
-          >
+          <SelectTrigger aria-label={t("label")} className="w-[13.5rem]" ref={periodTriggerRef}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -135,7 +131,7 @@ export function StatisticsPeriodControls({
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             <DatePicker
               ariaLabel={t("from")}
-              className="h-9 rounded-lg text-sm whitespace-nowrap sm:w-50"
+              className="h-11 rounded-lg text-sm whitespace-nowrap sm:h-10 sm:w-50"
               describedBy={rangeIssueDescription}
               endMonth={today}
               id={fromId}
@@ -156,7 +152,7 @@ export function StatisticsPeriodControls({
             <span className="hidden text-sm text-muted-foreground sm:inline">–</span>
             <DatePicker
               ariaLabel={t("to")}
-              className="h-9 rounded-lg text-sm whitespace-nowrap sm:w-50"
+              className="h-11 rounded-lg text-sm whitespace-nowrap sm:h-10 sm:w-50"
               describedBy={rangeIssueDescription}
               endMonth={today}
               id={toId}
@@ -236,7 +232,7 @@ export function StatisticsPeriodControls({
                 }}
                 value={params.compareMode}
               >
-                <SelectTrigger className="w-[14rem] data-[size=default]:h-9" id={compareModeId}>
+                <SelectTrigger className="w-[14rem]" id={compareModeId}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

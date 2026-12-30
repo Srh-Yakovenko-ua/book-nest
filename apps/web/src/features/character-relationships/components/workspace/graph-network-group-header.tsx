@@ -28,7 +28,7 @@ export function GraphNetworkGroupHeader({ kind, name, subtitle }: GraphNetworkGr
         <UsersRound className="size-5" />
       </span>
       <div className="flex min-w-0 flex-col gap-0.5">
-        <h2 className="flex min-w-0">
+        <h2 className="flex min-w-0 font-sans">
           <TruncatedText
             className="font-heading text-lg leading-tight font-semibold break-words text-ink"
             lines={2}

@@ -213,7 +213,7 @@ export function CoverField({
           <UiIcon className="text-primary" name="image" size={20} />
           {hasCover ? <SectionCompleteBadge /> : null}
         </span>
-        <h2 className="font-heading text-lg text-ink">
+        <h2 className="font-sans text-base font-semibold text-ink">
           {t("title")}
           {hasCover ? <span className="sr-only"> — {tBooks("form.sectionComplete")}</span> : null}
         </h2>
@@ -246,7 +246,7 @@ export function CoverField({
                 />
               )}
             </button>
-            <div className="flex flex-col gap-2 self-center">
+            <div className="flex flex-col gap-2 self-center max-sm:gap-y-3">
               <Button
                 aria-describedby={errorId}
                 aria-invalid={error !== null}

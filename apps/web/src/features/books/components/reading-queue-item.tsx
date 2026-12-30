@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 
 import { BookCoverFallback } from "@/components/book-cover-fallback";
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,7 @@ const TOOLTIP_DELAY_MS = 400;
 const dividerClass = "hidden w-px self-stretch bg-border @2xl/queue-card:block";
 
 const statusBadgeCompactClass =
-  "max-sm:h-5 max-sm:gap-0.5 max-sm:px-1.5 max-sm:text-[0.625rem] max-sm:[&>svg]:size-3";
+  "max-sm:h-5 max-sm:gap-0.5 max-sm:px-1.5 max-sm:text-xs max-sm:[&>svg]:size-3";
 
 export function QueueDragHandle({
   disabled = false,
@@ -118,7 +119,7 @@ export function ReadingQueueItem({
 
       <span
         aria-label={t("positionAria", { position })}
-        className="w-6 shrink-0 self-center text-center font-mono text-sm text-muted-foreground tabular-nums max-sm:w-4 max-sm:self-start max-sm:pt-1 max-sm:text-xs"
+        className="w-6 shrink-0 self-center text-center font-sans text-sm text-muted-foreground tabular-nums max-sm:w-4 max-sm:self-start max-sm:pt-1 max-sm:text-xs"
       >
         {t("position", { position })}
       </span>
@@ -149,6 +150,7 @@ export function ReadingQueueItem({
           <DropdownMenuTrigger asChild>
             <Button
               aria-label={t("moreActions", { title: book.title })}
+              className="max-sm:touch-target"
               size="icon-sm"
               variant="ghost"
             >
@@ -203,13 +205,13 @@ function QueueItemCover({ alt, seed, src }: { alt: string; seed: string; src?: s
 function QueueMeta({ book }: { book: LibraryBook }) {
   return (
     <div className="flex min-w-0 flex-col gap-2 @2xl/queue-card:flex-1">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <h3 className="line-clamp-2 font-heading text-sm leading-tight font-bold text-ink">
+      <div className="@container/queue-title flex min-w-0 flex-col gap-0.5">
+        <h3 className="line-clamp-2 font-heading text-sm leading-tight font-bold text-ink max-sm:font-semibold sm:line-clamp-4 sm:@title-wide/queue-title:text-lg sm:@title-wide/queue-title:font-semibold">
           <Link
             className="text-ink no-underline transition-colors hover:text-primary"
             href={book.href}
           >
-            {book.title}
+            <HyphenatedName text={book.title} />
           </Link>
         </h3>
         {book.authors.length === 0 ? null : (
@@ -330,7 +332,7 @@ function QueueStatuses({
     <div className="flex shrink-0 flex-col gap-1 max-sm:flex-row max-sm:flex-wrap max-sm:items-center @2xl/queue-card:w-40">
       <StatusBadge className={statusBadgeCompactClass} entry={book.status} />
       {isInProgressReadingStatus(book.readingStatus) ? (
-        <Badge className="max-sm:h-5 max-sm:px-1.5 max-sm:text-[0.625rem]" variant="info">
+        <Badge className="max-sm:h-5 max-sm:px-1.5 max-sm:text-xs" variant="info">
           {t("readingNow")}
         </Badge>
       ) : null}

@@ -167,7 +167,7 @@ export function GraphHelpSteps({ steps }: { steps: readonly GraphHelpStepView[] 
             <Icon aria-hidden className="size-5" />
           </span>
           <div className="flex min-w-0 flex-col gap-1">
-            <h3 className="font-heading text-base font-semibold text-ink">{title}</h3>
+            <h3 className="font-sans text-base font-semibold text-ink">{title}</h3>
             {touchText === undefined ? (
               <p className="text-sm text-muted-foreground">{text}</p>
             ) : (
@@ -190,7 +190,7 @@ function GraphHelpLineKey({ topic }: { topic: GraphHelpTopic }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="font-heading text-base font-semibold text-ink" id={titleId}>
+      <h3 className="font-sans text-base font-semibold text-ink" id={titleId}>
         {t("title")}
       </h3>
       {topic === "person" ? (

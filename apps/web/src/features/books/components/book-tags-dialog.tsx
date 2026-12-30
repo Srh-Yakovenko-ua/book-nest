@@ -171,7 +171,7 @@ function BookTagsForm({
           <Popover onOpenChange={changePopoverOpen} open={popoverOpen && !isAtMax}>
             <PopoverAnchor asChild>
               <div
-                className="flex min-h-12 flex-wrap items-center gap-2 rounded-md border border-input bg-field px-2.5 py-2 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+                className="flex min-h-12 flex-wrap items-center gap-2 rounded-lg border border-input bg-field px-2.5 py-2 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 md:min-h-10 md:py-1.25"
                 ref={anchorRef}
               >
                 {tags.map((tag) => (

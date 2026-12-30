@@ -169,7 +169,7 @@ function BridgeHint({ text }: { text: string }) {
     <Tooltip>
       <TooltipTrigger
         aria-label={text}
-        className="cursor-help text-muted-foreground transition-colors hover:text-foreground"
+        className="relative cursor-help text-muted-foreground transition-colors hover:text-foreground max-sm:after:absolute max-sm:after:-inset-1.5"
         type="button"
       >
         <UiIcon name="info" size={12} />
@@ -243,7 +243,7 @@ function PriceBridgeMetric({
       <span
         className={cn(
           "font-heading font-bold text-ink tabular-nums",
-          accent ? "text-2xl" : "text-xl",
+          accent ? "text-2xl" : "text-xl sm:text-2xl",
         )}
       >
         {value}

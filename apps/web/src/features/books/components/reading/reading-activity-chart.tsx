@@ -6,15 +6,15 @@ import { useLocale, useTranslations } from "next-intl";
 import { Bar, CartesianGrid, BarChart as RechartsBarChart, XAxis, YAxis } from "recharts";
 
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart";
+import { ChartBarShape } from "@/components/ui/chart-bar-shape";
 import { formatDate, formatDateShort, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const BAR_REST_FILL = "color-mix(in srgb, var(--chart-1) 52%, var(--card))";
-const BAR_ACTIVE_FILL = "var(--chart-1)";
+const BAR = { fill: "var(--chart-1)", radius: 6 } as const;
 const THIN_LABELS_THRESHOLD = 14;
 
 const chartConfig = {
-  pagesRead: { color: "var(--chart-1)", label: "pagesRead" },
+  pagesRead: { color: BAR.fill, label: "pagesRead" },
 } satisfies ChartConfig;
 
 type ReadingActivityChartProps = {
@@ -111,11 +111,14 @@ export function ReadingActivityChart({
             cursor={{ fill: "color-mix(in srgb, var(--muted) 60%, transparent)" }}
           />
           <Bar
-            activeBar={{ fill: BAR_ACTIVE_FILL }}
+            activeBar
             dataKey="pagesRead"
-            fill={BAR_REST_FILL}
+            fill={BAR.fill}
             maxBarSize={28}
-            radius={[6, 6, 0, 0]}
+            radius={[BAR.radius, BAR.radius, 0, 0]}
+            shape={(bar) => (
+              <ChartBarShape {...bar} cornerRadius={BAR.radius} isOutlined={bar.isActive} />
+            )}
           />
         </RechartsBarChart>
       </ChartContainer>

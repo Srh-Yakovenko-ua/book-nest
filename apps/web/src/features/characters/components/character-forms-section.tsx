@@ -123,12 +123,14 @@ function CharacterFormCard({ form }: { form: CharacterFormView }) {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h3 className="text-sm font-semibold break-words text-foreground">{form.name}</h3>
+          <h3 className="font-sans text-base font-semibold break-words text-foreground">
+            {form.name}
+          </h3>
           <p className="text-xs text-muted-foreground">{tFormType(form.formType)}</p>
           {description.length === 0 || descriptionExpanded ? null : (
             <div className="overflow-hidden" ref={containerRef}>
               <p
-                className="text-sm leading-relaxed whitespace-pre-line text-foreground/90"
+                className="text-sm leading-relaxed whitespace-pre-line text-foreground-soft"
                 ref={contentRef}
               >
                 {description}
@@ -139,7 +141,7 @@ function CharacterFormCard({ form }: { form: CharacterFormView }) {
             <button
               aria-controls={descriptionExpanded ? descriptionId : undefined}
               aria-expanded={descriptionExpanded}
-              className="inline-flex cursor-pointer self-start text-sm font-medium text-primary hover:text-primary/80"
+              className="inline-flex cursor-pointer self-start text-sm font-medium text-primary hover:text-primary-hover"
               onClick={() => setDescriptionExpanded((value) => !value)}
               type="button"
             >
@@ -151,7 +153,7 @@ function CharacterFormCard({ form }: { form: CharacterFormView }) {
 
       {descriptionExpanded ? (
         <p
-          className="text-sm leading-relaxed whitespace-pre-line text-foreground/90"
+          className="text-sm leading-relaxed whitespace-pre-line text-foreground-soft"
           id={descriptionId}
         >
           {description}

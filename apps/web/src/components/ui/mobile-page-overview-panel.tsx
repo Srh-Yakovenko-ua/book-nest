@@ -221,7 +221,7 @@ export function MobilePageOverviewTrigger({
       variant="secondary"
     >
       <UiIcon aria-hidden className="shrink-0 text-primary" name={icon} size={16} />
-      <span className="flex-1 truncate text-left font-heading text-sm font-semibold text-ink">
+      <span className="flex-1 truncate text-left font-sans text-base font-semibold text-ink">
         {label}
       </span>
       <UiIcon

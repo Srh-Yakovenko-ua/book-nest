@@ -75,6 +75,7 @@ export function GoalFormDialog({
             className="-mt-1 -ml-2.5 self-start"
             disabled={frame.isBusy}
             onClick={() => requestExit("changeList")}
+            size="card"
             type="button"
             variant="ghost"
           >

@@ -20,7 +20,7 @@ const DAY_PANEL_CLASS = {
     message: "flex items-start gap-2.5 rounded-lg bg-muted/50 px-3 py-2.5",
     note: "text-xs text-muted-foreground",
     text: "text-sm font-medium text-foreground",
-    title: "font-heading text-base leading-tight font-semibold text-ink",
+    title: "font-heading text-base sm:text-lg leading-tight font-semibold text-ink",
   },
   eyebrow: "text-xs font-medium text-muted-foreground",
   root: "gap-3 px-4 py-4",

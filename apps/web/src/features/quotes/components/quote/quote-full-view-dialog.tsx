@@ -81,7 +81,7 @@ export function QuoteFullViewDialog({
             </Link>
           )}
           <div className="flex min-w-0 flex-col gap-1.5">
-            <DialogTitle className="font-heading text-lg leading-snug text-ink">
+            <DialogTitle className="font-heading text-lg leading-snug font-semibold text-ink">
               {bookHref === null ? (
                 quote.book.title
               ) : (

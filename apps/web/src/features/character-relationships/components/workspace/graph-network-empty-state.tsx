@@ -47,6 +47,7 @@ export function GraphNetworkEmptyState({
       <EmptyFrame announcement={null}>
         <EmptyState
           onPrimary={onResetFilters}
+          place="section"
           state={{
             desc: t("filtered.description"),
             illu: "empty-search",
@@ -149,6 +150,7 @@ function BookEmptyState({ book }: { book: BookView }) {
     <EmptyFrame announcement={`${copy.title} ${copy.description}`}>
       <EmptyState
         onPrimary={openCharacters}
+        place="section"
         state={{
           desc: copy.description,
           illu: GRAPH_NETWORK_EMPTY.illustration[state],
@@ -183,6 +185,7 @@ function NetworkErrorBody({ onRetry }: { onRetry: () => void }) {
   return (
     <EmptyState
       onPrimary={onRetry}
+      place="section"
       state={{
         desc: t("description"),
         illu: "error-generic",
@@ -201,6 +204,7 @@ function NoGroupsState({ bookId }: { bookId: string }) {
     <EmptyFrame announcement={`${t("title")} ${t("description")}`}>
       <EmptyState
         onPrimary={() => router.push(getBookCharactersListPath(bookId))}
+        place="section"
         state={{
           desc: t("description"),
           illu: GRAPH_NETWORK_EMPTY.illustration.noGroups,

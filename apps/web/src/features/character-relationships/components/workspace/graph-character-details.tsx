@@ -31,7 +31,7 @@ export function GraphCharacterDetails({ bookId, node, onExplore }: GraphCharacte
           <AvatarFallback>{node.displayName.trim().charAt(0).toUpperCase()}</AvatarFallback>
         </Avatar>
         <div className="flex min-w-0 flex-col gap-1">
-          <p className="line-clamp-2 font-heading text-lg font-medium break-words">
+          <p className="line-clamp-2 font-heading text-lg font-semibold break-words">
             {node.displayName}
           </p>
           <div className="flex flex-wrap gap-1">
@@ -47,7 +47,7 @@ export function GraphCharacterDetails({ bookId, node, onExplore }: GraphCharacte
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 max-sm:gap-y-3">
         <Button onClick={onExplore} size="sm" type="button">
           {t("explore")}
         </Button>
@@ -58,7 +58,7 @@ export function GraphCharacterDetails({ bookId, node, onExplore }: GraphCharacte
         </Button>
       </div>
       <section aria-labelledby="graph-character-connections" className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium" id="graph-character-connections">
+        <h3 className="font-sans text-sm font-medium" id="graph-character-connections">
           {t("connections", { count: 0 })}
         </h3>
         <p className="text-sm text-muted-foreground">{t("noConnections")}</p>

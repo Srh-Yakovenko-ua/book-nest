@@ -164,12 +164,15 @@ export function QuoteActions({ className, quote }: QuoteActionsProps) {
   }
 
   return (
-    <div className={cn("flex shrink-0 items-center gap-0.5", className)}>
+    <div
+      className={cn("flex shrink-0 items-center gap-0.5 touch-group-0.25 touch-outer-1", className)}
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             aria-label={favoriteLabel}
             aria-pressed={quote.isFavorite}
+            className="max-sm:touch-target"
             disabled={updateQuote.isPending}
             onClick={toggleFavorite}
             size="icon-sm"
@@ -189,6 +192,7 @@ export function QuoteActions({ className, quote }: QuoteActionsProps) {
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={tActions("menuLabel")}
+            className="max-sm:touch-target"
             ref={menuTriggerRef}
             size="icon-sm"
             variant="ghost"

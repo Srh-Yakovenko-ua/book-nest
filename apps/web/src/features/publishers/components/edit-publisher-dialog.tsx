@@ -292,7 +292,6 @@ function EditPublisherForm({
             aria-invalid={errors.name !== undefined}
             aria-required
             autoComplete="off"
-            className="h-10"
             id="edit-publisher-name"
             placeholder={t("namePlaceholder")}
             {...register("name")}
@@ -344,7 +343,6 @@ function EditPublisherForm({
             aria-describedby={errors.websiteUrl ? "edit-publisher-website-error" : undefined}
             aria-invalid={errors.websiteUrl !== undefined}
             autoComplete="off"
-            className="h-10"
             id="edit-publisher-website"
             inputMode="url"
             maxLength={PUBLISHER_LIMITS.websiteUrlMax}

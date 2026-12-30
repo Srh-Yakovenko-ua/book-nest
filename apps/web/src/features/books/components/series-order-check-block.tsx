@@ -240,7 +240,7 @@ export function SeriesOrderCheckBlock() {
     return (
       <section aria-labelledby="series-order-check-heading" className="flex flex-col gap-3">
         <h2
-          className="font-heading text-sm font-semibold text-ink"
+          className="font-sans text-base font-semibold text-ink"
           id="series-order-check-heading"
           ref={headingRef}
           tabIndex={-1}
@@ -254,12 +254,12 @@ export function SeriesOrderCheckBlock() {
             <span className="text-sm font-semibold text-warning">{t("attention.title")}</span>
             <span
               aria-label={t("countLabel", { count: view.total })}
-              className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning/15 px-1.5 text-xs font-semibold text-warning tabular-nums"
+              className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning/15 px-1.5 text-xs font-semibold text-warning-ink tabular-nums"
             >
               {view.total}
             </span>
           </div>
-          <p className="text-xs text-foreground/80">
+          <p className="text-xs text-foreground-soft">
             {t("attention.summary", { count: view.total })}
           </p>
           {view.total > view.items.length ? (

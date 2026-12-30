@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 export function StatisticsCurrencyBadge({ currency }: { currency: Currency }) {
   return (
-    <span className="rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
+    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
       {currency}
     </span>
   );
@@ -39,7 +39,7 @@ export function StatisticsDisplayCurrency({
       <Tooltip>
         <TooltipTrigger
           aria-label={t("help")}
-          className="cursor-pointer text-muted-foreground"
+          className="relative cursor-pointer text-muted-foreground max-sm:after:absolute max-sm:after:-inset-1.5"
           type="button"
         >
           <UiIcon name="info" size={14} />

@@ -40,7 +40,7 @@ export function TagActionsMenu({ name, onDelete, onEdit, tagId }: TagActionsMenu
       <DropdownMenuTrigger asChild>
         <Button
           aria-label={t("actions", { name })}
-          className="text-muted-foreground hover:text-foreground"
+          className="text-muted-foreground hover:text-foreground max-sm:touch-target"
           data-tag-menu-trigger={tagId}
           size="icon-sm"
           variant="ghost"

@@ -38,7 +38,7 @@ import type {
   StatisticsDrilldownLink,
 } from "../../model/statistics-drilldown";
 
-import { formatCurrencyTotals } from "../../model/money-format";
+import { formatCurrencyTotals, keepAmountsWhole } from "../../model/money-format";
 import {
   CALENDAR,
   CALENDAR_METRICS,
@@ -200,7 +200,7 @@ function CalendarContent({
         {scope.years.length < 2 ? null : (
           <div className="flex justify-end">
             <Select onValueChange={(value) => onYearChange(Number(value))} value={String(year)}>
-              <SelectTrigger aria-label={t("yearLabel")} className="w-24 data-[size=default]:h-9">
+              <SelectTrigger aria-label={t("yearLabel")} className="w-24">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -228,7 +228,7 @@ function CalendarContent({
               {Array.from({ length: CALENDAR.daysPerWeek }, (_, row) => (
                 <span
                   aria-hidden
-                  className="flex items-center text-[0.625rem] leading-none text-muted-foreground capitalize"
+                  className="flex items-center text-xs leading-none text-muted-foreground capitalize"
                   key={row}
                   style={CALENDAR_LAYOUT.cellBox}
                 >
@@ -244,7 +244,7 @@ function CalendarContent({
                 {monthLabelBoxes({ labels: grid.monthLabels, weekCount: grid.weeks.length }).map(
                   (box) => (
                     <span
-                      className="absolute top-0 overflow-hidden text-center text-[0.6875rem] whitespace-nowrap text-muted-foreground"
+                      className="absolute top-0 overflow-hidden text-center text-xs whitespace-nowrap text-muted-foreground"
                       key={box.monthStart}
                       style={{ left: `${box.leftPx}px`, width: `${box.widthPx}px` }}
                     >
@@ -426,16 +426,14 @@ function CalendarDayDetails({
     <span className="flex flex-col gap-0.5">
       <span className="font-medium">{date}</span>
       <span>{t(`tooltipPrimary.${metric}`, { count: primaryCount(cell, metric) })}</span>
-      <span className="opacity-80">
-        {t(`tooltipSecondary.${metric}`, { count: secondaryCount(cell, metric) })}
-      </span>
+      <span>{t(`tooltipSecondary.${metric}`, { count: secondaryCount(cell, metric) })}</span>
       {cell.totalsByCurrency.length === 0 ? (
-        <span className="opacity-80">{t("tooltipMoneyMissing")}</span>
+        <span>{t("tooltipMoneyMissing")}</span>
       ) : (
         <>
-          <span className="pt-0.5 opacity-80">{t("tooltipMoney")}</span>
+          <span className="pt-0.5">{t("tooltipMoney")}</span>
           <span className="tabular-nums">
-            {formatCurrencyTotals(cell.totalsByCurrency, locale)}
+            {keepAmountsWhole(formatCurrencyTotals(cell.totalsByCurrency, locale))}
           </span>
         </>
       )}

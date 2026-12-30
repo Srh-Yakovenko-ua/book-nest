@@ -41,7 +41,7 @@ export function HomeCard({ action, children, className, icon, ref, title }: Home
     >
       <header className="flex min-h-8 items-center justify-between gap-3">
         <h2
-          className="flex min-w-0 items-center gap-2 font-heading text-lg leading-snug font-semibold text-ink @6xl/home:text-xl"
+          className="flex min-w-0 items-center gap-2 font-heading text-xl leading-section font-semibold text-ink"
           id={headingId}
         >
           <UiIcon aria-hidden className="shrink-0 text-primary" name={icon} size={20} />

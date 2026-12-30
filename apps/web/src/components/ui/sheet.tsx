@@ -48,7 +48,7 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.Close asChild data-slot="sheet-close">
             <Button
-              className="absolute top-3 right-3 text-muted-foreground hover:text-ink"
+              className="absolute top-3 right-3 text-muted-foreground hover:text-ink max-sm:touch-target"
               size="icon-sm"
               variant="ghost"
             >

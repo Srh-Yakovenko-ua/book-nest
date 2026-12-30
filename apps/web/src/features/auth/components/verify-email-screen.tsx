@@ -119,7 +119,7 @@ function VerifyEmailSuccess({ destination }: { destination: string }) {
       </div>
       <p className="mt-2 text-base text-muted-foreground">{t("verify.redirecting", { seconds })}</p>
       <Button
-        className="mt-6 h-12 w-full rounded-md text-base font-semibold"
+        className="mt-6 h-12 w-full rounded-lg text-base font-semibold"
         onClick={goNow}
         type="button"
       >

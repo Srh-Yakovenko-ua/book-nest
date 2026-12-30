@@ -157,7 +157,7 @@ function HistoryShipmentSection({
       details={
         <>
           {group.terminalText === null ? null : (
-            <p className="text-xs font-medium text-foreground/90">{group.terminalText}</p>
+            <p className="text-xs font-medium text-foreground-soft">{group.terminalText}</p>
           )}
           {group.expectedText === null ? null : (
             <p className="text-xs text-muted-foreground">{group.expectedText}</p>

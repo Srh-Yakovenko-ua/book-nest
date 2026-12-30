@@ -121,7 +121,7 @@ export function RelationshipCreateExisting({
             >
               <h4
                 className={cn(
-                  "min-w-0 text-sm font-medium text-foreground",
+                  "min-w-0 font-sans text-sm font-medium text-foreground",
                   RETRY_FOCUS_RING.onTarget,
                 )}
                 id={titleId}
@@ -244,6 +244,7 @@ function ExistingPairFailure({
           onRetry();
         }}
         ref={retryButtonRef}
+        size="card"
         type="button"
         variant="ghost"
       >

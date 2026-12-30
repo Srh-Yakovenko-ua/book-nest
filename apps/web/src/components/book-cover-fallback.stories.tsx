@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 
 import { expect } from "storybook/test";
 
+import { cn } from "@/lib/utils";
+
 import { BookCoverFallback } from "./book-cover-fallback";
 
 const SEEDS_BY_COVER = [
@@ -13,10 +15,25 @@ const SEEDS_BY_COVER = [
   "00000000-0000-4000-8000-000000000004",
 ] as const;
 
+const LONG_WORD_TITLES = [
+  "Гаррі Поттер і смертельні реліквії",
+  "Найвідповідальніший",
+  "Нескінченноперехоплюваний",
+  "Науково-фантастичний збірник",
+  "Псевдо-нескінченноперехоплюваний",
+  "The Spider-Man",
+  "Counterrevolutionaries",
+  "The Unputdownable Counterrevolutionaries",
+] as const;
+
 const TITLES = {
   long: "Сто років самотності та ще одна дуже довга назва для перевірки переносу",
   short: "Дюна",
 } as const;
+
+const WORD_PART = /[^\s-]+-?/gu;
+
+const COVER_WIDTHS = ["w-56", "w-28", "w-14"] as const;
 
 const meta = {
   args: {
@@ -77,6 +94,43 @@ export const AllTones: Story = {
   ),
 };
 
+export const LongWords: Story = {
+  decorators: [
+    (Story) => (
+      <div className="w-5xl">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    await document.fonts.ready;
+    const titles = canvasElement.querySelectorAll<HTMLElement>(
+      "[data-slot=book-cover-fallback-title]",
+    );
+    await expect(titles).toHaveLength(LONG_WORD_TITLES.length * COVER_WIDTHS.length);
+    for (const title of titles) {
+      await expect(brokenWords(title)).toEqual([]);
+    }
+  },
+  render: () => (
+    <div className="flex flex-col gap-4">
+      {COVER_WIDTHS.map((width) => (
+        <div className="flex flex-wrap gap-4" key={width}>
+          {LONG_WORD_TITLES.map((title, index) => (
+            <BookCoverFallback
+              className={cn("aspect-3/4 rounded-lg", width)}
+              key={title}
+              seed={SEEDS_BY_COVER[index % SEEDS_BY_COVER.length] ?? SEEDS_BY_COVER[0]}
+              sizes="14rem"
+              title={title}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  ),
+};
+
 export const Thumbnails: Story = {
   render: () => (
     <div className="flex gap-2">
@@ -86,3 +140,24 @@ export const Thumbnails: Story = {
     </div>
   ),
 };
+
+function brokenWords(title: HTMLElement): string[] {
+  const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+  const broken: string[] = [];
+  const box = title.getBoundingClientRect();
+
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    for (const match of (node.textContent ?? "").matchAll(WORD_PART)) {
+      const range = document.createRange();
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      const word = range.getBoundingClientRect();
+      const isWhole = range.getClientRects().length === 1;
+      const fits = word.left >= box.left - 1 && word.right <= box.right + 1;
+      if (!isWhole || !fits) broken.push(match[0]);
+    }
+  }
+
+  return broken;
+}

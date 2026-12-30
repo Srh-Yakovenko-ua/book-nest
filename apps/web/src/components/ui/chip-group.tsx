@@ -26,7 +26,7 @@ const chipVariants = cva(
   {
     variants: {
       size: {
-        sm: "px-3.5 py-1.5 text-[0.8125rem] [&_svg]:size-3.5",
+        sm: "px-3.5 py-1.5 text-sm [&_svg]:size-3.5",
         md: "px-4 py-2 text-sm [&_svg]:size-4",
       },
     },

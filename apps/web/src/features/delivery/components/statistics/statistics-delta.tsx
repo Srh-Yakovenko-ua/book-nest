@@ -34,15 +34,13 @@ export function StatisticsDelta({
   if (delta === null) return null;
 
   if (delta.direction === "flat" && delta.percent === null) {
-    return (
-      <span className={cn("text-[0.8125rem] text-muted-foreground", className)}>{flatLabel}</span>
-    );
+    return <span className={cn("text-sm text-muted-foreground", className)}>{flatLabel}</span>;
   }
 
   return (
     <span
       className={cn(
-        "inline-flex flex-wrap items-center gap-1 text-[0.8125rem] text-muted-foreground",
+        "inline-flex flex-wrap items-center gap-1 text-sm text-muted-foreground",
         className,
       )}
     >

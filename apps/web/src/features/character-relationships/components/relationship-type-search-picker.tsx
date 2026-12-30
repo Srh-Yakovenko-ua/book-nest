@@ -17,6 +17,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useInfiniteScroll } from "@/hooks/use-infinite-scroll";
 import { pressButtonOnEnter } from "@/lib/command-keys";
@@ -104,7 +105,10 @@ export function RelationshipTypeSearchPicker({
           aria-describedby={describedBy}
           aria-expanded={open}
           aria-invalid={invalid}
-          className="h-auto min-h-11 w-full justify-between gap-2 px-3 py-2 text-left font-normal whitespace-normal sm:min-h-10"
+          className={cn(
+            "h-auto min-h-11 w-full justify-between gap-2 px-3 py-2 text-left font-normal whitespace-normal sm:min-h-10",
+            FIELD_TRIGGER_BORDER,
+          )}
           data-relationship-autofocus={preferInitialFocus ? "" : undefined}
           id={id}
           ref={ref}
@@ -256,6 +260,7 @@ function TypeSearchPanel({
         <Button
           className="w-full justify-start max-sm:min-h-11"
           onClick={onCustomTypeStart}
+          size="card"
           type="button"
           variant="ghost"
         >

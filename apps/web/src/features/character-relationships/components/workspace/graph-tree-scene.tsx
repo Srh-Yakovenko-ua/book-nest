@@ -222,7 +222,7 @@ export function GraphTreeScene(props: GraphTreeSceneProps) {
             >
               {presentation.empty === "treeRootOnly" || presentation.empty === "treeFiltered" ? (
                 <div className="max-w-md rounded-2xl border border-border bg-card/95 px-4 py-3 text-center shadow-soft backdrop-blur-sm">
-                  <p className="font-heading text-base font-semibold text-ink">
+                  <p className="font-sans text-base font-semibold text-ink">
                     {t(`states.${presentation.empty}.title`)}
                   </p>
                   <p className="text-sm text-muted-foreground">
@@ -279,6 +279,7 @@ function CharacterActions({
         <Button
           className="w-full group-data-compact/panel:h-11"
           onClick={() => actions.makeCenter(characterId)}
+          size="card"
           type="button"
         >
           <Crown aria-hidden />
@@ -289,13 +290,19 @@ function CharacterActions({
         <Button
           className="w-full group-data-compact/panel:h-11"
           onClick={() => actions.openPath({ from: characterId })}
+          size="card"
           type="button"
           variant={isRoot ? "default" : "outline"}
         >
           <Route aria-hidden />
           {t("findPath")}
         </Button>
-        <Button asChild className="w-full group-data-compact/panel:h-11" variant="outline">
+        <Button
+          asChild
+          className="w-full group-data-compact/panel:h-11"
+          size="card"
+          variant="outline"
+        >
           <Link href={getCharacterDetailsPath({ bookId, characterId, tab: "books" })}>
             <UserRound aria-hidden />
             {t("profile")}

@@ -93,7 +93,7 @@ export function BookEditConflictNotice({
       <div className="col-start-2 flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-1">
           <h2
-            className="font-heading text-base font-medium text-foreground outline-none"
+            className="font-sans text-base font-semibold text-foreground outline-none"
             id={titleId}
             ref={focusOnMount}
             tabIndex={-1}
@@ -123,6 +123,7 @@ export function BookEditConflictNotice({
             className="self-start max-sm:min-h-11"
             loading={conflict.review === "loading"}
             onClick={review}
+            size="card"
             type="button"
             variant="outline"
           >

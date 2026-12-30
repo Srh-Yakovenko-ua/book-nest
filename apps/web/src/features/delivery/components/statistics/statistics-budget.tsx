@@ -58,7 +58,7 @@ export function StatisticsBudget({
             options={BUDGET_CURRENCIES.map((entry) => ({ label: entry, value: entry }))}
             value={active}
           />
-          <Button onClick={() => setDialogOpen(true)} size="lg" variant="secondary">
+          <Button onClick={() => setDialogOpen(true)} size="card" variant="secondary">
             {t("edit")}
           </Button>
         </div>
@@ -75,7 +75,7 @@ export function StatisticsBudget({
           <Tooltip>
             <TooltipTrigger
               aria-label={t("scopeHint")}
-              className="text-muted-foreground"
+              className="relative text-muted-foreground max-sm:after:absolute max-sm:after:-inset-1.5"
               type="button"
             >
               <UiIcon name="info" size={13} />
@@ -105,7 +105,11 @@ export function StatisticsBudget({
         />
       ) : status === null ? (
         <StatisticsSectionState
-          action={<Button onClick={() => setDialogOpen(true)}>{t("emptyCta")}</Button>}
+          action={
+            <Button onClick={() => setDialogOpen(true)} size="card">
+              {t("emptyCta")}
+            </Button>
+          }
           description={t("emptyDescription")}
           kind="empty"
           title={t("unconfigured", { currency: active })}
@@ -269,7 +273,7 @@ function UpcomingChanges({ status }: { status: BookBudgetStatus }) {
 
   return (
     <div className="flex flex-col gap-1 rounded-md bg-accent px-2.5 py-2">
-      <span className="text-[0.6875rem] font-medium tracking-wide text-icon uppercase">
+      <span className="text-xs font-medium tracking-wide text-icon uppercase">
         {t(isStop ? "stopTitle" : "nextChangeTitle")}
       </span>
       <span className="flex flex-wrap items-center gap-2 text-xs text-icon">
@@ -284,7 +288,7 @@ function UpcomingChanges({ status }: { status: BookBudgetStatus }) {
               }),
             })}
         <Button
-          className="h-6 px-2 text-xs"
+          className="px-2 text-xs"
           disabled={cancelScheduled.isPending || cancelStop.isPending}
           onClick={() => {
             if (isStop) {

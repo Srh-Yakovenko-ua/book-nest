@@ -160,6 +160,7 @@ export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
               aria-label={isFavorite ? t("details.favorite.remove") : t("details.favorite.add")}
               aria-pressed={isFavorite}
               className={cn(
+                "max-sm:touch-target",
                 "rounded-lg border-[1.5px] transition-all duration-[180ms] ease-out max-sm:size-10",
                 isFavorite
                   ? "border-brand bg-brand text-white shadow-btn hover:border-primary-hover hover:bg-primary-hover hover:text-white dark:hover:bg-primary-hover [&_svg]:animate-[heart-pop_320ms_ease]"
@@ -198,7 +199,7 @@ export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
               <p className="mb-2 text-sm text-muted-foreground italic">{book.originalTitle}</p>
             )}
             {book.authors.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-foreground/90">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-foreground-soft">
                 <UiIcon className="shrink-0" name="user" size={15} />
                 <span>{shownAuthorNames}</span>
                 {hasHiddenAuthors ? (
@@ -250,7 +251,7 @@ export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
                 >
                   <blockquote
                     className={cn(
-                      "text-sm leading-6 whitespace-pre-line text-foreground/90 italic sm:leading-7",
+                      "text-sm leading-6 whitespace-pre-line text-foreground-soft italic sm:leading-7",
                       dedicationExpanded ? null : "max-sm:line-clamp-4",
                     )}
                     id={dedicationId}
@@ -271,7 +272,7 @@ export function BookDetailsHero({ book, titleRef }: BookDetailsHeroProps) {
                   aria-controls={dedicationId}
                   aria-expanded={dedicationExpanded}
                   className={cn(
-                    "mt-2 inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-primary hover:text-primary/80",
+                    "mt-2 inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-primary hover:text-primary-hover",
                     isDedicationLong ? null : "sm:hidden",
                   )}
                   onClick={() => setDedicationExpanded((value) => !value)}
@@ -375,7 +376,7 @@ function DedicationActions({ book, dedication }: { book: BookView; dedication: s
   const { copy, isTogglingFavorite, toggleFavorite } = useDedicationActions();
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-1">
+    <div className="mt-3 flex flex-wrap items-center gap-1 max-sm:gap-y-3">
       <Button onClick={() => void copy(dedication)} size="sm" variant="ghost">
         <UiIcon name="copy" size={15} />
         {t("dedicationCopy")}

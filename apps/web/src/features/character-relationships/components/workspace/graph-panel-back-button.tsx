@@ -12,7 +12,7 @@ const BACK_BUTTON_STYLES = {
     label: "min-w-0 truncate",
   },
   wrap: {
-    button: "h-auto min-h-7 py-1 text-left whitespace-normal group-data-compact/panel:min-h-11",
+    button: "h-auto min-h-8 py-1 text-left whitespace-normal group-data-compact/panel:min-h-11",
     label: "min-w-0 wrap-anywhere",
   },
 } as const;

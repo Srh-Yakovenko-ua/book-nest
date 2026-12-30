@@ -141,7 +141,7 @@ function ReadingBooksSection({
       <Card className="gap-2 py-3">
         <CardHeader className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <CardTitle asChild>
-            <h2 className="text-lg leading-6 font-semibold text-ink">{t("title")}</h2>
+            <h2 className="font-sans text-base leading-6 font-semibold text-ink">{t("title")}</h2>
           </CardTitle>
           <CardDescription className="text-xs">{t("description")}</CardDescription>
           {legend === undefined ? null : <div className="ml-auto">{legend}</div>}

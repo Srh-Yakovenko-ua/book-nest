@@ -40,7 +40,7 @@ const MONTH_GRID_CLASS = {
   },
   pages: "absolute inset-x-1 bottom-1 z-10 flex",
   pagesBadge:
-    "min-w-0 truncate rounded-sm bg-card/90 px-1 py-0.5 text-[0.6875rem] leading-none font-medium text-ink tabular-nums shadow-xs",
+    "min-w-0 truncate rounded-sm bg-card/90 px-1 py-0.5 text-xs leading-none font-medium text-ink tabular-nums shadow-xs",
   selected: "z-10 ring-2 ring-primary ring-offset-2 ring-offset-card",
   shelfMark: "absolute inset-0 grid place-items-center text-muted-foreground",
   today: "bg-primary font-semibold text-primary-foreground",

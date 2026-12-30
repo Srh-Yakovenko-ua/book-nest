@@ -86,7 +86,7 @@ function ProfileFactList({ facts }: { facts: readonly ProfileFact[] }) {
             <Icon aria-hidden className="size-3.5 shrink-0" />
             {label}
           </dt>
-          <dd className="min-w-0 text-right text-sm font-medium break-words text-foreground/90">
+          <dd className="min-w-0 text-right text-sm font-medium break-words text-foreground-soft">
             {value}
           </dd>
         </div>

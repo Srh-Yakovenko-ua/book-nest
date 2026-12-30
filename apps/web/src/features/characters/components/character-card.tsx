@@ -95,6 +95,7 @@ export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProp
             aria-label={t(character.isFavorite ? "unfavorite" : "favorite")}
             aria-pressed={character.isFavorite}
             className={cn(
+              "max-sm:touch-target",
               "size-8 rounded-lg border",
               character.isFavorite
                 ? "border-brand bg-brand text-primary-foreground hover:bg-primary-hover"
@@ -111,7 +112,7 @@ export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProp
             <DropdownMenuTrigger asChild>
               <Button
                 aria-label={t("menu")}
-                className="size-8 rounded-lg border border-border bg-card text-muted-foreground hover:border-brand hover:text-brand"
+                className="size-8 rounded-lg border border-border bg-card text-muted-foreground hover:border-brand hover:text-brand max-sm:touch-target"
                 ref={menuTriggerRef}
                 size="icon-sm"
                 variant="ghost"
@@ -146,9 +147,7 @@ export function CharacterCard({ bookId, character, onUnlink }: CharacterCardProp
         species === null && statusLabel === null ? undefined : (
           <div className="flex min-w-0 items-center gap-2">
             {species === null ? null : (
-              <span className="min-w-0 truncate text-[0.8125rem] text-muted-foreground">
-                {species}
-              </span>
+              <span className="min-w-0 truncate text-sm text-muted-foreground">{species}</span>
             )}
             {statusLabel === null ? null : (
               <CharacterCardChip className="ml-auto max-w-1/2 shrink-0">

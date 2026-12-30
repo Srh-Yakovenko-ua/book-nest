@@ -77,7 +77,7 @@ export function NoteFullViewDialog({
         >
           <div className="flex min-w-0 flex-col gap-2">
             {bodyTitle === null ? null : (
-              <h3 className="font-heading text-lg leading-snug font-semibold wrap-anywhere text-ink">
+              <h3 className="font-sans text-base leading-snug font-semibold wrap-anywhere text-ink">
                 {bodyTitle}
               </h3>
             )}

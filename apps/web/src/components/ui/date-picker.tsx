@@ -82,8 +82,7 @@ export function DatePicker({
         aria-invalid={invalid === true || undefined}
         aria-label={displayedValue === undefined ? label : `${label}, ${displayedValue}`}
         className={cn(
-          "relative flex h-12 w-full cursor-pointer items-center rounded-md border border-border bg-card pr-3.5 pl-11 text-left text-base transition-[border-color,box-shadow] duration-150 outline-none",
-          "hover:border-accent-border",
+          "relative flex h-12 w-full cursor-pointer items-center rounded-lg border border-input bg-card pr-3.5 pl-11 text-left text-base transition-[border-color,box-shadow] duration-150 outline-none sm:h-10",
           "focus-visible:border-primary focus-visible:ring-4 focus-visible:ring-ring/20",
           "data-[state=open]:border-primary data-[state=open]:ring-4 data-[state=open]:ring-ring/20",
           "disabled:cursor-not-allowed disabled:opacity-50",

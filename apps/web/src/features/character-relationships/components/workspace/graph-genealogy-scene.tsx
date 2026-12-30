@@ -260,7 +260,7 @@ export function GraphGenealogyScene(props: GraphGenealogySceneProps) {
               {presentation.empty === "genealogyEmpty" ||
               presentation.empty === "genealogyFiltered" ? (
                 <div className="max-w-md rounded-2xl border border-border bg-card/95 px-4 py-3 text-center shadow-soft backdrop-blur-sm">
-                  <p className="font-heading text-base font-semibold text-ink">
+                  <p className="font-sans text-base font-semibold text-ink">
                     {t(`states.${presentation.empty}.title`)}
                   </p>
                   <p className="text-sm text-muted-foreground">
@@ -318,6 +318,7 @@ function CharacterActions({
       <Button
         className="w-full group-data-compact/panel:h-11"
         onClick={() => actions.makeCenter(characterId)}
+        size="card"
         type="button"
       >
         <Network aria-hidden />
@@ -327,13 +328,19 @@ function CharacterActions({
         <Button
           className="w-full group-data-compact/panel:h-11"
           onClick={() => actions.openPath({ from: characterId })}
+          size="card"
           type="button"
           variant="outline"
         >
           <Route aria-hidden />
           {t("findPath")}
         </Button>
-        <Button asChild className="w-full group-data-compact/panel:h-11" variant="outline">
+        <Button
+          asChild
+          className="w-full group-data-compact/panel:h-11"
+          size="card"
+          variant="outline"
+        >
           <Link href={getCharacterDetailsPath({ bookId, characterId, tab: "books" })}>
             <UserRound aria-hidden />
             {t("profile")}

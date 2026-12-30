@@ -103,7 +103,7 @@ export function ListDetailsHeader({
               <DropdownMenuTrigger asChild>
                 <Button
                   aria-label={tHeader("manage")}
-                  className="max-sm:absolute max-sm:top-4 max-sm:right-4"
+                  className="max-sm:touch-target max-sm:absolute max-sm:top-4 max-sm:right-4"
                   loading={duplicateList.isPending}
                   size="icon"
                   variant="outline"

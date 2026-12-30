@@ -30,7 +30,7 @@ import { GraphPersonToneChip } from "./graph-person-relation-chip";
 const AGGREGATE_DETAILS = {
   arrow: "ml-3 size-4 shrink-0 text-muted-foreground @xs/aggregate:ml-0",
   end: "flex min-w-0 items-center gap-2.5 @xs/aggregate:flex-1",
-  endName: "font-heading text-base leading-tight font-semibold break-words text-ink",
+  endName: "font-heading text-base sm:text-lg leading-tight font-semibold break-words text-ink",
   ends: "flex min-w-0 flex-col gap-1.5 @xs/aggregate:flex-row @xs/aggregate:items-center @xs/aggregate:gap-2",
   labelSeparator: ", ",
   pairCount: "font-heading text-2xl font-bold text-ink tabular-nums",
@@ -103,7 +103,7 @@ export function GraphNetworkAggregateDetails({
   return (
     <>
       <div className={AGGREGATE_DETAILS.summary}>
-        <h3 className="min-w-0">
+        <h3 className="min-w-0 font-sans">
           <span className="sr-only">
             {t("title", { source: ends.first.label, target: ends.second.label })}
           </span>
@@ -129,6 +129,7 @@ export function GraphNetworkAggregateDetails({
               className="w-full"
               key={index}
               onClick={action.onExplore}
+              size="card"
               type="button"
               variant="outline"
             >

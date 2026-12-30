@@ -64,7 +64,7 @@ export function CharacterPortraitPanel({
     >
       <div className="flex items-center gap-2.5">
         <UiIcon className="text-primary" name="image" size={20} />
-        <h2 className="font-heading text-lg text-ink" id={titleId}>
+        <h2 className="font-heading text-xl leading-section font-semibold text-ink" id={titleId}>
           {t("imagesTitle")}
         </h2>
       </div>
@@ -72,7 +72,7 @@ export function CharacterPortraitPanel({
       {scope === "global" ? (
         <div aria-labelledby={avatarTitleId} className="flex flex-col gap-3" role="group">
           <div className="flex flex-col gap-0.5">
-            <h3 className="text-sm font-semibold text-ink" id={avatarTitleId}>
+            <h3 className="font-sans text-base font-semibold text-ink" id={avatarTitleId}>
               {t("mainAvatar")}
             </h3>
             <p className="text-xs text-muted-foreground">{t("mainAvatarHint")}</p>
@@ -106,7 +106,7 @@ export function CharacterPortraitPanel({
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold text-ink" id={bookTitleId}>
+          <h3 className="font-sans text-base font-semibold text-ink" id={bookTitleId}>
             {t("portrait")}
           </h3>
           {isBookFieldMasked(maskedFields, "portrait") ? (

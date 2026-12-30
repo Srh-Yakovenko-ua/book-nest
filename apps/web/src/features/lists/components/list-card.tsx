@@ -4,6 +4,7 @@ import type { CustomListCard } from "@app/shared";
 
 import { useLocale, useTranslations } from "next-intl";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Link } from "@/i18n/navigation";
 import { formatDate } from "@/lib/format";
@@ -30,16 +31,16 @@ export function ListCard({ list, onDelete, onEdit }: ListCardProps) {
       </div>
 
       <div className="flex flex-col gap-1.5 pr-9">
-        <h3 className="line-clamp-2 min-h-[2lh] font-heading text-[1.0625rem] leading-tight font-bold text-ink">
+        <h3 className="line-clamp-2 min-h-[2lh] font-heading text-[1.0625rem] leading-tight font-semibold text-ink sm:line-clamp-3 sm:text-lg">
           <Link
             className="text-ink no-underline transition-colors outline-none group-hover/list-card:text-primary after:absolute after:inset-0 focus-visible:text-primary"
             href={`/lists/${list.id}`}
           >
-            {list.name}
+            <HyphenatedName text={list.name} />
           </Link>
         </h3>
         {description === "" ? null : (
-          <p className="line-clamp-2 text-[0.8125rem] leading-relaxed text-muted-foreground">
+          <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
             {description}
           </p>
         )}
@@ -56,7 +57,7 @@ export function ListCard({ list, onDelete, onEdit }: ListCardProps) {
         />
       )}
 
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.8125rem] text-muted-foreground">
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <UiIcon className="shrink-0 text-icon" name="book" size={15} />
           {t("books", { count: list.bookCount })}

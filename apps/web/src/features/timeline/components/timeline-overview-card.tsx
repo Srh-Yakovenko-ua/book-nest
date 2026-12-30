@@ -40,7 +40,7 @@ export function TimelineOverviewCard({
   return (
     <Card className="h-full gap-3">
       <CardHeader>
-        <CardTitle className="text-sm font-semibold">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
         {action === undefined ? null : <CardAction>{action}</CardAction>}
       </CardHeader>
       <CardContent className="flex min-h-46 flex-1 flex-col gap-2">{children}</CardContent>

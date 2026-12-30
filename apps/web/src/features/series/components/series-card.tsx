@@ -4,6 +4,7 @@ import type { SeriesView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Progress } from "@/components/ui/progress";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -12,6 +13,8 @@ import { findStatusDefinition, seriesStatuses } from "@/lib/book-status";
 
 import { seriesProgress } from "../model/series-derive";
 import { SeriesCardCover } from "./series-card-cover";
+
+const HYPHENATION_MIN_COLUMN_PX = 50;
 
 type SeriesCardProps = {
   series: SeriesView;
@@ -28,7 +31,7 @@ export function SeriesCard({ series }: SeriesCardProps) {
   const isEmpty = series.booksInSeries === 0;
 
   return (
-    <article className="relative flex h-full flex-col gap-2.5 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 ease-out focus-within:border-accent-border focus-within:shadow-hover hover:border-accent-border hover:shadow-hover motion-reduce:transition-none max-sm:gap-2 max-sm:p-3">
+    <article className="@container/series-card relative flex h-full flex-col gap-2.5 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 ease-out focus-within:border-accent-border focus-within:shadow-hover hover:border-accent-border hover:shadow-hover motion-reduce:transition-none max-sm:gap-2 max-sm:p-3">
       <div className="grid grid-cols-[112px_minmax(0,1fr)] gap-3.5 max-sm:grid-cols-[5.25rem_minmax(0,1fr)] max-sm:gap-3">
         <Link
           aria-label={t("card.coverAlt", { name: series.name })}
@@ -49,19 +52,19 @@ export function SeriesCard({ series }: SeriesCardProps) {
           />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h3 className="line-clamp-4 font-heading text-[1.0625rem] leading-tight font-bold text-ink max-sm:line-clamp-3 max-sm:text-sm">
+          <h3 className="line-clamp-4 font-heading text-[1.0625rem] leading-tight font-bold text-ink max-sm:line-clamp-3 max-sm:text-sm max-sm:font-semibold sm:@series-hyphenated/series-card:line-clamp-6 sm:@3xs/series-card:text-lg sm:@3xs/series-card:font-semibold">
             <Link
               className="cursor-pointer rounded-sm text-ink no-underline transition-colors outline-none hover:text-primary focus-visible:text-primary focus-visible:underline"
               href={`/series/${series.id}`}
             >
-              {series.name}
+              <HyphenatedName minColumnPx={HYPHENATION_MIN_COLUMN_PX} text={series.name} />
             </Link>
           </h3>
-          <p className="line-clamp-2 text-[0.8125rem] text-muted-foreground max-sm:text-xs">
-            {authorsLine}
+          <p className="line-clamp-2 text-[0.8125rem] text-muted-foreground max-sm:text-xs sm:@series-hyphenated/series-card:line-clamp-3 sm:@3xs/series-card:text-sm">
+            <HyphenatedName minColumnPx={HYPHENATION_MIN_COLUMN_PX} text={authorsLine} />
           </p>
           <StatusBadge
-            className="mt-0.5 self-start max-sm:h-5 max-sm:gap-1 max-sm:px-1.5 max-sm:text-[0.625rem] max-sm:[&>svg]:size-3"
+            className="mt-0.5 self-start max-sm:h-5 max-sm:gap-1 max-sm:px-1.5 max-sm:text-xs max-sm:[&>svg]:size-3"
             entry={{ ...statusBase, label: t(`status.${series.status}`) }}
           />
         </div>
@@ -142,7 +145,7 @@ function NextBookLine({ series }: { series: SeriesView }) {
 
   return (
     <Link
-      className="group/next inline-flex cursor-pointer items-start gap-1.5 self-start rounded-md text-[0.8125rem] font-medium text-primary no-underline transition-colors outline-none hover:text-primary-hover focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="group/next inline-flex cursor-pointer items-start gap-1.5 self-start rounded-md text-[0.8125rem] font-medium text-primary no-underline transition-colors outline-none hover:text-primary-hover focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:text-sm sm:@series-hyphenated/series-card:text-sm"
       href={`/books/${nextBook.id}`}
     >
       <UiIcon
@@ -151,7 +154,7 @@ function NextBookLine({ series }: { series: SeriesView }) {
         name="arrow-right"
         size={15}
       />
-      <span className="line-clamp-2 min-w-0 group-hover/next:underline group-focus-visible/next:underline">
+      <span className="line-clamp-2 min-w-0 group-hover/next:underline group-focus-visible/next:underline max-sm:line-clamp-3 sm:@series-hyphenated/series-card:line-clamp-3">
         {label}
       </span>
     </Link>

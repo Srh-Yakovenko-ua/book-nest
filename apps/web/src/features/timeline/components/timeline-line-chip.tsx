@@ -47,7 +47,7 @@ export function TimelineLineChip({
       ) : null}
       <span className="min-w-0 truncate">{name}</span>
       {count === undefined ? null : (
-        <span className="min-w-[2ch] text-center tabular-nums opacity-70">{count}</span>
+        <span className="min-w-[2ch] text-center tabular-nums">{count}</span>
       )}
     </span>
   );

@@ -90,7 +90,7 @@ export function ReadingProgressSummary({ book, summary }: ReadingProgressSummary
           {rows.map((row) => (
             <div className="flex items-baseline justify-between gap-4" key={row.key}>
               <dt className="shrink-0 text-xs text-muted-foreground">{row.label}</dt>
-              <dd className="text-right text-sm text-foreground/90 tabular-nums">{row.value}</dd>
+              <dd className="text-right text-sm text-foreground-soft tabular-nums">{row.value}</dd>
             </div>
           ))}
         </dl>
@@ -111,7 +111,7 @@ function NoteBlock({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1 rounded-md border border-border bg-secondary/40 px-3 py-2.5">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <p className="text-sm leading-relaxed text-foreground/90">{value}</p>
+      <p className="text-sm leading-relaxed text-foreground-soft">{value}</p>
     </div>
   );
 }

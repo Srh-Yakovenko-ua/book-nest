@@ -55,7 +55,13 @@ export function RelationshipOwnerList({ actions, anchor, onReturn }: Relationshi
     <RelationshipResultsSection ref={sectionRef}>
       <DetailSectionHeader
         actions={
-          <Button className="max-sm:min-h-11" onClick={onReturn} type="button" variant="secondary">
+          <Button
+            className="max-sm:min-h-11"
+            onClick={onReturn}
+            size="card"
+            type="button"
+            variant="secondary"
+          >
             <UiIcon name="arrow-left" size={16} />
             {t("return")}
           </Button>

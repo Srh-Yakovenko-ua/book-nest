@@ -66,6 +66,7 @@ export function OwnershipCommandList({
             onClick={() =>
               direct.run({ bookId: book.id, mutation: action.mutation, onSuccess: onDirectSuccess })
             }
+            size="card"
             variant={variant}
           >
             {icon}
@@ -80,6 +81,7 @@ export function OwnershipCommandList({
             disabled={isBusy}
             key={command}
             onClick={() => onOpenForm(action.command)}
+            size="card"
             variant={variant}
           >
             {icon}
@@ -88,7 +90,7 @@ export function OwnershipCommandList({
         );
       case "link":
         return (
-          <Button asChild className="w-full" key={command} variant={variant}>
+          <Button asChild className="w-full" key={command} size="card" variant={variant}>
             <Link href={action.href}>
               {icon}
               {label}
@@ -101,7 +103,7 @@ export function OwnershipCommandList({
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 max-sm:gap-y-3">
       {plan.notice === null ? null : (
         <p className="text-sm text-muted-foreground" role="status">
           {t(`notices.${plan.notice}`)}

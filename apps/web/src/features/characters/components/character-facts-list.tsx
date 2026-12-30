@@ -161,7 +161,11 @@ export function CharacterFactsList({
     <section className="flex flex-col gap-4" ref={sectionRef}>
       <DetailSectionHeader
         actions={
-          <Button onClick={(event) => openCreate(event.currentTarget)} ref={addButtonRef}>
+          <Button
+            onClick={(event) => openCreate(event.currentTarget)}
+            ref={addButtonRef}
+            size="card"
+          >
             <UiIcon name="plus" size={16} />
             {t("add")}
           </Button>

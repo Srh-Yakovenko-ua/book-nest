@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { toAveragesStatValue, toTotalsStatValue } from "./money-format";
+import { keepAmountsWhole, toAveragesStatValue, toTotalsStatValue } from "./money-format";
 
 const locale = "en-US";
 
@@ -57,5 +57,15 @@ describe("toAveragesStatValue", () => {
 
   it("shows a dash when no book carries a price", () => {
     expect(toAveragesStatValue([], locale)).toEqual({ value: "—" });
+  });
+});
+
+describe("keepAmountsWhole", () => {
+  it("joins every amount with its currency and leaves the separators breakable", () => {
+    expect(keepAmountsWhole("30.5 EUR · 59.99 USD")).toBe("30.5\u00A0EUR · 59.99\u00A0USD");
+  });
+
+  it("leaves other text alone", () => {
+    expect(keepAmountsWhole("12 orders")).toBe("12 orders");
   });
 });

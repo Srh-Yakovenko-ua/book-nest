@@ -421,7 +421,9 @@ export function EditOrderForm({
 function Group({ children, title }: { children: ReactNode; title: string }) {
   return (
     <section className="grid gap-4 border-t border-border pt-5 first:border-t-0 first:pt-0">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <h3 className="font-sans text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        {title}
+      </h3>
       {children}
     </section>
   );

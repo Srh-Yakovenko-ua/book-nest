@@ -27,10 +27,18 @@ const EMPTY_STATE_LAYOUT = {
   Record<"actions" | "art" | "copy" | "root" | "title", string>
 >;
 
+const EMPTY_STATE_ACTION_SIZE = {
+  page: "default",
+  section: "card",
+} as const;
+
+type EmptyStatePlace = keyof typeof EMPTY_STATE_ACTION_SIZE;
+
 type EmptyStateProps = {
   className?: string;
   onPrimary?: () => void;
   onSecondary?: () => void;
+  place?: EmptyStatePlace;
   primaryRef?: Ref<HTMLButtonElement>;
   state: EmptyStateEntry;
 };
@@ -39,9 +47,11 @@ export function EmptyState({
   className,
   onPrimary,
   onSecondary,
+  place = "page",
   primaryRef,
   state,
 }: EmptyStateProps) {
+  const actionSize = EMPTY_STATE_ACTION_SIZE[place];
   const layout = EMPTY_STATE_LAYOUT[state.layout ?? "stacked"];
 
   return (
@@ -61,15 +71,15 @@ export function EmptyState({
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{state.desc}</p>
 
         {(state.primary ?? state.secondary) ? (
-          <div className={cn("flex flex-wrap items-center gap-2", layout.actions)}>
+          <div className={cn("flex flex-wrap items-center gap-2 max-sm:gap-y-3", layout.actions)}>
             {state.primary ? (
-              <Button onClick={onPrimary} ref={primaryRef}>
+              <Button onClick={onPrimary} ref={primaryRef} size={actionSize}>
                 <UiIcon name={state.primary.icon} />
                 {state.primary.label}
               </Button>
             ) : null}
             {state.secondary ? (
-              <Button onClick={onSecondary} variant="secondary">
+              <Button onClick={onSecondary} size={actionSize} variant="secondary">
                 <UiIcon name={state.secondary.icon} />
                 {state.secondary.label}
               </Button>

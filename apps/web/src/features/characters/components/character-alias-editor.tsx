@@ -100,7 +100,10 @@ export function CharacterAliasEditor({
       role="group"
     >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <h4 className="min-w-0 text-sm font-semibold break-words text-ink" id={headingId}>
+        <h4
+          className="min-w-0 font-sans text-base font-semibold break-words text-ink"
+          id={headingId}
+        >
           {originalName === null
             ? t("editor.addTitle")
             : t("editor.editTitle", { name: originalName })}
@@ -165,11 +168,23 @@ export function CharacterAliasEditor({
         {t("editor.spoiler")}
       </label>
 
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button onClick={onCancel} onKeyDown={cancelOnEscape} type="button" variant="ghost">
+      <div className="flex flex-wrap justify-end gap-2 max-sm:gap-y-3">
+        <Button
+          onClick={onCancel}
+          onKeyDown={cancelOnEscape}
+          size="card"
+          type="button"
+          variant="ghost"
+        >
           {t("cancel")}
         </Button>
-        <Button disabled={!canConfirm} onClick={onConfirm} onKeyDown={cancelOnEscape} type="button">
+        <Button
+          disabled={!canConfirm}
+          onClick={onConfirm}
+          onKeyDown={cancelOnEscape}
+          size="card"
+          type="button"
+        >
           {originalName === null ? t("confirmAdd") : t("confirmEdit")}
         </Button>
       </div>

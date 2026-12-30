@@ -109,11 +109,13 @@ export function normalizeName(name: string): string {
   return collapseSpaces(name).toLowerCase();
 }
 
+const SOFT_HYPHEN = "\u00AD";
+
 export function normalizeSearch(value: string | undefined): string | undefined {
   if (value === undefined) {
     return undefined;
   }
-  const collapsed = collapseSpaces(value);
+  const collapsed = collapseSpaces(value.replaceAll(SOFT_HYPHEN, ""));
   return collapsed.length === 0 ? undefined : collapsed;
 }
 

@@ -109,7 +109,6 @@ export function OwnSpeciesList({
         <Input
           aria-label={t("searchLabel")}
           autoComplete="off"
-          className="h-10"
           enterKeyHint="search"
           onChange={(event) => onFiltersChange({ ...filters, query: event.target.value })}
           placeholder={t("searchPlaceholder")}

@@ -85,10 +85,7 @@ function CardTitle({
   const Comp = asChild ? Slot.Root : "div";
   return (
     <Comp
-      className={cn(
-        "font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm",
-        className,
-      )}
+      className={cn("font-sans text-base leading-snug font-semibold", className)}
       data-slot="card-title"
       {...props}
     />

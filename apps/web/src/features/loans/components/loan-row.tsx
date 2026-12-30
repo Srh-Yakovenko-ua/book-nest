@@ -81,7 +81,7 @@ function InfoLine({ children, label }: { children: ReactNode; label: string }) {
   return (
     <div className="flex min-w-0 items-baseline gap-1.5 text-xs">
       <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className="truncate font-medium text-foreground/90">{children}</span>
+      <span className="truncate font-medium text-foreground-soft">{children}</span>
     </div>
   );
 }

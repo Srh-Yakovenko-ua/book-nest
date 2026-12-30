@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 const YEARS_PER_PAGE = 12;
 
 const triggerClassName =
-  "flex h-10 w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-field px-3 text-sm whitespace-nowrap transition-colors outline-none select-none hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
+  "flex h-11 w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-field px-3 text-sm whitespace-nowrap transition-colors outline-none select-none sm:h-10 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
 
 const clearClassName =
   "absolute top-1/2 right-2 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors after:absolute after:-inset-1 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -109,6 +109,7 @@ export function YearPicker({
         <div className="flex items-center justify-between gap-1">
           <Button
             aria-label={prevLabel}
+            className="max-sm:touch-target"
             disabled={!canGoPrev}
             onClick={() => setPageStart((start) => start - YEARS_PER_PAGE)}
             size="icon-sm"
@@ -120,6 +121,7 @@ export function YearPicker({
           <span className="text-sm font-medium tabular-nums">{rangeLabel}</span>
           <Button
             aria-label={nextLabel}
+            className="max-sm:touch-target"
             disabled={!canGoNext}
             onClick={() => setPageStart((start) => start + YEARS_PER_PAGE)}
             size="icon-sm"
@@ -129,13 +131,14 @@ export function YearPicker({
             <UiIcon name="chevron-right" size={16} />
           </Button>
         </div>
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-3 gap-1 touch-rows-0.5">
           {years.map((year) => (
             <Button
               className="w-full tabular-nums"
               disabled={year < min || year > max}
               key={year}
               onClick={() => handleSelect(year)}
+              size="card"
               type="button"
               variant={year === value ? "default" : "ghost"}
             >

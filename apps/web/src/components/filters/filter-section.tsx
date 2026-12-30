@@ -36,7 +36,7 @@ export function FilterSection({
       role="group"
     >
       <div className="flex flex-col gap-0.5">
-        <span className="text-[0.8125rem] font-semibold text-ink" id={titleId}>
+        <span className="text-sm font-semibold text-ink" id={titleId}>
           {title}
         </span>
         {hasDescription ? (

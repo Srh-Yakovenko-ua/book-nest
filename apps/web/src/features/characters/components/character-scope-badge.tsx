@@ -31,7 +31,7 @@ export function CharacterScopeBadge({ scope }: { scope: CharacterEditScope }) {
   return (
     <Badge
       className={cn(
-        "h-7 gap-1.5 rounded-full px-2.5 py-0 text-[0.8125rem] font-semibold [&>svg]:size-3.5!",
+        "h-7 gap-1.5 rounded-full px-2.5 py-0 text-sm font-semibold [&>svg]:size-3.5!",
         badge.className,
       )}
       variant="outline"

@@ -24,7 +24,7 @@ export const priorityChipVariants = cva(
   {
     variants: {
       tone: {
-        high: "border-primary/30 bg-primary/10 text-primary",
+        high: "border-primary/30 bg-primary/10 text-accent-ink dark:text-primary [&>svg]:text-primary",
         low: "border-success/40 bg-success-soft/60 text-success",
         normal: "border-warning/40 bg-warning-soft/60 text-warning",
       },

@@ -85,7 +85,7 @@ export function CreateOrderBooksSection({
                         {...priceInvalidProps(entry)}
                         aria-label={t("books.priceFor", { title: entry.book.title })}
                         aria-required
-                        className="h-10 w-20"
+                        className="w-20"
                         id={BOOKS_FIELD_ID.price(entry.book.id)}
                         inputMode="decimal"
                         min="0"
@@ -128,6 +128,7 @@ export function CreateOrderBooksSection({
           id={fieldErrorId(BOOKS_FIELD_ID.itemPrices)}
         />
         <Button
+          size="card"
           {...invalidProps({ error: booksError, id: BOOKS_FIELD_ID.add })}
           className="self-start"
           id={BOOKS_FIELD_ID.add}

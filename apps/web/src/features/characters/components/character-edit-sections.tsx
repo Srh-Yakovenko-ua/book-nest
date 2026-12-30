@@ -171,7 +171,7 @@ export function BookCharacterNarrativeSection({
       title={t("narrativeSection")}
     >
       <div className="flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-ink">{t("firstAppearance")}</h3>
+        <h3 className="font-sans text-base font-semibold text-ink">{t("firstAppearance")}</h3>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <LabeledField
@@ -220,7 +220,6 @@ export function BookCharacterNarrativeSection({
                   }
                   aria-invalid={errors.book?.firstAppearancePage !== undefined}
                   autoComplete="off"
-                  className="h-10"
                   id="character-first-page"
                   inputMode="numeric"
                   max={pageMax}
@@ -259,7 +258,6 @@ export function BookCharacterNarrativeSection({
             }
             aria-invalid={firstNoteError !== undefined}
             autoComplete="off"
-            className="h-10"
             id="character-first-note"
             maxLength={CHARACTER_TEXT_MAX.shortText}
             placeholder={t("firstAppearanceNotePlaceholder")}
@@ -280,7 +278,7 @@ export function BookCharacterNarrativeSection({
       <Separator />
 
       <div className="flex flex-col gap-4">
-        <h3 className="text-sm font-semibold text-ink">{t("perspectiveGroup")}</h3>
+        <h3 className="font-sans text-base font-semibold text-ink">{t("perspectiveGroup")}</h3>
 
         <Controller
           control={control}
@@ -319,7 +317,7 @@ export function BookCharacterNarrativeSection({
                   >
                     <SelectTrigger
                       aria-describedby={field.value === null ? undefined : narratorDescriptionId}
-                      className="w-full data-[size=default]:h-10"
+                      className="w-full"
                       clearLabel={t("clearNarratorType")}
                       id="character-narrator-type"
                       isClearable={field.value !== null}
@@ -422,7 +420,9 @@ export function CharacterAttitudeSection({
       {scope === "global" ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 text-sm font-semibold text-ink">{t("attitudeGlobalGroup")}</h3>
+            <h3 className="min-w-0 font-sans text-base font-semibold text-ink">
+              {t("attitudeGlobalGroup")}
+            </h3>
             <CharacterScopeBadge scope="global" />
           </div>
 
@@ -433,7 +433,7 @@ export function CharacterAttitudeSection({
               <LabeledField htmlFor="character-attitude" label={t("attitude")}>
                 <Select onValueChange={field.onChange} value={field.value}>
                   <SelectTrigger
-                    className="w-full data-[size=default]:h-10"
+                    className="w-full"
                     clearLabel={tCommon("clear")}
                     id="character-attitude"
                     isClearable={field.value !== ""}
@@ -456,7 +456,9 @@ export function CharacterAttitudeSection({
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 text-sm font-semibold text-ink">{t("attitudeBookGroup")}</h3>
+            <h3 className="min-w-0 font-sans text-base font-semibold text-ink">
+              {t("attitudeBookGroup")}
+            </h3>
             <CharacterScopeBadge scope="book" />
           </div>
 
@@ -526,7 +528,9 @@ export function CharacterBasicsSection({
       {scope === "global" ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 text-sm font-semibold text-ink">{t("basicsGlobalGroup")}</h3>
+            <h3 className="min-w-0 font-sans text-base font-semibold text-ink">
+              {t("basicsGlobalGroup")}
+            </h3>
             <CharacterScopeBadge scope="global" />
           </div>
           <p className="-mt-2 text-xs text-muted-foreground">{tSpoilerHelp("authorNeutral")}</p>
@@ -537,7 +541,6 @@ export function CharacterBasicsSection({
               aria-invalid={errors.global?.name !== undefined}
               aria-required="true"
               autoComplete="off"
-              className="h-10"
               id="character-name"
               maxLength={CHARACTER_TEXT_MAX.name}
               placeholder={t("namePlaceholder")}
@@ -553,10 +556,7 @@ export function CharacterBasicsSection({
               render={({ field }) => (
                 <LabeledField htmlFor="character-entity-kind" label={t("entityKind")}>
                   <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger
-                      className="w-full data-[size=default]:h-10"
-                      id="character-entity-kind"
-                    >
+                    <SelectTrigger className="w-full" id="character-entity-kind">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -653,7 +653,9 @@ export function CharacterBasicsSection({
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 text-sm font-semibold text-ink">{t("basicsBookGroup")}</h3>
+            <h3 className="min-w-0 font-sans text-base font-semibold text-ink">
+              {t("basicsBookGroup")}
+            </h3>
             <CharacterScopeBadge scope="book" />
           </div>
           <p className="-mt-2 text-xs text-muted-foreground">{tSpoiler("flagHelp")}</p>
@@ -728,10 +730,7 @@ export function CharacterBasicsSection({
               render={({ field }) => (
                 <LabeledField htmlFor="character-importance" label={t("importance")}>
                   <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger
-                      className="w-full data-[size=default]:h-10"
-                      id="character-importance"
-                    >
+                    <SelectTrigger className="w-full" id="character-importance">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -820,7 +819,7 @@ export function EditSection({
             <UiIcon name={icon} size={18} />
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h2 className="font-heading text-base leading-tight font-semibold text-ink">{title}</h2>
+            <h2 className="font-heading text-xl leading-section font-semibold text-ink">{title}</h2>
             {description === undefined ? null : (
               <p className="text-sm text-muted-foreground">{description}</p>
             )}

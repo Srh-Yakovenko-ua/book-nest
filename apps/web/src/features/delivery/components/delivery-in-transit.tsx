@@ -68,6 +68,7 @@ import {
   toInTransitQuickCountsParams,
 } from "../model/in-transit-params";
 import { buildDeliverySummaryCards } from "../model/in-transit-summary-cards";
+import { keepAmountsWhole } from "../model/money-format";
 import { buildDeliveryNextShipmentCard } from "../model/next-shipment-card";
 import { toDeliveryOrderCards, toSelectableShipments } from "../model/order-card-model";
 import { useCreateOrderRequest } from "../model/use-create-order-request";
@@ -260,7 +261,8 @@ function DeliveryInTransitCollection() {
       detailed: tSummary(`mobile.detailed.${key}`),
     }),
     ordersTotal: {
-      average: (amounts) => tSummary("microfact.ordersTotal.average", { amounts }),
+      average: (amounts) =>
+        tSummary("microfact.ordersTotal.average", { amounts: keepAmountsWhole(amounts) }),
       empty: tSummary("microfact.ordersTotal.empty"),
       label: tSummary("ordersTotal"),
     },
@@ -273,7 +275,16 @@ function DeliveryInTransitCollection() {
   const summaryCards =
     summaryData === undefined
       ? []
-      : buildDeliverySummaryCards({ labels: summaryLabels, locale, summary: summaryData, today });
+      : buildDeliverySummaryCards({
+          labels: summaryLabels,
+          locale,
+          summary: summaryData,
+          today,
+        }).map((card) =>
+          typeof card.caption === "string"
+            ? { ...card, caption: keepAmountsWhole(card.caption) }
+            : card,
+        );
 
   const nextShipmentCard = buildDeliveryNextShipmentCard({
     labels: {

@@ -36,7 +36,7 @@ export function LoanContactLoansBlock({ contactId, onNavigate, type }: LoanConta
 
   return (
     <section className="flex flex-col gap-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
-      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+      <h3 className="font-sans text-xs font-medium tracking-wide text-muted-foreground uppercase">
         {t(`${direction}.title`)}
       </h3>
 

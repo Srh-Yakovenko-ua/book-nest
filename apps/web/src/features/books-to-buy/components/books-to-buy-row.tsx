@@ -84,12 +84,12 @@ export function BooksToBuyRow({
 
   const favoriteLabel = isFavorite ? tLibrary("actions.unfavorite") : tLibrary("actions.favorite");
   const cardActions = (
-    <div className="flex items-center gap-0.5">
+    <div className="flex items-center gap-0.5 touch-group-0.25">
       <TooltipHint label={favoriteLabel}>
         <Button
           aria-label={favoriteLabel}
           aria-pressed={isFavorite}
-          className={`size-8 rounded-lg border backdrop-blur-md transition-all duration-[180ms] ease-out max-sm:size-6 ${
+          className={`size-8 rounded-lg border backdrop-blur-md transition-all duration-[180ms] ease-out max-sm:touch-target max-sm:size-6 ${
             isFavorite
               ? "border-brand bg-brand text-white shadow-btn hover:border-primary-hover hover:bg-primary-hover hover:text-white dark:hover:bg-primary-hover [&_svg]:animate-[heart-pop_320ms_ease]"
               : "border-[color:var(--book-overlay-pill-border)] bg-[var(--book-overlay-pill-surface)] text-[color:var(--book-overlay-pill-foreground)] shadow-[var(--book-overlay-pill-shadow)] hover:border-brand hover:text-brand"
@@ -106,7 +106,7 @@ export function BooksToBuyRow({
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={t("rowMenuLabel", { title: book.title })}
-            className="size-8 rounded-lg border border-[color:var(--book-overlay-pill-border)] bg-[var(--book-overlay-pill-surface)] text-[color:var(--book-overlay-pill-foreground)] shadow-[var(--book-overlay-pill-shadow)] backdrop-blur-md transition-all duration-[180ms] ease-out hover:border-brand hover:text-brand max-sm:size-6"
+            className="size-8 rounded-lg border border-[color:var(--book-overlay-pill-border)] bg-[var(--book-overlay-pill-surface)] text-[color:var(--book-overlay-pill-foreground)] shadow-[var(--book-overlay-pill-shadow)] backdrop-blur-md transition-all duration-[180ms] ease-out hover:border-brand hover:text-brand max-sm:touch-target max-sm:size-6"
             size="icon-sm"
             variant="ghost"
           >

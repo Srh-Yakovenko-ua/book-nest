@@ -50,6 +50,7 @@ export function GraphPathHeader({
             <Button
               aria-controls={isHelpOpen ? GRAPH_PATH_IDS.help : undefined}
               aria-expanded={isHelpOpen}
+              className="h-10"
               onClick={(event) => onHelpToggle(event.currentTarget)}
               size="sm"
               type="button"

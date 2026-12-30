@@ -119,7 +119,6 @@ export function QuoteForm({
             <Input
               aria-describedby={errors.page ? "quote-page-error" : undefined}
               aria-invalid={errors.page !== undefined}
-              className="h-10"
               id="quote-page"
               inputMode="numeric"
               max={pageMax}

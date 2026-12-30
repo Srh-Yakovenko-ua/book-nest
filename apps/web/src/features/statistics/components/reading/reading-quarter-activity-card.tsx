@@ -77,7 +77,7 @@ export function ReadingQuarterActivityCard({
         </Button>
         <span
           aria-live="polite"
-          className="min-w-0 text-center font-heading text-sm font-semibold text-ink"
+          className="min-w-0 text-center font-sans text-base font-semibold text-ink"
         >
           {t("quarterLabel", formatQuarterKey(quarter, locale))}
         </span>

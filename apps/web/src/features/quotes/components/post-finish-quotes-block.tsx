@@ -93,7 +93,7 @@ function PostFinishRecap({
 
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-card">
-      <h2 className="flex items-center gap-1.5 font-heading text-sm font-semibold text-ink">
+      <h2 className="flex items-center gap-1.5 font-sans text-base font-semibold text-ink">
         <UiIcon className="text-success" name="check-circle" size={16} />
         {t("title")}
       </h2>
@@ -135,6 +135,7 @@ function PostFinishRecap({
         className="justify-between"
         loading={review.isPending}
         onClick={reviewThenShowQuotes}
+        size="card"
         variant="secondary"
       >
         {t("cta")}

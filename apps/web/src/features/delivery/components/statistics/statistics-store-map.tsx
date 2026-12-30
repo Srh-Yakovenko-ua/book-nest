@@ -177,7 +177,7 @@ export function StatisticsStoreMap({
       title={t("title")}
     >
       <div className="flex min-w-0 items-stretch gap-1.5">
-        <span className="rotate-180 self-center text-[0.6875rem] text-muted-foreground [writing-mode:vertical-rl]">
+        <span className="rotate-180 self-center text-xs text-muted-foreground [writing-mode:vertical-rl]">
           {t("axisLabelY", { currency })}
         </span>
         <StoreMapPointContext value={pointState}>
@@ -230,9 +230,7 @@ export function StatisticsStoreMap({
         </StoreMapPointContext>
       </div>
 
-      <p className="text-center text-[0.6875rem] text-muted-foreground">
-        {t("axisLabelX", { currency })}
-      </p>
+      <p className="text-center text-xs text-muted-foreground">{t("axisLabelX", { currency })}</p>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>{t("axisHintX")}</span>

@@ -49,7 +49,7 @@ export function StoreLinksSummary({
   return (
     <div className={cn("flex min-w-0 flex-col items-stretch gap-1.5", className)}>
       {otherCount > 0 ? (
-        <p className="text-[0.6875rem] font-medium text-muted-foreground">{t("bestOffer")}</p>
+        <p className="text-xs font-medium text-muted-foreground">{t("bestOffer")}</p>
       ) : null}
       <OfferedLinkChip link={offeredLink} />
       {otherCount > 0 ? (

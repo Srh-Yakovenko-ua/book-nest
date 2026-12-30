@@ -48,7 +48,7 @@ export function GraphPairEdgeSummary({
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span
-          className="block font-heading text-base leading-snug font-semibold wrap-anywhere text-ink"
+          className="block font-heading text-base leading-snug font-semibold wrap-anywhere text-ink sm:text-lg"
           id={ids.title}
         >
           {title}

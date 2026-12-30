@@ -21,7 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { formatMoney } from "../../model/money-format";
+import { formatMoney, keepAmountsWhole } from "../../model/money-format";
 import {
   currencyAverageOf,
   currencyDeltaOf,
@@ -239,7 +239,7 @@ function KpiCardBody({
 
   return (
     <StatCard
-      caption={card.caption ?? undefined}
+      caption={card.caption === null ? undefined : keepAmountsWhole(card.caption)}
       className="h-full"
       footer={card.footer ?? undefined}
       icon={card.icon}
@@ -250,6 +250,7 @@ function KpiCardBody({
           <KpiHint text={t(`${card.key}.hint`)} />
         </span>
       }
+      labelOverflow="wrap"
       microfact={
         <span className="flex flex-col gap-1">
           {card.helper}
@@ -266,7 +267,7 @@ function KpiCardBody({
       value={value}
       valueClassName={
         value.length < KPI_VALUE.compactFromLength
-          ? "whitespace-nowrap"
+          ? "whitespace-nowrap sm:text-2xl"
           : "text-2xl whitespace-nowrap"
       }
     />
@@ -278,7 +279,7 @@ function KpiHint({ text }: { text: string }) {
     <Tooltip>
       <TooltipTrigger
         aria-label={text}
-        className="cursor-help text-muted-foreground transition-colors hover:text-foreground"
+        className="relative cursor-help text-muted-foreground transition-colors hover:text-foreground max-sm:after:absolute max-sm:after:-inset-1.5"
         type="button"
       >
         <UiIcon name="info" size={13} />
@@ -292,7 +293,7 @@ function ScopeHeading({ children, className }: { children: ReactNode; className?
   return (
     <span
       className={cn(
-        "self-end text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase",
+        "self-end text-xs font-medium tracking-wide text-muted-foreground uppercase",
         className,
       )}
     >
@@ -318,7 +319,7 @@ function SecondaryChip({
       ? null
       : t("previousShort", { value: formatNumber(view.previous, locale) });
   const chip = (
-    <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-[0.8125rem]">
+    <li className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <span className="font-semibold text-ink tabular-nums">
         {value === null ? EMPTY_VALUE : formatNumber(value, locale, { maximumFractionDigits: 1 })}

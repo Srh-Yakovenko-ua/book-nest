@@ -186,7 +186,12 @@ function GoalBooksContent({
       };
       return (
         <div aria-live="assertive" role="alert">
-          <EmptyState onPrimary={onRetry} primaryRef={retryButtonRef} state={errorState} />
+          <EmptyState
+            onPrimary={onRetry}
+            place="section"
+            primaryRef={retryButtonRef}
+            state={errorState}
+          />
         </div>
       );
     }
@@ -254,7 +259,7 @@ function GoalBooksEmpty({ onShowAll, scope }: Pick<GoalBooksContentProps, "onSho
     }
   }
 
-  return <EmptyState onPrimary={onShowAll} state={emptyState()} />;
+  return <EmptyState onPrimary={onShowAll} place="section" state={emptyState()} />;
 }
 
 function GoalBooksSnapshotNote() {

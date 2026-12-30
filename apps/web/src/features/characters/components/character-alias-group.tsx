@@ -82,7 +82,7 @@ export function CharacterAliasGroup({
     <div aria-labelledby={titleId} className="flex flex-col gap-2.5" role="group">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <h3 className="min-w-0 text-sm font-semibold text-ink" id={titleId}>
+          <h3 className="min-w-0 font-sans text-base font-semibold text-ink" id={titleId}>
             {t(copy.title)}
           </h3>
           <CharacterScopeBadge scope={scope} />

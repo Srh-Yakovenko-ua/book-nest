@@ -200,7 +200,7 @@ export function EditShipmentForm({
               >
                 <SelectTrigger
                   {...invalidProps(fieldOf("status"))}
-                  className="h-10 w-full data-[size=default]:h-10"
+                  className="w-full"
                   id={fieldOf("status").id}
                 >
                   <SelectValue />

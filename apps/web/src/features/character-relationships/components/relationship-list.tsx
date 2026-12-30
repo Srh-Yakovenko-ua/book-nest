@@ -194,6 +194,7 @@ function FlatRelationshipList({
                   className="max-sm:min-h-11"
                   id={ownerManagement.manageButtonId}
                   onClick={ownerManagement.onManage}
+                  size="card"
                   type="button"
                   variant="outline"
                 >
@@ -202,7 +203,7 @@ function FlatRelationshipList({
                 </Button>
               )}
               {isScopeEmpty || onCreate === undefined ? null : (
-                <Button onClick={onCreate} type="button">
+                <Button onClick={onCreate} size="card" type="button">
                   <UiIcon name="plus" size={16} />
                   {t("toolbar.create")}
                 </Button>

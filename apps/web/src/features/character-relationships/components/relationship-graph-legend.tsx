@@ -29,7 +29,7 @@ export function RelationshipGraphLegend({ clusters }: { clusters: CharacterGraph
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-xs font-medium text-muted-foreground">{t("legend.title")}</h3>
+      <h3 className="font-sans text-xs font-medium text-muted-foreground">{t("legend.title")}</h3>
       <ul className="flex flex-wrap gap-x-4 gap-y-2">
         {clusters.map((cluster) => (
           <li className="flex items-center gap-2 text-sm text-foreground" key={cluster.id}>

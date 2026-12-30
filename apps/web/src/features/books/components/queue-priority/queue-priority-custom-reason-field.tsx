@@ -47,7 +47,6 @@ export function QueuePriorityCustomReasonField({
               aria-describedby={errorMessage === undefined ? counterId : errorId}
               aria-invalid={errorMessage !== undefined}
               autoComplete="off"
-              className="h-10"
               id={fieldId}
               maxLength={QUEUE_PRIORITY_REASON_CUSTOM_TEXT_MAX}
               onBlur={field.onBlur}

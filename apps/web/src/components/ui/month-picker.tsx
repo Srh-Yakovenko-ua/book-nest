@@ -17,7 +17,7 @@ const MONTH_PICKER = {
 } as const;
 
 const triggerClassName =
-  "flex h-10 w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-field px-3 text-sm whitespace-nowrap transition-colors outline-none select-none hover:border-accent-border focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
+  "flex h-11 w-full cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-input bg-field px-3 text-sm whitespace-nowrap transition-colors outline-none select-none sm:h-10 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40";
 
 type MonthPickerProps = {
   ariaLabel?: string;
@@ -104,6 +104,7 @@ export function MonthPicker({
         <div className="flex items-center justify-between gap-1">
           <Button
             aria-label={previousYearLabel}
+            className="max-sm:touch-target"
             disabled={!canGoPrevious}
             onClick={() => setYear((current) => current - 1)}
             size="icon-sm"
@@ -115,6 +116,7 @@ export function MonthPicker({
           <span className="text-sm font-medium tabular-nums">{year}</span>
           <Button
             aria-label={nextYearLabel}
+            className="max-sm:touch-target"
             disabled={!canGoNext}
             onClick={() => setYear((current) => current + 1)}
             size="icon-sm"
@@ -124,12 +126,12 @@ export function MonthPicker({
             <UiIcon name="chevron-right" size={16} />
           </Button>
         </div>
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-3 gap-1 touch-rows-0.5">
           {months.map((month) => {
             const iso = format(month, MONTH_PICKER.isoFormat);
             return (
               <Button
-                className="w-full px-1 text-xs capitalize"
+                className="h-7 w-full px-1 text-xs capitalize"
                 disabled={isOutOfRange(month)}
                 key={iso}
                 onClick={() => handleSelect(month)}

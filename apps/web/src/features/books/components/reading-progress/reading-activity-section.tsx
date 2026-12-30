@@ -28,7 +28,7 @@ export function ReadingActivitySection({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h3 className="text-sm font-semibold text-foreground">{t("activityTitle")}</h3>
+        <h3 className="font-sans text-base font-semibold text-foreground">{t("activityTitle")}</h3>
         <ReadingActivityRangeControl onValueChange={onRangeChange} value={range} />
       </div>
       {hasActivity ? (

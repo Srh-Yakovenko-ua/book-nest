@@ -52,7 +52,7 @@ export function RelationshipCard({
       data-relationship-id={relationship.id}
     >
       <div className="flex min-w-0 items-start gap-2">
-        <h3 className="min-w-0 flex-1">
+        <h3 className="min-w-0 flex-1 font-sans">
           <button
             aria-label={t("open", participantNames)}
             className="w-full cursor-pointer rounded-md text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"

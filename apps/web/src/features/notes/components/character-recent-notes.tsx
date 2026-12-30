@@ -77,7 +77,7 @@ export function CharacterRecentNotes({ context, onOpenAll, preview }: CharacterR
     return (
       <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-border p-5">
         <div className="flex flex-col gap-1">
-          <h2 className="font-heading text-base font-semibold text-ink">{t("emptyTitle")}</h2>
+          <h2 className="font-sans text-base font-semibold text-ink">{t("emptyTitle")}</h2>
           <p className="text-sm text-muted-foreground">{t("emptyDescription")}</p>
         </div>
         <Button
@@ -139,12 +139,7 @@ export function CharacterRecentNotes({ context, onOpenAll, preview }: CharacterR
             ))}
           </ul>
           <div className="flex justify-center border-t border-border pt-3">
-            <Button
-              className="relative h-auto p-0 after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2"
-              onClick={onOpenAll}
-              size="sm"
-              variant="link"
-            >
+            <Button className="touch-zone h-auto p-0" onClick={onOpenAll} size="sm" variant="link">
               {t("all", { count: totalCount })}
               <UiIcon name="arrow-right" size={14} />
             </Button>
@@ -188,7 +183,7 @@ function RecentNoteItem({
 
   return (
     <div className="relative -mx-2 flex min-w-0 flex-col gap-1 rounded-lg px-2 py-2.5 transition-colors hover:bg-accent">
-      <h3 className="min-w-0 text-sm leading-snug font-semibold wrap-anywhere text-ink">
+      <h3 className="min-w-0 font-sans text-base leading-snug font-semibold wrap-anywhere text-ink">
         <button
           className="w-full cursor-pointer text-left outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
           onClick={(event) => onOpen(note, event.currentTarget)}

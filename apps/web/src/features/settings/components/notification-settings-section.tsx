@@ -46,7 +46,7 @@ export function NotificationSettingsSection({
   return (
     <Card className="gap-5">
       <CardHeader>
-        <CardTitle asChild>
+        <CardTitle asChild className="font-heading text-xl leading-section">
           <h2>{t("title")}</h2>
         </CardTitle>
         <CardDescription>{t("description")}</CardDescription>

@@ -62,7 +62,7 @@ export function BookDetailsAbout({ book }: BookDetailsAboutProps) {
               ref={containerRef}
             >
               <p
-                className="text-sm leading-relaxed whitespace-pre-line text-foreground/90"
+                className="text-sm leading-relaxed whitespace-pre-line text-foreground-soft"
                 id={descriptionId}
                 ref={contentRef}
               >
@@ -80,7 +80,7 @@ export function BookDetailsAbout({ book }: BookDetailsAboutProps) {
             <button
               aria-controls={descriptionId}
               aria-expanded={expanded}
-              className="inline-flex cursor-pointer items-center gap-1 self-start text-sm font-medium text-primary hover:text-primary/80"
+              className="inline-flex cursor-pointer items-center gap-1 self-start text-sm font-medium text-primary hover:text-primary-hover"
               onClick={() => setExpanded((value) => !value)}
               type="button"
             >

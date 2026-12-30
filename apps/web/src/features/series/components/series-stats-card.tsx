@@ -196,7 +196,7 @@ function SeriesStatDetailRow({ icon, iconClassName, label, value }: Omit<DetailR
         )}
         <span>{label}</span>
       </dt>
-      <dd className="min-w-0 text-right text-sm font-medium text-foreground/90 tabular-nums">
+      <dd className="min-w-0 text-right text-sm font-medium text-foreground-soft tabular-nums">
         {value}
       </dd>
     </div>
@@ -222,7 +222,7 @@ function SeriesStatMetric({
         <UiIcon aria-hidden name={icon} size={16} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col-reverse gap-1">
-        <dt className="text-[11px] leading-4 text-muted-foreground">{label}</dt>
+        <dt className="text-xs leading-4 text-muted-foreground">{label}</dt>
         <dd
           aria-label={valueLabel}
           className="font-heading text-xl leading-none font-semibold text-foreground tabular-nums"

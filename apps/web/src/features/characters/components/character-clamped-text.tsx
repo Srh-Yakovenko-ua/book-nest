@@ -39,7 +39,7 @@ export function CharacterClampedText({
           ref={containerRef}
         >
           <p
-            className="text-sm leading-relaxed whitespace-pre-line text-foreground/90"
+            className="text-sm leading-relaxed whitespace-pre-line text-foreground-soft"
             data-collapsed-lines={collapsedLines}
             id={textId}
             ref={contentRef}
@@ -61,7 +61,7 @@ export function CharacterClampedText({
         <button
           aria-controls={textId}
           aria-expanded={expanded}
-          className="inline-flex cursor-pointer items-center gap-1 self-start text-sm font-medium text-primary hover:text-primary/80"
+          className="inline-flex cursor-pointer items-center gap-1 self-start text-sm font-medium text-primary hover:text-primary-hover"
           onClick={() => setExpanded((value) => !value)}
           type="button"
         >

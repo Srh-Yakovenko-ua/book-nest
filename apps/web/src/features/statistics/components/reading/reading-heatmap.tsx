@@ -39,8 +39,7 @@ const HEATMAP_CLASS = {
   root: "@container/quarter flex flex-col gap-2",
   unknown: "bg-secondary/45 ring-1 ring-border/60 ring-inset",
   week: "flex flex-col gap-(--quarter-gap)",
-  weekday:
-    "flex h-(--quarter-cell) items-center text-[0.625rem] leading-none text-muted-foreground",
+  weekday: "flex h-(--quarter-cell) items-center text-xs leading-none text-muted-foreground",
   weekdays: "hidden w-4 shrink-0 flex-col gap-(--quarter-gap) pt-4 @xs/quarter:flex",
   weeks: "flex gap-(--quarter-gap)",
 } as const;

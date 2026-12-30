@@ -3,6 +3,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,7 @@ import { useIsTextClamped } from "@/hooks/use-is-text-clamped";
 import { cn } from "@/lib/utils";
 
 const characterCardVariants = cva(
-  "flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 ease-out motion-reduce:transition-none",
+  "@container/character-card flex flex-col rounded-xl border border-border bg-card text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 ease-out motion-reduce:transition-none",
   {
     variants: {
       density: {
@@ -150,19 +151,19 @@ function CharacterCard({
           {density === "compact" ? (
             <ClampedCardName link={link} name={name} />
           ) : (
-            <h3 className="font-heading text-xl leading-tight text-ink">
+            <h3 className="font-heading text-xl leading-tight font-semibold text-ink sm:text-lg">
               <CardNameLink link={link}>{name}</CardNameLink>
             </h3>
           )}
 
           {secondaryName === undefined ? null : (
-            <p className="mt-0.5 line-clamp-1 text-[0.8125rem] leading-snug wrap-anywhere text-muted-foreground">
+            <p className="mt-0.5 line-clamp-1 text-sm leading-snug wrap-anywhere text-muted-foreground">
               {secondaryName}
             </p>
           )}
 
           {subtitle === undefined ? null : (
-            <p className="mt-0.5 line-clamp-1 text-[0.8125rem] leading-snug wrap-anywhere text-muted-foreground">
+            <p className="mt-0.5 line-clamp-1 text-sm leading-snug wrap-anywhere text-muted-foreground">
               {subtitle}
             </p>
           )}
@@ -178,7 +179,7 @@ function CharacterCard({
           <div
             className={cn(
               slots.actions,
-              "flex shrink-0 items-center gap-0.5",
+              "flex shrink-0 items-center gap-0.5 touch-group-0.25",
               link !== undefined && "relative z-10",
             )}
           >
@@ -192,7 +193,7 @@ function CharacterCard({
       ) : null}
 
       {bookTitle === undefined ? null : (
-        <p className="mt-4 flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
+        <p className="mt-4 flex items-center gap-1.5 text-sm text-muted-foreground">
           <UiIcon className="shrink-0 text-icon" name="book" size={15} />
           <span className="min-w-0 truncate">з книги «{bookTitle}»</span>
         </p>
@@ -214,7 +215,7 @@ function CharacterCard({
         <div className="mt-4 flex flex-wrap gap-1.5">
           {traits?.map((trait) => (
             <span
-              className="rounded-full border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground/85"
+              className="rounded-full border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-foreground-soft"
               key={trait}
             >
               {trait}
@@ -243,7 +244,7 @@ function CharacterCardChip({
   return (
     <span
       className={cn(
-        "inline-flex h-5 max-w-full items-center rounded-full border border-border bg-secondary px-2 text-xs font-medium text-foreground/85",
+        "inline-flex h-5 max-w-full items-center rounded-full border border-border bg-secondary px-2 text-xs font-medium text-foreground-soft",
         className,
       )}
       data-slot="character-card-chip"
@@ -267,7 +268,7 @@ function ClampedCardName({ link, name }: { link: CharacterCardLink | undefined; 
 
   return (
     <h3
-      className="font-heading text-[1.0625rem] leading-tight text-ink"
+      className="font-heading text-[1.0625rem] leading-tight font-normal text-ink max-sm:font-semibold sm:@character-card/character-card:text-lg sm:@character-card/character-card:font-semibold"
       onBlur={() => setIsNameRevealed(false)}
       onFocus={revealOnKeyboardFocus}
     >
@@ -275,7 +276,7 @@ function ClampedCardName({ link, name }: { link: CharacterCardLink | undefined; 
         <Tooltip onOpenChange={revealOnlyWhenClamped} open={isClamped && isNameRevealed}>
           <TooltipTrigger asChild>
             <span className="relative line-clamp-2 wrap-anywhere" ref={ref}>
-              {name}
+              <HyphenatedName text={name} />
             </span>
           </TooltipTrigger>
           <TooltipContent className="max-w-80 break-words">{name}</TooltipContent>

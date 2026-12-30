@@ -4,6 +4,7 @@ import type { BookView } from "@app/shared";
 
 import { useTranslations } from "next-intl";
 
+import { HyphenatedName } from "@/components/hyphenated-name";
 import { UiIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -44,12 +45,12 @@ export function DedicationRow({ book, onOpen }: DedicationRowProps) {
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <h3 className="font-heading text-sm leading-snug font-bold text-ink">
+        <h3 className="font-heading text-sm leading-snug font-semibold text-ink sm:text-lg">
           <Link
             className="relative z-10 line-clamp-2 rounded-sm transition-colors outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
             href={bookHref}
           >
-            {book.title}
+            <HyphenatedName text={book.title} />
           </Link>
         </h3>
         <p className="line-clamp-1 text-xs text-muted-foreground">
@@ -62,18 +63,19 @@ export function DedicationRow({ book, onOpen }: DedicationRowProps) {
           onClick={onOpen}
           type="button"
         >
-          <blockquote className="line-clamp-2 border-l-2 border-l-primary/60 pl-3 text-sm leading-relaxed whitespace-pre-line text-foreground/85 italic md:line-clamp-3">
+          <blockquote className="line-clamp-2 border-l-2 border-l-primary/60 pl-3 text-sm leading-relaxed whitespace-pre-line text-foreground-soft italic md:line-clamp-3">
             {dedication}
           </blockquote>
         </button>
       </div>
 
-      <div className="relative z-10 flex shrink-0 items-center gap-1">
+      <div className="relative z-10 flex shrink-0 items-center gap-1 touch-group-0.5">
         {dedication === "" ? null : (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 aria-label={t("copy")}
+                className="max-sm:touch-target"
                 onClick={() => void copy(dedication)}
                 size="icon-sm"
                 variant="ghost"
@@ -90,6 +92,7 @@ export function DedicationRow({ book, onOpen }: DedicationRowProps) {
             <Button
               aria-label={favoriteLabel}
               aria-pressed={book.isFavoriteDedication}
+              className="max-sm:touch-target"
               disabled={isTogglingFavorite}
               onClick={() => toggleFavorite(book)}
               size="icon-sm"

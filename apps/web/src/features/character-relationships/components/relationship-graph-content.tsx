@@ -100,6 +100,7 @@ function RelationshipGraphContentBody({
     case "empty":
       return (
         <EmptyState
+          place="section"
           state={{
             desc: t("empty.description"),
             illu: "character-relationships/person-guided-start",
@@ -120,6 +121,7 @@ function RelationshipGraphContentBody({
       return (
         <EmptyState
           onPrimary={onClearFilters}
+          place="section"
           state={{
             desc: t("filteredEmpty.description"),
             illu: "empty-search",

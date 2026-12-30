@@ -85,6 +85,7 @@ function HeaderHelpTrigger({ helpPanel }: { helpPanel: GraphWorkspaceHeaderHelpP
     <Button
       aria-controls={helpPanel.panelId}
       aria-expanded={helpPanel.isOpen}
+      className="h-10"
       id={helpPanel.triggerId}
       onClick={helpPanel.onToggle}
       size="sm"

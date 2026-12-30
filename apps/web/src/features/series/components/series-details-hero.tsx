@@ -173,7 +173,7 @@ export function SeriesDetailsHero({
             >
               {details.name}
             </h1>
-            <p className="text-base font-medium text-foreground/90">{authorsLine}</p>
+            <p className="text-base font-medium text-foreground-soft">{authorsLine}</p>
             {genreKeys.length > 0 ? (
               <SeriesGenreList
                 genreKeys={genreKeys.slice(0, GENRE_LIMIT)}
@@ -202,7 +202,7 @@ export function SeriesDetailsHero({
             <DropdownMenuTrigger asChild>
               <Button
                 aria-label={t("menu")}
-                className="shrink-0"
+                className="shrink-0 max-sm:touch-target"
                 ref={menuTriggerRef}
                 size="icon"
                 variant="outline"
@@ -241,7 +241,7 @@ export function SeriesDetailsHero({
             </p>
             {isDescriptionLong(description) ? (
               <button
-                className="inline-flex cursor-pointer items-center gap-1 self-end text-sm font-medium text-primary transition-colors hover:text-primary/80"
+                className="inline-flex cursor-pointer items-center gap-1 self-end text-sm font-medium text-primary transition-colors hover:text-primary-hover"
                 onClick={onReadFullDescription}
                 type="button"
               >

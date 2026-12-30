@@ -126,9 +126,9 @@ function PrimaryGoalProgress({ goal }: { goal: PrimaryGoal }) {
 
   return (
     <div className="flex flex-col gap-2.5">
-      <h3 className="text-base leading-snug font-semibold">
+      <h3 className="font-heading text-base leading-snug font-semibold sm:text-lg">
         <Link
-          className="line-clamp-2 cursor-pointer rounded-sm wrap-anywhere text-ink outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="line-clamp-2 cursor-pointer rounded-sm wrap-anywhere text-ink outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 sm:line-clamp-3"
           href={homeGoalHref(goal.goalId)}
         >
           {name}

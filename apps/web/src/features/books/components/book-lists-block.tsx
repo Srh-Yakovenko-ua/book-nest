@@ -35,7 +35,7 @@ export function BookListsBlock({ book }: BookListsBlockProps) {
               {book.lists.map((list) => (
                 <TooltipHint key={list.id} label={list.name}>
                   <Link
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary/40 px-2.5 py-1 text-sm text-foreground/90 transition-colors outline-none hover:border-primary/40 hover:bg-secondary/70 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary/40 px-2.5 py-1 text-sm text-foreground-soft transition-colors outline-none hover:border-primary/40 hover:bg-secondary/70 focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     href={`/lists/${list.id}`}
                   >
                     <UiIcon className="shrink-0 text-muted-foreground" name="list" size={14} />

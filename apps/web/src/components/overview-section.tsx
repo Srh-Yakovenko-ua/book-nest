@@ -18,7 +18,7 @@ export function OverviewSection({
         className,
       )}
     >
-      <h2 className="font-heading text-sm font-semibold text-ink">{title}</h2>
+      <h2 className="font-sans text-base font-semibold text-ink">{title}</h2>
       {children}
     </section>
   );

@@ -32,8 +32,7 @@ const FORM_SECTION_CARD_HEADING = {
   column: "flex min-w-0 flex-1 flex-col gap-0.5",
   subtitle: "text-xs wrap-break-word text-muted-foreground",
   tags: { 3: "h3", 4: "h4" },
-  title:
-    "font-heading text-sm leading-tight font-semibold tracking-normal wrap-break-word text-ink",
+  title: "font-sans text-base leading-tight font-semibold tracking-normal wrap-break-word text-ink",
   triggerHeading: "font-sans tracking-normal text-inherit",
 } as const;
 

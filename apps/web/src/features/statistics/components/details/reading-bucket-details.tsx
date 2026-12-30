@@ -80,7 +80,7 @@ export function ReadingBucketDetails({
     >
       <div className="flex items-start justify-between gap-2">
         <h3
-          className="text-sm font-semibold text-ink outline-none"
+          className="font-sans text-base font-semibold text-ink outline-none"
           id={headingId}
           ref={headingRef}
           tabIndex={-1}

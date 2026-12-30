@@ -38,7 +38,6 @@ export function LoanContactFields({ errors, onNameChange, register }: LoanContac
           aria-invalid={errors.name !== undefined}
           aria-required
           autoComplete="off"
-          className="h-10"
           id={ids.name}
           placeholder={t("namePlaceholder")}
           {...register("name", { onChange: onNameChange })}
@@ -54,7 +53,6 @@ export function LoanContactFields({ errors, onNameChange, register }: LoanContac
           aria-describedby={errors.contact ? ids.contactError : undefined}
           aria-invalid={errors.contact !== undefined}
           autoComplete="off"
-          className="h-10"
           id={ids.contact}
           placeholder={t("contactPlaceholder")}
           {...register("contact")}

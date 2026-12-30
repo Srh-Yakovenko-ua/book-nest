@@ -78,7 +78,7 @@ export function CharacterBookContextSelect({
         }
       >
         <SelectTrigger
-          className="w-full min-w-0 data-placeholder:text-foreground data-[size=default]:h-10"
+          className="w-full min-w-0 data-placeholder:text-foreground"
           id={triggerId}
           title={currentLabel}
         >

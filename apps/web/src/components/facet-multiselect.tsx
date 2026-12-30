@@ -14,6 +14,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { assertNever } from "@/lib/assert-never";
 import { cn } from "@/lib/utils";
@@ -154,7 +155,7 @@ export function FacetMultiselect({
         <PopoverTrigger asChild>
           <Button
             aria-labelledby={`${labelId} ${valueId}`}
-            className="h-10 w-full justify-between max-sm:h-11"
+            className={cn("h-11 w-full justify-between sm:h-10", FIELD_TRIGGER_BORDER)}
             type="button"
             variant="secondary"
           >

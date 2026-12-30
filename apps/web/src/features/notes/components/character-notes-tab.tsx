@@ -208,7 +208,7 @@ export function CharacterNotesTab({
     <section aria-labelledby="character-notes-heading" className="flex flex-col gap-4">
       <DetailSectionHeader
         actions={
-          <Button onClick={() => setCreateOpen(true)} ref={addButtonRef}>
+          <Button onClick={() => setCreateOpen(true)} ref={addButtonRef} size="card">
             <UiIcon name="plus" size={16} />
             {tArchive("addNote")}
           </Button>

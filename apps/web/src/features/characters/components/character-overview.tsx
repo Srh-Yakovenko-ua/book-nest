@@ -206,7 +206,7 @@ function GrowActions({
 
   return (
     <FormSection description={t("description")} icon="sparkles" title={t("title")}>
-      <div className="flex flex-wrap gap-2" ref={actionsRef}>
+      <div className="flex flex-wrap gap-2 max-sm:gap-y-3" ref={actionsRef}>
         <Button asChild size="sm" variant="secondary">
           <Link href={editHref}>
             <UiIcon name="edit" size={14} />

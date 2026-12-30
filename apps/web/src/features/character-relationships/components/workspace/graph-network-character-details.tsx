@@ -114,7 +114,7 @@ export function GraphNetworkCharacterDetails({
           </AvatarFallback>
         </Avatar>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h3 className="flex min-w-0">
+          <h3 className="flex min-w-0 font-sans">
             <TruncatedText
               className="font-heading text-xl leading-tight font-semibold break-words text-ink"
               lines={2}
@@ -166,6 +166,7 @@ export function GraphNetworkCharacterDetails({
         <Button
           className="w-full group-data-compact/panel:h-11"
           onClick={onExploreAround}
+          size="card"
           type="button"
         >
           <Orbit aria-hidden />
@@ -175,6 +176,7 @@ export function GraphNetworkCharacterDetails({
           <Button
             className="min-w-0 grow group-data-compact/panel:h-11"
             onClick={onOpenTree}
+            size="card"
             type="button"
             variant="outline"
           >
@@ -185,6 +187,7 @@ export function GraphNetworkCharacterDetails({
             className="min-w-0 grow group-data-compact/panel:h-11"
             data-graph-path-origin="details"
             onClick={onFindPath}
+            size="card"
             type="button"
             variant="outline"
           >

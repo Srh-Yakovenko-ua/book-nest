@@ -107,7 +107,7 @@ export function GraphPersonConnectionsList({
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex items-center gap-2">
             <h2
-              className="flex items-center gap-2 font-heading text-lg font-semibold text-ink outline-none"
+              className="flex items-center gap-2 font-sans text-base font-semibold text-ink outline-none"
               id={titleId}
               tabIndex={-1}
             >
@@ -123,7 +123,7 @@ export function GraphPersonConnectionsList({
             {limit > PERSON_LIST.initial ? (
               <Button
                 aria-controls={itemsId}
-                className="h-7 px-2"
+                className="px-2"
                 onClick={collapse}
                 size="sm"
                 type="button"
@@ -134,7 +134,7 @@ export function GraphPersonConnectionsList({
             ) : null}
           </div>
         </div>
-        <InputGroup className="h-9 w-full rounded-full sm:w-72">
+        <InputGroup className="w-full sm:w-72">
           <InputGroupAddon>
             <Search aria-hidden />
           </InputGroupAddon>

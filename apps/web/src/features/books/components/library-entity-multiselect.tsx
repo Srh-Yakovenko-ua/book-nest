@@ -138,14 +138,14 @@ export function LibraryEntityMultiselect({
       <Popover onOpenChange={setOpen} open={open}>
         <PopoverAnchor asChild>
           <div
-            className="flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-md border border-input bg-field px-2.5 py-2 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"
+            className="flex min-h-12 cursor-text flex-wrap items-center gap-2 rounded-lg border border-input bg-field px-2.5 py-2 transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 md:min-h-10 md:py-1.25"
             ref={anchorRef}
           >
             {value.map((entityId) => {
               const name = resolveName(entityId);
               return (
                 <span
-                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent py-0 pr-1.5 pl-3 text-[0.8125rem] font-medium whitespace-nowrap text-accent-foreground"
+                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border border-accent-border bg-accent py-0 pr-1.5 pl-3 text-sm font-medium whitespace-nowrap text-accent-foreground"
                   key={entityId}
                 >
                   <span className="overflow-hidden text-ellipsis">{name}</span>
@@ -163,7 +163,7 @@ export function LibraryEntityMultiselect({
             <CommandPrimitive.Input
               aria-expanded={open}
               autoComplete="off"
-              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-muted-foreground max-sm:-my-2 max-sm:h-11"
+              className="h-7 min-w-[90px] flex-1 border-0 bg-transparent text-base text-ink outline-none placeholder:text-muted-foreground max-sm:-my-2 max-sm:h-11"
               id={id}
               onClick={() => setOpen(true)}
               onFocus={() => setOpen(true)}

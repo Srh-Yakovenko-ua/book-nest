@@ -258,7 +258,7 @@ function StageRow({
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
         <div
-          className="h-full rounded-full bg-primary/70"
+          className="h-full rounded-full bg-primary"
           style={{ width: `${row.totalShare * PERCENT_MULTIPLIER}%` }}
         />
       </div>

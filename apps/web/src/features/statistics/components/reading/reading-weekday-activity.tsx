@@ -19,7 +19,7 @@ import { StatisticsSection } from "../statistics-section";
 import { ReadingWeekdayDetails } from "./reading-weekday-details";
 
 const WEEKDAY_LIST = {
-  barFill: "h-full rounded-full bg-primary/70",
+  barFill: "h-full rounded-full bg-primary",
   barTrack: "h-1.5 w-full overflow-hidden rounded-full bg-secondary",
   dayBadge:
     "grid size-8 place-items-center rounded-full bg-secondary text-xs font-medium text-ink transition-colors group-hover:bg-accent",

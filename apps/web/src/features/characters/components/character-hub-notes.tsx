@@ -92,6 +92,7 @@ function CharacterNotesUnlinked({ onOpenBooks }: Pick<CharacterHubNotesProps, "o
       <DetailSectionHeader id={headingId} title={t("title")} />
       <EmptyState
         onPrimary={onOpenBooks}
+        place="section"
         state={{
           desc: t("noBooks.description"),
           illu: "empty-library",

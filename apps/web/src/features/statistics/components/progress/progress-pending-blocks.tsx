@@ -17,7 +17,7 @@ export function ProgressPendingBlocks({ blocks }: { blocks: readonly StatisticsP
       className="flex flex-col gap-2 rounded-xl border border-dashed border-border/70 p-4"
     >
       <h2
-        className="flex items-center gap-2 font-heading text-lg leading-snug font-semibold text-ink"
+        className="flex items-center gap-2 font-sans text-base leading-snug font-semibold text-ink"
         id={headingId}
       >
         <UiIcon aria-hidden className="shrink-0 text-primary" name="info" size={20} />

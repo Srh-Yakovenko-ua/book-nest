@@ -37,7 +37,7 @@ export function PostFinishNotesBlock({ postFinish, review, runAction }: PostFini
       className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-card"
     >
       <h2
-        className="flex items-center gap-1.5 font-heading text-sm font-semibold text-ink"
+        className="flex items-center gap-1.5 font-sans text-base font-semibold text-ink"
         id={titleId}
       >
         <UiIcon aria-hidden className="text-success" name="check-circle" size={16} />
@@ -69,6 +69,7 @@ export function PostFinishNotesBlock({ postFinish, review, runAction }: PostFini
         className="justify-between"
         loading={review.isPending}
         onClick={() => runAction(() => review.reviewThenShowNotes(postFinish))}
+        size="card"
         variant="secondary"
       >
         {t("cta")}

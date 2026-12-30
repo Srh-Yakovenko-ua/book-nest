@@ -16,7 +16,9 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { FIELD_TRIGGER_BORDER } from "@/components/ui/field-trigger-border";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 import { searchGenealogyCharacters } from "../../model/workspace/graph-genealogy-navigation";
 
@@ -51,7 +53,7 @@ export function GraphGenealogySearch({
         {compact ? (
           <Button
             aria-label={t("trigger")}
-            className="size-10"
+            className={cn("size-10", FIELD_TRIGGER_BORDER)}
             size="icon"
             type="button"
             variant="outline"
@@ -59,7 +61,11 @@ export function GraphGenealogySearch({
             <Search aria-hidden className="size-4" />
           </Button>
         ) : (
-          <Button className="h-10 w-full justify-start sm:w-52" type="button" variant="outline">
+          <Button
+            className={cn("h-11 w-full justify-start sm:h-10 sm:w-52", FIELD_TRIGGER_BORDER)}
+            type="button"
+            variant="outline"
+          >
             <Search aria-hidden className="size-4" />
             <span className="truncate text-muted-foreground">{t("trigger")}</span>
           </Button>

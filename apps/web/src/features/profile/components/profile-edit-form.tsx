@@ -162,7 +162,6 @@ export function ProfileEditForm({
             aria-invalid={errors.name !== undefined}
             aria-required
             autoComplete="name"
-            className="h-10"
             id={ids.name}
             {...register("name")}
           />
@@ -180,7 +179,6 @@ export function ProfileEditForm({
             aria-invalid={errors.nickname !== undefined}
             autoCapitalize="none"
             autoComplete="nickname"
-            className="h-10"
             id={ids.nickname}
             spellCheck={false}
             {...register("nickname")}

@@ -271,6 +271,7 @@ export function RegisterForm() {
                 </span>
               </label>
               <DatePicker
+                className="sm:h-12"
                 defaultMonth={defaultMonth}
                 describedBy={errors.dateOfBirth ? "register-dob-error" : undefined}
                 endMonth={endMonth}
@@ -325,7 +326,7 @@ export function RegisterForm() {
         />
 
         <Button
-          className="h-12 w-full rounded-md text-base font-semibold"
+          className="h-12 w-full rounded-lg text-base font-semibold"
           disabled={pending}
           loading={pending}
           type="submit"
